@@ -13,7 +13,7 @@ import { SKILL_REACH } from '../shared/data/skillRanges';
 import { CLASSES, CLASS_IDS, isLearnable, KIND_NAME, LEARN_KINDS, type SkillDef } from '../shared/data/classes';
 import { MAX_LEVEL } from '../shared/formulas';
 import type { ClassId } from '../shared/types';
-import { constellation, PAD, SIZE } from '../client/skillMap';
+import { constellation, keepStarInView, PAD, SIZE, type Pt } from '../client/skillMap';
 import { imgUrl } from '../client/img';
 import { CLASS_PASSIVES } from '../shared/classPassives';
 import { CP_RANGE } from '../shared/classPassiveTuning';
@@ -254,6 +254,7 @@ export async function renderSkills(view: HTMLElement, h: H, api: Api, onSaved: (
   let basicBtn: HTMLButtonElement | null = null;
   let zoom = 1;
   let mapW = 1, mapH = 1, ox = 0, oy = 0;
+  let pts: Pt[] = [];
 
   const skillById = (id: string): { sk: SkillDef; c: ClassId } | undefined => {
     for (const c of CLASS_IDS) {
@@ -315,7 +316,17 @@ export async function renderSkills(view: HTMLElement, h: H, api: Api, onSaved: (
     const r1 = sizer.getBoundingClientRect();
     wrap.scrollLeft += r1.left + mx * zoom - ax;
     wrap.scrollTop += r1.top + my * zoom - ay;
+    keepInView();
   };
+  /** Scrolls back when a pan or a zoom would leave only empty sky in the frame. */
+  const keepInView = (): void => {
+    if (!wrap.clientWidth) return;
+    const to = keepStarInView(pts, zoom, mapW, mapH, wrap.clientWidth, wrap.clientHeight, wrap.scrollLeft, wrap.scrollTop);
+    // Under a pixel is the browser rounding the scroll, not a lost map.
+    if (Math.abs(to.x - wrap.scrollLeft) >= 1) wrap.scrollLeft = to.x;
+    if (Math.abs(to.y - wrap.scrollTop) >= 1) wrap.scrollTop = to.y;
+  };
+  wrap.addEventListener('scroll', keepInView);
   const centre = (): void => {
     wrap.scrollLeft = ox * zoom - wrap.clientWidth / 2;
     wrap.scrollTop = oy * zoom - wrap.clientHeight / 2;
@@ -333,6 +344,7 @@ export async function renderSkills(view: HTMLElement, h: H, api: Api, onSaved: (
     }
     ox = PAD - x0; oy = PAD - y0;
     mapW = Math.ceil(x1 - x0 + PAD * 2); mapH = Math.ceil(y1 - y0 + PAD * 2);
+    pts = [{ x: ox, y: oy }, ...stars.map((s) => ({ x: s.x + ox, y: s.y + oy }))];
     const X = (v: number) => (v + ox).toFixed(1), Y = (v: number) => (v + oy).toFixed(1);
     const color = (sk: SkillDef) => (sk.line !== undefined ? c.lines[sk.line].color : '#e8d9a8');
     const ghost = outline.map((s) => `<line class="ghost" x1="${X(s.from.x)}" y1="${Y(s.from.y)}" x2="${X(s.to.x)}" y2="${Y(s.to.y)}" style="--lc:${c.lines[s.line].color}"/>`).join('') +

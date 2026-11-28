@@ -5,7 +5,8 @@
 // it opens at. Lines only show the order: reaching the level is enough to learn a skill (owner 2026-11-14).
 // Clicking a star shows it in the details box with its buttons. Every click is a request: the server checks points,
 // levels, gold and combat (Sim.learnSkill / refundSkill / resetSkills / wearSkill) and its snapshot redraws this.
-// The sky is `ui/skill_sky.png` (the owner makes it, see art_templates/skills/PROMPTS.md) over a CSS star field.
+// The sky is `ui/skill_sky.png` (the owner makes it, see art_templates/skills/PROMPTS.md) over a CSS star field. It
+// belongs to the frame and never moves: zoom and pan only move the stars, lines and labels (owner 2026-11-29).
 import { elementBadge } from './elementBadge';
 import { elementChartHtml } from './elementChart';
 import type { Element, ReactionId } from '../shared/elementTuning';
@@ -18,7 +19,7 @@ import { reachText } from '../shared/data/skillRanges';
 import { currentBalance } from '../shared/balance';
 import { chargeMax } from '../shared/skillTuning';
 import { skillIcon } from './icons';
-import { constellation, PAD, SIZE } from './skillMap';
+import { constellation, keepStarInView, PAD, SIZE, type Pt } from './skillMap';
 import { CLASS_PASSIVE_TBD, CLASS_PASSIVES, passiveKey } from '../shared/classPassives';
 
 /** The details box's id for the class passive at the centre (owner 2026-11-27). */
@@ -60,6 +61,8 @@ export class SkillWindow {
   private fit = 1;
   private mapW = 1;
   private mapH = 1;
+  /** Star centres on the map, for keeping at least one of them in view. */
+  private pts: Pt[] = [];
   private readonly zoomBox: HTMLElement;
   /** Pointers down on the map (pan with one, pinch with two) and whether the press became a drag (then its click is dropped). */
   private readonly ptrs = new Map<number, { x: number; y: number }>();
@@ -224,6 +227,7 @@ export class SkillWindow {
     if (!zoomOn) this.uz = 1;
     this.mapW = w;
     this.mapH = h;
+    this.pts = [{ x: ox, y: oy }, ...stars.map((s) => ({ x: s.x + ox, y: s.y + oy }))];
     // Shrink the whole map to fit the window (a desktop sees it all), but not below 70% (a phone scrolls instead).
     const maxH = parseFloat(getComputedStyle(this.wrap).maxHeight) || h;
     this.fit = Math.max(0.7, Math.min(1, this.wrap.clientWidth / w, maxH / h));
@@ -266,6 +270,17 @@ export class SkillWindow {
     const r1 = sizer.getBoundingClientRect();
     this.wrap.scrollLeft += r1.left + mx * z - ax;
     this.wrap.scrollTop += r1.top + my * z - ay;
+    this.keepInView();
+  }
+
+  /** Scrolls back when a pan or a zoom would leave only empty sky in the frame. */
+  private keepInView(): void {
+    const w = this.wrap;
+    if (!w.clientWidth) return;
+    const to = keepStarInView(this.pts, this.zoom(), this.mapW, this.mapH, w.clientWidth, w.clientHeight, w.scrollLeft, w.scrollTop);
+    // Under a pixel is the browser rounding the scroll, not a lost map.
+    if (Math.abs(to.x - w.scrollLeft) >= 1) w.scrollLeft = to.x;
+    if (Math.abs(to.y - w.scrollTop) >= 1) w.scrollTop = to.y;
   }
 
   private zoomBy(f: number, cx?: number, cy?: number): void {
@@ -283,6 +298,8 @@ export class SkillWindow {
   private initZoom(): void {
     const w = this.wrap;
     const on = () => currentBalance().skills.mapZoom;
+    // Every way of panning (drag, pinch, scrollbar) ends up here.
+    w.addEventListener('scroll', () => this.keepInView());
     w.addEventListener('wheel', (e) => {
       if (!on()) return;
       e.preventDefault();
