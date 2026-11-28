@@ -41,8 +41,10 @@ try {
 
 // The button: in the code's menu, and added to a menu the owner saved before it existed.
 ok(codeMenuLayout().menu.includes('news'), 'the code menu has the button');
-ok(mergeMenuLayout({ menu: ['bag', 'settings'] }).menu.join() === 'bag,news,settings', 'a saved menu without it gets it just before ตั้งค่า');
-ok(mergeMenuLayout({ menu: ['bag', 'news', 'settings'] }).menu.join() === 'bag,news,settings', 'not added twice');
+// Only these three: other buttons added since are filled in the same way.
+const menuOf = (menu: string[]) => mergeMenuLayout({ menu }).menu.filter((i) => ['bag', 'news', 'settings'].includes(i)).join();
+ok(menuOf(['bag', 'settings']) === 'bag,news,settings', 'a saved menu without it gets it just before ตั้งค่า');
+ok(menuOf(['bag', 'news', 'settings']) === 'bag,news,settings', 'not added twice');
 ok(mergeMenuLayout({ menu: ['bag', 'settings'], top: ['auto', 'news', 'menu'] }).menu.includes('news') === false, 'moved to the top row: not also added to the menu window');
 ok(mergeMenuLayout(undefined).menu.filter((i) => i === 'news').length === 1, 'no saved layout: once');
 

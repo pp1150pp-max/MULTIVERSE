@@ -11,6 +11,7 @@ import type { ClassId } from '../src/shared/types';
 import { checkShutdownText, DEFAULT_SHUTDOWN_TEXT, type ShutdownMode } from '../src/shared/net/protocol';
 import { cleanStash, type StashData } from '../src/shared/sim/stash';
 import { cleanTutorial, type TutorialData } from '../src/shared/tutorial';
+import { cleanQuestData, type QuestData } from '../src/shared/dailyQuests';
 import { cleanCosOwned } from '../src/shared/data/cosmetics';
 import { checkCosTuning, COS_TUNING_SETTING, levelUpFromOldBalance, OLD_LEVELUP_KEYS, OLD_LEVELUP_PIECE, type CosTuning } from '../src/shared/cosTuning';
 import { ANIM_TUNING_SETTING, checkAnimTuning, type AnimTuning } from '../src/shared/animTuning';
@@ -152,6 +153,22 @@ export class Db {
         account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         data TEXT NOT NULL,
         updated_at INTEGER NOT NULL
+      );
+      -- Daily and weekly quests (server/dailyQuests.ts): an account's counts for the running day and week,
+      -- and every task or chest paid (period = 'd:<day>' / 'w:<week>'), so nothing is paid twice.
+      CREATE TABLE IF NOT EXISTS quest_progress (
+        account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        data TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS quest_claims (
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        period TEXT NOT NULL,
+        quest TEXT NOT NULL,
+        week TEXT NOT NULL,
+        points INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, period, quest)
       );
       -- Card album (src/shared/cardAlbum.ts): the cards an account registered. Kept through a wipe (owner 2026-11-25).
       CREATE TABLE IF NOT EXISTS card_album (
@@ -1495,6 +1512,40 @@ export class Db {
     this.db.prepare(`INSERT INTO tutorials (account_id, data, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(account_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
       .run(accountId, JSON.stringify(t), Date.now());
+  }
+
+  // ------------------------------------------------------------ daily and weekly quests (server/dailyQuests.ts)
+
+  loadQuests(accountId: number): QuestData {
+    const r = this.db.prepare('SELECT data FROM quest_progress WHERE account_id = ?').get(accountId) as { data: string } | undefined;
+    try {
+      return cleanQuestData(r ? JSON.parse(r.data) : null);
+    } catch {
+      return cleanQuestData(null);
+    }
+  }
+
+  saveQuests(accountId: number, data: QuestData): void {
+    this.db.prepare(`INSERT INTO quest_progress (account_id, data, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
+      .run(accountId, JSON.stringify(data), Date.now());
+  }
+
+  /** Marks a task or chest paid; false = it was already. Call inside the transaction that mails the reward. */
+  questClaim(accountId: number, period: string, quest: string, week: string, points: number, at: number): boolean {
+    return Number(this.db.prepare('INSERT OR IGNORE INTO quest_claims (account_id, period, quest, week, points, at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(accountId, period, quest, week, points, at).changes) > 0;
+  }
+
+  questClaims(accountId: number, periods: string[]): { period: string; quest: string }[] {
+    return this.db.prepare(`SELECT period, quest FROM quest_claims WHERE account_id = ? AND period IN (${periods.map(() => '?').join(', ')})`)
+      .all(accountId, ...periods) as { period: string; quest: string }[];
+  }
+
+  /** The account's quest points of one week. */
+  questPoints(accountId: number, week: string): number {
+    const r = this.db.prepare('SELECT COALESCE(SUM(points), 0) AS n FROM quest_claims WHERE account_id = ? AND week = ?').get(accountId, week) as { n: number };
+    return Number(r.n);
   }
 
   /** The two writes of saveCharacterAndStash, for a transaction that does more (the market). */

@@ -47,6 +47,7 @@ function launch(backend: OnlineBackend): void {
   backend.onMailNote = (unread, fresh) => game.mailUI.note(unread, fresh);
   backend.onNews = (v) => game.news.show(v);
   backend.onDaily = (view) => game.daily.show(view);
+  backend.onDailyQuests = (view) => game.dailyQuests.show(view);
   start(game, backend.me.cls.id);
 }
 

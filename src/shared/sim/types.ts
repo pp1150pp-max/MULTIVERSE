@@ -2,6 +2,7 @@
 import type { SkillDef, SkillSlot } from '../data/classes';
 import type { Item, Vec2 } from '../types';
 import type { CardId } from '../data/cards';
+import type { QuestKind } from '../dailyQuests';
 
 /** What a player wants to do this frame. Built from keyboard/mouse or by Auto Play. */
 export interface Intent {
@@ -183,6 +184,11 @@ export type SimEvent =
   | { t: 'revived'; id: number }
   /** Something worth saving right away happened to this player (level up, trade, …). */
   | { t: 'save'; to: number }
+  /**
+   * The player did something the daily quests count (src/shared/dailyQuests.ts), `of` = the monster for a kill.
+   * The server counts it for the account; never sent to browsers.
+   */
+  | { t: 'quest'; to: number; kind: QuestKind; of?: number }
   /** The player's stash changed (save it, and refresh the stash window). */
   | { t: 'stash'; to: number }
   /** A system line for every player on the server, in every zone (a +10 or higher enhancement). */

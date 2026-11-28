@@ -32,6 +32,7 @@ export const MENU_ENTRIES: readonly MenuEntryDef[] = [
   { id: 'friends', label: 'เพื่อน' },
   { id: 'trade', label: 'เทรด' },
   { id: 'daily', label: 'ล็อกอินรายวัน' },
+  { id: 'dquests', label: 'เควสรายวัน' },
   { id: 'map', label: 'แผนที่' },
   { id: 'cosmetics', label: 'แต่งตัว' },
   { id: 'cashshop', label: 'แคชช็อป' },
@@ -73,7 +74,7 @@ export interface MenuIcon {
 /** Each code button's own picture: its painted badge. */
 export const CODE_ICON: Readonly<Record<string, MenuIcon>> = {
   bag: { img: 'bag' }, skills: { img: 'skills' }, party: { img: 'party' }, friends: { img: 'friends' },
-  trade: { img: 'trade' }, daily: { img: 'daily' }, map: { img: 'map' }, cosmetics: { img: 'cosmetics' },
+  trade: { img: 'trade' }, daily: { img: 'daily' }, dquests: { img: 'blank', glyph: '📋' }, map: { img: 'map' }, cosmetics: { img: 'cosmetics' },
   cashshop: { img: 'cashshop' }, autoset: { img: 'autoset' }, audio: { img: 'audio' }, graphics: { img: 'graphics' },
   help: { img: 'help' }, news: { img: 'news' }, album: { img: 'album' }, mail: { img: 'mail' }, report: { img: 'report' },
   fullscreen: { img: 'fullscreen' }, settings: { img: 'settings' }, auto: { img: 'auto' }, menu: { img: 'menu' },
@@ -89,7 +90,7 @@ export const NO_RENAME = new Set(['auto']);
  * close when the player is away from their NPC), AUTO on/off and leaving the game.
  */
 export const SHORTCUT_ACTS = [
-  'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'album',
+  'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'album',
   'mail', 'report', 'fullscreen', 'settings', 'keybinds', 'channels', 'hudstyle',
 ] as const;
 export type ShortcutAct = (typeof SHORTCUT_ACTS)[number];
@@ -134,7 +135,7 @@ export type MenuLayoutTuning = Partial<MenuLayoutConfig>;
 /** The code's own layout (a fresh copy). */
 export function codeMenuLayout(): MenuLayoutConfig {
   return {
-    menu: ['bag', 'skills', 'party', 'friends', 'trade', 'daily', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'mail', 'fullscreen', 'settings'],
+    menu: ['bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'mail', 'fullscreen', 'settings'],
     top: ['auto', 'bag', 'skills', 'party', 'friends', 'report', 'daily', 'cashshop', 'map', 'album', 'menu'],
     names: {},
     custom: [],
@@ -164,7 +165,7 @@ export function buttonAct(cfg: MenuLayoutConfig, id: string): string {
  * menu window (just before ตั้งค่า), or the button would never show on a server whose owner had arranged the menu.
  * Move one to the top row to put it there; hide it with its own switch, not by leaving it out.
  */
-const ADDED_LATER = ['news'];
+const ADDED_LATER = ['news', 'dquests'];
 /** Like ADDED_LATER, but put in the top row (just before เมนู): the card album (owner 2026-11-25: "in the top row"). */
 const ADDED_LATER_TOP = ['album'];
 

@@ -1,0 +1,23 @@
+/* Daily and weekly quests (src/client/dailyQuests.ts): tabs, one row per quest, the week's point chests. */
+#dquest-win { left: 50%; top: 8px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; font-size: 12px; }
+#dquest-win.hidden { display: none; }
+#dquest-win .dq-tabs { display: flex; gap: 6px; margin: 0 8px 6px; }
+#dquest-win .dq-tabs button { flex: 1; }
+#dquest-win .dq-tabs button.active { border-color: var(--gold); color: var(--gold); }
+#dquest-win .dq-note { margin: 0 8px 6px; color: var(--ink-dim); font-size: 11px; }
+#dquest-win .dq-body { overflow-y: auto; min-height: 0; margin: 0 8px 8px; display: flex; flex-direction: column; gap: 5px; }
+#dquest-win .dq-row { border: 1px solid #4a3e2a; border-radius: 4px; background: rgba(20, 16, 10, 0.75); padding: 5px 8px 6px; }
+#dquest-win .dq-line { display: flex; justify-content: space-between; gap: 8px; }
+#dquest-win .dq-row.done { border-color: #6aa84f; }
+#dquest-win .dq-row.done .dq-count { color: #9fe0a0; }
+#dquest-win .dq-bar { position: relative; height: 5px; margin-top: 4px; background: #2a2418; border: 1px solid #4a3e2a; border-radius: 3px; overflow: hidden; }
+#dquest-win .dq-bar > div { height: 100%; background: linear-gradient(#e8c060, #a87a2a); }
+#dquest-win .dq-row.done .dq-bar > div { background: linear-gradient(#a8e08a, #4f9a3a); }
+#dquest-win .dq-reward { color: var(--ink-dim); font-size: 11px; margin-top: 3px; }
+#dquest-win .dq-reward > .dq-part + .dq-part::before { content: ' · '; }
+#dquest-win .dq-chests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+#dquest-win .dq-chest { text-align: center; }
+#dquest-win .dq-chest .dq-chest-icon { font-size: 22px; }
+@media (max-height: 520px) {
+  #dquest-win { width: min(calc(100vw - 32px), 620px); }
+}

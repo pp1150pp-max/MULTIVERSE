@@ -21,6 +21,7 @@ import type { AnimTuning } from '../animTuning';
 import type { CardTuning } from '../cardTuning';
 import type { BalanceTuning } from '../balance';
 import type { DailyView } from '../daily';
+import type { QuestView } from '../dailyQuests';
 import type { NewsView } from '../news';
 import type { StashData } from '../sim/stash';
 import type { Hazard } from '../sim/volcanoHeart';
@@ -525,6 +526,8 @@ export type ServerMsg =
   | { t: 'announce'; text: string; from: string; direct: boolean; megaphone?: boolean; /** A megaphone's item links (server-built copies). */ links?: ChatLink[]; /** A mystery box prize (src/shared/mysteryBox.ts). */ box?: boolean; /** The player-event banner's heading (box only; mystery box when missing). */ head?: string }
   /** This month's daily login calendar (`view.popup`: just got today's reward, open it by itself). */
   | { t: 'daily'; view: DailyView }
+  /** The account's daily and weekly quests, whenever they change (null = the system is off). */
+  | { t: 'dquests'; view: QuestView | null }
   /** The countdown was cancelled: the server stays up. */
   | { t: 'shutdownCancel'; mode: ShutdownMode };
 

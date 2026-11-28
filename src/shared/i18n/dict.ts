@@ -16,6 +16,7 @@ import { EN_EXTRAS } from './en/extras';
 import { EN_ACCOUNT } from './en/account';
 import { EN_MISC } from './en/misc';
 import { EN_REST } from './en/rest';
+import { EN_DAILY_QUESTS } from './en/dailyQuests';
 
 let built: Record<string, string> | null = null;
 
@@ -28,6 +29,6 @@ export function englishDict(): Record<string, string> {
   };
   for (const m of Object.values(MONSTERS)) put(m.nameTh, m.name);
   for (const c of Object.values(CLASSES)) for (const s of c.skills) put(s.nameTh, s.name);
-  for (const part of [EN_UI, EN_HUD, EN_SKILLS, EN_ITEMS, EN_SHOPS, EN_GAME, EN_PANELS, EN_SERVER, EN_EXTRAS, EN_MISC, EN_REST, EN_ACCOUNT]) for (const [th, en] of Object.entries(part)) put(th, en);
+  for (const part of [EN_UI, EN_HUD, EN_SKILLS, EN_ITEMS, EN_SHOPS, EN_GAME, EN_PANELS, EN_SERVER, EN_EXTRAS, EN_MISC, EN_REST, EN_ACCOUNT, EN_DAILY_QUESTS]) for (const [th, en] of Object.entries(part)) put(th, en);
   return (built = d);
 }

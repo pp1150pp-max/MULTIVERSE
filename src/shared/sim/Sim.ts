@@ -904,7 +904,15 @@ export class Sim {
     if (!m.summoned) {
       this.shareExp(m);
       // Wave monsters give EXP but no loot (owner 2026-11-21: not a farm).
-      if (!this.waveRun?.ids.has(m.id)) this.dropLoot(m);
+      if (!this.waveRun?.ids.has(m.id)) {
+        this.dropLoot(m);
+        // Daily quests: everyone who hit it (src/shared/dailyQuests.ts).
+        for (const [id, dealt] of m.damageBy) {
+          if (dealt <= 0) continue;
+          this.events.push({ t: 'quest', to: id, kind: 'kill', of: m.id });
+          if (m.isBoss) this.events.push({ t: 'quest', to: id, kind: 'boss', of: m.id });
+        }
+      }
       if (!m.isBoss) {
         this.questProgress(m);
         this.gearProgress(m);
@@ -1235,7 +1243,7 @@ export class Sim {
     this.log(`เปิดหีบสมบัติได้ ${summary} — ตกรอบหีบ เก็บได้เฉพาะคุณ (หีบใบใหม่เกิดใน ${fmtWait(cfg.chestRespawn)})`, best?.color ?? '#f2c230', p.id);
     if (got.length) this.log(`ของในหีบ: ${got.map((g) => g.text).join(', ')}`, best?.color ?? '#f2c230', p.id);
     this.afterChange(p);
-    this.events.push({ t: 'save', to: p.id });
+    this.events.push({ t: 'save', to: p.id }, { t: 'quest', to: p.id, kind: 'chest' });
     return true;
   }
 
@@ -1283,6 +1291,7 @@ export class Sim {
     p.shrineBuffs[buff] = { left: cfg.buffSec, total: cfg.buffSec, pct };
     if (cfg.shrineCd > 0) p.shrineCd[key] = cfg.shrineCd;
     p.recompute();
+    this.events.push({ t: 'quest', to: p.id, kind: 'shrine' });
     this.fx('burst', s.x, 1.4, s.z, '#f070c0', 24, 4);
     this.fx('burst', p.x, 1, p.z, '#ffe08a', 16, 3);
     this.text(p.x, p.topY, p.z, `${SHRINE_BUFF_ICON[buff]} ${SHRINE_BUFF_NAME[buff]} +${pct}%`, 'heal', 1.6, p.id);
@@ -2630,6 +2639,7 @@ export class Sim {
     if (useProtect) p.takeStones('protect', 1);
     const result = rollEnhance(item, Math.random, useProtect);
     this.tutTask(p, 'enhance');
+    this.events.push({ t: 'quest', to: p.id, kind: 'forge' });
     if (worn) p.recompute();
     if (result === 'success') {
       this.log(`🔨 ตีบวกสำเร็จ → ${itemName(item)}`, '#ffd34a', p.id);
@@ -2671,6 +2681,7 @@ export class Sim {
     if (kind === 'values') rerollValues(item);
     else rerollStat(item);
     this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
+    this.events.push({ t: 'quest', to: p.id, kind: 'forge' });
     if (worn) p.recompute();
     this.log(`🔨 ${REROLL_NAME[kind]} ${itemName(item)} (−${cost.toLocaleString()} G)`, '#c9a8ff', p.id);
     this.fx('burst', p.x, 1.2, p.z, '#c9a8ff', 12, 2.5);
