@@ -2,6 +2,7 @@
 // A list of mail, and a read view with Claim and Delete. Plain CSS on purpose: the icon and frame are
 // easy to swap for painted art later.
 import { noTranslate as noTr } from './i18n';
+import { scrollBody } from './ui/hudShared';
 import type { Game } from './Game';
 import { describeAttach, type MailAttachItem, type MailFull, type MailHead, type MailReply } from '../shared/mail';
 import { playSound } from './audio/sfx';
@@ -45,6 +46,7 @@ export class MailUI {
     this.body = el('div', 'mail-body');
     this.msg = el('div', 'mail-msg');
     this.win.append(head, this.body, this.msg);
+    scrollBody(this.win);
     $('hud').append(this.win);
     this.setBadge(g.backend.mailUnread);
   }

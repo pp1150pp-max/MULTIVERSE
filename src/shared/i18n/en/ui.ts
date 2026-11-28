@@ -111,6 +111,7 @@ export const EN_UI: Record<string, string> = {
   'ติ๊กออก = ไม่ตีมอนชนิดนั้น แต่ถ้ามันตีเราก่อนจะตีกลับเสมอ': 'Unticked = leave that monster alone, but always fight back if it attacks first',
   'เก็บยา (ใช้ทั้งตอน Auto และเดินเก็บเอง)': 'Pick up potions (for Auto and manual pickup)',
   'เก็บของ (ใช้ทั้งตอน Auto และเดินเก็บเอง)': 'Pickup filter (for Auto and manual pickup)',
+  'ของที่จะเก็บ (ใช้ทั้งตอน Auto และเดินเก็บเอง)': 'What to pick up (for Auto and manual pickup)',
   'ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ': 'Unticked = not picked up; it stays on the ground for others · gold is always picked up',
   'รายละเอียดอุปกรณ์ ▾': 'Gear details ▾',
   'รายละเอียดอุปกรณ์ ▴': 'Gear details ▴',

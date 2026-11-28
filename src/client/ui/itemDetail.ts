@@ -6,7 +6,7 @@ import type { MarketWindow } from '../market';
 import type { ForgeWindow } from './forge';
 import type { ShopWindow } from './shop';
 import type { StashWindow } from './stash';
-import { $ } from './hudShared';
+import { $, scrollBody } from './hudShared';
 import { freeSlot } from '../../shared/bagTabs';
 
 /** What the item detail sheet needs from the HUD (tooltips, bag actions). */
@@ -64,6 +64,7 @@ export class ItemDetail {
       el.innerHTML = '<div class="panel-head"><span>รายละเอียดไอเทม</span><button data-close>✕</button></div>' +
         '<div class="idt-top"></div><div class="idt-acts"></div>';
       el.querySelector('[data-close]')!.addEventListener('click', () => this.closeDetail());
+      scrollBody(el);
       $('hud').append(el);
       this.detailEl = el;
     }

@@ -3,6 +3,7 @@
 // (server/friends.ts) and sends the whole view on every change; this only shows it and asks.
 // Party invites and trade requests go through the existing systems (backend.partyInvite / trade.request).
 import { noTranslate } from './i18n';
+import { scrollBody } from './ui/hudShared';
 import type { Game } from './Game';
 import { CLASSES } from '../shared/data/classes';
 import { ZONES } from '../shared/data/zones';
@@ -56,6 +57,7 @@ export class FriendsUI {
     this.tabs = el('div', 'ui-tabs');
     this.body = el('div', 'friends-body');
     this.win.append(head, this.tabs, this.body);
+    scrollBody(this.win);
     $('hud').append(this.win);
     // A view that came before the game screen was up.
     if (g.backend.friends) this.show(g.backend.friends);

@@ -12,6 +12,11 @@
 }
 .panel::before { left: -3px; top: -3px; transform: scaleX(-1); }
 .panel::after { right: -3px; bottom: -3px; transform: scaleY(-1); }
+/* A tall window scrolls its body, not itself: the frame and its corner pieces stay put and the title bar stays on top
+   (owner 2026-11-29: the bottom-right corner rode up the Auto settings list). scrollBody() in ui/hudShared builds the body. */
+.panel.scrolls { display: flex; flex-direction: column; }
+.panel.scrolls > .panel-head { flex: none; }
+.panel.scrolls > .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; }
 .panel-head {
   position: relative; display: flex; justify-content: center; align-items: center; min-height: 32px; margin: -4px 8px 12px; padding: 2px 32px;
   font-family: 'Cinzel', 'Kanit', serif; font-weight: 800; font-size: 14px; color: #2a1a08; text-align: center;

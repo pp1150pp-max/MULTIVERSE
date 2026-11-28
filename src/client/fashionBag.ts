@@ -14,6 +14,7 @@ import { cosHiddenKey, isCosHidden } from './cosTune';
 import { orbItemsVersion } from '../shared/orbItems';
 import { isTouchMode } from './touch/device';
 import { imgUrl } from './img';
+import { scrollBody } from './ui/hudShared';
 import type { BagTab } from '../shared/bagTabs';
 
 /** Painted bag slots per page. */
@@ -341,6 +342,7 @@ export class FashionBag {
     };
     acts.append(btn);
     this.sheet.replaceChildren(head, top, acts);
+    scrollBody(this.sheet);
     this.sheet.classList.remove('hidden');
   }
 
