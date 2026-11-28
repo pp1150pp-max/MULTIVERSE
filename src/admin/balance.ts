@@ -43,6 +43,7 @@ import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { MOVE_GROUPS } from '../shared/moveTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
+import { SIM_PERF_FLAG_NAME, SIM_PERF_NUM_NAME, SIM_PERF_RANGE } from '../shared/simPerfTuning';
 import { COSMETICS } from '../shared/data/cosmetics';
 import { BAG_EXPAND_FLAG_NAME, BAG_EXPAND_NUMS, BAG_TAB_START } from '../shared/bagTabs';
 
@@ -1322,6 +1323,29 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- server load (src/shared/simPerfTuning.ts, owner 2026-11-28)
+  const perfCard = h('div', { class: 'card' });
+  const drawPerf = (): void => {
+    const sp = draft.simPerf;
+    const cs = code.simPerf;
+    const flag = (k: keyof typeof SIM_PERF_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cs[k] ? 'เปิด' : 'ปิด'}` },
+        h('input', { type: 'checkbox', checked: sp[k], onchange: (e: Event) => { sp[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${SIM_PERF_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof SIM_PERF_RANGE) =>
+      h('label', {}, `${SIM_PERF_NUM_NAME[k]} `, numBox(() => sp[k], (n) => { sp[k] = n; }, cs[k], SIM_PERF_RANGE[k][0], SIM_PERF_RANGE[k][1], 1, () => updateSummary()),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cs[k]}`));
+    perfCard.replaceChildren(
+      h('h2', {}, 'ภาระ server (ลดปิงตอนเปิดหลายห้อง)'),
+      h('div', { class: 'muted' },
+        'เช็คชนแบบตาราง: มอน/ผู้เล่นเช็คชนเฉพาะสิ่งกีดขวางและมอนที่อยู่ใกล้ แทนการไล่ทั้งแมพ ผลเหมือนเดิมทุกอย่าง ใช้ CPU น้อยลงมาก · ปิด = ไล่ทั้งแมพแบบเดิม · ' +
+        'มอนไกลผู้เล่นคิดช้าลง: มอนธรรมดาที่ยืน/เดินเล่นอยู่เฉย ๆ และไม่มีผู้เล่นในระยะที่ตั้ง คิดทุก N tick (เดินเล่นและฟื้นเลือดเท่าเดิมรวมแล้ว) ผู้เล่นไม่เห็นเพราะเกินระยะที่ส่งให้จอ (34 ม.) ' +
+        'โดนตี/มีคนเข้าใกล้ = คิดทุก tick ทันที ไม่รวมบอส มอนที่บอสเรียก มินิเกม นกแก้ว ถังดินปืน หนวดคราเคน (มอนท่าพิเศษชั้น 2 อื่น ๆ หลับได้) · ปิด = ทุกมอนคิดทุก tick · มีผลทันที'),
+      h('div', { class: 'row bal-line' }, flag('grid'), flag('doze')),
+      h('div', { class: 'row bal-line' }, num('dozeRadius'), num('dozeEvery')),
+    );
+  };
+
   // ---------------------------------------------------------- skill effects' extra layer (src/shared/fxLayerTuning.ts)
   const fxCard = h('div', { class: 'card' });
   // level-up effect (owner 2026-11-25, src/client/levelUpFx.ts); its preview canvas stays across redraws
@@ -1360,7 +1384,8 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         ...GFX_LEVELS.map((t, i) => h('option', { value: String(i), selected: a[k] === i }, t)).reverse()));
     const gfxOn = h('input', { type: 'checkbox', checked: a.gfxMenu, onchange: (e: Event) => { a.gfxMenu = (e.target as HTMLInputElement).checked; refresh(); } });
     const tabsOn = h('input', { type: 'checkbox', checked: a.settingsTabs, onchange: (e: Event) => { a.settingsTabs = (e.target as HTMLInputElement).checked; refresh(); } });
-    const enhSmoothOn = h('input', { type: 'checkbox', checked: a.enhAuraSmooth, onchange: (e: Event) => { a.enhAuraSmooth = (e.target as HTMLInputElement).checked; refresh(); } });
+    const keyHintOn = h('input', { type: 'checkbox', checked: a.menuKeyHints, onchange: (e: Event) => { a.menuKeyHints = (e.target as HTMLInputElement).checked; refresh(); } });
+    const enhSmoothOn =h('input', { type: 'checkbox', checked: a.enhAuraSmooth, onchange: (e: Event) => { a.enhAuraSmooth = (e.target as HTMLInputElement).checked; refresh(); } });
     const enhFrontOn = h('input', { type: 'checkbox', checked: a.enhOrbGlowFront, onchange: (e: Event) => { a.enhOrbGlowFront = (e.target as HTMLInputElement).checked; refresh(); } });
     const nearOn = h('input', { type: 'checkbox', checked: a.orbsNearBar, onchange: (e: Event) => { a.orbsNearBar = (e.target as HTMLInputElement).checked; refresh(); } });
     fxCard.replaceChildren(
@@ -1381,6 +1406,9 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('h3', {}, 'หน้าต่างตั้งค่าในเกม'),
       h('div', { class: 'row bal-line' }, flag(tabsOn, a.settingsTabs !== ca.settingsTabs, ' หน้าต่างตั้งค่าแบบแท็บ (ทั่วไป กราฟิก เสียง ปุ่ม)')),
       h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด) = เมนู → ตั้งค่า เป็นหน้าแท็บ ทุกค่าอยู่ที่เดียว · ปิด = กลับไปแบบเดิม: ปุ่มเรียงลงมา และหน้าต่างกราฟิก / เสียง / ตั้งค่าปุ่ม แยกกัน · ค่าที่ผู้เล่นตั้งไว้ใช้ร่วมกันทั้งสองแบบ · มีผลตอนผู้เล่นเปิดหน้าตั้งค่าครั้งถัดไป'),
+      h('h3', {}, 'ป้ายปุ่มลัดบนปุ่มเมนู'),
+      h('div', { class: 'row bal-line' }, flag(keyHintOn, a.menuKeyHints !== ca.menuKeyHints, ' แสดงตัวอักษรปุ่มลัดเล็ก ๆ ที่มุมล่างขวาของปุ่ม (แถวไอคอนมุมขวาบน หน้าต่างเมนู ปุ่มลัดลอย)')),
+      h('div', { class: 'muted' }, 'เปลี่ยนตามปุ่มที่ผู้เล่นตั้งเองในเมนู → ตั้งค่า → ปุ่ม · ปุ่มที่ไม่มีปุ่มลัด (หรือผู้เล่นลบปุ่มออก) ไม่มีป้าย · ซ่อนบนจอสัมผัส · มีผลทันที'),
       h('h3', {}, 'เมนูกราฟิกของผู้เล่น'),
       h('div', { class: 'row bal-line' }, flag(gfxOn, a.gfxMenu !== ca.gfxMenu, ' แสดงปุ่ม "กราฟิก" ในเมนูเกม'), gfxPick('gfxDefault', 'คุณภาพเริ่มต้น'), gfxPick('gfxMax', 'สูงสุดที่เลือกได้')),
       h('div', { class: 'row bal-line' }, num('gfxMid', 0.05), num('gfxLow', 0.05)),
@@ -1903,6 +1931,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawLang();
     drawAuto();
     drawPet();
+    drawPerf();
     drawTut();
     drawTalk();
     drawFx();
@@ -1964,7 +1993,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // Category buttons + search box (owner 2026-11-22). Cards are only hidden with CSS (`.cat-hide`), never removed.
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
-    { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard] },
+    { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard, perfCard] },
     { name: 'ไอเทม-ตีบวก', cards: [affixCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
