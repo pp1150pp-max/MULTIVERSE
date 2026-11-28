@@ -36,6 +36,11 @@ export interface HostPaneSpec {
   hint: (touch: boolean) => string;
   /** The width (px) the NPC window's layout was made for; a narrower panel zooms it down. */
   designW: number;
+  /** With the /admin switch `npcTalk.paneFit` on: the width (px) of its narrow layout (the CSS under `.nh-fit`); the
+   *  window is zoomed to the panel both ways, so its text grows with the talk window like the shop's. */
+  fitW?: number;
+  /** In that layout it also shrinks to the panel's height when it would not fit (it never scrolls: the blacksmith). */
+  fitH?: boolean;
   /** The NPC window fills the panel's height too (it scrolls inside itself, not the panel): the cash shop's new layout. */
   fill?(): boolean;
   /** `index` = its bag slot, or its place in EQUIP_SLOTS on the worn tab. */
@@ -125,6 +130,7 @@ export class NpcHostPane {
     if (host && this.home) {
       host.style.zoom = '';
       host.style.height = '';
+      host.style.width = '';
       this.home.parent.insertBefore(host, this.home.next);
     }
     this.home = null;
@@ -151,7 +157,17 @@ export class NpcHostPane {
     const w = this.box.clientWidth;
     const host = document.getElementById(this.spec.hostId);
     if (w > 0 && host) {
-      const zn = Math.min(1, w / this.spec.designW);
+      const fit = !!this.spec.fitW && currentBalance().npcTalk.paneFit;
+      this.root.classList.toggle('nh-fit', fit);
+      let zn = fit ? w / this.spec.fitW! : Math.min(1, w / this.spec.designW);
+      // Laid out at its own width, so its height (in its own px) is the same at any zoom and the fit below does not swing.
+      const wid = fit ? `${this.spec.fitW}px` : '';
+      if (host.style.width !== wid) host.style.width = wid;
+      if (fit && this.spec.fitH) {
+        const was = Number(host.style.zoom) || 1;
+        const natural = host.getBoundingClientRect().height / was;
+        if (natural > 0) zn = Math.min(zn, Math.floor((this.box.clientHeight / natural) * 1000) / 1000);
+      }
       const z = String(zn);
       if (host.style.zoom !== z) host.style.zoom = z;
       // Zoom scales its lengths too: the panel's height ÷ zoom shows as the panel's height.

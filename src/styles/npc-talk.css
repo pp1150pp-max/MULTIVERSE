@@ -317,6 +317,25 @@
 #npc-talk:has(#cash-win.peek) { display: none; }
 /* The Seeker's quests: "ฟังเรื่องราว" is already an answer of the talk window. */
 #npc-talk .nh-box > #quest-win .quest-story { display: none; }
+/* Made for the narrow left panel (owner 2026-11-29, /admin switch npcTalk.paneFit; npcHostPane.ts zooms it to the panel
+   from its fitW, both ways, so its text grows with the talk window like the shop's). The blacksmith: the menu becomes a
+   row of tabs on top, the slot with the menu's note and the odds link under it on the left, the item's info on the right,
+   the buttons last. A very long item shrinks it to the panel's height (fitH: the blacksmith never scrolls). Only inside the talk window: the blacksmith's own window keeps its layout. */
+#npc-talk .nh-fit .nh-box > .panel { margin: 0 auto; }
+#npc-talk .nh-fit #forge-body { grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: auto auto auto 1fr; gap: 6px; min-height: 0; }
+#npc-talk .nh-fit #forge-menu { display: contents; }
+#npc-talk .nh-fit #forge-menu [data-mode] { grid-row: 1; grid-column: span 2; padding: 6px 2px; }
+#npc-talk .nh-fit #forge-stage { grid-row: 2; grid-column: 1 / span 4; min-height: 190px; }
+#npc-talk .nh-fit #forge-desc { grid-row: 3; grid-column: 1 / span 4; margin: 0; }
+#npc-talk .nh-fit #forge .forge-link { grid-row: 4; grid-column: 1 / span 4; margin: 0; align-self: end; }
+#npc-talk .nh-fit #forge-info { grid-row: 2 / span 3; grid-column: 5 / span 6; }
+#npc-talk .nh-fit #forge-actions { margin-top: 8px; gap: 10px; }
+#npc-talk .nh-fit #forge-foot { margin-top: 6px; }
+/* The market: the category column becomes wrapped rows of chips over the search and the list. */
+#npc-talk .nh-fit .mkt-buy { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#npc-talk .nh-fit .mkt-cats { flex-direction: row; flex-wrap: wrap; gap: 3px; }
+#npc-talk .nh-fit #market .mkt-cat { gap: 4px; padding: 1px 7px 1px 4px; }
+#npc-talk .nh-fit .mkt-cat-ic, #npc-talk .nh-fit .mkt-cat-ic .gi { width: 18px; height: 18px; }
 #npc-talk .cell.nh-on { outline: 2px solid #ffd86a; outline-offset: 1px; }
 
 /* While shopping in the talk window, tooltips and the HUD's own prompts go above it. */
