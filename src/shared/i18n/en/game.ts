@@ -205,7 +205,7 @@ export const EN_GAME: Record<string, string> = {
   'เหลือ {0} · หายเมื่อตาย': '{0} left · ends on death',
   '{0} นาที {1} วิ': '{0} min {1} s',
   'ปิด Auto Play ก่อน — หีบสมบัติและศาลเจ้าใช้ได้เฉพาะตอนเล่นเอง': 'Turn Auto Play off first — chests and shrines only work when you play by hand',
-  'หีบนี้ถูกเปิดไปแล้ว — กลับมาใน {0}': 'This chest has been opened — back in {0}',
+  'หีบนี้ถูกเปิดไปแล้ว — หีบใบใหม่เกิดใน {0}': 'This chest has been opened — a new one appears in {0}',
   'หยุดเปิดหีบ ({0})': 'Stopped opening the chest ({0})',
   'เปิด Auto Play': 'Auto Play on',
   'มีคนเปิดหีบนี้ไปก่อนแล้ว': 'Someone opened this chest first',
@@ -221,7 +221,7 @@ export const EN_GAME: Record<string, string> = {
   '{0} G + ของ {1} ชิ้น{2}': '{0} G + {1} items{2}',
   'ส้ม {0}': 'orange {0}',
   'ม่วง {0}': 'purple {0}',
-  'เปิดหีบสมบัติได้ {0} — ตกรอบหีบ เก็บได้เฉพาะคุณ (หีบนี้กลับมาใน {1})': 'Opened a treasure chest: {0} — on the ground round it, only you can pick them up (this chest is back in {1})',
+  'เปิดหีบสมบัติได้ {0} — ตกรอบหีบ เก็บได้เฉพาะคุณ (หีบใบใหม่เกิดใน {1})': 'Opened a treasure chest: {0} — on the ground round it, only you can pick them up (a new chest appears in {1})',
   'ของในหีบ: {0}': 'In the chest: {0}',
   // The Kraken (sim/kraken.ts, owner 2026-11-27).
   'คราเคนโกรธจัด!': 'The Kraken is enraged!',

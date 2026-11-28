@@ -159,7 +159,7 @@ export function pinTool(): Tool {
         const id = freshId(ed.map.chests ?? [], 'c');
         ed.exec('เพิ่มหีบสมบัติ', { chests: [...(ed.map.chests ?? []), { id, x, z }] });
         ed.select([`chest:${id}`]);
-      }, 'เพิ่มหีบ 1 ใบ (เปิดสุ่มจุดอยู่ = จำนวนหมุดคือจำนวนหีบ ตำแหน่งหมุดใช้เมื่อปิดสุ่มจุด · ค่าอื่นอยู่ในการ์ด "หีบสมบัติ + ศาลเจ้า" ด้านล่าง)') : null;
+      }, 'เพิ่มหมุดหีบ 1 จุด (จำนวนหีบที่มีพร้อมกันตั้งที่ "หีบสูงสุดต่อแมพ" ไม่เกินจำนวนหมุด · ตำแหน่งหมุดใช้เมื่อปิดสุ่มจุด · ค่าอยู่ในการ์ด "หีบสมบัติ + ศาลเจ้า" ด้านล่าง)') : null;
       const addShrine = SHRINE_MAP_IDS.includes(ed.map.id) ? btn('＋ เพิ่มศาลเจ้า', () => {
         const [x, z] = gridSnap(ed, ed.view.cx, ed.view.cz, false);
         const id = freshId(ed.map.shrines ?? [], 's');

@@ -1044,36 +1044,75 @@ export class Sim {
   /** The clock chestGone counts in (seconds). The server sets a wall clock; alone (tests) it is this Sim's time. */
   chestClock: () => number = () => this.time;
   /**
-   * Where each chest stands while spots are random: chest id → the spot rolled and whether it was opened there (the next time it
-   * is here it comes up somewhere else). Kept by the server's channels like chestGone.
+   * The chests in play (chestsInPlay): chest (pin) id → the spot rolled for it and whether it was opened there. An opened one
+   * stays listed until the next chest takes its place. Kept by the server's channels like chestGone.
    */
   chestSpots: Map<string, ChestPlace> = new Map();
   /** Called when chestGone or a spot changes: the server's channels save both, so a restart keeps them. */
   chestChanged: () => void = () => {};
 
-  /** This map's chests where they stand now, and its shrines (none where the switch is off). */
+  /**
+   * This map's chests in play, where they stand (chestHere says whether one is standing or opened and waited for), and its
+   * shrines (none where the switch is off). With random spots off each stands at its pin.
+   */
   get chests(): readonly MapChest[] {
-    const cfg = currentBalance().treasure;
-    if (!cfg.chests) return [];
-    const list = this.zone.chests ?? [];
-    return cfg.randomSpots ? list.map((c) => this.chestPlace(c)) : list;
+    return currentBalance().treasure.chests ? this.chestsInPlay() : [];
   }
   /**
-   * Chest `c`'s spot (src/shared/chestSpots.ts). A new one is rolled only when it has none, it is back after being opened, or a
-   * chest may no longer stand where it was (the layout changed there). Otherwise it stays, also when the layout is rebuilt or
-   * published again and across a server restart (owner 2026-11-28).
+   * At most TreasureConfig.maxPerMap chests (owner 2026-11-29: one a map), never more than the map has pins. An opened one holds
+   * its place until its time is up; then the next chest takes a pin drawn at random (another one if there is one) and a new
+   * spot. More than the limit (saved before there was one, or the number lowered): those standing stay, then those back
+   * soonest, and the rest are forgotten.
    */
-  private chestPlace(c: MapChest): MapChest {
+  private chestsInPlay(): MapChest[] {
+    const cfg = currentBalance().treasure;
+    const pins = this.zone.chests ?? [];
+    const max = Math.min(cfg.maxPerMap, pins.length);
+    // Opened and due: its place is free, and the next one keeps away from where it stood.
+    const left = new Map<string, Spot>();
+    for (const [id, s] of this.chestSpots) {
+      if (!s.opened || !this.chestHere(id)) continue;
+      left.set(id, s);
+      this.chestSpots.delete(id);
+      this.chestGone.delete(id);
+    }
+    const held = pins.filter((c) => this.chestSpots.has(c.id) || !this.chestHere(c.id))
+      .sort((a, b) => this.chestBackIn(a.id) - this.chestBackIn(b.id));
+    const over = held.splice(max);
+    for (const c of over) {
+      this.chestSpots.delete(c.id);
+      this.chestGone.delete(c.id);
+    }
+    while (held.length < max) {
+      const free = pins.filter((c) => !held.includes(c));
+      const other = free.filter((c) => !left.has(c.id));
+      const from = other.length ? other : free;
+      held.push(from[Math.floor(Math.random() * from.length)]);
+    }
+    // Spots are rolled with random spots off too, so a chest has its own to go back to when they are switched on.
+    const out = pins.filter((c) => held.includes(c)).map((c) => {
+      const at = this.chestPlace(c, [...left.values()]);
+      return cfg.randomSpots ? at : c;
+    });
+    if (over.length || left.size) this.chestChanged();
+    return out;
+  }
+  /**
+   * Chest `c`'s spot (src/shared/chestSpots.ts). A new one is rolled only when it has none or a chest may no longer stand where
+   * it was (the layout changed there). Otherwise it stays, also when the layout is rebuilt or published again and across a
+   * server restart (owner 2026-11-28). `left` = where chests opened here stood, kept away from like the others.
+   */
+  private chestPlace(c: MapChest, left: readonly Spot[]): MapChest {
     let s = this.chestSpots.get(c.id);
     const ground = chestGround(this.zone, this.terrain);
     const stale = !!s && s.ground !== ground && !ground.some((g) => g.x === s!.x && g.z === s!.z);
     if (s && !stale) s.ground = ground;
-    if (!s || stale || (s.opened && this.chestHere(c.id))) {
+    if (!s || stale) {
       // Apart from the map's other chests standing now, and from where this one was last.
       const ids = new Set(this.zone.chests?.map((x) => x.id));
-      const taken = [...this.chestSpots].filter(([id, o]) => ids.has(id) && (id === c.id || !o.opened)).map(([, o]) => o);
+      const taken = [...left, ...[...this.chestSpots].filter(([id, o]) => ids.has(id) && (id === c.id || !o.opened)).map(([, o]) => o)];
       const at = pickChestSpot(this.zone, this.terrain, currentBalance().treasure, taken, Math.random) ?? c;
-      this.chestSpots.set(c.id, (s = { x: at.x, z: at.z, ground, opened: false }));
+      this.chestSpots.set(c.id, (s = { x: at.x, z: at.z, ground, opened: !this.chestHere(c.id) }));
       this.chestChanged();
     }
     return { id: c.id, x: s.x, z: s.z };
@@ -1123,7 +1162,7 @@ export class Sim {
     }
     if (Math.hypot(p.x - c.x, p.z - c.z) > cfg.range + 0.3) return false;
     if (!this.chestHere(id)) {
-      this.text(p.x, p.topY, p.z, `หีบนี้ถูกเปิดไปแล้ว — กลับมาใน ${fmtWait(this.chestBackIn(id))}`, 'info', 1.4, p.id);
+      this.text(p.x, p.topY, p.z, `หีบนี้ถูกเปิดไปแล้ว — หีบใบใหม่เกิดใน ${fmtWait(this.chestBackIn(id))}`, 'info', 1.4, p.id);
       return false;
     }
     if (cfg.openSec <= 0) return this.openChest(p, c);
@@ -1161,10 +1200,10 @@ export class Sim {
     this.openChest(p, c);
   }
 
-  /** Opens chest `c` for `p`: gold, one row of the table (into the bag, or on the ground for them alone when it doesn't fit), gone for chestRespawn s. */
+  /** Opens chest `c` for `p`: gold, and pieces on the ground for them alone; the next chest comes chestRespawn s later. */
   openChest(p: Player, c: MapChest, r: Rng = Math.random): boolean {
     const cfg = currentBalance().treasure;
-    // Where it stands now (the pieces fall round it); the next time it comes up somewhere else.
+    // Where it stands now (the pieces fall round it); the next chest comes up somewhere else.
     const at = this.chests.find((x) => x.id === c.id) ?? c;
     this.chestGone.set(c.id, this.chestClock() + cfg.chestRespawn);
     const place = this.chestSpots.get(c.id);
@@ -1193,7 +1232,7 @@ export class Sim {
     const summary = `${gold.toLocaleString()} G + ของ ${got.length} ชิ้น${rare ? ` (${rare})` : ''}`;
     this.fx('burst', at.x, 0.8, at.z, '#ffd24a', 26, 4);
     this.text(p.x, p.topY, p.z, `📦 ${summary}`, 'lvl', 1.6, p.id);
-    this.log(`เปิดหีบสมบัติได้ ${summary} — ตกรอบหีบ เก็บได้เฉพาะคุณ (หีบนี้กลับมาใน ${fmtWait(cfg.chestRespawn)})`, best?.color ?? '#f2c230', p.id);
+    this.log(`เปิดหีบสมบัติได้ ${summary} — ตกรอบหีบ เก็บได้เฉพาะคุณ (หีบใบใหม่เกิดใน ${fmtWait(cfg.chestRespawn)})`, best?.color ?? '#f2c230', p.id);
     if (got.length) this.log(`ของในหีบ: ${got.map((g) => g.text).join(', ')}`, best?.color ?? '#f2c230', p.id);
     this.afterChange(p);
     this.events.push({ t: 'save', to: p.id });
