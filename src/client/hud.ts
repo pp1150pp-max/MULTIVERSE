@@ -156,8 +156,22 @@ export class Hud {
   private lastWhisperFrom = '';
   /** Who you whispered with last, either way (plain text in the whisper tab goes to them). */
   private whisperWith = '';
+  /** The element whose mouse handler showed the tooltip (placeTip). Leaving it hides the tip, see the constructor. */
+  private tipAnchor: Element | null = null;
 
   constructor(private readonly g: Game) {
+    // The tooltip goes away whenever the mouse is no longer over what showed it. Each window hides it on its own
+    // too, but a fast flick skips those: a cell with only a mousemove handler and no mouseleave (the shop pane's
+    // bag), or a grid redrawn under the mouse so its cells never get their leave event.
+    document.addEventListener('mousemove', (e) => {
+      const a = this.tipAnchor;
+      if (!a) return;
+      if (!a.isConnected || !(e.target instanceof Node) || !a.contains(e.target)) {
+        this.tipAnchor = null;
+        this.hideTip();
+      }
+    }, true);
+    document.documentElement.addEventListener('mouseleave', () => this.hideTip());
     // The skill-buff icons over the skill bar (owner 2026-11-19): point at one for that skill's details and time left.
     const barBuffs = $('bar-buffs');
     const buffTip = (e: MouseEvent) => {
@@ -1763,6 +1777,9 @@ export class Hud {
       return;
     }
     tip.classList.remove('hidden');
+    // Not for a made-up event (no currentTarget) or a listener on the window/document: those keep the old rules.
+    const at = e.currentTarget;
+    this.tipAnchor = at instanceof Element && at !== document.documentElement && at !== document.body ? at : null;
     const x = Math.min(e.clientX + 16, window.innerWidth - tip.offsetWidth - 8);
     const y = Math.min(e.clientY + 16, window.innerHeight - tip.offsetHeight - 8);
     tip.style.left = `${x}px`;
@@ -1770,6 +1787,7 @@ export class Hud {
   }
 
   hideTip(): void {
+    this.tipAnchor = null;
     $('tooltip').classList.add('hidden');
   }
 
