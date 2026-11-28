@@ -12,6 +12,9 @@
 //   hub     everyone in the town (nexus_city) walking around: no channels, everyone sees everyone
 //   one     everyone in the first farm map (the server opens a CH per 20 players by itself)
 //   spread  round robin over the four farm maps (+ --hub share of them stay in town)
+//   mix     every map: 20% in town, 40% over the four floor-1 farm maps, 40% over the four floor-2 ones; farm bots
+//           by turns Auto / Auto / fight / fight / walk, town bots stand or walk; --ch-split N sends every Nth bot of a
+//           map to CH 2 (0 = the server places everyone, as for real players)
 // --auto 0..1  share of the farm bots with Auto Play on (the rest fight by hand)
 // --prof       runs the server with --cpu-prof (a .cpuprofile lands in --out's folder)
 // --out file   writes the results as JSON as well
@@ -33,12 +36,16 @@ import type { PerfReport } from '../server/perf';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const FARMS = ['emerald_forest', 'misty_marsh', 'frost_reach', 'ashen_isle'];
-const FARM_LEVEL: Record<string, number> = { emerald_forest: 10, misty_marsh: 20, frost_reach: 30, ashen_isle: 40 };
+const FARM_LEVEL: Record<string, number> = { emerald_forest: 10, misty_marsh: 20, frost_reach: 30, ashen_isle: 40, shipwreck_beach: 45, smugglers_cove: 55, ghost_ship_graveyard: 65, kraken_maelstrom: 75 };
+const FARMS2 = ['shipwreck_beach', 'smugglers_cove', 'ghost_ship_graveyard', 'kraken_maelstrom'];
+/** mix: where the nth bot goes, ten at a time (2 in town, 4 on floor 1, 4 on floor 2). */
+const MIX = ['nexus_city', FARMS[0], FARMS2[0], FARMS[1], FARMS2[1], 'nexus_city', FARMS[2], FARMS2[2], FARMS[3], FARMS2[3]];
+type Mode = 'idle' | 'walk' | 'fight' | 'auto';
 const CLASSES = ['sword', 'mage', 'gunslinger'] as const;
 const RANGE: Record<string, number> = { sword: 1.8, mage: 8, gunslinger: 8.5 };
 
 /** One bot as the orchestrator hands it to a worker. */
-interface BotSpec { n: number; token: string; charId: number; cls: string; zone: string; auto: boolean }
+interface BotSpec { n: number; token: string; charId: number; cls: string; zone: string; auto: boolean; mode?: Mode; ch?: number }
 /** Worker → orchestrator. */
 type FromWorker =
   | { t: 'joined'; n: number }
@@ -160,7 +167,20 @@ if (process.argv.includes('--worker')) {
       let aim = { x: this.x + 1, z: this.z };
       let basic = false;
       const skills: string[] = [];
-      if (this.zone === 'nexus_city') {
+      const walkHere = (): void => {
+        if (now > this.wander.until) {
+          const tx = this.x + (Math.random() - 0.5) * 20;
+          const tz = this.z + (Math.random() - 0.5) * 20;
+          this.wander = { x: tx, z: tz, until: now + 3000 + Math.random() * 5000 };
+        }
+        const dx = this.wander.x - this.x;
+        const dz = this.wander.z - this.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1) move = { x: dx / d, z: dz / d };
+      };
+      if (this.zone === 'nexus_city' && this.spec.mode === 'idle') {
+        // Standing in town (AFK at the market).
+      } else if (this.zone === 'nexus_city') {
         // Stroll around the town square.
         if (now > this.wander.until) {
           const tx = (Math.random() - 0.5) * 30;
@@ -175,6 +195,8 @@ if (process.argv.includes('--worker')) {
         // Out of the camp (the safe spot by the portal) towards the middle of the map.
         const d = Math.hypot(this.x, this.z) || 1;
         move = { x: -this.x / d, z: -this.z / d };
+      } else if (this.spec.mode === 'walk' || this.spec.mode === 'idle') {
+        if (this.spec.mode === 'walk') walkHere();
       } else if (this.spec.auto) {
         if (!this.autoSent) {
           this.autoSent = true;
@@ -272,6 +294,7 @@ async function main(): Promise<void> {
   const nWorkers = Number(arg('workers', '4'));
   const perfMs = Number(arg('perf-ms', '5000'));
   const out = arg('out', '');
+  const chSplit = Number(arg('ch-split', '0'));
   const prof = process.argv.includes('--prof');
 
   const dir = mkdtempSync(join(tmpdir(), 'multiverse-load-'));
@@ -320,8 +343,8 @@ async function main(): Promise<void> {
   let joined = 0;
   let warpFails = 0;
   const warp = async (b: BotSpec) => {
-    if (b.zone === 'nexus_city') return;
-    const r = await api('POST', `/admin/characters/${b.charId}/teleport`, { zone: b.zone }, ownerTok);
+    if (b.zone === 'nexus_city' && !b.ch) return;
+    const r = await api('POST', `/admin/characters/${b.charId}/teleport`, { zone: b.zone, ...(b.ch ? { ch: b.ch } : {}) }, ownerTok);
     if (r.status !== 200 && warpFails++ < 5) console.log(`  ! warp Bot${b.n} → ${b.zone}: ${r.status} ${JSON.stringify(r.data)}`);
   };
   for (let w = 0; w < nWorkers; w++) {
@@ -344,6 +367,7 @@ async function main(): Promise<void> {
   const zoneFor = (n: number): string => {
     if (scenario === 'hub') return 'nexus_city';
     if (scenario === 'one') return FARMS[0];
+    if (scenario === 'mix') return MIX[n % MIX.length];
     // Spread evenly: --hub 0.2 = every fifth bot stays in town, the rest go round the four farm maps.
     const hubBefore = Math.floor(n * hubShare);
     if (Math.floor((n + 1) * hubShare) > hubBefore) return 'nexus_city';
@@ -351,7 +375,7 @@ async function main(): Promise<void> {
   };
 
   const results: any[] = [];
-  console.log(`scenario ${scenario}, auto ${autoShare * 100}%${hubShare ? `, hub ${hubShare * 100}%` : ''}, hold ${hold} s, ${nWorkers} bot workers, server port ${PORT}`);
+  console.log(`scenario ${scenario}${chSplit ? `, every ${chSplit}th bot of a map in CH 2` : ''}, auto ${autoShare * 100}%${hubShare ? `, hub ${hubShare * 100}%` : ''}, hold ${hold} s, ${nWorkers} bot workers, server port ${PORT}`);
   // A step with 0 bots first: the idle server (Windows timers jitter on their own).
   for (const target of [0, ...steps]) {
     const t0 = performance.now();
@@ -368,6 +392,14 @@ async function main(): Promise<void> {
       const farmIdx = specs.filter((s) => s.zone !== 'nexus_city').length;
       const auto = zone !== 'nexus_city' && Math.floor((farmIdx + 1) * autoShare) > Math.floor(farmIdx * autoShare);
       const spec: BotSpec = { n, token: g.data.token, charId, cls, zone, auto };
+      if (scenario === 'mix') {
+        // The kth bot of its map: farm Auto/Auto/fight/fight/walk, town stand/walk; every chSplit-th one to CH 2.
+        const k = specs.filter((s) => s.zone === zone).length;
+        const town = zone === 'nexus_city';
+        spec.mode = town ? (k % 2 ? 'walk' : 'idle') : (['auto', 'auto', 'fight', 'fight', 'walk'] as const)[k % 5];
+        spec.auto = spec.mode === 'auto';
+        if (chSplit > 0 && k % chSplit === chSplit - 1) spec.ch = 2;
+      }
       specs.push(spec);
       workers[n % nWorkers].send({ t: 'add', spec });
       await sleep(150); // ~6 joins a second
