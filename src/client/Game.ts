@@ -317,7 +317,7 @@ export class Game {
         this.camTarget.dot(ax.set(1, 0, 0).applyQuaternion(this.camera.quaternion)),
         this.camTarget.dot(ax.set(0, 1, 0).applyQuaternion(this.camera.quaternion)),
       );
-      this.postFx.draw(this.renderer, this.zone, dt, (this.camTarget.x - this.camTarget.z) * S, this.postGround, this.viewSize);
+      this.postFx.draw(this.renderer, this.zone, dt, this.postGround, this.viewSize);
     }
     if (this.frames < 3) {
       this.frames++;

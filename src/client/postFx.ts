@@ -3,10 +3,12 @@
 // game already draws changes colour). Low: one sheet blended over the screen. High: noise streaks in the shafts, and
 // where a map changes colour strength or brightness the screen is copied and redrawn. Off: nothing here touches the
 // renderer. The screen holds sRGB values and these shaders work on them as they are: no colorspace_fragment.
-// One sun (owner 2026-11-29): `shaftAngle` places it; the shafts slant from it and are brightest on its side. The floor's
-// colour stays still: the tone never swings and the fire flicker is off in code.
-// The light moves (owner 2026-11-28): the shafts sway (and shimmer on high) and breathe, fire light flickers, and
-// on high cloud shadows drift over the ground. All of it is a few uniforms a frame plus, for the clouds, one noise read.
+// One sun, light in the map (owner 2026-11-29): `shaftAngle` places the sun; its shafts fall through the gaps of one
+// cloud layer fixed to the ground (the same noise the cloud shadows use), streaming away from the sun and lighting
+// patches of ground where they land. They stay put in the map while the player walks and drift with the clouds. The
+// floor's own colour stays still: the tone never swings and the fire flicker is off in code.
+// The light moves (owner 2026-11-28): the shafts breathe, rock a little around the sun and shimmer on high, fire light
+// flickers, and on high cloud shadows drift over the ground.
 import * as THREE from 'three';
 import { currentBalance } from '../shared/balance';
 import { postLook, sceneGradeOf } from '../shared/sceneGrade';
@@ -14,34 +16,34 @@ import type { ZoneDef } from '../shared/data/zones';
 import { gfxPost } from './gfxPrefs';
 import { frac, noiseTexture } from './waterFx';
 
-/**
- * The sun shafts: where each crosses the screen (-1 … 1 of the way to its far corners), its half width (screen heights),
- * the seconds it takes to brighten and dim, and where in that it starts.
- */
-const BANDS = [
-  { at: -0.72, half: 0.1, period: 7.5, phase: 0 },
-  { at: -0.28, half: 0.055, period: 9.4, phase: 2.1 },
-  { at: 0.18, half: 0.135, period: 8.2, phase: 4.4 },
-  { at: 0.68, half: 0.07, period: 6.4, phase: 1.2 },
-];
 /** The shafts' light is the map's tone lifted toward this warm white (0 = the tone itself). */
 const WARM_WHITE = [1, 0.95, 0.8];
 const WARM_SHARE = 0.4;
+/** How long a shaft is at ×1 `shaftLen` (noise tiles; about 0.8 of a screen height at the usual zoom). */
+const RAY_LEN = 0.28;
+/** Samples along a shaft: low, high. */
+const RAY_STEPS_LOW = 4;
+const RAY_STEPS_HIGH = 7;
+/** The shafts' opacity is the clear sky they gather × this, so a shaft under a wide gap reaches the map's peak. */
+const RAY_GAIN = 1.6;
+/** The ground patch where a shaft lands, as a share of the shaft's own opacity at ×1 `shaftPool`. */
+const POOL_SHARE = 0.45;
+/** Seconds a whole breath of the shafts takes, and how deep it goes. */
+const BREATH_PERIOD = 8;
+const BREATH_DEPTH = 0.3;
 
 // The light moving (owner 2026-11-28), each at ×1 strength and speed:
-/** Extra side to side slide of a shaft (screen heights), its period (seconds, one per shaft), and the slant's rock (degrees, period). */
-const SWAY_SLIDE = 0.05;
-const SWAY_PERIODS = [13, 17, 11, 15];
+/** The sun's rock around `shaftAngle` (degrees, period). */
 const SWAY_LEAN = 2;
 const SWAY_LEAN_PERIOD = 23;
-/** Shimmer: how fast the streaks run along the shafts (noise tiles a second) and how much each shaft flutters. */
+/** Shimmer: how fast the streaks run along the shafts (noise tiles a second) and how much the shafts flutter. */
 const SHIMMER_RUN = 0.04;
 const SHIMMER_FLUTTER = 0.1;
-/** The tone's slow swing: seconds per swing. */
+/** The shafts' slow swing in brightness (`lmTone`): seconds per swing. */
 const TONE_PERIOD = 40;
 /**
- * Cloud shadows: noise tiles per screen height at the usual zoom of CLOUD_VIEW world units (bigger = smaller clouds),
- * and their drift (screen heights a second).
+ * The cloud layer (shadows and the gaps the light falls through): noise tiles per screen height at the usual zoom of
+ * CLOUD_VIEW world units (bigger = smaller clouds), and their drift (screen heights a second).
  */
 const CLOUD_SCALE = 0.35;
 const CLOUD_VIEW = 17;
@@ -60,10 +62,9 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   uniform vec3 uTint, uShaftColor;
   uniform float uTintK, uVignette, uAspect, uStreak, uRead, uSaturation, uBrightness;
-  uniform vec2 uAcross, uStreakShift, uCloudAt;
-  uniform float uCloud, uFlicker, uCloudSpan, uAlongReach;
+  uniform vec2 uSun, uStreakShift, uCloudAt;
+  uniform float uCloud, uFlicker, uCloudSpan, uShaft, uPool, uRayLen, uRaySteps;
   uniform vec3 uFlame;
-  uniform vec3 uBands[${BANDS.length}];  // centre, half width, opacity
   uniform sampler2D uNoise, uScreen;
   varying vec2 vUv;
 
@@ -73,6 +74,11 @@ const FRAG = /* glsl */ `
     acc = vec4(colour * a + acc.rgb * (1.0 - a), a + acc.a * (1.0 - a));
   }
 
+  // 1 where the cloud layer is open sky, 0 under cloud.
+  float clearSky(vec2 q) {
+    return 1.0 - smoothstep(0.3, 0.45, texture2D(uNoise, q).g);
+  }
+
   void main() {
     vec4 acc = vec4(0.0);
     over(acc, uTint, uTintK);
@@ -80,26 +86,33 @@ const FRAG = /* glsl */ `
     if (uFlicker > 0.0) over(acc, uFlame, uFlicker);
 
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-    // Cloud shadows: soft patches of the noise, fixed to the ground (uCloudAt follows the camera) and blown with the wind.
+    // The cloud layer, fixed to the ground (uCloudAt follows the camera) and blown with the wind.
+    vec2 q = p * uCloudSpan + uCloudAt;
+    // Cloud shadows: soft patches where the layer is thick.
     if (uCloud > 0.0) {
-      float c = texture2D(uNoise, p * uCloudSpan + uCloudAt).g;
+      float c = texture2D(uNoise, q).g;
       over(acc, vec3(0.06, 0.08, 0.14), smoothstep(0.5, 0.75, c) * uCloud);
     }
-    float across = dot(p, uAcross);
-    // Toward the sun: the shafts run along this line.
-    float along = dot(p, vec2(-uAcross.y, uAcross.x));
-    float clear = 1.0;
-    for (int i = 0; i < ${BANDS.length}; i++) {
-      vec3 b = uBands[i];
-      clear *= 1.0 - (1.0 - smoothstep(b.y * 0.55, b.y, abs(across - b.x))) * b.z;
+
+    if (uShaft > 0.0) {
+      // The light reaching this spot came through the cloud layer somewhere toward the sun: gather the open sky along
+      // that line, so each gap streams a shaft away from the sun. The patch it lights on the ground is the gap right
+      // above (a little toward the sun, as the light slants).
+      float sky = 0.0;
+      for (int i = 1; i <= ${RAY_STEPS_HIGH}; i++) {
+        if (float(i) > uRaySteps) break;
+        sky += clearSky(q + uSun * uRayLen * float(i) / uRaySteps);
+      }
+      float shaft = clamp(sky / uRaySteps * ${RAY_GAIN.toFixed(2)}, 0.0, 1.0);
+      if (uStreak > 0.5) {
+        vec2 across = vec2(uSun.y, -uSun.x);
+        float n = texture2D(uNoise, vec2(dot(q, across) * 9.0, dot(q, uSun) * 0.8) + uStreakShift).r;
+        shaft *= 0.6 + n * 0.8;
+      }
+      over(acc, uShaftColor, clamp(shaft * uShaft, 0.0, 0.5));
+      float pool = clearSky(q + uSun * uRayLen * 0.12);
+      over(acc, uShaftColor, pool * uShaft * uPool);
     }
-    // Strongest on the sun's side of the screen, the one place all the light comes from.
-    float shaft = (1.0 - clear) * mix(0.35, 1.0, clamp(along / uAlongReach * 0.5 + 0.5, 0.0, 1.0));
-    if (uStreak > 0.5) {
-      float n = texture2D(uNoise, vec2(across * 2.3, along * 0.2) + uStreakShift).r;
-      shaft *= 0.55 + n * 0.9;
-    }
-    over(acc, uShaftColor, shaft);
 
     // 1 in the corners, nothing over the middle of the screen.
     float r = length(vUv - 0.5) * 1.41421356;
@@ -126,10 +139,10 @@ export class PostFx {
     uTint: { value: new THREE.Vector3() }, uShaftColor: { value: new THREE.Vector3() },
     uTintK: { value: 0 }, uVignette: { value: 0 }, uAspect: { value: 1 }, uStreak: { value: 0 },
     uRead: { value: 0 }, uSaturation: { value: 1 }, uBrightness: { value: 1 },
-    uAcross: { value: new THREE.Vector2(1, 0) }, uStreakShift: { value: new THREE.Vector2() },
-    uCloudAt: { value: new THREE.Vector2() }, uCloud: { value: 0 }, uFlicker: { value: 0 }, uCloudSpan: { value: CLOUD_SCALE }, uAlongReach: { value: 0.5 },
+    uSun: { value: new THREE.Vector2(0, 1) }, uStreakShift: { value: new THREE.Vector2() },
+    uCloudAt: { value: new THREE.Vector2() }, uCloud: { value: 0 }, uFlicker: { value: 0 }, uCloudSpan: { value: CLOUD_SCALE },
+    uShaft: { value: 0 }, uPool: { value: POOL_SHARE }, uRayLen: { value: RAY_LEN }, uRaySteps: { value: RAY_STEPS_LOW },
     uFlame: { value: new THREE.Vector3(FLAME[0], FLAME[1], FLAME[2]) },
-    uBands: { value: BANDS.map(() => new THREE.Vector3()) },
     uNoise: { value: noiseTexture() }, uScreen: { value: null as THREE.Texture | null },
   };
   // One material for both levels, so changing level never builds a shader.
@@ -166,11 +179,10 @@ export class PostFx {
 
   /**
    * Draws the layer over the frame just rendered. Everything is read each frame, so the player's setting and /admin
-   * apply at once. `walk`: how far the camera has gone to the screen's right (world units). `ground`: where the camera
-   * looks, along the screen's right and up (world units), and `view`: the screen's height in world units (zoom), so the
-   * cloud shadows stay fixed to the ground at any zoom.
+   * apply at once. `ground`: where the camera looks, along the screen's right and up (world units), and `view`: the
+   * screen's height in world units (zoom), so the cloud layer and the light through it stay fixed to the ground at any zoom.
    */
-  draw(renderer: THREE.WebGLRenderer, zone: ZoneDef, dt: number, walk: number, ground: THREE.Vector2, view: number): void {
+  draw(renderer: THREE.WebGLRenderer, zone: ZoneDef, dt: number, ground: THREE.Vector2, view: number): void {
     const level = gfxPost();
     const balance = currentBalance();
     const cfg = balance.fxLayer;
@@ -196,9 +208,10 @@ export class PostFx {
     const flick = 0.5 + 0.25 * Math.sin(f * 4.1) + 0.15 * Math.sin(f * 9.7 + 1.3) + 0.1 * Math.sin(f * 17.3 + 2.6);
     u.uFlicker.value = look.flicker * flick;
 
-    // Cloud shadows: the camera's spot minus how far the wind has carried them (windDir: 0 right, 90 down).
+    // The cloud layer: the camera's spot minus how far the wind has carried it (windDir: 0 right, 90 down). The shafts
+    // fall through it, so it moves (with the wind) whenever there are shafts, even where its shadows are off.
     u.uCloud.value = look.cloud;
-    if (look.cloud > 0) {
+    if (look.cloud > 0 || look.shaft > 0) {
       const a = THREE.MathUtils.degToRad(cfg.windDir);
       this.cloudDrift.x = frac(this.cloudDrift.x + Math.cos(a) * CLOUD_DRIFT * CLOUD_SCALE * cfg.lmCloudSpeed * dt);
       this.cloudDrift.y = frac(this.cloudDrift.y - Math.sin(a) * CLOUD_DRIFT * CLOUD_SCALE * cfg.lmCloudSpeed * dt);
@@ -206,24 +219,20 @@ export class PostFx {
       u.uCloudSpan.value = (view / CLOUD_VIEW) * CLOUD_SCALE;
     }
 
-    // The sun sits `shaftAngle` from straight up (minus = top-left) and the shafts slant from it, rocking a little around
-    // it while they sway; `uAcross` points across them.
+    // The sun sits `shaftAngle` from straight up (minus = top-left), rocking a little around it while the light sways;
+    // `uSun` points toward it on screen (y up), so the shafts stream the other way.
     this.t += dt * cfg.shaftSpeed;
     this.swayT = (this.swayT + dt * cfg.lmShaftSpeed) % 100000;
     this.shimmerRun = frac(this.shimmerRun + dt * cfg.lmShaftSpeed * SHIMMER_RUN * look.shimmer);
     const rock = look.sway * SWAY_LEAN * Math.sin((this.swayT / SWAY_LEAN_PERIOD) * Math.PI * 2);
     const lean = THREE.MathUtils.degToRad(cfg.shaftAngle + rock);
-    u.uAcross.value.set(Math.cos(lean), -Math.sin(lean));
-    const reach = (aspect * Math.cos(lean) + Math.abs(Math.sin(lean))) / 2;
-    u.uAlongReach.value = (aspect * Math.abs(Math.sin(lean)) + Math.cos(lean)) / 2;
-    BANDS.forEach((b, i) => {
-      const wave = (this.t * Math.PI * 2) / b.period + b.phase;
-      // A slow slide of its own, and a little with the player's steps; then the sway.
-      const slide = Math.sin(wave / 3) * 0.035 + Math.sin(walk * 0.07 + b.phase) * 0.05
-        + look.sway * SWAY_SLIDE * Math.sin((this.swayT / SWAY_PERIODS[i]) * Math.PI * 2 + b.phase);
-      const flutter = 1 + look.shimmer * SHIMMER_FLUTTER * Math.sin(this.swayT * 5.3 + i * 1.7);
-      u.uBands.value[i].set(b.at * reach + slide, b.half, Math.min(0.5, look.shaft * (0.65 + 0.35 * Math.sin(wave)) * flutter * toneBreath));
-    });
+    u.uSun.value.set(Math.sin(lean), Math.cos(lean));
+    const breath = 1 - BREATH_DEPTH * 0.5 * (1 - Math.sin((this.t / BREATH_PERIOD) * Math.PI * 2));
+    const flutter = 1 + look.shimmer * SHIMMER_FLUTTER * Math.sin(this.swayT * 5.3);
+    u.uShaft.value = look.shaft * breath * flutter * toneBreath;
+    u.uPool.value = POOL_SHARE * cfg.shaftPool;
+    u.uRayLen.value = RAY_LEN * cfg.shaftLen;
+    u.uRaySteps.value = level === 2 ? RAY_STEPS_HIGH : RAY_STEPS_LOW;
     u.uStreak.value = look.streaks ? 1 : 0;
     u.uStreakShift.value.set(frac(this.t * 0.011), frac(this.t * 0.017 + this.shimmerRun));
 
