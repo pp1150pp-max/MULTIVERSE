@@ -67,14 +67,14 @@ async function run(): Promise<void> {
   ok(cli.status === 0, 'chestowner is owner');
   const char: number = (await api('POST', '/characters', { name: 'Seeker', classId: 'sword' }, tok)).data.id;
 
-  // The forest with its first chest beside the camp, published; random spots off, so it stands there.
+  // The forest with one chest pin beside the camp, published; random spots off, so the chest stands there.
   const map = (await api('GET', '/admin/maps/emerald_forest/draft', undefined, tok)).data.map as MapData;
   const camp = map.zone.start;
   let spot = { x: 0, z: 0 };
   let published = false;
   for (const [dx, dz] of [[-6, -6], [-8, 0], [0, -8], [-10, -4], [-4, -10], [-12, -12]]) {
     spot = { x: camp.x + dx, z: camp.z + dz };
-    map.chests![0] = { id: 'c1', ...spot };
+    map.chests = [{ id: 'c1', ...spot }];
     await api('PUT', '/admin/maps/emerald_forest/draft', { map }, tok);
     if ((await api('POST', '/admin/maps/emerald_forest/publish', {}, tok)).status === 200) { published = true; break; }
   }

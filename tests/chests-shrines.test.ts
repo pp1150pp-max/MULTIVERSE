@@ -93,9 +93,9 @@ run(10);
 ok(sim.chestHere(chest.id), `back after ${cfg.chestRespawn} s`);
 const back = sim.chests[0];
 g.x = back.x; g.z = back.z + 1;
-ok(sim.startChest(g, chest.id), 'the guest can open the chest once it is back');
+ok(sim.startChest(g, back.id), 'the guest can open the next chest');
 run(cfg.openSec + 0.3);
-ok(!sim.chestHere(chest.id) && g.gold > 0, 'the guest got the gold');
+ok(!sim.chestHere(back.id) && g.gold > 0, 'the guest got the gold');
 
 // The table's odds: purple 15%, orange 5%, rolled again for every piece (many chests: about that share of the rolled pieces).
 {

@@ -70,7 +70,9 @@ export interface TreasureConfig {
   campGap: number;
   doorGap: number;
   bossGap: number;
-  /** Seconds before an opened chest is back. */
+  /** Chests in play on one map (per channel) at most, never more than its pins (owner 2026-11-29: 1). */
+  maxPerMap: number;
+  /** Seconds after a chest is opened before the next one comes. */
   chestRespawn: number;
   /** Seconds a player stands at the chest to open it (moving, attacking or being hit stops it; 0 = at once). */
   openSec: number;
@@ -99,7 +101,8 @@ const FLAG_NAME: Record<FlagKey, string> = { chests: 'หีบสมบัต�
 type NumKey = Exclude<keyof TreasureConfig, FlagKey | 'rows'>;
 /** Each number's name in /admin, its range and the step of its field. */
 export const TREASURE_NUMS: Record<NumKey, { name: string; range: [number, number]; step: number }> = {
-  chestRespawn: { name: 'หีบเกิดใหม่หลังถูกเปิด (วิ)', range: [10, 86400], step: 1 },
+  maxPerMap: { name: 'หีบสูงสุดต่อแมพ (ต่อ CH, ไม่เกินจำนวนหมุดหีบ)', range: [1, 30], step: 1 },
+  chestRespawn: { name: 'หีบใบใหม่เกิดหลังถูกเปิด (วิ)', range: [10, 86400], step: 1 },
   openSec: { name: 'ยืนเปิดหีบนาน (วิ, 0 = ทันที)', range: [0, 10], step: 0.1 },
   range: { name: 'ระยะกดหีบ/ศาล (หน่วย)', range: [1, 6], step: 0.1 },
   goldPerLevel: { name: 'ทองในหีบ (× เลเวลกลางของแมพ)', range: [0, 100000], step: 1 },
@@ -131,7 +134,7 @@ export type TreasureTuning = Partial<Omit<TreasureConfig, 'rows'>> & { rows?: Re
 export function codeTreasure(): TreasureConfig {
   return {
     chests: true, shrines: true, aura: true, randomSpots: true, keepOnRestart: true, spotGap: 30, campGap: 25, doorGap: 12, bossGap: 16,
-    chestRespawn: 600, openSec: 1.5, range: 2.5, goldPerLevel: 50, goldSpread: 30, pieces: 10, epicSure: 1,
+    maxPerMap: 1, chestRespawn: 600, openSec: 1.5, range: 2.5, goldPerLevel: 50, goldSpread: 30, pieces: 10, epicSure: 1,
     buffSec: 180, shrineCd: 600, atkPct: 15, speedPct: 20, expPct: 30,
     rows: CHEST_ROWS.map((r) => ({ ...r, prize: { ...r.prize }, on: true })),
   };

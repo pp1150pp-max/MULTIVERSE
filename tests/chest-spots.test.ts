@@ -107,7 +107,9 @@ for (const id of CHEST_MAP_IDS) {
     ok(moved === 25, `${id}: every respawn is somewhere else (${moved}/25)`);
     const t = new Terrain(zone);
     ok(spots.every((s) => !wrong(zone, t, s).length), `${id}: all in good places`);
+    applyBalance({ treasure: { openSec: 0, maxPerMap: 4 } });
     ok(new Set(sim.chests.map((c) => `${c.x},${c.z}`)).size === 4, `${id}: the four stand apart`);
+    applyBalance({ treasure: { openSec: 0 } });
   }
   // Opening takes time: a chest that moved before the bar ends is not opened from afar.
   applyBalance({});
@@ -126,7 +128,7 @@ for (const id of CHEST_MAP_IDS) {
 {
   const zone = ZONES.shipwreck_beach;
   const sim = new Sim(zone);
-  applyBalance({ treasure: { randomSpots: false } });
+  applyBalance({ treasure: { randomSpots: false, maxPerMap: 4 } });
   ok(JSON.stringify(sim.chests) === JSON.stringify(zone.chests), 'random off: where the map editor put them');
   applyBalance({});
   ok(JSON.stringify(sim.chests) !== JSON.stringify(zone.chests), 'random on: somewhere else');

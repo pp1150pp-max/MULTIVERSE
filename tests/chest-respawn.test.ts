@@ -1,3 +1,4 @@
+// With four chests a map (the code's limit is one, tests/chest-limit.test.ts; the number is the owner's in /admin).
 // When a treasure chest comes up again (owner 2026-11-28, docs/systems/chests-shrines.md): an unopened one stays where it is for
 // good (no timer, no second copy), also when its channel closes, the layout is rebuilt or published again, a map preview runs or
 // the server restarts; an opened one is back chestRespawn s later (10 minutes) at a new spot, counting on across a restart.
@@ -12,10 +13,12 @@ import { ZONES, type ZoneDef } from '../src/shared/data/zones';
 import type { MapChest } from '../src/shared/mapSchema';
 import type { Sim } from '../src/shared/sim/Sim';
 import { Terrain } from '../src/shared/sim/terrain';
-import { codeTreasure } from '../src/shared/treasure';
+import { codeTreasure, type TreasureTuning } from '../src/shared/treasure';
 import { finish, ok } from './check';
 
 const cfg = codeTreasure();
+/** The balance with four chests a map, and `t` on top. */
+const four = (t: TreasureTuning = {}) => applyBalance({ treasure: { maxPerMap: 4, ...t } });
 const zone = ZONES.emerald_forest;
 const ids = zone.chests!.map((c) => c.id);
 const text = (x: unknown) => JSON.stringify(x);
@@ -52,7 +55,7 @@ function open(sim: Sim, id: string): void {
 /** All four are there once each, and exactly where `was` says. */
 const unmoved = (sim: Sim, was: string) => text(sim.chestsShown()) === was && new Set(sim.chestsShown().map((c) => c.id)).size === ids.length;
 
-applyBalance({});
+four();
 ok(cfg.chestRespawn === 600 && cfg.keepOnRestart, 'code values: back 10 minutes after being opened, kept across a restart');
 
 // ---- unopened: nothing ever moves or doubles it
@@ -78,9 +81,9 @@ ok(cfg.chestRespawn === 600 && cfg.keepOnRestart, 'code values: back 10 minutes 
   ok(unmoved(sim, was), 'the empty channel closed and opened again');
   layout = { ...zone };
   ch.sweep();
-  applyBalance({ treasure: { chestRespawn: 60 } });
+  four({ chestRespawn: 60 });
   ok(unmoved(ch.ensure(zone.id, 1)!.sim, was), 'a balance save that rebuilds the zone');
-  applyBalance({});
+  four();
   // A map preview of a changed draft searches the ground of the same map id in between.
   const draft: ZoneDef = { ...zone, start: { x: zone.start.x - 4, z: zone.start.z } };
   chestGround(draft, new Terrain(draft));
@@ -90,9 +93,9 @@ ok(cfg.chestRespawn === 600 && cfg.keepOnRestart, 'code values: back 10 minutes 
   ch.sweep();
   sim = ch.ensure(zone.id, 1)!.sim;
   ok(sim.zone === draft && unmoved(sim, was), 'a changed layout published, their spots still good: they stay');
-  applyBalance({ treasure: { randomSpots: false } });
+  four({ randomSpots: false });
   ok(text(sim.chestsShown()) === text(zone.chests), 'random spots off: the pins');
-  applyBalance({});
+  four();
   ok(unmoved(sim, was), 'on again: back where they were');
 
   // Water published over one chest: that one moves, the others stay.
@@ -108,7 +111,7 @@ ok(cfg.chestRespawn === 600 && cfg.keepOnRestart, 'code values: back 10 minutes 
 
 // ---- opened: back after the delay, at one new good spot, once
 for (const wait of [600, 1200]) {
-  applyBalance(wait === 600 ? {} : { treasure: { chestRespawn: wait } });
+  four(wait === 600 ? {} : { chestRespawn: wait });
   const sim = server(memory()).ensure(zone.id, 1)!.sim;
   const before = sim.chestsShown();
   const old = before[0];
@@ -128,7 +131,7 @@ for (const wait of [600, 1200]) {
   later(86400);
   ok(text(sim.chestsShown()) === text(after), `${wait} s: and there it stays`);
 }
-applyBalance({});
+four();
 
 // ---- a restarted server
 {
@@ -158,10 +161,10 @@ applyBalance({});
   ok(keeper.rows.size === 2 && text(server(keeper).ensure(zone.id, 2)!.sim.chestsShown()) === text(two.chestsShown()), 'saved per channel');
   // The /admin switch off: a restart starts over.
   open(c, ids[0]);
-  applyBalance({ treasure: { keepOnRestart: false } });
+  four({ keepOnRestart: false });
   const d = server(keeper).ensure(zone.id, 1)!.sim;
   ok(d.chestsShown().length === 4 && d.chestHere(ids[0]), 'switch off: a restart brings every chest back');
-  applyBalance({});
+  four();
 }
 
 // ---- the database
