@@ -163,10 +163,26 @@ export class NpcHostPane {
       // Laid out at its own width, so its height (in its own px) is the same at any zoom and the fit below does not swing.
       const wid = fit ? `${this.spec.fitW}px` : '';
       if (host.style.width !== wid) host.style.width = wid;
-      if (fit && this.spec.fitH) {
-        const was = Number(host.style.zoom) || 1;
-        const natural = host.getBoundingClientRect().height / was;
-        if (natural > 0) zn = Math.min(zn, Math.floor((this.box.clientHeight / natural) * 1000) / 1000);
+      const fitH = fit && !!this.spec.fitH;
+      // It never scrolls: no scroll bar to come and go (that changed the width and the zoom back and forth).
+      this.box.classList.toggle('nh-still', fitH);
+      if (fitH) {
+        const room = this.box.clientHeight - 2;
+        const cur = Number(host.style.zoom) || 0;
+        const natural = cur ? host.getBoundingClientRect().height / cur : 0;
+        if (natural > 0) {
+          const most = Math.floor((room / natural) * 1000) / 1000;
+          // Shrinks when it would not fit; grows back only for a clear gain, so text that measures a pixel
+          // differently at each zoom does not make it swing.
+          zn = Math.min(zn, most < cur || most - cur > 0.03 ? most : cur);
+          // Text does not scale quite evenly: settle now (a few layouts) rather than over the next frames.
+          for (let i = 0; i < 4; i++) {
+            host.style.zoom = String(zn);
+            const h = host.getBoundingClientRect().height;
+            if (h <= room) break;
+            zn = Math.floor(zn * (room / h) * 1000) / 1000;
+          }
+        }
       }
       const z = String(zn);
       if (host.style.zoom !== z) host.style.zoom = z;

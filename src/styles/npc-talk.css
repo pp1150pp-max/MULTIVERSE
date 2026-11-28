@@ -331,6 +331,12 @@
 #npc-talk .nh-fit #forge-info { grid-row: 2 / span 3; grid-column: 5 / span 6; }
 #npc-talk .nh-fit #forge-actions { margin-top: 8px; gap: 10px; }
 #npc-talk .nh-fit #forge-foot { margin-top: 6px; }
+#npc-talk .nh-box.nh-still { overflow: hidden; }
+/* Card fusion: three card slots across the narrower stage, and a shorter card list (it scrolls inside), so picking
+   cards does not make the window shrink. */
+#npc-talk .nh-fit #forge-slot.fuse { gap: 4px; padding: 4px; }
+#npc-talk .nh-fit #forge-slot .fuse-card { width: 46px; height: 69px; }
+#npc-talk .nh-fit #forge-item .fuse-list { max-height: 96px; }
 /* The market: the category column becomes wrapped rows of chips over the search and the list. */
 #npc-talk .nh-fit .mkt-buy { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 #npc-talk .nh-fit .mkt-cats { flex-direction: row; flex-wrap: wrap; gap: 3px; }
