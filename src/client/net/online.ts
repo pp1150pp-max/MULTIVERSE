@@ -345,6 +345,8 @@ export class OnlineBackend implements Backend {
   onDaily: ((view: DailyView) => void) | null = null;
   /** The account's daily and weekly quests changed (null = the system is off). */
   onDailyQuests: ((view: QuestView | null) => void) | null = null;
+  /** The latest of them (undefined = none yet): one that came before the game screen was up is drawn from here. */
+  dailyQuests: QuestView | null | undefined;
   private readonly enhanceWait = new Map<number, (o: EnhanceOutcome) => void>();
   private readonly rerollWait = new Map<number, (item: Item | null) => void>();
   private kickMsg = '';
@@ -809,6 +811,7 @@ export class OnlineBackend implements Backend {
         this.onDaily?.(m.view);
         break;
       case 'dquests':
+        this.dailyQuests = m.view;
         this.onDailyQuests?.(m.view);
         break;
       case 'news':

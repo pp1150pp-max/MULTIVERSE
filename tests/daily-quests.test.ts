@@ -2,10 +2,13 @@
 // the server from what really happened, each finished task mailed at once and once only, weekly points opening
 // three chests, the day turning at 00:00 and the week on Monday (Thai time), everything set on /admin. Uses a
 // throwaway database and a fake clock; the last part runs a GameWorld in this process. Nothing touches server/data.
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { Db } from '../server/db';
 import { DailyQuests } from '../server/dailyQuests';
 import { Mail } from '../server/mail';
@@ -56,6 +59,61 @@ const HOUR = 3_600_000;
 
 const dir = mkdtempSync(join(tmpdir(), 'multiverse-quest-test-'));
 try {
+  // ---- /admin: what the balance tab sends is saved, read back and written to the audit
+  {
+    const draft = mergeBalance({});
+    draft.dailyQuests.daily.tasks.kill.target = 50;
+    draft.dailyQuests.chests[0].reward.gold = 100;
+    const sent = checkBalance(draft, true);
+    ok('tuning' in sent && sent.tuning?.dailyQuests?.daily?.tasks?.kill?.target === 50 && sent.tuning.dailyQuests.chests?.[0].reward.gold === 100,
+      'the card’s draft (the whole config) becomes the differences');
+
+    const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+    const file = join(dir, 'admin.db');
+    const port = await new Promise<number>((res) => {
+      const probe = createServer().listen(0, () => {
+        const free = (probe.address() as { port: number }).port;
+        probe.close(() => res(free));
+      });
+    });
+    const server = spawn(process.execPath, ['--import', 'tsx', 'server/main.ts'], {
+      cwd: root, env: { ...process.env, PORT: String(port), DB_FILE: file }, stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      const api = async (method: string, path: string, body?: unknown, token?: string) => {
+        const r = await fetch(`http://localhost:${port}/api${path}`, {
+          method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        return { status: r.status, data: (await r.json().catch(() => ({}))) as any };
+      };
+      for (let i = 0; ; i++) {
+        try {
+          await fetch(`http://localhost:${port}/api/me`);
+          break;
+        } catch {
+          if (i > 100) throw new Error('test server did not start');
+          await sleep(100);
+        }
+      }
+      const token = (await api('POST', '/register', { username: 'questowner', password: 'secret123' })).data.token as string;
+      spawnSync(process.execPath, ['--import', 'tsx', 'server/admin-role.ts', 'questowner', 'owner'], { cwd: root, env: { ...process.env, DB_FILE: file } });
+      const tuning = 'tuning' in sent ? sent.tuning : undefined;
+      const saved = await api('POST', '/admin/balance', { tuning, part: 'rest' }, token);
+      const back = await api('GET', '/admin/balance', undefined, token);
+      ok(saved.status === 200 && back.data.tuning?.dailyQuests?.daily?.tasks?.kill?.target === 50, `saved and read back (${saved.status})`);
+      const raw = new DatabaseSync(file, { readOnly: true });
+      const audit = raw.prepare("SELECT details FROM admin_audit WHERE action = 'balance'").all() as { details: string }[];
+      raw.close();
+      ok(audit.some((r) => r.details.includes('เควสรายวัน')), 'the audit says what changed');
+      ok((await api('POST', '/admin/balance', { tuning: { dailyQuests: { resetHour: 30 } }, part: 'rest' }, token)).status === 400, 'a bad value is refused');
+    } finally {
+      server.kill();
+      await new Promise((r) => (server.exitCode === null && server.signalCode === null ? server.once('exit', r) : r(undefined)));
+    }
+  }
+
   // ---- counting and paying
   {
     applyBalance({});

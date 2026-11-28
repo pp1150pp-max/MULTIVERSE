@@ -5,6 +5,7 @@ export const EN_DAILY_QUESTS: Record<string, string> = {
   'รายสัปดาห์': 'Weekly',
   'Guest ไม่มีเควสรายวัน — สมัครสมาชิกเพื่อรับรางวัลทุกวัน': 'Guests have no daily quests — sign up to get rewards every day',
   'ระบบเควสรายวันปิดอยู่': 'Daily quests are switched off',
+  'กำลังโหลดเควส ลองใหม่อีกครั้ง': 'Quests are still loading, try again',
   'ล่ามอนสเตอร์ {0} ตัว': 'Hunt {0} monsters',
   'เปิด Auto Play {0} นาที': 'Run Auto Play for {0} minutes',
   'เปิดหีบสมบัติ {0} ใบ': 'Open {0} treasure chests',

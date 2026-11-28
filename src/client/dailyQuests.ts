@@ -96,7 +96,8 @@ export class DailyQuestsUI {
     const show = force ?? !this.open;
     if (!show) return void this.win.classList.add('hidden');
     if (this.g.backend.guest) return this.g.hud.log(GUEST_MSG, '#ff8a6a');
-    if (!this.view || !currentBalance().dailyQuests.on) return this.g.hud.log('ระบบเควสรายวันปิดอยู่', '#ff8a6a');
+    if (!currentBalance().dailyQuests.on) return this.g.hud.log('ระบบเควสรายวันปิดอยู่', '#ff8a6a');
+    if (!this.view) return this.g.hud.log('กำลังโหลดเควส ลองใหม่อีกครั้ง', '#ffcf6a');
     this.render();
     this.win.classList.remove('hidden');
   }
