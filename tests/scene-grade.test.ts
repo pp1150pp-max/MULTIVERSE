@@ -32,7 +32,12 @@ ok(postLook(2, { ...cfg, vignette: 0 }, codeSceneGrade('misty_marsh'), false) ==
 ok(postLook(2, { ...cfg, shaftK: 3 }, { ...forest, shaft: 2 }, false)!.shaft === 0.5, 'shafts never past half');
 
 // The light moves (owner 2026-11-28).
-ok(cfg.shLightMove && cfg.lmShaft && cfg.lmCloud && cfg.lmFlicker && cfg.lmTone && cfg.lmShaftK === 1 && cfg.lmToneSpeed === 1, 'light motion on in code at ×1');
+ok(cfg.shLightMove && cfg.lmShaft && cfg.lmCloud && cfg.lmTone && cfg.lmShaftK === 1 && cfg.lmToneSpeed === 1, 'light motion on in code at ×1');
+// One sun and a still floor (owner 2026-11-29).
+ok(cfg.shaftAngle < 0, 'the sun is top-left in code');
+ok(!cfg.lmFlicker && postLook(2, cfg, codeSceneGrade('ashen_isle'), false)?.flicker === 0, 'fire flicker off in code: nothing pulses the volcano floor');
+ok(postLook(2, { ...cfg, lmTone: false }, forest, false)!.tintK === high.tintK && high.tintK === forest.tintK, 'the tone over the ground is the map\'s own, whatever the swing');
+ok(postLook(2, cfg, { ...forest, shaft: 0 }, false)!.toneSwing === 0, 'no shafts, nothing breathes');
 const clouded = Object.keys(GENERATED_ZONES).filter((id) => codeSceneGrade(id).cloud > 0).sort();
 ok(clouded.join() === toned.join(), `cloud shadows on the warm daytime maps (${clouded})`);
 const flickering = Object.keys(GENERATED_ZONES).filter((id) => codeSceneGrade(id).flicker > 0);
@@ -44,8 +49,8 @@ ok(still.sway === 0 && still.shimmer === 0 && still.toneSwing === 0 && still.clo
 ok(postLook(2, { ...cfg, lmCloud: false }, forest, false)!.cloud === 0 && postLook(2, { ...cfg, lmShaft: false }, forest, false)!.sway === 0, 'each part has its own switch');
 ok(postLook(2, { ...cfg, shShafts: false }, forest, false)!.sway === 0, 'no shafts, nothing to sway');
 const ash = codeSceneGrade('ashen_isle');
-ok(postLook(1, { ...cfg, vignette: 0 }, ash, false)?.flicker === FLICKER_PEAK, 'fire flicker on low too, drawn even with nothing else');
-ok(postLook(2, cfg, { ...ash, flicker: 2 }, true)!.flicker === FLICKER_PEAK, 'boss rooms: ×bossRoomPostK');
+ok(postLook(1, { ...cfg, vignette: 0, lmFlicker: true }, ash, false)?.flicker === FLICKER_PEAK, 'fire flicker on low too, drawn even with nothing else');
+ok(postLook(2, { ...cfg, lmFlicker: true }, { ...ash, flicker: 2 }, true)!.flicker === FLICKER_PEAK, 'boss rooms: ×bossRoomPostK');
 ok(postLook(2, { ...cfg, lmCloudK: 3 }, { ...forest, cloud: 2 }, false)!.cloud <= 0.4, 'cloud shadows never too dark');
 
 const marsh = { ...codeSceneGrade('misty_marsh'), mist: 1.5 };

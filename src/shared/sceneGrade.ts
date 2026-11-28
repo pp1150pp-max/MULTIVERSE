@@ -139,7 +139,8 @@ export interface PostLook {
   read: boolean;
   /**
    * How the light moves (owner 2026-11-28, all 0 = still as before): × the shafts' sway (low and high) and shimmer
-   * (high, where the streaks are), the share the tone swings up and down, and the opacity of the cloud shadows (high) and
+   * (high, where the streaks are), the share the shafts' brightness swings up and down (the tone over the ground stays
+   * still, owner 2026-11-29), and the opacity of the cloud shadows (high) and
    * of the fire flicker at their strongest.
    */
   sway: number;
@@ -149,7 +150,7 @@ export interface PostLook {
   flicker: number;
 }
 
-/** At ×1: the tone swings ±25%, cloud shadows darken the ground by up to 12%, the fire light reaches 7% (owner 2026-11-28, "gentle"). */
+/** At ×1: the shafts' brightness swings ±25%, cloud shadows darken the ground by up to 12%, the fire light reaches 7% (owner 2026-11-28, "gentle"). */
 export const TONE_SWING = 0.25;
 export const CLOUD_PEAK = 0.12;
 export const FLICKER_PEAK = 0.07;
@@ -180,7 +181,7 @@ export function postLook(level: Exclude<ShaderLevel, 0>, cfg: PostCfg, grade: Sc
     const shaftMove = cfg.lmShaft && look.shaft > 0 ? cfg.lmShaftK : 0;
     look.sway = shaftMove;
     look.shimmer = level === 2 ? shaftMove : 0;
-    look.toneSwing = cfg.lmTone && look.tintK > 0 ? Math.min(0.9, TONE_SWING * cfg.lmToneK) : 0;
+    look.toneSwing = cfg.lmTone && look.shaft > 0 ? Math.min(0.9, TONE_SWING * cfg.lmToneK) : 0;
     look.cloud = cfg.lmCloud && level === 2 ? Math.min(0.4, CLOUD_PEAK * cfg.lmCloudK * grade.cloud * k) : 0;
     look.flicker = cfg.lmFlicker ? Math.min(0.4, FLICKER_PEAK * cfg.lmFlickerK * grade.flicker * k) : 0;
   }
