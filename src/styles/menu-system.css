@@ -335,3 +335,7 @@
 .guest-choice button { text-align: left; padding: 8px 12px; font-size: 14px; }
 .guest-choice button.on { border-color: var(--gold-hi); color: var(--gold-hi); box-shadow: 0 0 0 1px var(--gold-hi) inset; }
 #hud-guest button { margin-left: 4px; padding: 1px 8px; font-size: 11px; }
+/* The quest tracker's 📍: walk to where the quest is done (src/client/questWalk.ts). */
+#quest-tracker .qt-pin { background: none; border: 0; padding: 0 4px 0 0; margin: 0; font-size: 12px; cursor: pointer; line-height: 1; filter: saturate(0.85); }
+#quest-tracker .qt-pin:hover { filter: brightness(1.3) drop-shadow(0 0 3px #f2c230); }
+#quest-tracker .qt-row.offer .qt-name { color: #ffd34a; }

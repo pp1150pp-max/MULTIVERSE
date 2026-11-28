@@ -46,6 +46,7 @@ import { ChannelUI } from './channels';
 import { RoomUI } from './bossRoom';
 import { QuestUI } from './quests';
 import { QuestTracker } from './questTracker';
+import { QuestWalker } from './questWalk';
 import { TutorialUI } from './tutorial';
 import { NavigatorUI } from './navigator';
 import { NpcDialog } from './npcDialog';
@@ -123,6 +124,8 @@ export class Game {
   readonly rooms: RoomUI;
   readonly quests: QuestUI;
   readonly questTracker: QuestTracker;
+  /** The quest tracker's 📍: walking to where a quest is done, map after map. */
+  readonly questWalk = new QuestWalker(this);
   readonly tutorial: TutorialUI;
   /** The navigator's window in nexus_city (the way up to floor 2). */
   readonly navigator: NavigatorUI;
@@ -420,6 +423,7 @@ export class Game {
   /** Walk to a point picked on the full map, around trees and rocks. False if there is no way there. */
   walkTo(x: number, z: number, autoOffMsg = 'ปิด Auto Play — เดินตามแผนที่'): boolean {
     const p = this.player;
+    this.questWalk.cancel();
     if (!p.alive) return false;
     const route = findPath(this.backend.terrain, { x: p.x, z: p.z }, { x, z });
     if (!route) {
@@ -440,6 +444,7 @@ export class Game {
     const p = this.player;
     if (intent.move || intent.moveTo) {
       this.mapRoute = []; // walking by hand takes over
+      this.questWalk.cancel();
       return intent;
     }
     while (this.mapRoute.length) {
@@ -452,6 +457,7 @@ export class Game {
           this.routeBestAt = now;
         } else if (now - this.routeBestAt > 2000) {
           this.mapRoute = [];
+          this.questWalk.cancel();
           this.hud.log('ทางถูกขวาง — หยุดเดิน', '#ff8a6a');
           return intent;
         }
@@ -516,6 +522,8 @@ export class Game {
     this.hovered = null;
     this.lockId = null;
     this.hud.onZoneChanged();
+    // A quest trip through the portal goes on in this map (after the reset above, on this map's terrain).
+    this.questWalk.onZone();
   }
 
   private updateProjection(): void {
@@ -643,10 +651,14 @@ export class Game {
     if (touchAttack) {
       this.goal = null;
       this.mapRoute = [];
+      this.questWalk.cancel();
     }
     let moveTo: Vec2 | null = null;
     // Walking by hand or right-clicking forgets a clicked goal; otherwise keep walking to it.
-    if (move || i.rmb) this.goal = null;
+    if (move || i.rmb) {
+      this.goal = null;
+      this.questWalk.cancel();
+    }
     if (this.goal) {
       const to = this.goal.kind === 'npc' ? this.npcWalk.aim(this.backend.terrain, this.player, this.goal) : this.goal;
       moveTo = { x: to.x, z: to.z };
@@ -771,6 +783,7 @@ export class Game {
     const use = this.findUsable(pxPerUnit, sx, sy, TAP_SCALE);
     if (use) {
       this.mapRoute = [];
+      this.questWalk.cancel();
       this.goal = use;
       this.fx.marker(use.x, use.z);
       return;
@@ -934,6 +947,7 @@ export class Game {
     const i = this.input;
     this.updateMouse();
     if (i.lmbPressed && this.hoverUse && this.player.alive) {
+      this.questWalk.cancel();
       this.goal = this.hoverUse;
       this.fx.marker(this.goal.x, this.goal.z);
     }
@@ -957,7 +971,11 @@ export class Game {
 
     const p = this.player;
     let intent = IDLE_INTENT;
-    if (!p.alive) this.mapRoute = [];
+    if (!p.alive) {
+      this.mapRoute = [];
+      this.questWalk.cancel();
+    }
+    this.questWalk.update();
     if (p.alive) {
       intent = this.manualIntent();
       if (this.mapRoute.length) intent = this.followRoute(intent);
