@@ -9,12 +9,8 @@ import { stoneIcon } from './icons';
 import { imgUrl } from './img';
 
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-/** The bonus boxes' pictures by tier. Placeholders until the owner's three paper chests (art_templates/daily_bonus). */
-const BONUS_ART: Record<number, string> = {
-  7: 'assets/sprites/paper/treasure/chest_closed.png',
-  15: 'assets/sprites/paper/treasure/chest_closed.png',
-  30: 'assets/sprites/paper/treasure/chest_closed.png',
-};
+/** A bonus box's picture: one paper chest per tier (tools/cut_daily_chests.cjs). */
+const bonusArt = (tier: number): string => `assets/sprites/paper/ui/daily_chest_${tier}.png`;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -124,7 +120,7 @@ export class DailyUI {
       const items = b.items.map((r) => `<span class="daily-bonus-item">${stoneIcon(r.stone)}×${r.count}</span>`).join('');
       const state = b.got ? '✓ ได้แล้ว' : `${Math.min(v.count, b.need)} / ${b.need}`;
       return `<div class="daily-bonus-box${b.got ? ' got' : ''}${v.won?.includes(b.tier) ? ' won' : ''}" title="${tip}">` +
-        `<img class="daily-bonus-art" src="${imgUrl(BONUS_ART[b.tier])}" alt="" draggable="false">` +
+        `<img class="daily-bonus-art" src="${imgUrl(bonusArt(b.tier))}" alt="" draggable="false">` +
         `<div class="daily-bonus-info"><b>ครบ ${b.need} วัน</b><div class="daily-bonus-items">${items}</div><span class="daily-bonus-state">${state}</span></div></div>`;
     }).join('');
     this.foot.textContent = `ชดเชยวันที่พลาดได้อีก ${v.makeupsLeft} / ${DAILY_MAKEUPS} ครั้งในเดือนนี้ · ของทุกวันส่งเข้ากล่องจดหมายของบัญชี`;
