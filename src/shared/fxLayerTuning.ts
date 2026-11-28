@@ -200,9 +200,15 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   /** How much darker the screen's corners get, and × the whole light layer's strength inside a boss room. */
   vignette: number;
   bossRoomPostK: number;
-  /** × the sun shafts' strength and the speed they breathe and slide, and their slant (degrees from upright). */
+  /**
+   * × the sun shafts' strength and the speed they breathe and slide, and where the one sun is (owner 2026-11-29): degrees
+   * from straight up, minus = top-left, plus = top-right. The shafts stream from it through the cloud gaps.
+   */
   shaftK: number;
   shaftSpeed: number;
+  /** × how long the shafts through the cloud gaps are, and × the patch of light where they land (owner 2026-11-29). */
+  shaftLen: number;
+  shaftPool: number;
   shaftAngle: number;
   /** × how strongly the mist streams in ribbons (high level). Each map's tone, mist and shafts: sceneGrade.ts. */
   mistFlow: number;
@@ -219,8 +225,8 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   /**
    * The light moves (owner 2026-11-28, docs/systems/shaders.md): `shLightMove` = all of it (off = the light as before);
    * then each part on/off with × its strength and × its speed: the sun shafts sway and shimmer (`lmShaft`), cloud shadows
-   * drift over the ground (`lmCloud`, high level), the fire light flickers (`lmFlicker`) and the map's tone breathes
-   * (`lmTone`). Which maps get clouds and flicker: sceneGrade.ts.
+   * drift over the ground (`lmCloud`, high level), the fire light flickers (`lmFlicker`, off in code: it pulses the floor)
+   * and the shafts' brightness breathes (`lmTone`; the map's tone itself stays still, owner 2026-11-29). Which maps get clouds and flicker: sceneGrade.ts.
    */
   shLightMove: boolean;
   lmShaft: boolean;
@@ -357,6 +363,8 @@ export const FX_LAYER_RANGE = {
   bossRoomPostK: [0, 1],
   shaftK: [0, 3],
   shaftSpeed: [0, 4],
+  shaftLen: [0.2, 3],
+  shaftPool: [0, 2],
   shaftAngle: [-60, 60],
   mistFlow: [0, 2],
   windK: [0, 3],
@@ -440,7 +448,9 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   bossRoomPostK: '× ขอบมืดและแสงในห้องบอส',
   shaftK: '× ความแรงลำแสงแดด',
   shaftSpeed: '× ความเร็วลำแสงแดด',
-  shaftAngle: 'ความเอียงลำแสงแดด (องศาจากแนวตั้ง)',
+  shaftLen: '× ความยาวลำแสงที่ลอดช่องเมฆ',
+  shaftPool: '× แสงตกบนพื้นใต้ช่องเมฆ',
+  shaftAngle: 'ทิศแสงแดด (องศาจากแนวตั้ง ลบ = ซ้ายบน บวก = ขวาบน)',
   mistFlow: '× หมอกไหลเป็นริ้ว',
   windK: '× ความแรงลม',
   windSpeed: '× ความเร็วลม',
@@ -497,7 +507,7 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   lmShaft: 'แสงขยับ: ลำแสงส่ายและระยิบ',
   lmCloud: 'แสงขยับ: เงาเมฆผ่านพื้น',
   lmFlicker: 'แสงขยับ: แสงไฟกะพริบ',
-  lmTone: 'แสงขยับ: โทนสีขึ้นลงช้า ๆ',
+  lmTone: 'แสงขยับ: ลำแสงสว่างขึ้นลงช้า ๆ',
 };
 
 
@@ -516,9 +526,9 @@ export function codeFxLayer(): FxLayerConfig {
     shader: true, shWater: true, shaderDefault: 2, shaderTouchDefault: 1, shaderMax: 2,
     cloudDrift: 1, waterSpeed: 1, waterWave: 1, waterFoam: 1, lavaWave: 1, whirlTwist: 1, whirlGlow: 1,
     harborFalls: true, harborFallDepth: 5, harborDeckHeight: 1.3,
-    shPost: true, shShafts: true, vignette: 0.22, bossRoomPostK: 0.5, shaftK: 1.7, shaftSpeed: 1, shaftAngle: 28, mistFlow: 0.5,
+    shPost: true, shShafts: true, vignette: 0.22, bossRoomPostK: 0.5, shaftK: 1.7, shaftSpeed: 1, shaftLen: 1, shaftPool: 1, shaftAngle: -28, mistFlow: 0.5,
     shWind: true, windK: 1, windSpeed: 1, windDir: 0, swayTree: 1, swayGrass: 1, swayShip: 1,
-    shLightMove: true, lmShaft: true, lmCloud: true, lmFlicker: true, lmTone: true,
+    shLightMove: true, lmShaft: true, lmCloud: true, lmFlicker: false, lmTone: true,
     lmShaftK: 1, lmShaftSpeed: 1, lmCloudK: 1, lmCloudSpeed: 1, lmFlickerK: 1, lmFlickerSpeed: 1, lmToneK: 1, lmToneSpeed: 1,
   };
 }
