@@ -74,13 +74,25 @@
 .auto-row { display: flex; gap: 4px; }
 .auto-row #btn-auto { flex: 1; }
 #btn-auto-set { padding-left: 8px; padding-right: 8px; }
-#auto-settings { right: 168px; top: 12px; width: min(300px, 92vw); font-size: 13px; max-height: calc(100vh - 24px); overflow-y: auto; }
+#auto-settings { right: 168px; top: 12px; width: min(300px, 92vw); font-size: 13px; max-height: calc(100vh - 24px); }
 #auto-settings .aset-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 #auto-settings input[type='number'] {
   width: 64px; font-family: inherit; font-size: 13px; padding: 2px 4px; text-align: right;
   color: var(--ink); background: rgba(12, 10, 8, 0.9); border: 1px solid var(--panel-edge); border-radius: 3px;
 }
 #auto-settings .aset-title { margin-top: 12px; color: var(--gold-hi); }
+#auto-settings .panel-body > .aset-title:first-child { margin-top: 0; }
+/* Folding sections (owner 2026-11-29): a tap on the gold heading opens or folds it. */
+#auto-settings .aset-sec { margin-top: 10px; border-top: 1px solid var(--panel-edge); }
+#auto-settings .aset-sec > summary {
+  list-style: none; display: flex; align-items: center; gap: 6px; padding: 8px 2px 2px; cursor: pointer; user-select: none;
+  color: var(--gold-hi); font-weight: bold;
+}
+#auto-settings .aset-sec > summary::-webkit-details-marker { display: none; }
+#auto-settings .aset-sec > summary::before { content: '▸'; width: 12px; text-align: center; }
+#auto-settings .aset-sec[open] > summary::before { content: '▾'; }
+#auto-settings .aset-sec > summary:hover { filter: brightness(1.2); }
+#auto-settings .aset-sec[open] { padding-bottom: 6px; }
 #auto-settings .aset-check { display: flex; align-items: center; gap: 6px; margin-top: 6px; cursor: pointer; }
 #auto-settings .aset-row select { max-width: 60%; }
 #aset-skip { font-size: 13px; }

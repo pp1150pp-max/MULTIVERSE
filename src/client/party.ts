@@ -3,6 +3,7 @@
 // in the world. The server decides everything (server/party.ts); this only shows its snapshot and asks.
 // Plain CSS on purpose: the icons (.party-ico) and frames are easy to swap for painted art later.
 import { noTranslate } from './i18n';
+import { scrollBody } from './ui/hudShared';
 import type { Game } from './Game';
 import type { Player } from '../shared/sim/Player';
 import { PARTY_SEARCH_MAX, type PartyMemberSnap, type PartySnap } from '../shared/party';
@@ -86,6 +87,7 @@ export class PartyUI {
     head.append(el('span', '', 'ปาร์ตี้'), close);
     this.body = el('div', 'party-body');
     this.win.append(head, this.body);
+    scrollBody(this.win);
     $('hud').append(this.win);
 
     this.hudBox = el('div');

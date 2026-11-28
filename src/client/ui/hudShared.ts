@@ -7,6 +7,17 @@ import { potionIcon } from '../icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Makes a tall window scroll its body instead of itself (CSS `.panel.scrolls`): everything after the title bar moves into a
+ *  `.panel-body`, so the frame's corner pieces and the title bar stay put while the content scrolls. Returns the body. */
+export function scrollBody(win: HTMLElement): HTMLElement {
+  win.classList.add('scrolls');
+  const body = document.createElement('div');
+  body.className = 'panel-body';
+  body.append(...[...win.children].filter((c) => !c.classList.contains('panel-head')));
+  win.append(body);
+  return body;
+}
+
 export const fmtNum = (v: number) => String(Math.round(v * 10) / 10);
 
 export const POTION_COLOR: Record<PotionKind, string> = { hp: '#e8323c', mp: '#3a7bff' };

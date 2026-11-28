@@ -276,8 +276,10 @@
           <div class="confirm-btns"><button id="amount-ok" class="primary">ตกลง</button><button id="amount-cancel">ยกเลิก</button></div>
         </div>
 
-        <div id="auto-settings" class="panel hidden">
+        <div id="auto-settings" class="panel hidden scrolls">
           <div class="panel-head"><span>ตั้งค่า Auto</span><button id="auto-set-close">✕</button></div>
+          <div class="panel-body">
+          <div class="aset-title">ทั่วไป</div>
           <label class="aset-row">ระยะเดินจากจุดที่เปิด Auto
             <span><input id="aset-range" type="number" step="50" /> px</span></label>
           <div class="hint" id="aset-range-hint"></div>
@@ -292,28 +294,37 @@
           <label class="aset-row">เว้นระหว่างสกิล
             <span><input id="aset-skillgap" type="number" min="0" max="2" step="0.1" /> วิ</span></label>
           <div class="hint">0 = กดสกิลถัดไปทันที</div>
-          <label class="aset-check"><input id="aset-loot" type="checkbox" /> เก็บของอัตโนมัติ</label>
-          <label class="aset-row">ลำดับเก็บของ <select id="aset-lootorder"></select></label>
-          <div class="hint" id="aset-lootorder-hint"></div>
-          <label class="aset-row">ของคนอื่น <select id="aset-others"></select></label>
-          <div class="aset-title">เมื่อของหมด</div>
-          <label class="aset-row">ยา HP หมด <select id="aset-nohp"></select></label>
-          <label class="aset-row">ยา MP หมด <select id="aset-nomp"></select></label>
-          <label class="aset-row">กระเป๋าเต็ม <select id="aset-bagfull"></select></label>
-          <div class="aset-title">เป้าหมาย</div>
-          <label class="aset-row">ตีตัวไหนก่อน <select id="aset-target"></select></label>
-          <div id="aset-skip-wrap">
-            <div class="aset-title">มอนที่ให้ Auto ตี (แมพนี้)</div>
-            <div class="hint">ติ๊กออก = ไม่ตีมอนชนิดนั้น แต่ถ้ามันตีเราก่อนจะตีกลับเสมอ</div>
-            <div id="aset-skip" class="chk-grid"></div>
-          </div>
-          <div class="aset-title">เก็บของ (ใช้ทั้งตอน Auto และเดินเก็บเอง)</div>
-          <div class="hint">ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ</div>
-          <div id="aset-cats" class="bag-filter"></div>
-          <button id="aset-gear-more" class="aset-more" type="button">รายละเอียดอุปกรณ์ ▾</button>
-          <div id="aset-gear" class="bag-filter hidden"></div>
-          <div id="aset-pots" class="bag-filter"></div>
+          <!-- Folding sections (owner 2026-11-29): start folded, the open ones are remembered per character (autoSettings.ts). -->
+          <details class="aset-sec" data-sec="target">
+            <summary>เป้าหมาย</summary>
+            <label class="aset-row">ตีตัวไหนก่อน <select id="aset-target"></select></label>
+            <div id="aset-skip-wrap">
+              <div class="aset-title">มอนที่ให้ Auto ตี (แมพนี้)</div>
+              <div class="hint">ติ๊กออก = ไม่ตีมอนชนิดนั้น แต่ถ้ามันตีเราก่อนจะตีกลับเสมอ</div>
+              <div id="aset-skip" class="chk-grid"></div>
+            </div>
+          </details>
+          <details class="aset-sec" data-sec="loot">
+            <summary>เก็บของ</summary>
+            <label class="aset-check"><input id="aset-loot" type="checkbox" /> เก็บของอัตโนมัติ</label>
+            <label class="aset-row">ลำดับเก็บของ <select id="aset-lootorder"></select></label>
+            <div class="hint" id="aset-lootorder-hint"></div>
+            <label class="aset-row">ของคนอื่น <select id="aset-others"></select></label>
+            <div class="aset-title">ของที่จะเก็บ (ใช้ทั้งตอน Auto และเดินเก็บเอง)</div>
+            <div class="hint">ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ</div>
+            <div id="aset-cats" class="bag-filter"></div>
+            <button id="aset-gear-more" class="aset-more" type="button">รายละเอียดอุปกรณ์ ▾</button>
+            <div id="aset-gear" class="bag-filter hidden"></div>
+            <div id="aset-pots" class="bag-filter"></div>
+          </details>
+          <details class="aset-sec" data-sec="out">
+            <summary>เมื่อของหมด</summary>
+            <label class="aset-row">ยา HP หมด <select id="aset-nohp"></select></label>
+            <label class="aset-row">ยา MP หมด <select id="aset-nomp"></select></label>
+            <label class="aset-row">กระเป๋าเต็ม <select id="aset-bagfull"></select></label>
+          </details>
           <div class="hint">เปลี่ยนแล้วมีผลทันที และจำไว้กับตัวละคร · วงสีฟ้าบนพื้นคือระยะฟาร์ม</div>
+          </div>
         </div>
 
         <div id="fullmap" class="panel hidden">

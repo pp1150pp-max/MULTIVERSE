@@ -30,6 +30,7 @@ export class AutoSettingsWindow {
     $('btn-auto-set').onclick = () => this.toggleAutoSettings();
     $('auto-set-close').onclick = () => this.toggleAutoSettings(false);
     this.buildPickup();
+    for (const d of this.sections()) d.addEventListener('toggle', () => this.saveSections());
     for (const id of ['aset-range', 'aset-hp', 'aset-mp', 'aset-loot', 'aset-lootorder', 'aset-others', 'aset-nohp', 'aset-nomp', 'aset-bagfull', 'aset-target', 'aset-skillsonly', 'aset-skillgap']) $(id).addEventListener('change', () => this.applyAutoSettings());
   }
 
@@ -114,7 +115,42 @@ export class AutoSettingsWindow {
     const el = $('auto-settings');
     const open = force ?? el.classList.contains('hidden');
     el.classList.toggle('hidden', !open);
-    if (open) this.fillAutoSettings();
+    if (open) {
+      this.loadSections();
+      this.fillAutoSettings();
+    }
+  }
+
+  // ------------------------------------------------------------ folding sections
+
+  /** The folding sections (เป้าหมาย, เก็บของ, เมื่อของหมด). ทั่วไป and the skills always show (owner 2026-11-29). */
+  private sections(): HTMLDetailsElement[] {
+    return [...$('auto-settings').querySelectorAll<HTMLDetailsElement>('details.aset-sec')];
+  }
+
+  /** The open sections are remembered in this browser, per character. */
+  private sectionsKey(): string {
+    return `mv.autoSections.${this.g.player.name}`;
+  }
+
+  /** Opens the sections this character left open (all folded the first time). */
+  private loadSections(): void {
+    let open: string[] = [];
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(this.sectionsKey()) ?? '[]');
+      if (Array.isArray(v)) open = v.filter((x): x is string => typeof x === 'string');
+    } catch {
+      /* no storage: all folded */
+    }
+    for (const d of this.sections()) d.open = open.includes(d.dataset.sec ?? '');
+  }
+
+  private saveSections(): void {
+    try {
+      localStorage.setItem(this.sectionsKey(), JSON.stringify(this.sections().filter((d) => d.open).map((d) => d.dataset.sec)));
+    } catch {
+      /* no storage: forgotten next time */
+    }
   }
 
   /** The range being typed while the settings window is open (clamped), else null. */

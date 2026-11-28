@@ -8,6 +8,7 @@
 // The sky is `ui/skill_sky.png` (the owner makes it, see art_templates/skills/PROMPTS.md) over a CSS star field. It
 // belongs to the frame and never moves: zoom and pan only move the stars, lines and labels (owner 2026-11-29).
 import { elementBadge } from './elementBadge';
+import { scrollBody } from './ui/hudShared';
 import { elementChartHtml } from './elementChart';
 import type { Element, ReactionId } from '../shared/elementTuning';
 import type { Game } from './Game';
@@ -97,6 +98,7 @@ export class SkillWindow {
     body.append(mapBox, this.detail);
     this.win.append(head, this.top, body,
       el('div', 'hint', 'คลิกดาวเพื่อดูรายละเอียด · ถึงเลเวลแล้วเรียนได้เลย (1 แต้มต่อแรงก์) · ใส่หรือเปลี่ยนสกิลได้เมื่อไม่ได้ต่อสู้'));
+    scrollBody(this.win);
     this.win.addEventListener('click', (e) => this.onClick(e));
     // A new screen size (a phone turned, a window resized) fits and centres the map again.
     window.addEventListener('resize', () => {
