@@ -16,22 +16,24 @@
 #skills-win .sk-ico { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; }
 #skills-win .sk-ico .gi { width: 100%; height: 100%; }
 #skills-win .sk-empty { color: var(--ink-dim); text-align: center; padding: 8px 4px; font-size: 11px; }
-/* The constellation (sky image by the owner, art_templates/skills/PROMPTS.md; CSS stars under it until then). */
+/* The constellation (sky image by the owner, art_templates/skills/PROMPTS.md; CSS stars under it until then).
+   The sky is on the frame, not the map: a scroll box's own background stays still while the stars zoom and pan. */
 #skills-win .sk-body { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 8px; align-items: start; }
 #skills-win .sk-mapbox { position: relative; min-width: 0; }
 #skills-win .sk-reset { position: absolute; right: 10px; bottom: 10px; z-index: 1; padding: 4px 10px; font-size: 11px; background: rgba(20, 16, 10, 0.85); }
 #skills-win .sk-reset:disabled { opacity: 0.4; }
-#skills-win .sk-mapwrap { overflow: auto; max-height: calc(100vh - 190px); border: 1px solid #4a3e2a; border-radius: 4px; background: #0a0f24; }
-#skills-win .sk-map {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+#skills-win .sk-mapwrap {
+  overflow: auto; max-height: calc(100vh - 190px); border: 1px solid #4a3e2a; border-radius: 4px;
   background:
     url(/assets/sprites/ui/skill_sky.png) center / cover no-repeat,
     radial-gradient(1px 1px at 23px 41px, #fff, transparent), radial-gradient(1px 1px at 97px 13px, #cfd8ff, transparent),
     radial-gradient(1.5px 1.5px at 151px 88px, #fff, transparent), radial-gradient(1px 1px at 61px 132px, #ffe9b0, transparent),
     radial-gradient(1px 1px at 183px 157px, #fff, transparent), radial-gradient(1.5px 1.5px at 12px 179px, #cfd8ff, transparent),
-    radial-gradient(ellipse at 50% 50%, #1d2148 0%, #0a0f24 70%);
+    radial-gradient(ellipse at 50% 50%, #1d2148 0%, #0a0f24 70%),
+    #0a0f24;
   background-size: cover, 200px 200px, 200px 200px, 200px 200px, 200px 200px, 200px 200px, 200px 200px, cover;
 }
+#skills-win .sk-map { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #skills-win .sk-mapwrap { display: flex; }
 #skills-win .sk-sizer { position: relative; flex: none; margin: auto; }
 #skills-win .sk-mapwrap.zoomable { touch-action: none; cursor: grab; overscroll-behavior: contain; }

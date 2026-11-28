@@ -35,6 +35,26 @@ const normalAt = (line: number, tier: number): Pt => onArm(line, ARM_START + tie
 /** Where ultimate j of a line sits: off the arm between normal tiers 1+2j and 2+2j, sides taking turns. */
 const ultAt = (line: number, j: number): Pt => onArm(line, ARM_START + (1.5 + 2 * j) * ARM_STEP, (j % 2 ? 1 : -1) * ULT_SIDE);
 
+/** How far inside the view a star's centre has to stay (less in a very small view). */
+const KEEP_MARGIN = 60;
+
+/** The scroll nearest (sx, sy) that still shows a star, so panning into an empty corner never loses the whole map.
+ *  `pts` are star centres on a mapW × mapH map, drawn at scale `z` in a vw × vh view; a map smaller than the view
+ *  sits in its middle. */
+export function keepStarInView(pts: readonly Pt[], z: number, mapW: number, mapH: number, vw: number, vh: number, sx: number, sy: number): Pt {
+  const m = Math.min(KEEP_MARGIN, vw / 4, vh / 4);
+  const ox = Math.max(0, (vw - mapW * z) / 2), oy = Math.max(0, (vh - mapH * z) / 2);
+  let best: Pt = { x: sx, y: sy }, far = Infinity;
+  for (const p of pts) {
+    const px = ox + p.x * z, py = oy + p.y * z;
+    const x = Math.min(px - m, Math.max(px - vw + m, sx));
+    const y = Math.min(py - m, Math.max(py - vh + m, sy));
+    const d = Math.hypot(x - sx, y - sy);
+    if (d < far) { far = d; best = { x, y }; }
+  }
+  return best;
+}
+
 /** Every skill's star, with the point its line comes from, around a centre at 0,0. */
 /** A segment of the constellation's outline (drawn faintly under the stars, so empty places show the shape). */
 export interface Seg { from: Pt; to: Pt; line: number }

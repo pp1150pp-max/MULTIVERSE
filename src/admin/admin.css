@@ -487,18 +487,20 @@ details.bal-line { overflow-x: auto; }
 .skm-found .chip.on { border-color: var(--gold); color: var(--gold-hi); }
 .skm-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; align-items: start; margin-top: 6px; }
 .skm-box { position: relative; min-width: 0; }
-.skm-wrap { display: flex; overflow: auto; height: max(480px, calc(100vh - var(--top-h) - 170px)); border: 1px solid #4a3e2a; border-radius: 6px; background: #0a0f24; touch-action: none; cursor: grab; overscroll-behavior: contain; }
-.skm-wrap.panning { cursor: grabbing; user-select: none; }
-.skm-sizer { position: relative; flex: none; margin: auto; }
-.skm-map {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+.skm-wrap {
+  display: flex; overflow: auto; height: max(480px, calc(100vh - var(--top-h) - 170px)); border: 1px solid #4a3e2a; border-radius: 6px; touch-action: none; cursor: grab; overscroll-behavior: contain;
+  /* The sky stays still on the frame, as in the game's K window: only the stars zoom and pan. */
   background:
     url(/assets/sprites/ui/skill_sky.png) center / cover no-repeat,
     radial-gradient(1px 1px at 23px 41px, #fff, transparent), radial-gradient(1px 1px at 97px 13px, #cfd8ff, transparent),
     radial-gradient(1.5px 1.5px at 151px 88px, #fff, transparent), radial-gradient(1px 1px at 61px 132px, #ffe9b0, transparent),
-    radial-gradient(ellipse at 50% 50%, #1d2148 0%, #0a0f24 70%);
+    radial-gradient(ellipse at 50% 50%, #1d2148 0%, #0a0f24 70%),
+    #0a0f24;
   background-size: cover, 200px 200px, 200px 200px, 200px 200px, 200px 200px, cover;
 }
+.skm-wrap.panning { cursor: grabbing; user-select: none; }
+.skm-sizer { position: relative; flex: none; margin: auto; }
+.skm-map { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .skm-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .skm-zoom button { width: 32px; height: 32px; padding: 0; font-size: 16px; line-height: 1; background: rgba(20, 16, 10, 0.85); }
 .skm-lines { position: absolute; inset: 0; pointer-events: none; }
