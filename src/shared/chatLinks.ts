@@ -14,7 +14,7 @@ import { STONE_NAME } from './data/stones';
 export const CHAT_LINK_MAX = 3;
 
 /** What the merchant sells (src/client/ui/shop.ts): links to these are a plain one of the kind. */
-export const SHOP_LINK_KINDS = ['hp:s', 'hp:m', 'hp:l', 'mp:s', 'mp:m', 'mp:l', 'phoenix', 'return_scroll'] as const;
+export const SHOP_LINK_KINDS = ['hp:s', 'hp:m', 'hp:l', 'hp:xl', 'mp:s', 'mp:m', 'mp:l', 'mp:xl', 'phoenix', 'return_scroll'] as const;
 export type ShopLinkKind = (typeof SHOP_LINK_KINDS)[number];
 
 /** Where a linked item is, as the client sends it. */

@@ -17,7 +17,7 @@ import { cleanCosWorn, MOUNT_SPEED, type CosWorn } from '../data/cosmetics';
 import { auraTier, effectiveStats, orbCodes, plusOf, sellValue } from '../data/enhance';
 import { itemClass, starterWeapon, upgradeItem } from '../data/items';
 import { setBonusStats } from '../data/sets';
-import { anyStackValue, potionHeal, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
+import { anyStackValue, potionHeal, potionHealText, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
 import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '../data/stones';
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
@@ -85,8 +85,15 @@ export interface LootFilter {
    * default applies (admin "ปรับสมดุล" → Auto Play), even after the owner changes it.
    */
   pick?: PickupDefaults;
+  /**
+   * 2 = `pots` already knows the extra large and divine sizes (2026-11-29). Older saves only had small/medium/large
+   * boxes: on load, every kind with any size ticked gets the two new sizes ticked once (see migrateLootPots).
+   */
+  potsV?: number;
 }
-export const DEFAULT_LOOT_FILTER: LootFilter = { rarities: [...RARITIES], potions: true, pots: { hp: [...POTION_SIZES], mp: [...POTION_SIZES] } };
+/** Current `LootFilter.potsV`. */
+export const LOOT_POTS_V = 2;
+export const DEFAULT_LOOT_FILTER: LootFilter = { rarities: [...RARITIES], potions: true, pots: { hp: [...POTION_SIZES], mp: [...POTION_SIZES] }, potsV: LOOT_POTS_V };
 
 /** Potion sizes to pick up, filling in old saves (and anything a client sends) safely. */
 export function lootPots(f: Partial<LootFilter> | undefined): Record<PotionKind, PotionSize[]> {
@@ -94,6 +101,18 @@ export function lootPots(f: Partial<LootFilter> | undefined): Record<PotionKind,
   if (f?.pots && typeof f.pots === 'object') return { hp: clean(f.pots.hp), mp: clean(f.pots.mp) };
   const all = f?.potions !== false;
   return { hp: all ? [...POTION_SIZES] : [], mp: all ? [...POTION_SIZES] : [] };
+}
+
+/**
+ * Pickup sizes of a saved filter, once: a save from before the extra large and divine potions (no `potsV`) that
+ * picks up any size of a kind also picks up the two new sizes of it, so nobody loses them silently. Filters saved
+ * since (or sent by the client) are taken as they are, so unticking the new sizes sticks.
+ */
+export function migrateLootPots(f: Partial<LootFilter> | undefined): Record<PotionKind, PotionSize[]> {
+  const pots = lootPots(f);
+  if (!f?.pots || typeof f.pots !== 'object' || (f.potsV ?? 0) >= LOOT_POTS_V) return pots;
+  const add = (v: PotionSize[]) => (v.length ? POTION_SIZES.filter((s) => v.includes(s) || s === 'xl' || s === 'pct') : v);
+  return { hp: add(pots.hp), mp: add(pots.mp) };
 }
 
 /** Categories, gear tier and level range in effect: the player's own, else the server's default. */
@@ -696,7 +715,7 @@ export class Player extends Unit {
     this.potSel = { hp: 's', mp: 's', ...data.potSel };
     this.lootFilter = data.lootFilter
       ? {
-        ...data.lootFilter, rarities: [...data.lootFilter.rarities], pots: lootPots(data.lootFilter),
+        ...data.lootFilter, rarities: [...data.lootFilter.rarities], pots: migrateLootPots(data.lootFilter), potsV: LOOT_POTS_V,
         pick: data.lootFilter.pick && typeof data.lootFilter.pick === 'object' ? cleanPickup(data.lootFilter.pick) : undefined,
       }
       : { ...DEFAULT_LOOT_FILTER, rarities: [...RARITIES], pots: lootPots(DEFAULT_LOOT_FILTER) };
@@ -1263,7 +1282,20 @@ export class Player extends Unit {
     return true;
   }
 
-  /** The size the quick key drinks: the chosen one, or the smallest left once that runs out. */
+  /** What one bottle restores for this character before card bonuses: class bonus, divine = % of own max HP/MP. */
+  potionHealOf(kind: PotionKind, size: PotionSize): number {
+    return potionHeal(kind, size, this.cls.id, kind === 'hp' ? this.maxHp : this.stats.maxMp);
+  }
+
+  /** Tooltip text for one bottle: "2000", or "20% (1234)" for the divine potion. */
+  potionHealLabel(kind: PotionKind, size: PotionSize): string {
+    return potionHealText(kind, size, this.cls.id, kind === 'hp' ? this.maxHp : this.stats.maxMp);
+  }
+
+  /**
+   * The size the quick key (and Auto) drinks: the chosen one, or the smallest left once that runs out
+   * (divine last, POTION_SIZES order).
+   */
   potionToUse(kind: PotionKind): PotionSize | null {
     if (this.potionCount(kind, this.potSel[kind]) > 0) return this.potSel[kind];
     return POTION_SIZES.find((s) => this.potionCount(kind, s) > 0) ?? null;
@@ -1457,7 +1489,7 @@ export class Player extends Unit {
     if (this.autoOn && this.autoTally) this.autoTally.potUsed++;
     sim.sfx('drink', this.x, this.z, this.id);
     // The cards' "ยาฟื้นเพิ่ม %" on top of the class's potion bonus (card plan 5.1).
-    const amount = Math.round(potionHeal(kind, size, this.cls.id) * (1 + this.cardFx.potion / 100));
+    const amount = Math.round(this.potionHealOf(kind, size) * (1 + this.cardFx.potion / 100));
     this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
     if (kind === 'hp') {
       sim.text(this.x, this.topY, this.z, `+${amount}`, 'heal');

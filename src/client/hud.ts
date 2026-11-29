@@ -13,7 +13,7 @@ import { reachRadius, reachText } from '../shared/data/skillRanges';
 import { rankedDmg, skillParamLines, skillReach } from '../shared/skillBook';
 import { effectiveStats, enhanceBonus, itemName, plusOf, sellValue } from '../shared/data/enhance';
 import {
-  entryName, POTION_SIZE_LABEL, potionHeal, potionName, potionSellPrice, stackLimit,
+  entryName, POTION_SIZE_LABEL, potionName, potionSellPrice, stackLimit,
 } from '../shared/data/potions';
 import { vipLeftText } from '../shared/vip';
 import { t } from './i18n';
@@ -54,7 +54,7 @@ import { AutoSummaryWindow } from './ui/autoSummary';
 import { MapWindow } from './ui/mapWindow';
 import { ItemDetail } from './ui/itemDetail';
 import { appendLinked, linkedWords, LinkDraft, LinkPopup } from './chatLinks';
-import { resolveLinkRef, type ChatLink, type ChatLinkRef } from '../shared/chatLinks';
+import { resolveLinkRef, type ChatLink, type ChatLinkRef, type ShopLinkKind } from '../shared/chatLinks';
 import { CHAT_MAX } from '../shared/net/protocol';
 
 /** Bag slots shown at once (the painted grid). */
@@ -849,7 +849,7 @@ export class Hud {
       tip.innerHTML =
         `<div class="tt-name" style="color:${POTION_COLOR[kind]}">${potionName(kind, size)}</div>` +
         `<div class="tt-sub">ยา · ปุ่ม ${key}</div>` +
-        `<div class="tt-stats"><div>ฟื้น <span class="tt-val">${potionHeal(kind, size, p.cls.id)} ${kind.toUpperCase()}</span></div></div>` +
+        `<div class="tt-stats"><div>ฟื้น <span class="tt-val">${p.potionHealLabel(kind, size)} ${kind.toUpperCase()}</span></div></div>` +
         `<div class="tt-hint">คลิกยาในกระเป๋าเพื่อเลือกขนาด</div>`;
       this.placeTip(tip, e);
       return;
@@ -952,7 +952,7 @@ export class Hud {
         const img = s.el.querySelector<HTMLImageElement>('.icon img');
         const src = imgUrl(`assets/sprites/icons/potion_${s.kind}_${size}.png`);
         if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
-        s.el.title = `${potionName(s.kind, size)} — ฟื้น ${potionHeal(s.kind, size, p.cls.id)} ${s.kind.toUpperCase()}\nคลิกยาในกระเป๋าเพื่อเลือกขนาด`;
+        s.el.title = `${potionName(s.kind, size)} — ฟื้น ${p.potionHealLabel(s.kind, size)} ${s.kind.toUpperCase()}\nคลิกยาในกระเป๋าเพื่อเลือกขนาด`;
         s.cd.style.height = `${(Math.max(0, p.potCd) / POTION_CD) * 100}%`;
         s.el.classList.toggle('empty', count <= 0);
         continue;
@@ -1678,7 +1678,7 @@ export class Hud {
     tip.innerHTML =
       `<div class="tt-name" style="color:${POTION_COLOR[s.potion]}">${potionName(s.potion, s.size)}</div>` +
       `<div class="tt-sub">ยา · ${s.count} / ${useStack()} ขวด${quick ? ` · ใช้กับปุ่ม ${s.potion === 'hp' ? 1 : 2} อยู่` : ''}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
-      `<div class="tt-stats"><div>ฟื้น ${potionHeal(s.potion, s.size, this.g.player.cls.id)} ${s.potion.toUpperCase()} ต่อขวด</div></div>` +
+      `<div class="tt-stats"><div>ฟื้น ${this.g.player.potionHealLabel(s.potion, s.size)} ${s.potion.toUpperCase()} ต่อขวด</div></div>` +
       `<div class="tt-hint">${hint}</div><div class="tt-val">${s.bound ? 'ขาย ทิ้ง ฝากคลัง หรือเทรดไม่ได้' : `ขายให้พ่อค้าได้ขวดละ ${potionSellPrice(s.potion, s.size)} G`}</div>`;
     this.placeTip(tip, e);
   }
@@ -1831,7 +1831,7 @@ export class Hud {
       const slot = t?.closest<HTMLElement>('#equip-slots [data-slot]');
       if (slot) return { slot: slot.dataset.slot as EquipSlot };
       const buy = t?.closest<HTMLElement>('#shop-buy [data-buy]');
-      if (buy) return { shop: buy.dataset.buy as `${'hp' | 'mp'}:${'s' | 'm' | 'l'}` };
+      if (buy) return { shop: buy.dataset.buy as ShopLinkKind };
       if (t?.closest('#shop-buy [data-phoenix]')) return { shop: 'phoenix' };
       if (t?.closest('#shop-buy [data-buy-scroll]')) return { shop: 'return_scroll' };
       return null;

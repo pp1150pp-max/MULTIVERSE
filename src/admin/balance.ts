@@ -31,7 +31,7 @@ import { customDefs } from '../shared/customZones';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
 import { ITEM_BASES, itemRowKinds, statStep, rowRanges, TIER_BAND_NAME, TIER_BANDS, tierBandOf, tierChances, tierRanges } from '../shared/data/items';
 import { expToNext, MAX_LEVEL } from '../shared/formulas';
-import { ITEM_ONLY_STATS, RARITIES, RARITY_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, type ClassId, type Rarity, type SlotId, type StatKey } from '../shared/types';
+import { ITEM_ONLY_STATS, RARITIES, RARITY_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, type ClassId, type PotionSize, type Rarity, type SlotId, type StatKey } from '../shared/types';
 import { FLOOR_GATE_LEVEL_MAX, FLOOR_GATE_LEVEL_MIN } from '../shared/floorGate';
 import { GEAR_KILLS_MAX, GEAR_KILLS_MIN, gearFloors, gearMaps } from '../shared/gearTuning';
 import { NPC_INFO, type NpcId } from '../shared/data/npcs';
@@ -39,7 +39,7 @@ import { SHOUT_LEN, SHOUT_MOVES } from '../shared/bossShout';
 import { PANE_LINES, TALK_LINE_LEN, TALK_LINES_MAX, TALK_NPCS, TALK_NUM_KEYS, TALK_NUMS, type PanePart, type TalkNumKey } from '../shared/npcTalk';
 import { TUT_ACCEPT_GOLD, TUT_COUNT_MAX, TUT_GOLD_MAX, TUT_LINES_MAX, TUT_REWARD_KEYS, TUT_REWARD_NAME, TUT_STONES, tutRewardText, type TutRewardKey } from '../shared/tutorial';
 import type { MailAttachItem } from '../shared/mail';
-import { POTION_SIZES, potionName } from '../shared/data/potions';
+import { PCT_SIZE, POTION_SIZES, potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { MOVE_GROUPS } from '../shared/moveTuning';
@@ -854,17 +854,19 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       const cv = code.potions[k][z];
       const out = h('td', { class: 'bal-out' });
       outs.push(() => {
-        out.textContent = `ขายคืน ${Math.floor(v.price / 2).toLocaleString()} G` + (k === 'hp' ? ` · นักดาบฟื้น ${Math.round((v.amount * (100 + pb.swordBonus)) / 100).toLocaleString()}` : '');
+        const pct = z === PCT_SIZE;
+        out.textContent = `${pct ? 'ไม่ขายในร้าน · ' : ''}ขายคืน ${Math.floor(v.price / 2).toLocaleString()} G` +
+          (pct ? ` · ฟื้น ${v.amount}% ของ ${k.toUpperCase()} สูงสุด ไม่มีโบนัสนักดาบ` : k === 'hp' ? ` · นักดาบฟื้น ${Math.round((v.amount * (100 + pb.swordBonus)) / 100).toLocaleString()}` : '');
       });
       return h('tr', {},
         h('td', {}, potionName(k, z)),
-        h('td', {}, numBox(() => v.amount, (n) => { v.amount = Math.round(n); }, cv.amount, ...POTION_RANGE.amount, 1, refresh)),
+        h('td', {}, numBox(() => v.amount, (n) => { v.amount = Math.round(n); }, cv.amount, (z === PCT_SIZE ? POTION_RANGE.pctAmount : POTION_RANGE.amount)[0], (z === PCT_SIZE ? POTION_RANGE.pctAmount : POTION_RANGE.amount)[1], 1, refresh), z === PCT_SIZE ? ' %' : ''),
         h('td', {}, numBox(() => v.price, (n) => { v.price = Math.round(n); }, cv.price, ...POTION_RANGE.price, 1, refresh)),
         out);
     }));
     potionCard.replaceChildren(
       h('h2', {}, 'ยา'),
-      h('div', { class: 'muted' }, 'ฟื้นต่อขวด (HP/MP ตามชนิดยา) และราคาที่พ่อค้าขาย · พ่อค้ารับซื้อคืนครึ่งราคา (ปัดลง) · มีผลทันทีกับร้าน tooltip การกินยา และการเรียงตามมูลค่า · ของที่อยู่ในกระเป๋าแล้วใช้ค่าใหม่'),
+      h('div', { class: 'muted' }, 'ฟื้นต่อขวด (HP/MP ตามชนิดยา) และราคาที่พ่อค้าขาย · ยาเทพฟื้นเป็น % ของ HP/MP สูงสุด ไม่ขายในร้าน (ราคาใช้คิดราคาขายคืนอย่างเดียว) · พ่อค้ารับซื้อคืนครึ่งราคา (ปัดลง) · มีผลทันทีกับร้าน tooltip การกินยา และการเรียงตามมูลค่า · ของที่อยู่ในกระเป๋าแล้วใช้ค่าใหม่'),
       h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'ยา'), h('th', {}, 'ฟื้น'), h('th', {}, 'ราคา (G)'), h('th', { class: 'bal-out' }, 'ได้จริง'))),
         h('tbody', {}, ...rows))),
@@ -872,6 +874,10 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'ยาที่มอนดรอป (ทั้งมอนธรรมดาและบอส) ขนาดตามเลเวลของมอน: ต่ำกว่าเลเวลยากลาง = ยาเล็ก · 81 = ไม่ดรอปขนาดนั้น'),
       h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยากลางตั้งแต่ Lv', numBox(() => pb.dropM, (n) => { pb.dropM = Math.round(n); }, code.potions.dropM, ...POTION_RANGE.dropLevel, 1, refresh))),
       h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยาใหญ่ตั้งแต่ Lv', numBox(() => pb.dropL, (n) => { pb.dropL = Math.round(n); }, code.potions.dropL, ...POTION_RANGE.dropLevel, 1, refresh))),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยาใหญ่พิเศษตั้งแต่ Lv', numBox(() => pb.dropXl, (n) => { pb.dropXl = Math.round(n); }, code.potions.dropXl, ...POTION_RANGE.dropLevel, 1, refresh))),
+      h('div', { class: 'muted' }, 'ยาเทพ (HP หรือ MP อย่างละครึ่ง ขวดละ 1) ดรอปเพิ่มจากขนาดตามเลเวล · มอนธรรมดาที่ดรอปไอเทมได้ (ไม่รวมลูกน้องที่บอสเรียก) · บอสสุ่มทุกกุญแจ · ใบดรอป ×2 คูณด้วย · 0 = ไม่ดรอป'),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'โอกาสมอนธรรมดาดรอปยาเทพ (%)', numBox(() => pb.pctMob, (n) => { pb.pctMob = n; }, code.potions.pctMob, ...POTION_RANGE.pctChance, 0.1, refresh))),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'โอกาสบอสดรอปยาเทพ (%)', numBox(() => pb.pctBoss, (n) => { pb.pctBoss = n; }, code.potions.pctBoss, ...POTION_RANGE.pctChance, 1, refresh))),
     );
     outs.forEach((f) => f());
   };
@@ -1774,7 +1780,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // ---------------------------------------------------------- tutorial quest rewards (src/shared/tutorial.ts)
   const tutCard = h('div', { class: 'card' });
   /** Every potion and stone a reward may give, as select options (value = JSON of the line without count). */
-  type TutLine = { kind: 'potion'; potion: 'hp' | 'mp'; size: 's' | 'm' | 'l' } | { kind: 'stone'; stone: string };
+  type TutLine = { kind: 'potion'; potion: 'hp' | 'mp'; size: PotionSize } | { kind: 'stone'; stone: string };
   const tutKinds: { label: string; line: TutLine }[] = [
     ...(['hp', 'mp'] as const).flatMap((potion) => POTION_SIZES.map((size) => ({ label: potionName(potion, size), line: { kind: 'potion' as const, potion, size } }))),
     ...TUT_STONES.map((stone) => ({ label: STONE_NAME[stone], line: { kind: 'stone' as const, stone } })),
