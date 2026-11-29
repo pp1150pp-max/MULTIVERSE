@@ -94,6 +94,8 @@ export const CODE_FLOOR_GATE_QUEST = true;
 export const CODE_SHOP_NO_EQUIP = true;
 /** Confirm boxes: Enter = the gold confirm button, Esc = cancel (owner 2026-11-28). Browser side only. */
 export const CODE_CONFIRM_KEYS = true;
+/** Touch screens: the death screen fits a short (landscape phone) screen, the quest tracker starts folded and smaller. */
+export const CODE_TOUCH_FIT = true;
 /** The title / login screens in the landing page's look (src/styles/login-new.css); off = the old look. */
 export const CODE_LOGIN_LOOK = true;
 /** Trying cosmetics on (cash shop, dress window) only in a town / safe area (owner 2026-11-25). Browser side only. */
@@ -293,6 +295,8 @@ export interface Balance {
   shopNoEquip: boolean;
   /** Confirm boxes answer Enter (confirm) and Esc (cancel). Browser side only. */
   confirmKeys: boolean;
+  /** Touch screens: death screen fits short screens, quest tracker folded + smaller. Browser side only. */
+  touchFit: boolean;
   /** The title / login screens in the landing page's look; read before login from GET /api/lang. Browser side only. */
   loginLook: boolean;
   /** Trying cosmetics on only in a town / safe area; stepping out takes the try-on off (src/client/cosLook.ts). Browser side only. */
@@ -456,6 +460,8 @@ export interface BalanceTuning {
   shopNoEquip?: boolean;
   /** Enter/Esc in confirm boxes, when not the code's (on). */
   confirmKeys?: boolean;
+  /** Touch-screen fit, when not the code's (on). */
+  touchFit?: boolean;
   /** New login look, when not the code's (on). */
   loginLook?: boolean;
   /** Try-on in town only, when not the code's (on). */
@@ -631,6 +637,7 @@ export function codeBalance(): Balance {
     gear: codeGear(),
     shopNoEquip: CODE_SHOP_NO_EQUIP,
     confirmKeys: CODE_CONFIRM_KEYS,
+    touchFit: CODE_TOUCH_FIT,
     loginLook: CODE_LOGIN_LOOK,
     tryOnTownOnly: CODE_TRY_ON_TOWN_ONLY,
     wardrobeMenu: CODE_WARDROBE_MENU,
@@ -754,6 +761,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.gear = mergeGear(t.gear);
   if (t.shopNoEquip !== undefined) b.shopNoEquip = t.shopNoEquip;
   if (t.confirmKeys !== undefined) b.confirmKeys = t.confirmKeys;
+  if (t.touchFit !== undefined) b.touchFit = t.touchFit;
   if (t.loginLook !== undefined) b.loginLook = t.loginLook;
   if (t.tryOnTownOnly !== undefined) b.tryOnTownOnly = t.tryOnTownOnly;
   if (t.wardrobeMenu !== undefined) b.wardrobeMenu = t.wardrobeMenu;
@@ -921,7 +929,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1102,6 +1110,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์ Enter/Esc ในหน้าต่างยืนยันต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.confirmKeys) out.confirmKeys = x;
+    return null;
+  };
+  const touchFit = (): string | null => {
+    const x = o.touchFit;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์หน้าจอสัมผัสพอดีจอต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.touchFit) out.touchFit = x;
     return null;
   };
   const loginLook = (): string | null => {
@@ -1689,6 +1704,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     gear() ??
     shopNoEquip() ??
     confirmKeys() ??
+    touchFit() ??
     loginLook() ??
     tryOnTown() ??
     wardrobeMenu() ??
@@ -1869,6 +1885,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.wardrobeMenu !== b.wardrobeMenu) out.push(`หน้าต่างแต่งตัว (ปุ่มในเมนู) ${a.wardrobeMenu ? 'เปิด' : 'ปิด'} → ${b.wardrobeMenu ? 'เปิด' : 'ปิด'}`);
   if (a.shopNoEquip !== b.shopNoEquip) out.push(`ห้ามถอด/สวมขณะเปิดร้าน ${a.shopNoEquip ? 'เปิด' : 'ปิด'} → ${b.shopNoEquip ? 'เปิด' : 'ปิด'}`);
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);
+  if (a.touchFit !== b.touchFit) out.push(`จอสัมผัสพอดีจอ (หน้าจอตาย/แผงเควส) ${a.touchFit ? 'เปิด' : 'ปิด'} → ${b.touchFit ? 'เปิด' : 'ปิด'}`);
   if (a.confirmKeys !== b.confirmKeys) out.push(`Enter/Esc ในหน้าต่างยืนยัน ${a.confirmKeys ? 'เปิด' : 'ปิด'} → ${b.confirmKeys ? 'เปิด' : 'ปิด'}`);
   if (a.chatLinks !== b.chatLinks) out.push(`ลิงก์ไอเทมในแชท ${a.chatLinks ? 'เปิด' : 'ปิด'} → ${b.chatLinks ? 'เปิด' : 'ปิด'}`);
   if (a.mapZoom !== b.mapZoom) out.push(`ซูม/เลื่อนแผนที่ใหญ่ ${a.mapZoom ? 'เปิด' : 'ปิด'} → ${b.mapZoom ? 'เปิด' : 'ปิด'}`);

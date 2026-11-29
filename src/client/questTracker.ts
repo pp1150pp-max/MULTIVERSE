@@ -1,6 +1,6 @@
 // The quest tracker under the "online" line at the top left: every quest taken from The Seeker, how far
 // along it is, and when it is ready to hand in. It folds away (remembered per browser); on a narrow
-// portrait screen it starts folded. Clicking a quest opens the map; its 📍 walks there (src/client/questWalk.ts),
+// portrait screen it starts folded, on any touch screen too while Balance.touchFit is on (owner 2026-11-29). Clicking a quest opens the map; its 📍 walks there (src/client/questWalk.ts),
 // and a row per NPC with a quest to take says where to go (owner 2026-11-29, /admin switch Balance.questWalk).
 import type { Game } from './Game';
 import { playSound } from './audio/sfx';
@@ -37,22 +37,22 @@ export class QuestTracker {
   private readonly box: HTMLElement;
   private readonly head: HTMLButtonElement;
   private readonly list: HTMLElement;
-  private folded: boolean;
+  /** The fold the player chose here (remembered), or null: then it follows the screen. */
+  private chosen: boolean | null = savedFold();
   private drawn = '';
   /** Each row's state last update (null before the first), to hear a quest turning ready. */
   private lastStates: Map<string, string> | null = null;
 
   constructor(private readonly g: Game) {
-    this.folded = savedFold() ?? matchMedia('(max-width: 700px) and (orientation: portrait)').matches;
     this.box = document.createElement('div');
     this.box.id = 'quest-tracker';
     this.box.className = 'hidden';
     this.head = document.createElement('button');
     this.head.className = 'qt-head';
     this.head.onclick = () => {
-      this.folded = !this.folded;
+      this.chosen = !this.folded;
       try {
-        localStorage.setItem(FOLD_KEY, this.folded ? '1' : '0');
+        localStorage.setItem(FOLD_KEY, this.chosen ? '1' : '0');
       } catch { /* private window: just not remembered */ }
       this.drawn = '';
       this.update();
@@ -64,7 +64,16 @@ export class QuestTracker {
     document.getElementById('hud-online')!.after(this.box);
   }
 
+  /** Folded: the player's choice, else folded on a narrow portrait screen or (touchFit) any touch screen. */
+  private get folded(): boolean {
+    if (this.chosen !== null) return this.chosen;
+    if (currentBalance().touchFit && document.body.classList.contains('touch-ui')) return true;
+    return matchMedia('(max-width: 700px) and (orientation: portrait)').matches;
+  }
+
   update(): void {
+    // Touch-screen fit (death screen, smaller tracker) is CSS under body.touch-fit (src/styles/touch.css).
+    document.body.classList.toggle('touch-fit', currentBalance().touchFit);
     // Tutorial step, key quests then gear quests, each as a name, the goal, how far along and how far to go.
     // (A ready hunt says "go back to The Seeker" instead, below.)
     const hunt = (map: { nameTh: string }, _state: string, kills: number) => `ล่ามอนสเตอร์ใน${map.nameTh} ${kills}`;
