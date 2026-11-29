@@ -87,6 +87,8 @@ export interface MarketDbRow {
   price: number; fee: number; created_at: number; expires_at: number; status: 'active' | 'sold' | 'expired' | 'cancelled';
   buyer_account: number | null; buyer_name: string | null; sold_at: number | null; tax: number | null;
   claimed_at: number | null; notified_at: number | null;
+  /** Per-piece listings: gold per unit (price = unit × count left). NULL = a whole lot. */
+  unit_price: number | null;
 }
 
 /** A new listing for Db.marketInsert. */
@@ -96,6 +98,8 @@ export interface MarketInsert {
   entry: string; uid: string | null; name: string; kind: string; rarity: string | null; level: number; plus: number;
   cls: string | null; count: number; price: number; fee: number; createdAt: number; expiresAt: number;
   stats: Partial<Record<string, number>>;
+  /** Per-piece: gold per unit (price must be unit × count). Omitted / null = a whole lot. */
+  unit?: number | null;
 }
 /** The account behind a login token. Guests are temporary accounts that can't log in with a password. */
 export interface SessionAccount { id: number; username: string; guest: boolean }
@@ -463,6 +467,10 @@ export class Db {
     }
     // Cards listed before the market's "การ์ด" category (owner 2026-11-25) were filed under blacksmith stones: move them over.
     this.db.exec("UPDATE market_listings SET kind = 'card' WHERE kind = 'stone' AND json_extract(entry, '$.stone') LIKE 'card\\_%' ESCAPE '\\'");
+    // Per-piece listings (owner 2026-11-29): gold per unit; NULL = a whole lot. Listings made before stay whole lots.
+    if (!(this.db.prepare('PRAGMA table_info(market_listings)').all() as { name: string }[]).some((c) => c.name === 'unit_price')) {
+      this.db.exec('ALTER TABLE market_listings ADD COLUMN unit_price INTEGER');
+    }
     // Every cash shop purchase (also what the per-account limits count).
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS cash_purchases (
@@ -1863,10 +1871,10 @@ export class Db {
   /** Adds a listing (and its searchable stats); returns its id. Call inside the transaction that also saves the seller. */
   marketInsert(l: MarketInsert): number {
     const id = Number(this.db.prepare(`INSERT INTO market_listings (seller_account, seller_char, seller_name, entry, uid, name, kind,
-      rarity, level, plus, cls, count, price, fee, created_at, expires_at, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`).run(
+      rarity, level, plus, cls, count, price, fee, created_at, expires_at, status, unit_price)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`).run(
       l.sellerAccount, l.sellerChar, l.sellerName, l.entry, l.uid, l.name, l.kind,
-      l.rarity, l.level, l.plus, l.cls, l.count, l.price, l.fee, l.createdAt, l.expiresAt,
+      l.rarity, l.level, l.plus, l.cls, l.count, l.price, l.fee, l.createdAt, l.expiresAt, l.unit ?? null,
     ).lastInsertRowid);
     const put = this.db.prepare('INSERT INTO market_listing_stats (listing_id, stat, value) VALUES (?, ?, ?)');
     for (const [stat, value] of Object.entries(l.stats)) if (value) put.run(id, stat, value);
@@ -1954,6 +1962,23 @@ export class Db {
   marketMarkSold(id: number, buyerAccount: number, buyerName: string, now: number, tax: number): boolean {
     return this.db.prepare(`UPDATE market_listings SET status = 'sold', buyer_account = ?, buyer_name = ?, sold_at = ?, tax = ?
       WHERE id = ? AND status = 'active' AND expires_at > ?`).run(buyerAccount, buyerName, now, tax, id, now).changes === 1;
+  }
+
+  /**
+   * Sells `n` pieces of a per-piece listing that has more than `n` left: takes them off the listing (count, total and
+   * the stored stack) and adds a separate 'sold' row for them (its gold waits in the seller's claim box like any sale).
+   * Only if the listing is still up, still at `unit` each and still has more than `n`; returns the sold row's id, or
+   * null when it wasn't (and nothing changed). Call inside the transaction that also saves the buyer.
+   */
+  marketSellPart(id: number, n: number, unit: number, buyerAccount: number, buyerName: string, now: number, tax: number): number | null {
+    const cut = this.db.prepare(`UPDATE market_listings SET count = count - ?, price = price - ?, entry = json_set(entry, '$.count', count - ?)
+      WHERE id = ? AND status = 'active' AND expires_at > ? AND unit_price = ? AND count > ?`).run(n, n * unit, n, id, now, unit, n);
+    if (cut.changes !== 1) return null;
+    return Number(this.db.prepare(`INSERT INTO market_listings (seller_account, seller_char, seller_name, entry, uid, name, kind,
+      rarity, level, plus, cls, count, price, fee, created_at, expires_at, status, buyer_account, buyer_name, sold_at, tax, unit_price)
+      SELECT seller_account, seller_char, seller_name, json_set(entry, '$.count', ?), NULL, name, kind,
+      rarity, level, plus, cls, ?, ?, 0, created_at, expires_at, 'sold', ?, ?, ?, ?, unit_price
+      FROM market_listings WHERE id = ?`).run(n, n, n * unit, buyerAccount, buyerName, now, tax, id).lastInsertRowid);
   }
 
   /** Takes the account's own listing off sale (it goes to the claim box). False = not its listing, or no longer up. */

@@ -16,7 +16,7 @@ import { plusOf } from '../src/shared/data/enhance';
 import { isItem, isStone, type Item, type StoneStack } from '../src/shared/types';
 import { upgradeItem } from '../src/shared/data/items';
 import {
-  cleanQuery, listingClass, listingFee, marketKind, marketSellable, saleTax, searchStats, sellerGets,
+  cleanQuery, listingClass, listingFee, marketKind, marketSellable, saleTax, searchStats, soldGets,
   MARKET_MS, MARKET_PAGE, MARKET_PRICE_MAX, MARKET_PRICE_MIN, MARKET_SLOTS,
   type MarketCall, type MarketMine, type MarketQuery, type MarketReply, type MarketRow,
 } from '../src/shared/sim/market';
@@ -68,6 +68,7 @@ export function toRow(r: MarketDbRow, viewer: number): MarketRow | null {
   if (r.sold_at !== null) row.soldAt = r.sold_at;
   if (r.tax !== null) row.tax = r.tax;
   if (r.seller_account === viewer) row.mine = true;
+  if (r.unit_price !== null && r.unit_price !== undefined) row.unit = r.unit_price;
   return row;
 }
 
@@ -114,9 +115,9 @@ export class Market {
       }
       case 'mktPrice': return this.price(a, call.i);
       case 'mktMine': return { reply: { ok: true, mine: this.mine(a.accountId) } };
-      case 'mktList': return this.changed(this.list(a, call.i, call.price, call.n));
+      case 'mktList': return this.changed(this.list(a, call.i, call.price, call.n, call.unit));
       case 'mktCancel': return this.changed(this.cancel(a, call.id));
-      case 'mktBuy': return this.changed(this.buy(a, call.id, call.price));
+      case 'mktBuy': return this.changed(this.buy(a, call.id, call.price, call.unit, call.n));
       case 'mktClaim': return this.claim(a, call.id);
       default: return fail('คำสั่งไม่ถูกต้อง');
     }
@@ -154,12 +155,9 @@ export class Market {
     else this.db.writeCharacterAndStash(a.charId, data, a.accountId, a.player.stash);
   }
 
-  private list(a: MarketActor, i: unknown, price: unknown, n?: unknown): MarketOutcome {
+  private list(a: MarketActor, i: unknown, rawPrice: unknown, n?: unknown, rawUnit?: unknown): MarketOutcome {
     const p = a.player;
     if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= p.bag.length) return fail('ช่องกระเป๋าไม่ถูกต้อง');
-    if (typeof price !== 'number' || !Number.isInteger(price) || price < MARKET_PRICE_MIN || price > MARKET_PRICE_MAX) {
-      return fail(`ราคาต้องอยู่ระหว่าง ${MARKET_PRICE_MIN.toLocaleString()} – ${MARKET_PRICE_MAX.toLocaleString()} G`);
-    }
     const slotEntry = p.bag[i];
     if (!marketSellable(slotEntry)) return fail(slotEntry ? 'ยาลงขายในตลาดไม่ได้ (ขายให้พ่อค้าแทน)' : 'ช่องนี้ว่าง');
     // Part of a stone stack: n must be 1..count (n = count is the whole stack). The listing holds a copy of n stones.
@@ -168,6 +166,23 @@ export class Market {
     }
     const part = n !== undefined && isStone(slotEntry) && n < slotEntry.count ? n : 0;
     const entry = part && isStone(slotEntry) ? { ...slotEntry, count: part } : slotEntry;
+    const count = isStone(entry) ? entry.count : 1;
+    // Per piece (a `unit` price, stacks of 2+): the total is worked out here. Else `price` is the total for the lot.
+    let unit: number | null = null;
+    let price: number;
+    if (rawUnit !== undefined) {
+      if (count < 2) return fail('ขายแยกชิ้นได้เฉพาะของที่มี 2 ชิ้นขึ้นไป');
+      if (typeof rawUnit !== 'number' || !Number.isInteger(rawUnit) || rawUnit < MARKET_PRICE_MIN || rawUnit * count > MARKET_PRICE_MAX) {
+        return fail(`ราคาต่อชิ้นต้องอย่างน้อย ${MARKET_PRICE_MIN} G และราคารวมไม่เกิน ${MARKET_PRICE_MAX.toLocaleString()} G`);
+      }
+      unit = rawUnit;
+      price = rawUnit * count;
+    } else {
+      if (typeof rawPrice !== 'number' || !Number.isInteger(rawPrice) || rawPrice < MARKET_PRICE_MIN || rawPrice > MARKET_PRICE_MAX) {
+        return fail(`ราคาต้องอยู่ระหว่าง ${MARKET_PRICE_MIN.toLocaleString()} – ${MARKET_PRICE_MAX.toLocaleString()} G`);
+      }
+      price = rawPrice;
+    }
     if (isItem(entry) && this.db.marketUidListed(entry.uid)) return fail('ของชิ้นนี้ลงขายอยู่แล้ว');
     if (this.db.marketActiveCount(a.accountId) >= MARKET_SLOTS) return fail(`ลงขายได้พร้อมกันสูงสุด ${MARKET_SLOTS} ชิ้นต่อบัญชี`);
     const fee = listingFee(price);
@@ -182,8 +197,8 @@ export class Market {
           sellerAccount: a.accountId, sellerChar: a.charId, sellerName: p.name, entry: JSON.stringify(entry),
           uid: isItem(entry) ? entry.uid : null, name: isItem(entry) ? entry.name : STONE_NAME[entry.stone],
           kind: marketKind(entry), rarity: isItem(entry) ? entry.rarity : null, level: isItem(entry) ? entry.level : 0,
-          plus: isItem(entry) ? plusOf(entry) : 0, cls: listingClass(entry), count: isStone(entry) ? entry.count : 1,
-          price, fee, createdAt: now, expiresAt: now + MARKET_MS, stats: searchStats(entry),
+          plus: isItem(entry) ? plusOf(entry) : 0, cls: listingClass(entry), count,
+          price, fee, createdAt: now, expiresAt: now + MARKET_MS, stats: searchStats(entry), unit,
         });
         this.write(a);
       });
@@ -195,7 +210,10 @@ export class Market {
       return fail('ลงขายไม่สำเร็จ ลองใหม่อีกครั้ง');
     }
     a.sim.inventoryChanged(p);
-    return { reply: { ok: true, msg: `ลงขาย ${entryName(entry)} ราคา ${price.toLocaleString()} G แล้ว (ค่าลงขาย ${fee.toLocaleString()} G)`, mine: this.mine(a.accountId) } };
+    const msg = unit === null
+      ? `ลงขาย ${entryName(entry)} ราคา ${price.toLocaleString()} G แล้ว (ค่าลงขาย ${fee.toLocaleString()} G)`
+      : `ลงขาย ${entryName(entry)} แบบแยกชิ้น ชิ้นละ ${unit.toLocaleString()} G (รวม ${price.toLocaleString()} G) แล้ว (ค่าลงขาย ${fee.toLocaleString()} G)`;
+    return { reply: { ok: true, msg, mine: this.mine(a.accountId) } };
   }
 
   private cancel(a: MarketActor, id: unknown): MarketOutcome {
@@ -208,29 +226,52 @@ export class Market {
     };
   }
 
-  private buy(a: MarketActor, id: unknown, price: unknown): MarketOutcome {
+  /**
+   * Buys a listing: everything left at `price` (the total the buyer saw), or on a per-piece listing `n` pieces at
+   * `unit` each (the unit price the buyer saw). What is paid is always worked out here from the stored listing.
+   */
+  private buy(a: MarketActor, id: unknown, price: unknown, unit?: unknown, n?: unknown): MarketOutcome {
     const p = a.player;
     if (typeof id !== 'number' || !Number.isInteger(id)) return fail('ไม่พบรายการนี้');
     const now = this.now();
     const r = this.db.marketGet(id);
     if (!r || r.status !== 'active' || r.expires_at <= now) return fail('ของชิ้นนี้ขายไปแล้ว หรือหมดเวลาแล้ว');
     if (r.seller_account === a.accountId) return fail('ซื้อของที่บัญชีตัวเองลงขายไม่ได้');
-    if (price !== r.price) return fail('ราคาไม่ตรงกับที่ลงขายไว้ — กดค้นหาใหม่');
-    const entry = parseEntry(r.entry);
-    if (!entry) return fail('ของชิ้นนี้เสียหาย ซื้อไม่ได้');
-    if (p.gold < r.price) return fail(`ทองไม่พอ (ต้องใช้ ${r.price.toLocaleString()} G)`);
+    const listed = parseEntry(r.entry);
+    if (!listed) return fail('ของชิ้นนี้เสียหาย ซื้อไม่ได้');
+    // How many and for how much: all of it, or (per piece) n of what is left.
+    let take = r.count;
+    let cost = r.price;
+    if (n !== undefined) {
+      if (r.unit_price === null || !isStone(listed)) return fail('รายการนี้ขายยกกองเท่านั้น — ต้องซื้อทั้งหมด');
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return fail('จำนวนไม่ถูกต้อง');
+      if (n > r.count) return fail(`เหลือแค่ ${r.count.toLocaleString()} ชิ้น — กดค้นหาใหม่`);
+      if (unit !== r.unit_price) return fail('ราคาไม่ตรงกับที่ลงขายไว้ — กดค้นหาใหม่');
+      take = n;
+      cost = n * r.unit_price;
+    } else if (price !== r.price) return fail('ราคาไม่ตรงกับที่ลงขายไว้ — กดค้นหาใหม่');
+    const entry: Item | StoneStack = isStone(listed) ? { ...listed, count: take } : listed;
+    const partial = take < r.count;
+    if (p.gold < cost) return fail(`ทองไม่พอ (ต้องใช้ ${cost.toLocaleString()} G)`);
     if (isItem(entry) ? !p.hasBagSpace('gear') : p.stoneRoom(entry.stone) < entry.count) return fail(isItem(entry) ? 'กระเป๋าเต็ม' : 'ช่องประเภทใช้งานเต็ม');
-    p.gold -= r.price;
+    p.gold -= cost;
     if (isItem(entry)) p.addToBag(entry);
     else p.addStones(entry.stone, entry.count);
-    const tax = saleTax(r.price);
+    const tax = saleTax(cost, r.unit_price !== null);
+    let soldId = id;
     try {
       this.db.transaction(() => {
-        if (!this.db.marketMarkSold(id, a.accountId, p.name, now, tax)) throw new SoldOut();
+        // Node runs one message at a time and node:sqlite is synchronous; the WHERE of each write still checks the
+        // listing is up, at that price, with enough left, so a second buyer never gets more than there is.
+        if (partial) {
+          const part = this.db.marketSellPart(id, take, r.unit_price!, a.accountId, p.name, now, tax);
+          if (part === null) throw new SoldOut();
+          soldId = part;
+        } else if (!this.db.marketMarkSold(id, a.accountId, p.name, now, tax)) throw new SoldOut();
         this.write(a);
       });
     } catch (e) {
-      p.gold += r.price;
+      p.gold += cost;
       if (isItem(entry)) {
         const at = p.bag.indexOf(entry);
         if (at >= 0) p.bag[at] = null;
@@ -240,9 +281,10 @@ export class Market {
       return fail('ซื้อไม่สำเร็จ ลองใหม่อีกครั้ง');
     }
     a.sim.inventoryChanged(p);
-    const sold = this.db.marketGet(id) ?? r;
+    // The row that sold (for a part, its own row: the seller is told about those pieces and that gold).
+    const sold = this.db.marketGet(soldId) ?? r;
     return {
-      reply: { ok: true, msg: `ซื้อ ${entryName(entry)} ราคา ${r.price.toLocaleString()} G แล้ว` },
+      reply: { ok: true, msg: `ซื้อ ${entryName(entry)} ราคา ${cost.toLocaleString()} G แล้ว` },
       sold,
       boxChanged: [r.seller_account],
     };
@@ -261,7 +303,7 @@ export class Market {
     let full = false;
     for (const r of box) {
       if (r.status === 'sold') {
-        const g = sellerGets(r.price);
+        const g = soldGets(r);
         p.gold += g;
         gold += g;
         undo.push(() => (p.gold -= g));
@@ -311,7 +353,7 @@ export class Market {
   /** The message for one listing that just sold or expired. */
   note(r: MarketDbRow): MarketNote {
     return r.status === 'sold'
-      ? { text: `💰 ขาย ${rowName(r)} ได้ ${sellerGets(r.price).toLocaleString()} G`, sub: `ผู้ซื้อ ${r.buyer_name ?? ''} · รับเงินที่นายหน้าตลาดในเมือง` }
+      ? { text: `💰 ขาย ${rowName(r)} ได้ ${soldGets(r).toLocaleString()} G`, sub: `ผู้ซื้อ ${r.buyer_name ?? ''} · รับเงินที่นายหน้าตลาดในเมือง` }
       : { text: `⌛ ${rowName(r)} หมดเวลาขาย`, sub: 'รับของคืนที่นายหน้าตลาดในเมือง' };
   }
 
@@ -324,7 +366,7 @@ export class Market {
     this.db.marketSetNotified(list.map((r) => r.id), this.now());
     const sold = list.filter((r) => r.status === 'sold');
     const expired = list.length - sold.length;
-    const gold = sold.reduce((n, r) => n + sellerGets(r.price), 0);
+    const gold = sold.reduce((n, r) => n + soldGets(r), 0);
     const parts: string[] = [];
     if (sold.length) parts.push(`ขายได้ ${sold.length} ชิ้น รวม ${gold.toLocaleString()} G`);
     if (expired) parts.push(`หมดเวลา ${expired} ชิ้น`);

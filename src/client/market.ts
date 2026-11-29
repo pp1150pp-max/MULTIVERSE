@@ -12,7 +12,7 @@ import {
   type ClassId, type Item, type Rarity, type StatKey, type StoneStack,
 } from '../shared/types';
 import {
-  listingFee, marketKind, marketSellable, saleTax, sellerGets, timeLeftText,
+  listingFee, marketKind, marketSellable, saleTax, sellerGets, soldGets, timeLeftText, unitFromTotal,
   MARKET_FEE_PCT, MARKET_HOURS, MARKET_KINDS, MARKET_PAGE, MARKET_PRICE_MAX, MARKET_SLOTS, MARKET_STAT_FILTERS, MARKET_TAX_PCT, MARKET_THROTTLE_MSG,
   type MarketCall, type MarketKind, type MarketMine, type MarketPriceRef, type MarketQuery, type MarketReply, type MarketRow, type MarketSort,
 } from '../shared/sim/market';
@@ -25,7 +25,7 @@ import type { MarketLineKey } from '../shared/npcTalk';
 export interface MarketHost {
   log(msg: string, color?: string): void;
   confirm(html: string, yesLabel: string, onYes: () => void): void;
-  askAmount(html: string, max: number, initial: number, onOk: (n: number) => void): void;
+  askAmount(html: string, max: number, initial: number, onOk: (n: number) => void, hint?: (n: number) => string): void;
   showTip(item: Item, e: MouseEvent, hint: string): void;
   showStoneTip(s: StoneStack, e: MouseEvent, hint: string): void;
   hideTip(): void;
@@ -64,6 +64,9 @@ export class MarketWindow {
   private mine: MarketMine | null = null;
   /** Bag slot picked for listing, or -1. */
   private sellI = -1;
+  /** Sell form for a stack (owner 2026-11-29): whole lot or per piece, and which price box was typed in last. */
+  private sellMode: 'lot' | 'piece' = 'lot';
+  private priceFrom: 'unit' | 'total' = 'total';
   /** Server clock minus this browser's, from the last answer. */
   private clockSkew = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -117,14 +120,22 @@ export class MarketWindow {
     });
     this.tipOn(box, () => this.mine?.box ?? [], 'กด "รับ" เพื่อรับเข้ากระเป๋า');
     const form = $('mkt-sellform');
-    form.addEventListener('input', () => this.renderFee());
+    form.addEventListener('input', (e) => {
+      this.syncPrices((e.target as HTMLElement).id);
+      this.renderFee();
+    });
     form.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') this.list();
     });
     form.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('#mkt-listgo')) this.list();
+      const mode = t.closest<HTMLElement>('[data-mode]')?.dataset.mode;
+      if (mode === 'lot' || mode === 'piece') {
+        this.sellMode = mode;
+        form.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+        this.renderFee();
+      } else if (t.closest('#mkt-listgo')) this.list();
       else if (t.closest('#mkt-listcancel')) this.pick(-1);
     });
   }
@@ -333,6 +344,26 @@ export class MarketWindow {
       this.say('Guest ซื้อขายในตลาดไม่ได้ — สมัครสมาชิกเพื่อใช้ตลาด', ERR);
       return;
     }
+    // Per piece: how many (1 to what is left), the total following the amount.
+    const e = row.entry;
+    const unit = row.unit;
+    if (unit && isStone(e) && e.count > 1) {
+      const word = stoneUnit(e.stone);
+      this.host.askAmount(
+        `ซื้อ ${this.nameHtml(e)} จาก ${esc(row.seller)}<br>ชิ้นละ <b style="color:${GOLD}">${unit.toLocaleString()} G</b> · เหลือ ${e.count.toLocaleString()} ${word} — ซื้อกี่${word}?`,
+        e.count,
+        // Start at what the buyer can afford (all of it if they can).
+        Math.max(1, Math.min(e.count, Math.floor(this.g.player.gold / unit))),
+        (n) => void this.buyPieces(row, n),
+        (n) => {
+          const cost = n * unit;
+          const left = this.g.player.gold - cost;
+          return `รวม <b style="color:${GOLD}">${cost.toLocaleString()} G</b> · ` +
+            (left < 0 ? `<span style="color:${ERR}">ทองไม่พอ</span>` : `ทองคงเหลือหลังซื้อ ${left.toLocaleString()} G`);
+        },
+      );
+      return;
+    }
     if (this.g.player.gold < row.price) {
       this.say(`ทองไม่พอ (ต้องใช้ ${row.price.toLocaleString()} G)`, ERR);
       return;
@@ -355,6 +386,29 @@ export class MarketWindow {
     );
   }
 
+  /** Buys `n` pieces of a per-piece listing at the unit price shown; what is left stays on sale. */
+  private async buyPieces(row: MarketRow, n: number): Promise<void> {
+    const unit = row.unit;
+    const e = row.entry;
+    if (!unit || !isStone(e)) return;
+    if (this.g.player.gold < n * unit) {
+      this.say(`ทองไม่พอ (ต้องใช้ ${(n * unit).toLocaleString()} G)`, ERR);
+      return;
+    }
+    this.say('กำลังซื้อ…');
+    const ok = await this.act({ a: 'mktBuy', id: row.id, unit, n });
+    // Bought: show what is left at once (all of it: the row goes), without waiting for the new search.
+    if (ok) {
+      const left = e.count - n;
+      this.rows = left > 0
+        ? this.rows.map((r) => (r.id === row.id ? { ...r, entry: { ...e, count: left }, price: left * unit } : r))
+        : this.rows.filter((r) => r.id !== row.id);
+      if (left <= 0) this.total = Math.max(0, this.total - 1);
+      this.renderList();
+    }
+    this.search(this.page);
+  }
+
   private askCancel(id: number): void {
     const row = this.mine?.active.find((r) => r.id === id);
     if (!row) return;
@@ -373,28 +427,23 @@ export class MarketWindow {
     const i = this.sellI;
     const e = this.g.player.bag[i];
     if (i < 0 || !marketSellable(e)) return;
-    const price = this.priceInput();
-    if (!price) {
+    const plan = this.sellPlan();
+    if (!plan) {
       this.say(`ใส่ราคา 1 – ${MARKET_PRICE_MAX.toLocaleString()} G`, ERR);
       return;
     }
-    const fee = listingFee(price);
+    const fee = listingFee(plan.total);
     if (this.g.player.gold < fee) {
       this.say(`ทองไม่พอจ่ายค่าลงขาย ${fee.toLocaleString()} G`, ERR);
       return;
     }
-    const send = async (n?: number) => {
-      if (await this.act({ a: 'mktList', i, price, n })) {
-        this.refFor = '';
-        this.pick(-1);
-      }
-    };
-    // A stone stack of 2+: ask how many to list (the whole stack is the default).
-    if (isStone(e) && e.count > 1) {
-      this.host.askAmount(`ลงขาย ${this.nameHtml(e)} กี่${stoneUnit(e.stone)}?`, e.count, e.count, (n) => void send(n >= e.count ? undefined : n));
-      return;
+    // Part of a stack: n (the rest stays in the bag). Per piece: the unit price (the server works out the total).
+    const n = isStone(e) && plan.n < e.count ? plan.n : undefined;
+    const call: MarketCall = plan.unit !== null ? { a: 'mktList', i, unit: plan.unit, n } : { a: 'mktList', i, price: plan.total, n };
+    if (await this.act(call)) {
+      this.refFor = '';
+      this.pick(-1);
     }
-    await send();
   }
 
   // ------------------------------------------------------------ filters
@@ -539,9 +588,17 @@ export class MarketWindow {
     return html || '<span class="mkt-dim">—</span>';
   }
 
-  /** "≈ 120 G/ก้อน · " for a stack of 2+ stones (price per unit), else nothing. */
-  private unitPrice(e: Item | StoneStack, price: number): string {
-    return isStone(e) && e.count > 1 ? `${Math.ceil(price / e.count).toLocaleString()} G/${stoneUnit(e.stone)} · ` : '';
+  /**
+   * For a stack of 2+: "ชิ้นละ 120 G · แยกชิ้น · " (per piece: buy any amount) or "≈ 120 G/ก้อน · ยกกอง · " (all at once).
+   * Else nothing.
+   */
+  private unitPrice(r: MarketRow): string {
+    const e = r.entry;
+    if (!isStone(e) || e.count < 2) return '';
+    const word = stoneUnit(e.stone);
+    return r.unit
+      ? `${word}ละ ${r.unit.toLocaleString()} G · แยกชิ้น · `
+      : `≈ ${Math.ceil(r.price / e.count).toLocaleString()} G/${word} · ยกกอง · `;
   }
 
   private renderMore(): void {
@@ -564,11 +621,11 @@ export class MarketWindow {
           : 'หิน';
         const buy = r.mine
           ? '<span class="mkt-dim">ของคุณ</span>'
-          : `<button data-buy="${r.id}"${gold < r.price ? ' class="poor"' : ''}>ซื้อ</button>`;
+          : `<button data-buy="${r.id}"${gold < (r.unit ?? r.price) ? ' class="poor"' : ''}>ซื้อ</button>`;
         return `<div class="mkt-row" data-id="${r.id}">${this.cell(e)}` +
           `<div class="mkt-info"><div>${this.nameHtml(e)} <span class="mkt-dim">${sub} · ${esc(r.seller)}</span></div>` +
           `<div class="mkt-lines">${this.statLine(e)}</div></div>` +
-          `<div class="mkt-price">${r.price.toLocaleString()} G<small>${this.unitPrice(e, r.price)}${this.left(r)}</small></div>${buy}</div>`;
+          `<div class="mkt-price">${r.price.toLocaleString()} G<small>${this.unitPrice(r)}${this.left(r)}</small></div>${buy}</div>`;
       }).join('')
       : '<div class="mkt-empty">ไม่พบของที่ตรงกับตัวกรอง</div>';
     const pages = Math.max(1, Math.ceil(this.total / MARKET_PAGE));
@@ -587,13 +644,13 @@ export class MarketWindow {
       : m?.active.length
       ? m.active.map((r) => `<div class="mkt-row" data-id="${r.id}">${this.cell(r.entry)}` +
         `<div class="mkt-info"><div>${this.nameHtml(r.entry)}</div><div class="mkt-lines">${this.statLine(r.entry)}</div></div>` +
-        `<div class="mkt-price">${r.price.toLocaleString()} G<small>เหลือ ${this.left(r)}</small></div>` +
+        `<div class="mkt-price">${r.price.toLocaleString()} G<small>${this.unitPrice(r)}<span>เหลือ ${this.left(r)}</span></small></div>` +
         `<button data-cancel="${r.id}">ยกเลิก</button></div>`).join('')
       : '<div class="mkt-empty">ยังไม่ได้ลงขายอะไร</div>';
     $('mkt-box').innerHTML = m?.box.length
       ? m.box.map((r) => {
         const what = r.status === 'sold'
-          ? `<span style="color:${GOLD}">ขายได้ +${sellerGets(r.price).toLocaleString()} G</span> <span class="mkt-dim">(ราคา ${r.price.toLocaleString()} หักภาษี ${(r.tax ?? saleTax(r.price)).toLocaleString()} · ผู้ซื้อ ${esc(r.buyer ?? '')})</span>`
+          ? `<span style="color:${GOLD}">ขายได้ +${soldGets(r).toLocaleString()} G</span> <span class="mkt-dim">(ราคา ${r.price.toLocaleString()} หักภาษี ${(r.tax ?? saleTax(r.price)).toLocaleString()} · ผู้ซื้อ ${esc(r.buyer ?? '')})</span>`
           : `<span class="mkt-dim">${r.status === 'expired' ? 'หมดเวลา' : 'ยกเลิกแล้ว'} — รับของคืน</span>`;
         return `<div class="mkt-row" data-id="${r.id}">${this.cell(r.entry)}` +
           `<div class="mkt-info"><div>${this.nameHtml(r.entry)}</div><div class="mkt-lines">${what}</div></div>` +
@@ -607,6 +664,8 @@ export class MarketWindow {
   // ------------------------------------------------------------ listing
 
   private pick(i: number): void {
+    // Another item: start from its whole stack (the amount typed was for the one before).
+    if (i !== this.sellI) document.getElementById('mkt-qty')?.remove();
     this.sellI = i;
     this.renderSellForm();
     this.host.markInventory();
@@ -731,10 +790,63 @@ export class MarketWindow {
     return this.isOpen ? this.sellI : -1;
   }
 
-  private priceInput(): number | null {
-    const el = document.getElementById('mkt-price') as HTMLInputElement | null;
+  /** A whole number typed in `id`, 1 to `max`; null = empty or not that. */
+  private numInput(id: string, max: number): number | null {
+    const el = document.getElementById(id) as HTMLInputElement | null;
     const v = Number(el?.value);
-    return el && Number.isInteger(v) && v >= 1 && v <= MARKET_PRICE_MAX ? v : null;
+    return el && el.value.trim() !== '' && Number.isInteger(v) && v >= 1 && v <= max ? v : null;
+  }
+
+  /** How many of the picked stack go up (the whole stack for gear or a single). */
+  private sellCount(): number {
+    const e = this.sellI >= 0 ? this.g.player.bag[this.sellI] : null;
+    if (!isStone(e)) return 1;
+    return this.numInput('mkt-qty', e.count) ?? e.count;
+  }
+
+  /**
+   * What the sell form says (owner 2026-11-29): how many, and either a unit price (per piece) or the total (whole lot).
+   * The price comes from whichever box was typed in last: a unit price × the amount, or a total (per piece: divided
+   * and rounded down, at least 1 G, so the real total can be a little less than typed). null = no valid price yet.
+   */
+  private sellPlan(): { n: number; unit: number | null; total: number; typed: number | null } | null {
+    const n = this.sellCount();
+    const stack = n >= 2;
+    const perPiece = stack && this.sellMode === 'piece';
+    const unitIn = stack ? this.numInput('mkt-unit', MARKET_PRICE_MAX) : null;
+    const totalIn = this.numInput('mkt-price', MARKET_PRICE_MAX);
+    const fromUnit = stack && this.priceFrom === 'unit';
+    let unit: number;
+    let total: number;
+    if (fromUnit) {
+      if (unitIn === null) return null;
+      unit = unitIn;
+      total = unit * n;
+    } else {
+      if (totalIn === null) return null;
+      unit = unitFromTotal(totalIn, n);
+      total = perPiece ? unit * n : totalIn;
+    }
+    if (total < 1 || total > MARKET_PRICE_MAX) return null;
+    return { n, unit: perPiece ? unit : null, total, typed: fromUnit ? null : totalIn };
+  }
+
+  /** A price box was typed in (or the amount changed): fill the other box from it. */
+  private syncPrices(changed: string): void {
+    if (changed === 'mkt-unit') this.priceFrom = 'unit';
+    else if (changed === 'mkt-price') this.priceFrom = 'total';
+    else if (changed !== 'mkt-qty') return;
+    const unitEl = document.getElementById('mkt-unit') as HTMLInputElement | null;
+    const totalEl = document.getElementById('mkt-price') as HTMLInputElement | null;
+    if (!unitEl || !totalEl) return;
+    const n = this.sellCount();
+    if (this.priceFrom === 'unit') {
+      const u = this.numInput('mkt-unit', MARKET_PRICE_MAX);
+      totalEl.value = u === null ? '' : String(u * n);
+    } else {
+      const tot = this.numInput('mkt-price', MARKET_PRICE_MAX);
+      unitEl.value = tot === null ? '' : String(unitFromTotal(tot, n));
+    }
   }
 
   private renderSellForm(): void {
@@ -750,26 +862,63 @@ export class MarketWindow {
         `ลงขายพร้อมกันได้ ${MARKET_SLOTS} ชิ้นต่อบัญชี · ยาลงขายไม่ได้</small></div>`;
       return;
     }
-    const keep = (document.getElementById('mkt-price') as HTMLInputElement | null)?.value ?? '';
-    form.innerHTML = `<div class="mkt-row">${this.cell(e)}<div class="mkt-info"><div>${this.nameHtml(e)}</div>` +
-      `<div class="mkt-lines">${this.statLine(e)}</div></div></div>` +
-      `<div class="mkt-line"><span>ราคา</span><input id="mkt-price" type="number" min="1" max="${MARKET_PRICE_MAX}" step="1" placeholder="ราคา (G)" value="${esc(keep)}" class="wide">` +
-      `<button id="mkt-listgo" class="primary">ลงขาย</button><button id="mkt-listcancel">ไม่ขาย</button></div>` +
-      `<div id="mkt-ref" class="mkt-ref"></div><div id="mkt-fee" class="mkt-small"></div>`;
+    const val = (id: string) => esc((document.getElementById(id) as HTMLInputElement | null)?.value ?? '');
+    const keepPrice = val('mkt-price');
+    const head = `<div class="mkt-row">${this.cell(e)}<div class="mkt-info"><div>${this.nameHtml(e)}</div>` +
+      `<div class="mkt-lines">${this.statLine(e)}</div></div></div>`;
+    const buttons = `<button id="mkt-listgo" class="primary">ลงขาย</button><button id="mkt-listcancel">ไม่ขาย</button>`;
+    const priceBox = (id: string, ph: string, v: string) =>
+      `<input id="${id}" type="number" min="1" max="${MARKET_PRICE_MAX}" step="1" placeholder="${ph}" value="${v}" class="wide">`;
+    if (isStone(e) && e.count > 1) {
+      // A stack (owner 2026-11-29): how many, sell per piece or as a whole lot, and a unit price or a total (each fills the other).
+      const word = stoneUnit(e.stone);
+      const qty = this.numInput('mkt-qty', e.count) ?? e.count;
+      const chip = (m: 'lot' | 'piece', label: string, tip: string) =>
+        `<button class="mkt-chip${this.sellMode === m ? ' on' : ''}" data-mode="${m}" title="${tip}">${label}</button>`;
+      form.innerHTML = head +
+        `<div class="mkt-line"><span>จำนวน</span><input id="mkt-qty" type="number" min="1" max="${e.count}" step="1" value="${qty}"> / ${e.count.toLocaleString()} ${word}</div>` +
+        `<div class="mkt-line"><span>วิธีขาย</span>${chip('lot', 'ขายยกกอง', 'ผู้ซื้อต้องซื้อทั้งหมด')}${chip('piece', 'ขายแยกชิ้น', 'ผู้ซื้อเลือกซื้อบางส่วนได้')}</div>` +
+        `<div class="mkt-line"><span>ราคาต่อ${word}</span>${priceBox('mkt-unit', `G ต่อ${word}`, val('mkt-unit'))}</div>` +
+        `<div class="mkt-line"><span>ราคารวม</span>${priceBox('mkt-price', 'G ทั้งหมด', keepPrice)}${buttons}</div>` +
+        `<div id="mkt-ref" class="mkt-ref"></div><div id="mkt-fee" class="mkt-small"></div>`;
+      this.syncPrices('mkt-qty');
+    } else {
+      this.priceFrom = 'total';
+      form.innerHTML = head +
+        `<div class="mkt-line"><span>ราคา</span>${priceBox('mkt-price', 'ราคา (G)', keepPrice)}${buttons}</div>` +
+        `<div id="mkt-ref" class="mkt-ref"></div><div id="mkt-fee" class="mkt-small"></div>`;
+    }
     this.renderRef();
     this.renderFee();
-    (document.getElementById('mkt-price') as HTMLInputElement).focus();
+    (document.getElementById(this.priceFrom === 'unit' && document.getElementById('mkt-unit') ? 'mkt-unit' : 'mkt-price') as HTMLInputElement).focus();
   }
 
   private renderFee(): void {
     const el = document.getElementById('mkt-fee');
     if (!el) return;
-    const price = this.priceInput();
-    el.innerHTML = price
-      ? `ค่าลงขาย ${MARKET_FEE_PCT}%: <b>${listingFee(price).toLocaleString()} G</b> (จ่ายตอนนี้ ไม่คืน) · ` +
-        `ภาษีเมื่อขายได้ ${MARKET_TAX_PCT}%: ${saleTax(price).toLocaleString()} G · ` +
-        `ได้รับจริงเมื่อขายได้ <b style="color:${GOLD}">${sellerGets(price).toLocaleString()} G</b>`
-      : `ใส่ราคา 1 – ${MARKET_PRICE_MAX.toLocaleString()} G`;
+    const plan = this.sellPlan();
+    if (!plan) {
+      el.innerHTML = `ใส่ราคา 1 – ${MARKET_PRICE_MAX.toLocaleString()} G`;
+      return;
+    }
+    const e = this.sellI >= 0 ? this.g.player.bag[this.sellI] : null;
+    const word = isStone(e) ? stoneUnit(e.stone) : '';
+    const price = plan.total;
+    let what = '';
+    if (plan.n >= 2) {
+      what = plan.unit !== null
+        ? `ขายแยกชิ้น: ${word}ละ <b>${plan.unit.toLocaleString()} G</b> × ${plan.n.toLocaleString()} = รวม <b>${price.toLocaleString()} G</b>` +
+          (plan.typed !== null && plan.typed !== price ? ` <span class="mkt-dim">(ปัดลงจาก ${plan.typed.toLocaleString()} G)</span>` : '') +
+          ' · ผู้ซื้อเลือกจำนวนได้<br>'
+        : `ขายยกกอง ${plan.n.toLocaleString()} ${word}: รวม <b>${price.toLocaleString()} G</b> (≈ ${Math.ceil(price / plan.n).toLocaleString()} G/${word}) · ผู้ซื้อต้องซื้อทั้งหมด<br>`;
+    }
+    el.innerHTML = what +
+      `ค่าลงขาย ${MARKET_FEE_PCT}%: <b>${listingFee(price).toLocaleString()} G</b> (จ่ายตอนนี้ ไม่คืน) · ` +
+      (plan.unit !== null
+        ? `ภาษีเมื่อขายได้ ${MARKET_TAX_PCT}% ต่อการซื้อแต่ละครั้ง (อย่างน้อย 1 G) · ` +
+          `ได้รับจริงเมื่อขายหมด ประมาณ <b style="color:${GOLD}">${sellerGets(price, true).toLocaleString()} G</b>`
+        : `ภาษีเมื่อขายได้ ${MARKET_TAX_PCT}%: ${saleTax(price).toLocaleString()} G · ` +
+          `ได้รับจริงเมื่อขายได้ <b style="color:${GOLD}">${sellerGets(price).toLocaleString()} G</b>`);
   }
 
   // ------------------------------------------------------------ tooltips
