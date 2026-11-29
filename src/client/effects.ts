@@ -934,6 +934,13 @@ export class Effects implements FxApi {
     });
   }
 
+  /** Player `by`'s pet got too far fetching drops and is back beside it (the drawn pet jumps there, net/online.ts): a puff. */
+  petHome(x: number, z: number, by: number): void {
+    const mine = !this.layerHooks || by === this.layerHooks.me();
+    if (gfxQuality() <= 0 || (!mine && gfxOthers() <= 0)) return;
+    this.puff(x, 0.3, z, '#ffffff', 0.4, 0.3);
+  }
+
   /**
    * A dash cosmetic played as if player `p` had just dashed to where it stands, along its facing (the shop's
    * try-on and the "play again" button: only on this screen, the character doesn't move).

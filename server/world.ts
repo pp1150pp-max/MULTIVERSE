@@ -2811,6 +2811,8 @@ export class GameWorld {
         alive: o.alive, hp: Math.round(o.hp), dash: o.isDashing ? o.dashKind : 0,
         ...buffField(o, sim.time),
         ...(o.alive && o.guardT > 0 ? { gd: 1 as const } : {}),
+        // The pet away fetching a drop: its goal only, the browser walks it there (owner 2026-11-29).
+        ...(o.pet.goal ? { pg: [r2(o.pet.goal[0]), r2(o.pet.goal[1])] as [number, number] } : {}),
         ...withLook<PlayerLook>(s.seenP, nextP, o.id, playerLook(o, looks)),
       })),
       monsters: sim.monsters.filter(near).map((m): MonsterSnap => ({
