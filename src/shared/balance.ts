@@ -9,7 +9,7 @@ import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
   CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
-import { CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, POTION_RANGE, type PotionNums } from './data/potionTable';
+import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
 import { FARM_IDS, GENERATED_ZONES, ZONES } from './data/zones';
 import { checkSceneGrade, mergeSceneGrade, sceneGradeChanges, type SceneGradeTuning } from './sceneGrade';
@@ -43,12 +43,25 @@ import { STAT_KEYS, STAT_LABEL, type ClassId, type PotionKind, type PotionSize, 
 export const BALANCE_SETTING = 'balance';
 
 export const POTION_KINDS: readonly PotionKind[] = ['hp', 'mp'];
-export const POTION_SIZE_LIST: readonly PotionSize[] = ['s', 'm', 'l'];
-/** Potions in use: heal amount and price of each bottle, the swordsman's HP-potion bonus in %, and the monster levels from which drops are medium / large. */
-export interface PotionBalance { hp: Record<PotionSize, PotionNums>; mp: Record<PotionSize, PotionNums>; swordBonus: number; dropM: number; dropL: number }
+export const POTION_SIZE_LIST: readonly PotionSize[] = POTION_SIZE_ORDER;
+/**
+ * Potions in use: heal amount and price of each bottle (divine: amount = % of max), the swordsman's HP-potion bonus
+ * in %, the monster levels from which drops are medium / large / extra large, and the divine potion's drop chance in %
+ * per normal monster / boss kill.
+ */
+export interface PotionBalance {
+  hp: Record<PotionSize, PotionNums>; mp: Record<PotionSize, PotionNums>; swordBonus: number;
+  dropM: number; dropL: number; dropXl: number; pctMob: number; pctBoss: number;
+}
 /** Potion changes saved: only the numbers that differ from the code. */
-export interface PotionTuning { hp?: Partial<Record<PotionSize, Partial<PotionNums>>>; mp?: Partial<Record<PotionSize, Partial<PotionNums>>>; swordBonus?: number; dropM?: number; dropL?: number }
-const codePotions = (): PotionBalance => ({ hp: structuredClone(CODE_POTIONS.hp), mp: structuredClone(CODE_POTIONS.mp), swordBonus: CODE_SWORD_POTION_BONUS, ...CODE_POTION_DROP });
+export interface PotionTuning {
+  hp?: Partial<Record<PotionSize, Partial<PotionNums>>>; mp?: Partial<Record<PotionSize, Partial<PotionNums>>>; swordBonus?: number;
+  dropM?: number; dropL?: number; dropXl?: number; pctMob?: number; pctBoss?: number;
+}
+const POTION_LEVEL_FIELDS = ['dropM', 'dropL', 'dropXl'] as const;
+const POTION_CHANCE_FIELDS = ['pctMob', 'pctBoss'] as const;
+const codePotions = (): PotionBalance => ({ hp: structuredClone(CODE_POTIONS.hp), mp: structuredClone(CODE_POTIONS.mp), swordBonus: CODE_SWORD_POTION_BONUS, ...CODE_POTION_DROP, ...CODE_PCT_DROP });
+const potionLabel = (k: PotionKind, z: PotionSize): string => `ยา ${k.toUpperCase()} ${POTION_SIZE_LABEL[z]}`;
 export { POTION_RANGE };
 
 /** Share of the HP regen stat that actually applies (owner: -60%). */
@@ -734,8 +747,10 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.potions) {
     for (const k of POTION_KINDS) for (const z of POTION_SIZE_LIST) Object.assign(b.potions[k][z], t.potions[k]?.[z]);
     if (t.potions.swordBonus !== undefined) b.potions.swordBonus = t.potions.swordBonus;
-    if (t.potions.dropM !== undefined) b.potions.dropM = t.potions.dropM;
-    if (t.potions.dropL !== undefined) b.potions.dropL = t.potions.dropL;
+    for (const f of [...POTION_LEVEL_FIELDS, ...POTION_CHANCE_FIELDS]) {
+      const v = t.potions[f];
+      if (v !== undefined) b.potions[f] = v;
+    }
   }
   if (t.useStack !== undefined) b.useStack = t.useStack;
   if (t.bossSwitchSec !== undefined) b.bossSwitchSec = t.bossSwitchSec;
@@ -1501,7 +1516,8 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (!isObj(x)) return strict ? 'ค่ายาไม่ถูกต้อง' : null;
     if (strict) {
-      const extra = Object.keys(x).find((k) => k !== 'hp' && k !== 'mp' && k !== 'swordBonus' && k !== 'dropM' && k !== 'dropL');
+      const known: readonly string[] = ['hp', 'mp', 'swordBonus', ...POTION_LEVEL_FIELDS, ...POTION_CHANCE_FIELDS];
+      const extra = Object.keys(x).find((k) => !known.includes(k));
       if (extra) return `ยา: ไม่รู้จักค่า "${extra.slice(0, 30)}"`;
     }
     const res: PotionTuning = {};
@@ -1517,14 +1533,14 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
       for (const z of POTION_SIZE_LIST) {
         const e = g[z];
         if (e === undefined) continue;
-        const name = `ยา ${k.toUpperCase()} ${z === 's' ? 'เล็ก' : z === 'm' ? 'กลาง' : 'ใหญ่'}`;
+        const name = potionLabel(k, z);
         if (!isObj(e)) { if (strict) return `ค่า${name}ไม่ถูกต้อง`; continue; }
         if (strict) {
           const extra = Object.keys(e).find((f) => f !== 'amount' && f !== 'price');
           if (extra) return `${name}: ไม่รู้จักค่า "${extra.slice(0, 20)}"`;
         }
         const part: Partial<PotionNums> = {};
-        const am = num(e.amount, ...POTION_RANGE.amount, `ฟื้นของ${name}`);
+        const am = z === PCT_SIZE ? num(e.amount, ...POTION_RANGE.pctAmount, `% ที่ฟื้นของ${name}`) : num(e.amount, ...POTION_RANGE.amount, `ฟื้นของ${name}`);
         if (typeof am === 'string') return am;
         if (am !== undefined && Math.round(am) !== CODE_POTIONS[k][z].amount) part.amount = Math.round(am);
         const pr = num(e.price, ...POTION_RANGE.price, `ราคา${name}`);
@@ -1537,10 +1553,15 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     const sb = num(x.swordBonus, ...POTION_RANGE.swordBonus, 'โบนัสยา HP นักดาบ (%)');
     if (typeof sb === 'string') return sb;
     if (sb !== undefined && sb !== CODE_SWORD_POTION_BONUS) res.swordBonus = sb;
-    for (const [f, label] of [['dropM', 'ยากลาง'], ['dropL', 'ยาใหญ่']] as const) {
+    for (const [f, label] of [['dropM', 'ยากลาง'], ['dropL', 'ยาใหญ่'], ['dropXl', 'ยาใหญ่พิเศษ']] as const) {
       const lv = num(x[f], ...POTION_RANGE.dropLevel, `มอนดรอป${label}ตั้งแต่เลเวล`);
       if (typeof lv === 'string') return lv;
       if (lv !== undefined && Math.round(lv) !== CODE_POTION_DROP[f]) res[f] = Math.round(lv);
+    }
+    for (const [f, label] of [['pctMob', 'มอนธรรมดา'], ['pctBoss', 'บอส']] as const) {
+      const c = num(x[f], ...POTION_RANGE.pctChance, `โอกาส${label}ดรอปยาเทพ (%)`);
+      if (typeof c === 'string') return c;
+      if (c !== undefined && c !== CODE_PCT_DROP[f]) res[f] = c;
     }
     if (Object.keys(res).length) out.potions = res;
     return null;
@@ -1882,8 +1903,9 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
     for (const z of POTION_SIZE_LIST) {
       const p = a.potions[k][z];
       const q = b.potions[k][z];
-      const name = `ยา ${k.toUpperCase()} ${z === 's' ? 'เล็ก' : z === 'm' ? 'กลาง' : 'ใหญ่'}`;
-      if (p.amount !== q.amount) out.push(`${name} ฟื้น ${p.amount} → ${q.amount}`);
+      const name = potionLabel(k, z);
+      const unit = z === PCT_SIZE ? '%' : '';
+      if (p.amount !== q.amount) out.push(`${name} ฟื้น ${p.amount}${unit} → ${q.amount}${unit}`);
       if (p.price !== q.price) out.push(`${name} ราคา ${p.price} → ${q.price} G`);
     }
   }
@@ -1891,6 +1913,9 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.potions.dropM !== b.potions.dropM) out.push(`มอนดรอปยากลางตั้งแต่ Lv ${a.potions.dropM} → ${b.potions.dropM}`);
   if (a.potions.dropL !== b.potions.dropL) out.push(`มอนดรอปยาใหญ่ตั้งแต่ Lv ${a.potions.dropL} → ${b.potions.dropL}`);
   if (a.useStack !== b.useStack) out.push(`จำนวนซ้อนต่อช่อง (แท็บประเภทใช้งาน) ${a.useStack} → ${b.useStack}`);
+  if (a.potions.dropXl !== b.potions.dropXl) out.push(`มอนดรอปยาใหญ่พิเศษตั้งแต่ Lv ${a.potions.dropXl} → ${b.potions.dropXl}`);
+  if (a.potions.pctMob !== b.potions.pctMob) out.push(`มอนธรรมดาดรอปยาเทพ ${a.potions.pctMob}% → ${b.potions.pctMob}%`);
+  if (a.potions.pctBoss !== b.potions.pctBoss) out.push(`บอสดรอปยาเทพ ${a.potions.pctBoss}% → ${b.potions.pctBoss}%`);
   if (a.bossSwitchSec !== b.bossSwitchSec) out.push(`บอสเปลี่ยนเป้าหมายทุก ${a.bossSwitchSec || 'ปิด'} → ${b.bossSwitchSec || 'ปิด'} วิ`);
   if (a.mobGiveUpSec !== b.mobGiveUpSec) out.push(`มอนธรรมดาเลิกไล่เมื่อไม่โดนตี ${a.mobGiveUpSec || 'ไม่เลิก'} → ${b.mobGiveUpSec || 'ไม่เลิก'} วิ`);
   if (a.bossWipeKeepHp !== b.bossWipeKeepHp) out.push(`บอสไม่ฟื้นเลือดตอนทีมตายหมด ${a.bossWipeKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossWipeKeepHp ? 'เปิด' : 'ปิด'}`);

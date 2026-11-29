@@ -18,7 +18,7 @@ import { tickPetLoot } from './petLoot';
 import {
   announceFrom, bannerFrom, dropsOnFail, forgeCd, enhanceCost, itemName, maxPlus, plusOf, rollEnhance, stonesNeeded, type EnhanceResult,
 } from '../data/enhance';
-import { dropPotionSize, entryName, potionName, potionPrice, stackLimit } from '../data/potions';
+import { dropPotionSize, entryName, pctDropChance, PCT_SIZE, potionName, potionPrice, shopSells, stackLimit } from '../data/potions';
 import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
 import { NPC_USE_RANGE, npcLook, type NpcId } from '../data/npcs';
 import { pick, rand, randInt, type Rng } from '../rng';
@@ -33,7 +33,7 @@ import {
   isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
-  BUYBACK_RESET, buybackPrice, cleanAutoSettings, lootPots, Player, sortEntries,
+  BUYBACK_RESET, buybackPrice, cleanAutoSettings, LOOT_POTS_V, lootPots, Player, sortEntries,
   type AutoSettings, type CharacterData, type LootFilter, type SortKey,
 } from './Player';
 import { Monster } from './Monster';
@@ -1918,6 +1918,8 @@ export class Sim {
           const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
           if (chance(c)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
         }
+        // Divine potion (owner 2026-11-29): one bottle, HP or MP, rolled once per key (pctBoss on the /admin card "ยา").
+        if (chance(pctDropChance(true))) this.spawnLoot(m, { type: 'potion', pot: r() < 0.5 ? 'hp' : 'mp', size: PCT_SIZE, count: 1 }, owner, party);
         // Mystery box (owner 2026-11-22): once per key, while the owner has it switched on in /admin.
         if (box.enabled && chance(box.bossPct / 100)) this.spawnLoot(m, { type: 'stone', stone: 'mystery_box', count: 1 }, owner, party);
       }
@@ -1931,6 +1933,8 @@ export class Sim {
       for (const stone of MONSTER_STONES) {
         if (chance(MONSTER_STONE_CHANCE)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
       }
+      // Divine potion, rarely (owner 2026-11-29, pctMob on the /admin card "ยา").
+      if (chance(pctDropChance(false))) this.spawnLoot(m, { type: 'potion', pot: r() < 0.5 ? 'hp' : 'mp', size: PCT_SIZE, count: 1 }, owner, party);
       // The drill stone (card plan 3.4, drillDropMonster on the /admin card tab).
       if (chance(cardNum('drillDropMonster') / 100)) this.spawnLoot(m, { type: 'stone', stone: 'drill', count: 1 }, owner, party);
       // The key of its home map's boss, wherever it stands (its map or the hub).
@@ -2244,7 +2248,7 @@ export class Sim {
   setLootFilter(p: Player, f: LootFilter): void {
     const pots = lootPots(f);
     p.lootFilter = {
-      rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots,
+      rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots, potsV: LOOT_POTS_V,
       // Kept when the client didn't send one (an older page); cleanPickup clamps whatever it sent.
       pick: f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick) : p.lootFilter.pick,
     };
@@ -2296,7 +2300,8 @@ export class Sim {
   }
 
   buyPotion(p: Player, kind: PotionKind, size: PotionSize, n: number): boolean {
-    if (!this.near(p, 'merchant') || n <= 0) return false;
+    // The divine potion only drops (owner 2026-11-29): never trust a client asking to buy it.
+    if (!shopSells(size) || !this.near(p, 'merchant') || n <= 0) return false;
     const cost = potionPrice(kind, size) * n;
     if (p.gold < cost) {
       this.log('ทองไม่พอ', '#ff8a6a', p.id);

@@ -131,7 +131,8 @@ export interface StatLine {
 }
 
 export type PotionKind = 'hp' | 'mp';
-export type PotionSize = 's' | 'm' | 'l';
+/** Potion sizes: small / medium / large / extra large (2000) / divine (pct = % of max, drop only). */
+export type PotionSize = 's' | 'm' | 'l' | 'xl' | 'pct';
 
 /** Potions of one kind and size sharing a bag slot (up to stackLimit in data/potions). */
 export interface PotionStack {

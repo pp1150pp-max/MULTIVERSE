@@ -6,7 +6,7 @@
 // Switch: currentBalance().npcTalk.shopPane (off = the old small shop window). Browser only.
 import type { Game } from '../Game';
 import { sellValue } from '../../shared/data/enhance';
-import { anyStackValue, entryName, POTION_SIZES, potionHeal, potionName, potionPrice } from '../../shared/data/potions';
+import { anyStackValue, entryName, potionName, potionPrice, SHOP_POTION_SIZES } from '../../shared/data/potions';
 import { PHOENIX_PRICE, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, useStack, stoneUnit } from '../../shared/data/stones';
 import { buybackPrice } from '../../shared/sim/Player';
 import { isBulkSellable, sellPickKey, sellPickOf, type SellPick } from '../../shared/sim/Sim';
@@ -186,7 +186,7 @@ export class NpcShopPane {
 
   private goods(): Good[] {
     return [
-      ...(['hp', 'mp'] as const).flatMap((potion) => POTION_SIZES.map((size): Good => ({ kind: 'pot', potion, size }))),
+      ...(['hp', 'mp'] as const).flatMap((potion) => SHOP_POTION_SIZES.map((size): Good => ({ kind: 'pot', potion, size }))),
       { kind: 'phoenix' }, { kind: 'scroll' },
     ];
   }
@@ -195,7 +195,7 @@ export class NpcShopPane {
     if (gd.kind === 'pot') {
       return {
         icon: potionIcon(gd.potion, gd.size), name: potionName(gd.potion, gd.size), color: POTION_COLOR[gd.potion],
-        sub: `ฟื้น ${potionHeal(gd.potion, gd.size, p.cls.id)} ${gd.potion.toUpperCase()} · มี ${p.potionCount(gd.potion, gd.size)}`,
+        sub: `ฟื้น ${p.potionHealLabel(gd.potion, gd.size)} ${gd.potion.toUpperCase()} · มี ${p.potionCount(gd.potion, gd.size)}`,
         price: potionPrice(gd.potion, gd.size), room: p.potionRoom(gd.potion, gd.size),
       };
     }

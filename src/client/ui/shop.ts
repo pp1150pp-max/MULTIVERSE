@@ -1,6 +1,6 @@
 import type { Game } from '../Game';
 import { sellValue } from '../../shared/data/enhance';
-import { POTION_SIZES, POTION_SIZE_LABEL, potionHeal, potionPrice, potionName, potionSellPrice, entryName } from '../../shared/data/potions';
+import { POTION_SIZE_LABEL, potionPrice, SHOP_POTION_SIZES, potionName, potionSellPrice, entryName } from '../../shared/data/potions';
 import { RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, useStack, stoneSellPrice, stoneStackValue, stoneUnit, PHOENIX_PRICE } from '../../shared/data/stones';
 import { buybackPrice } from '../../shared/sim/Player';
 import { isBulkSellable } from '../../shared/sim/Sim';
@@ -84,7 +84,7 @@ export class ShopWindow {
     });
     // Buy tab: a grid of potion icons. Click buys one, right click (or shift click) buys a stack.
     const buyGrid = $('shop-buy');
-    buyGrid.innerHTML = (['hp', 'mp'] as const).flatMap((k) => POTION_SIZES.map((s) =>
+    buyGrid.innerHTML = (['hp', 'mp'] as const).flatMap((k) => SHOP_POTION_SIZES.map((s) =>
       `<div class="cell pot" data-buy="${k}:${s}" style="--rc:${POTION_COLOR[k]}">${potionIcon(k, s)}` +
       `<span class="psize">${POTION_SIZE_LABEL[s]}</span><span class="cell-price">${potionPrice(k, s)}</span></div>`,
     )).join('') +
@@ -193,7 +193,7 @@ export class ShopWindow {
     const price = potionPrice(kind, size);
     tip.innerHTML =
       `<div class="tt-name" style="color:${POTION_COLOR[kind]}">${potionName(kind, size)}</div>` +
-      `<div class="tt-stats"><div>ฟื้น ${potionHeal(kind, size, this.g.player.cls.id)} ${kind.toUpperCase()} ต่อขวด</div></div>` +
+      `<div class="tt-stats"><div>ฟื้น ${this.g.player.potionHealLabel(kind, size)} ${kind.toUpperCase()} ต่อขวด</div></div>` +
       `<div class="tt-hint">คลิก: ซื้อ 1 (${price} G) · คลิกขวา: ซื้อ ${useStack()} (${price * useStack()} G)</div>` +
       `<div class="tt-val">มีอยู่ ${this.g.player.potionCount(kind, size)} ขวด</div>`;
     this.host.placeTip(tip, e);
