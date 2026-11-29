@@ -116,6 +116,7 @@ const TESTS = [
   'tests/forge-auto.test.ts',
   'tests/attack-root.test.ts',
   'tests/menu-layout.test.ts',
+  'tests/contact-server.test.ts',
   'tests/walk-hidden-server.test.ts',
   'tests/shop-no-equip.test.ts',
   'tests/wardrobe-menu.test.ts',

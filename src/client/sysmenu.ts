@@ -18,6 +18,7 @@ import { redeemForm } from './redeem';
 import { redeemOnNow } from './cashData';
 import { currentBalance } from '../shared/balance';
 import { newsButtonOn } from './news';
+import { contactAnchor, contactButtonOn, contactLinks, contactUrlOf } from './contact';
 import { albumOn } from '../shared/cardAlbum';
 import { hasChannels } from '../shared/channels';
 import { buttonAct, buttonIcon, buttonLabel, codeMenuLayout, freeBtnDomId, menuEntry, type MenuIcon, type MenuLayoutConfig } from '../shared/menuLayout';
@@ -83,7 +84,7 @@ const SET_TITLE: Record<SetTab, string> = { general: 'ตั้งค่าท�
 export function menuButtonsHtml(lay: MenuLayoutConfig, guest: boolean): { top: string; free: string; tiles: string } {
   // No เต็มจอ where the browser can't do it (iPhone Safari); none of mail / report / trade / friends / daily for a guest.
   // Checked on what the button does, so an admin's shortcut to the same thing follows the same rules.
-  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn())
+  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn()) && !((a === 'facebook' || a === 'discord') && !contactUrlOf(a))
     && !(a === 'cosmetics' && !currentBalance().wardrobeMenu)
     && !(a === 'dquests' && !currentBalance().dailyQuests.on)
     && !(a === 'keybinds' && !currentBalance().fxLayer.keyRebind);
@@ -186,8 +187,19 @@ export class SystemMenu {
         <div class="sys-sep"></div>
         <button data-act="resume" class="primary">กลับเข้าเกม</button>
         <button data-act="back">‹ กลับ</button>
+      </div>
+      <div class="sys-view hidden" data-view="contact">
+        <div class="contact-list"></div>
+        <div class="sys-note">ลิงก์จะเปิดในแท็บใหม่ เกมยังเปิดอยู่</div>
+        <div class="sys-sep"></div>
+        <button data-act="back">‹ กลับ</button>
       </div>`;
     this.build();
+    // ติดต่อเรา: the links fill its page; the button appears once there is at least one (src/client/contact.ts).
+    void contactLinks().then((links) => {
+      this.panel.querySelector('.contact-list')!.replaceChildren(...links.map((l) => contactAnchor(l, 'contact-link')));
+      if (links.length) this.rebuild();
+    });
     // The old list (/admin settingsTabs off): the language button goes before ตั้งค่าปุ่ม, as it always did.
     const oldView = this.panel.querySelector('[data-view="settings-old"]')!;
     oldView.insertBefore(legacyLangButton(), oldView.querySelector('#sys-keybinds'));
@@ -317,7 +329,7 @@ export class SystemMenu {
     if (v === 'settings' && !tabsOn()) v = 'settings-old';
     this.panel.querySelectorAll<HTMLElement>('.sys-view').forEach((el) => el.classList.toggle('hidden', el.dataset.view !== v));
     this.panel.classList.toggle('sys-settings', v === 'settings');
-    $('sys-title').textContent = v === 'settings' ? 'ตั้งค่า' : 'เมนู';
+    $('sys-title').textContent = v === 'settings' ? 'ตั้งค่า' : v === 'contact' ? 'ติดต่อเรา' : 'เมนู';
     if (v === 'settings') this.selectTab(this.tab);
     if (v === 'settings-old') this.drawOldList();
   }
@@ -503,6 +515,17 @@ export class SystemMenu {
         return this.g.channels.toggle(true);
       case 'back':
         return this.showView('main');
+      case 'facebook':
+      case 'discord': {
+        // Straight to the link in a new tab (the game stays open).
+        const url = contactUrlOf(act);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      case 'contact':
+        // Its own page inside this window (a shortcut / top-row button opens the window on it).
+        if (!this.open) this.toggle(true);
+        return this.showView('contact');
       case 'help':
         this.toggle(false);
         return this.g.hud.toggleHelp(true);

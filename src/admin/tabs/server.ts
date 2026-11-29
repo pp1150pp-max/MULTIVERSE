@@ -2,6 +2,7 @@ import { type AdminServerState, type AdminShutdownText, type AdminSnapDelta, typ
 import { checkShutdownText, countdownTime, SHUTDOWN_CHOICES, SHUTDOWN_SECONDS, SHUTDOWN_TEXT_MAX, SHUTDOWN_TIME_TOKEN, shutdownWarning, type ShutdownMode } from '../../shared/net/protocol';
 import { h, api, fmt, time, me, view, can } from '../core';
 import { backupCard } from './backups';
+import { contactCard } from './contact';
 import { ACCOUNT_RECOVER_MIN_MAX, ACCOUNT_RENAME_DAYS_MAX, type AccountTuning } from '../../shared/api';
 
 // ------------------------------------------------------------ server (owner)
@@ -14,6 +15,7 @@ export async function renderServer(): Promise<void> {
   if (can('netDelta')) view.append(snapDeltaCard());
   if (can('googleLogin')) view.append(googleCard());
   if (can('accountAuth')) view.append(accountAuthCard());
+  if (can('contact')) view.append(contactCard());
   if (can('backup')) view.append(backupCard());
   await restart;
 }
