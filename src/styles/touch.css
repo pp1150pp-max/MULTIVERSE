@@ -122,11 +122,11 @@ body.touch-ui.touch-fit #quest-tracker .qt-row { padding: 4px 8px 5px; }
 body.touch-ui.touch-fit #quest-tracker .qt-name { font-size: 12px; }
 body.touch-ui.touch-fit #quest-tracker .qt-goal { font-size: 10px; }
 /* Many quests open on a short screen ran down over the joystick: the list scrolls inside a capped height. */
-body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; }
-/* Death screen on a short (landscape phone) screen: the text starts nearer the fallen player, smaller, and the
+body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: max(60px, min(34vh, calc(100vh - 275px))); overflow-y: auto; overscroll-behavior: contain; }
+/* Death screen on a short screen (landscape phone; a short PC window too): same place below the fallen player, smaller text, and the
    buttons sit side by side, so "ฟื้นคืนชีพที่เมือง" never drops off the bottom of the screen. */
 @media (max-height: 560px) {
-  body.touch-fit #death { flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: 4px 10px; padding-top: calc(50vh + 20px); }
+  body.touch-fit #death { flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: 4px 10px; }
   body.touch-fit #death h2, body.touch-fit #death p { flex: 0 0 100%; text-align: center; }
   body.touch-fit #death h2 { font-size: 28px; }
   body.touch-fit #death p { margin: 0 0 6px; font-size: 13px; }
