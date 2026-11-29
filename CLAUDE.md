@@ -51,7 +51,7 @@ npm run logs       # log ของ server จริง (server/data/logs/) · --
 - **จะแคปหน้าจอต้องถามเจ้าของก่อนทุกครั้ง** (ใช้ token มาก) · ตอนจบงานบอกว่าตรวจอะไรด้วยวิธีไหน
 - agent ประจำโปรเจกต์ (`.claude/agents/`): `explorer` (Haiku, ค้นโค้ดแบบอ่านอย่างเดียว) · `ui-fixer` (Sonnet, แก้ UI เล็ก ๆ ที่ชัดเจนแล้ว ไม่ commit)
 - เทสต์อัตโนมัติมีเฉพาะระบบ Guest/บัญชี (`tests/`) ที่เหลือตรวจด้วย `npm run build` และเปิดเกมลองเล่นจริง
-- เพิ่มเทสต์ใหม่: ไฟล์ `tests/*.test.ts` ใช้ `ok()`/`finish()` จาก `tests/check.ts` แล้วเพิ่มเข้าสคริปต์ `test` ใน `package.json`
+- เพิ่มเทสต์ใหม่: ไฟล์ `tests/*.test.ts` ใช้ `ok()`/`finish()` จาก `tests/check.ts` แล้วเพิ่ม path ต่อท้ายอาร์เรย์ `TESTS` ใน `tools/run-tests.mjs` (อย่าต่อคำสั่งยาวใน `package.json` อีก เกินเพดาน cmd.exe แล้ว Windows รันไม่ได้) · รันบางตัว: `npm run test -- market trade` (ชื่อไฟล์มีคำนั้น)
 - เทสต์ห้ามแตะ `server/data/` หรือ server จริง ให้ใช้ DB ชั่วคราวแบบ `tests/guest-server.test.ts`
 
 ## สถาปัตยกรรมที่ต้องรู้
