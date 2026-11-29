@@ -135,6 +135,9 @@ export class Hud {
   private confirmYes: (() => void) | null = null;
   /** Set while the amount dialog (stack split / partial sell) is open. */
   private amountDone: ((n: number) => void) | null = null;
+  /** The amount dialog's question, and a line under it that follows the amount (e.g. the total to pay). */
+  private amountHtml = '';
+  private amountHint: ((n: number) => string) | null = null;
 
   private readonly market: MarketWindow;
   /** NPC windows and other windows split out of this file (src/client/ui/). */
@@ -537,10 +540,14 @@ export class Hud {
     // Amount dialog: the slider and the number box follow each other.
     const range = $<HTMLInputElement>('amount-range');
     const num = $<HTMLInputElement>('amount-num');
-    range.oninput = () => (num.value = range.value);
+    range.oninput = () => {
+      num.value = range.value;
+      this.renderAmountHint();
+    };
     num.oninput = () => {
       const v = Math.floor(Number(num.value));
       if (Number.isFinite(v)) range.value = String(Math.max(1, Math.min(Number(range.max), v)));
+      this.renderAmountHint();
     };
     const amountOk = () => {
       const fn = this.amountDone;
@@ -1316,17 +1323,27 @@ export class Hud {
     $('confirm').classList.add('hidden');
   }
 
-  /** Asks "how many?" (1 to `max`, starting at `initial`) with a slider and a number box; `onOk` gets the whole number. */
-  askAmount(html: string, max: number, initial: number, onOk: (n: number) => void): void {
-    $('amount-text').innerHTML = html;
+  /**
+   * Asks "how many?" (1 to `max`, starting at `initial`) with a slider and a number box; `onOk` gets the whole number.
+   * `hint` = a line under the question that follows the amount (e.g. the total to pay).
+   */
+  askAmount(html: string, max: number, initial: number, onOk: (n: number) => void, hint?: (n: number) => string): void {
+    this.amountHtml = html;
+    this.amountHint = hint ?? null;
     for (const id of ['amount-range', 'amount-num']) {
       const el = $<HTMLInputElement>(id);
       el.max = String(max);
       el.value = String(Math.max(1, Math.min(max, initial)));
     }
+    this.renderAmountHint();
     this.amountDone = onOk;
     $('amount').classList.remove('hidden');
     $<HTMLInputElement>('amount-num').focus();
+  }
+
+  private renderAmountHint(): void {
+    const n = Number($<HTMLInputElement>('amount-range').value);
+    $('amount-text').innerHTML = this.amountHtml + (this.amountHint ? `<br><small>${this.amountHint(n)}</small>` : '');
   }
 
   private closeAmount(): void {

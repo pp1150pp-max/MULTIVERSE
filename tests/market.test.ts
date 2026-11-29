@@ -12,7 +12,7 @@ import { cleanStash } from '../src/shared/sim/stash';
 import { HUB_ID, ZONES } from '../src/shared/data/zones';
 import { makeItem } from '../src/shared/data/items';
 import { isItem, type Item } from '../src/shared/types';
-import { cleanQuery, listingFee, MARKET_MS, MARKET_SLOTS, sellerGets, type MarketCall, type MarketQuery, type MarketReply } from '../src/shared/sim/market';
+import { cleanQuery, listingFee, MARKET_MS, MARKET_SLOTS, saleTax, sellerGets, unitFromTotal, type MarketCall, type MarketQuery, type MarketReply } from '../src/shared/sim/market';
 import { CARD_IDS, type CardGroup, type CardRarity } from '../src/shared/data/cards';
 import { cardDef } from '../src/shared/cardTuning';
 import { finish, ok } from './check';
@@ -223,6 +223,84 @@ const id = call(buyer, { a: 'mktSearch', q: {} }).page!.rows[0].id;
   const gone = db.pruneHistory(clock + 31 * 86400e3, { sessions: 9999, chat: 9999, samples: 9999 });
   ok(claimedBefore > 0 && gone === Number(claimedBefore), 'collected listings are deleted after 30 days, nothing else');
   ok(market.mine(seller.accountId).active.length === MARKET_SLOTS, 'listings still up are kept');
+}
+
+// ------------------------------------------------------------ stacks: per piece or whole lot (owner 2026-11-29)
+{
+  ok(saleTax(7) === 0 && saleTax(1000) === 50, 'tax on a whole lot or gear: 5% rounded down, as before');
+  ok(saleTax(1, true) === 0 && saleTax(7, true) === 1 && saleTax(19, true) === 1 && saleTax(1000, true) === 50, 'per piece: at least 1 G a sale (none on a 1 G sale)');
+  ok(unitFromTotal(100, 3) === 33 && unitFromTotal(2, 3) === 1 && unitFromTotal(90, 3) === 30, 'a total splits per piece rounded down, at least 1 G');
+  const st = actor('Stacker');
+  const b1 = actor('PieceBuyer');
+  const b2 = actor('PieceRival');
+  st.player.gold = 1_000_000;
+  st.player.bag[0] = { stone: 'enhance', count: 10 };
+  st.player.bag[1] = { stone: 'protect', count: 3 };
+  st.player.bag[2] = item('ring_jade', 'common', 1);
+  st.player.bag[3] = { stone: 'reroll_values', count: 1 };
+  const gold0 = st.player.gold;
+  for (const bad of [0, -2, 1.5, NaN, '7' as unknown as number]) ok(!call(st, { a: 'mktList', i: 0, unit: bad }).ok, `per piece at ${String(bad)} G is refused`);
+  ok(!call(st, { a: 'mktList', i: 0, unit: 20_000_000 }).ok, 'per piece with a total over the price cap is refused');
+  ok(!call(st, { a: 'mktList', i: 2, unit: 5 }).ok && isItem(st.player.bag[2]), 'gear cannot be listed per piece');
+  ok(!call(st, { a: 'mktList', i: 3, unit: 5 }).ok && !call(st, { a: 'mktList', i: 0, unit: 5, n: 1 }).ok, 'one piece cannot be listed per piece');
+  ok(st.player.gold === gold0 && (st.player.bag[0] as { count: number }).count === 10, 'refusals cost nothing and keep the stack');
+  ok(call(st, { a: 'mktList', i: 0, unit: 7 }).ok && !st.player.bag[0], 'ten stones listed per piece at 7 G');
+  ok(st.player.gold === gold0 - listingFee(70), 'the listing fee is 5% of the whole total (70 G)');
+  ok(call(st, { a: 'mktList', i: 1, price: 100 }).ok, 'three stones listed as a whole lot at 100 G');
+  const mine = market.mine(st.accountId).active;
+  const per = mine.find((r) => 'stone' in r.entry && r.entry.stone === 'enhance')!;
+  const lot = mine.find((r) => 'stone' in r.entry && r.entry.stone === 'protect')!;
+  ok(per.unit === 7 && per.price === 70 && lot.unit === undefined && lot.price === 100, 'rows carry the unit price only when sold per piece');
+
+  b1.player.gold = 1000;
+  b2.player.gold = 30;
+  ok(!call(b1, { a: 'mktBuy', id: lot.id, unit: 33, n: 1 }).ok && b1.player.gold === 1000, 'a whole lot cannot be bought in part');
+  ok(!call(b1, { a: 'mktBuy', id: per.id, unit: 6, n: 3 }).ok, 'a unit price that does not match is refused');
+  for (const bad of [0, 2.5, 11, -1]) ok(!call(b1, { a: 'mktBuy', id: per.id, unit: 7, n: bad }).ok, `buying ${bad} pieces is refused`);
+  ok(b1.player.gold === 1000 && b1.player.stoneCount('enhance') === 0, 'refusals cost nothing');
+  const out = market.handle(b1, { a: 'mktBuy', id: per.id, unit: 7, n: 3 });
+  ok(out.reply.ok && b1.player.gold === 1000 - 21 && b1.player.stoneCount('enhance') === 3, `bought 3 of 10 for 21 G (${out.reply.msg})`);
+  ok(saved(b1).gold === 979, 'the buyer was saved with the part sale');
+  ok(out.sold?.count === 3 && out.sold.price === 21 && out.sold.tax === 1 && out.sold.status === 'sold', 'the seller is told about a row of just those 3');
+  ok(!!market.note(out.sold!).text.includes('×3'), `the note names the 3 sold (${market.note(out.sold!).text})`);
+  let left = market.mine(st.accountId).active.find((r) => r.id === per.id)!;
+  ok(left.price === 49 && (left.entry as { count: number }).count === 7 && left.unit === 7, 'the listing keeps the other 7 at 7 G each');
+  ok(market.mine(st.accountId).active.length === 2, 'and still takes one slot');
+
+  ok(!call(b2, { a: 'mktBuy', id: per.id, unit: 7, n: 5 }).ok && b2.player.gold === 30, 'not enough gold for 5 × 7: refused');
+  b2.player.gold = 1000;
+  ok(call(b1, { a: 'mktBuy', id: per.id, unit: 7, n: 5 }).ok, 'one buyer takes 5 of the 7');
+  const late = call(b2, { a: 'mktBuy', id: per.id, unit: 7, n: 5 });
+  ok(!late.ok && b2.player.gold === 1000 && b2.player.stoneCount('enhance') === 0, `a second buyer cannot take more than is left (${late.msg})`);
+  ok(!call(b2, { a: 'mktBuy', id: per.id, price: 49 }).ok, 'nor buy all at the old total');
+  ok(call(b2, { a: 'mktBuy', id: per.id, unit: 7, n: 2 }).ok && b2.player.stoneCount('enhance') === 2, 'the last 2 are bought');
+  ok(!market.mine(st.accountId).active.some((r) => r.id === per.id), 'nothing left: the listing is sold out');
+  ok(!call(b1, { a: 'mktBuy', id: per.id, unit: 7, n: 1 }).ok, 'and cannot be bought again');
+  ok(b1.player.stoneCount('enhance') + b2.player.stoneCount('enhance') === 10, 'exactly the 10 listed went out');
+
+  const box = market.mine(st.accountId).box;
+  ok(box.length === 3 && box.reduce((n, r) => n + ('stone' in r.entry ? r.entry.count : 0), 0) === 10, 'three sales wait in the claim box, 10 stones in all');
+  const before = st.player.gold;
+  ok(call(st, { a: 'mktClaim', id: -1 }).ok && st.player.gold === before + (21 - 1) + (35 - 1) + (14 - 1), 'the seller collects each sale less its own tax');
+
+  // Buying all that is left of a per-piece listing at its total, and cancelling what is left after a part sale.
+  st.player.bag[0] = { stone: 'enhance', count: 4 };
+  ok(call(st, { a: 'mktList', i: 0, unit: 10 }).ok, 'four more per piece at 10 G');
+  const p2 = market.mine(st.accountId).active.find((r) => r.unit === 10)!;
+  ok(call(b1, { a: 'mktBuy', id: p2.id, unit: 10, n: 1 }).ok, 'one bought');
+  ok(call(st, { a: 'mktCancel', id: p2.id }).ok, 'the rest is cancelled');
+  ok(call(st, { a: 'mktClaim', id: -1 }).ok && st.player.stoneCount('enhance') === 3, 'the 3 left come back to the seller');
+  ok(call(b1, { a: 'mktBuy', id: lot.id, price: 100 }).ok && b1.player.stoneCount('protect') === 3, 'a whole lot is bought all at once as before');
+
+  // Databases made before per-piece listings get the column; their listings are whole lots.
+  const raw = (db as unknown as { db: { exec(s: string): void; prepare(s: string): { all(): { name: string }[] } } }).db;
+  raw.exec('ALTER TABLE market_listings DROP COLUMN unit_price');
+  db.close();
+  db = new Db(join(dir, 'market.db'));
+  market = new Market(db, () => clock);
+  const cols = (db as unknown as { db: typeof raw }).db.prepare('PRAGMA table_info(market_listings)').all().map((c) => c.name);
+  ok(cols.includes('unit_price'), 'an old database gets the unit price column');
+  ok(market.mine(seller.accountId).active.every((r) => r.unit === undefined), 'old listings stay whole lots');
 }
 
 db.close();
