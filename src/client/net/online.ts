@@ -6,7 +6,7 @@ import { suctionStep } from '../../shared/sim/kraken';
 import { Terrain } from '../../shared/sim/terrain';
 import { cleanAlbum } from '../../shared/cardAlbum';
 import type { CardId } from '../../shared/data/cards';
-import { Player, type AutoSettings, type CharacterData, type LootFilter, type SortKey } from '../../shared/sim/Player';
+import { Player, type AutoSettings, type CharacterData, type LootFilter, type PetLootFilter, type SortKey } from '../../shared/sim/Player';
 import { Monster } from '../../shared/sim/Monster';
 import { Loot } from '../../shared/sim/Loot';
 import type { Sim, SellPick } from '../../shared/sim/Sim';
@@ -1435,7 +1435,18 @@ export class OnlineBackend implements Backend {
   moveInBag(from: number, to: number): void { this.send({ t: 'act', a: 'move', from, to }); }
   setAuto(on: boolean): void { this.send({ t: 'act', a: 'auto', on }); }
   setLootFilter(filter: LootFilter): void {
-    // Show the change right away; snapshots sent before the server saw it would otherwise flip it back.
+    // Like Sim.setLootFilter: the pet's own ticks (if any) and its switch stay as they are.
+    const cur = this.me.lootFilter;
+    this.showFilter({ ...filter, ...(cur.pet ? { pet: cur.pet } : {}), ...(cur.petOff ? { petOff: true } : {}) });
+    this.send({ t: 'act', a: 'lootFilter', filter });
+  }
+  setPetLootFilter(filter: PetLootFilter, on: boolean): void {
+    const { petOff: _was, ...rest } = this.me.lootFilter;
+    this.showFilter({ ...rest, pet: filter, ...(on ? {} : { petOff: true }) });
+    this.send({ t: 'act', a: 'petLootFilter', filter, on });
+  }
+  /** Show a filter change right away; snapshots sent before the server saw it would otherwise flip it back. */
+  private showFilter(filter: LootFilter): void {
     this.me.lootFilter = filter;
     this.filterPending = true;
     this.heldFilter = null;
@@ -1444,7 +1455,6 @@ export class OnlineBackend implements Backend {
       if (this.heldFilter) this.me.lootFilter = this.heldFilter;
       this.heldFilter = null;
     }, 800);
-    this.send({ t: 'act', a: 'lootFilter', filter });
   }
   setAutoSettings(settings: AutoSettings): void {
     this.me.autoSettings = settings;

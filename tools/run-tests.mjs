@@ -179,6 +179,7 @@ const TESTS = [
   'tests/perfect-dodge.test.ts',
   'tests/pet-loot.test.ts',
   'tests/loot-pickup-filter.test.ts',
+  'tests/pet-loot-filter.test.ts',
   'tests/elements.test.ts',
   'tests/chests-shrines.test.ts',
   'tests/chest-spots.test.ts',

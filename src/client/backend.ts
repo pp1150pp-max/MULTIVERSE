@@ -4,7 +4,7 @@ import type { Terrain } from '../shared/sim/terrain';
 import type { CardId } from '../shared/data/cards';
 import type { CosSlot } from '../shared/data/cosmetics';
 import type { WearSlot } from '../shared/data/classes';
-import type { Player, AutoSettings, LootFilter, SortKey } from '../shared/sim/Player';
+import type { Player, AutoSettings, LootFilter, PetLootFilter, SortKey } from '../shared/sim/Player';
 import type { SellPick } from '../shared/sim/Sim';
 import type { Monster } from '../shared/sim/Monster';
 import type { Loot } from '../shared/sim/Loot';
@@ -122,6 +122,8 @@ export interface Backend {
    */
   takeAutoResume(): boolean;
   setLootFilter(f: LootFilter): void;
+  /** The pet's own pickup ticks and the "Auto สัตว์เลี้ยงเก็บของ" switch. */
+  setPetLootFilter(f: PetLootFilter, on: boolean): void;
   setAutoSettings(s: AutoSettings): void;
   /** Skill window: learn a skill or its next rank (one point), take one point back, wear a learned skill (null = take off). */
   learnSkill(id: string): void;

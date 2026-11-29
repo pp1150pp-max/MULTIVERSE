@@ -33,7 +33,7 @@ import {
   isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
-  BUYBACK_RESET, buybackPrice, cleanAutoSettings, LOOT_POTS_V, lootPots, Player, sortEntries,
+  BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPots, petFilterOf, Player, sortEntries,
   type AutoSettings, type CharacterData, type LootFilter, type SortKey,
 } from './Player';
 import { Monster } from './Monster';
@@ -2251,7 +2251,18 @@ export class Sim {
       rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots, potsV: LOOT_POTS_V,
       // Kept when the client didn't send one (an older page); cleanPickup clamps whatever it sent.
       pick: f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick) : p.lootFilter.pick,
+      // The pet's own ticks never change here; none yet = the pet keeps following these.
+      ...(p.lootFilter.pet ? { pet: p.lootFilter.pet } : {}),
+      ...(p.lootFilter.petOff ? { petOff: true } : {}),
     };
+    this.events.push({ t: 'save', to: p.id });
+  }
+
+  /** The pet's own pickup ticks (undefined = keep them) and the player's "Auto สัตว์เลี้ยงเก็บของ" switch. */
+  setPetLootFilter(p: Player, f: unknown, on: boolean): void {
+    const pet = cleanPetFilter(f) ?? petFilterOf(p.lootFilter);
+    const { petOff: _was, ...rest } = p.lootFilter;
+    p.lootFilter = { ...rest, pet, ...(on ? {} : { petOff: true }) };
     this.events.push({ t: 'save', to: p.id });
   }
 

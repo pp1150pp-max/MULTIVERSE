@@ -12,6 +12,8 @@ export interface PetLootConfig {
   auto: boolean;
   /** Pets pick up while playing by hand (own drops near the player). */
   hand: boolean;
+  /** Pets have their own pickup ticks and the player's "Auto สัตว์เลี้ยงเก็บของ" switch (owner 2026-11-29). Off = the player's ticks. */
+  own: boolean;
   /** Playing by hand: how far from the player (world units) the pet fetches. */
   handRadius: number;
   /** Seconds the pet rests after a pickup (or after coming back) before it sets off for the next drop. */
@@ -33,6 +35,7 @@ export interface PetLootTuning {
   on?: boolean;
   auto?: boolean;
   hand?: boolean;
+  own?: boolean;
   handRadius?: number;
   interval?: number;
   speed?: number;
@@ -65,6 +68,7 @@ export const PET_LOOT_FLAG_NAME = {
   on: 'สัตว์เลี้ยงช่วยเก็บของ (ทั้งเซิร์ฟ)',
   auto: 'สัตว์เลี้ยงเก็บของตอนเปิด Auto',
   hand: 'สัตว์เลี้ยงเก็บของตอนเล่นเอง',
+  own: 'สัตว์เลี้ยงมีตัวกรองเก็บของแยกจากผู้เล่น',
 } as const;
 type Flag = keyof typeof PET_LOOT_FLAG_NAME;
 const FLAGS = Object.keys(PET_LOOT_FLAG_NAME) as Flag[];
@@ -83,7 +87,7 @@ function petName(id: string): string {
 export function codePetLoot(): PetLootConfig {
   const pets: Record<string, boolean> = {};
   for (const id of petIds()) pets[id] = true;
-  return { on: true, auto: true, hand: true, handRadius: 6, interval: 0.3, speed: 7, tries: 3, skipSec: 30, leash: 12, pets };
+  return { on: true, auto: true, hand: true, own: true, handRadius: 6, interval: 0.3, speed: 7, tries: 3, skipSec: 30, leash: 12, pets };
 }
 const CODE = codePetLoot();
 
