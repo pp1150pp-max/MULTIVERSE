@@ -162,11 +162,11 @@ const guest = actor('Guesty', undefined, true);
 {
   const a = actor('Stacker');
   for (let i = 0; i < a.player.bag.length; i++) a.player.bag[i] = makeItem('ring_jade', 'common', 1, 'mage')!;
-  a.player.bag[5] = { potion: 'hp', size: 'l', count: 7 };
+  a.player.bag[5] = { potion: 'hp', size: 'l', count: 17 };
   send({ kind: 'char', name: 'Stacker' }, { items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 5 }] });
-  ok(!call(a, { a: 'mailClaim', id: -1 }).ok, 'a full bag cannot take potions that overflow the stack (7 + 5 > 10, no empty slot)');
-  a.player.bag[5] = { potion: 'hp', size: 'l', count: 5 };
-  ok(call(a, { a: 'mailClaim', id: -1 }).ok && (a.player.bag[5] as { count: number }).count === 10, 'potions top up an existing stack when it has room');
+  ok(!call(a, { a: 'mailClaim', id: -1 }).ok, 'a full bag cannot take potions that overflow the stack (17 + 5 > 20, no empty slot)');
+  a.player.bag[5] = { potion: 'hp', size: 'l', count: 15 };
+  ok(call(a, { a: 'mailClaim', id: -1 }).ok && (a.player.bag[5] as { count: number }).count === 20, 'potions top up an existing stack when it has room');
 }
 
 // ------------------------------------------------------------ a stored mail is not re-checked against today's caps

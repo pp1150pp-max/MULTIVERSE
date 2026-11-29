@@ -38,11 +38,11 @@ const sim = new Sim(Object.values(ZONES)[0]);
 const data = newCharacterData('T', 'sword');
 data.level = 30;
 const p = sim.addPlayer(data);
-ok(p.addStones(WOLF, 25), 'add 25 wolf cards');
-ok(cards(p.bag, WOLF).sort((a, b) => b - a).join(',') === '10,10,5', `25 cards = 10 + 10 + 5 (${cards(p.bag, WOLF)})`);
+ok(p.addStones(WOLF, 45), 'add 45 wolf cards');
+ok(cards(p.bag, WOLF).sort((a, b) => b - a).join(',') === '20,20,5', `45 cards = 20 + 20 + 5 (${cards(p.bag, WOLF)})`);
 ok(p.addStones('card_kraken', 1) && p.addStones('enhance', 1), 'add a kraken card and a stone');
 const sorted = sortEntries(p.bag, 'rarity', true);
-ok(cards(sorted, WOLF).join(',') === '10,10,5', 'sorting keeps every card');
+ok(cards(sorted, WOLF).join(',') === '20,20,5', 'sorting keeps every card');
 const order = sorted.filter((e): e is StoneStack => !!e && 'stone' in e).map((e) => e.stone);
 ok(order.indexOf('enhance') < order.indexOf(WOLF) && order.indexOf(WOLF) < order.indexOf('card_kraken'), `cards after stones, in table order (${order.join(' ')})`);
 
@@ -57,10 +57,10 @@ const stand = (id: string) => {
   return false;
 };
 ok(stand('keeper'), 'standing at the warehouse keeper');
-const slot = p.bag.findIndex((e) => !!e && 'stone' in e && e.stone === WOLF && e.count === 10);
-ok(sim.stashPut(p, slot, -1), 'a stack of 10 cards goes into the stash');
+const slot = p.bag.findIndex((e) => !!e && 'stone' in e && e.stone === WOLF && e.count === 20);
+ok(sim.stashPut(p, slot, -1), 'a stack of 20 cards goes into the stash');
 const loaded = cleanStash(JSON.parse(JSON.stringify(p.stash)));
-ok(cards(loaded.items, WOLF).join(',') === '10', 'the stash saved and loaded back still has the 10 cards');
+ok(cards(loaded.items, WOLF).join(',') === '20', 'the stash saved and loaded back still has the 20 cards');
 ok(cleanStash({ size: 30, items: [{ stone: 'card_made_up', count: 3 }] }).items[0] === null, 'a made-up card in a stash save is dropped');
 
 // ---------------------------------------------------------- merchant sells at the card price

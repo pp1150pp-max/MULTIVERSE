@@ -53,7 +53,7 @@ ok(MYSTERY_BOX_STACK === 100 && stackLimit({ stone: 'mystery_box', count: 1 }) =
   const data = p.toData();
   ok(data.stacked === true, 'the save is marked');
   const mirror = new Player(2, null as never, { ...oldSave(hp(5), hp(5)) });
-  ok(same(counts(mirror.bag, hp(1)), [5, 5]), 'only the server's addPlayer merges: a mirror Player keeps the slots');
+  ok(same(counts(mirror.bag, hp(1)), [5, 5]), "only the server's addPlayer merges: a mirror Player keeps the slots");
   // Split by hand afterwards: it stays split through the next load.
   p.bag.fill(null);
   p.bag[U] = hp(5);
