@@ -161,4 +161,9 @@ body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: max(60px, min(34vh
   body.touch-fit #party-win, body.touch-fit #friends-win, body.touch-fit #mail-win {
     top: calc(8px + var(--win-step, 0px)); max-height: calc(100vh - 16px - var(--win-step, 0px));
   }
+  /* Channel list and boss altar sat 80–90px down: the channel window ran 2px off a 400px screen, more on 360. */
+  body.touch-fit #channels-win, body.touch-fit #room-win { top: 8px; }
+  body.touch-fit #channels-win .ch-list { max-height: calc(100vh - 140px); }
+  /* The blacksmith's bag pane has three tabs plus the sort box: on a narrow pane the sort ran past the window's edge. */
+  body.touch-fit #npc-talk .ns-tabs { flex-wrap: wrap; row-gap: 2px; }
 }
