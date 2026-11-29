@@ -84,9 +84,9 @@ ok(cleanAlbum(['card_yeti', 'nope', 'card_green_slime', 'card_yeti']).join() ===
 }
 
 // ---------------------------------------------------------------- the top-row button
-ok(codeMenuLayout().top.slice(-2).join() === 'album,menu', 'code layout: อัลบั้ม just before เมนู in the top row');
+ok(codeMenuLayout().top.slice(-4).join() === 'album,facebook,discord,menu', 'code layout: อัลบั้ม just before Facebook, Discord, เมนู in the top row');
 const saved = mergeMenuLayout({ top: ['auto', 'bag', 'menu'], menu: ['bag', 'settings'] });
-ok(saved.top.join() === 'auto,bag,album,menu' && !saved.menu.includes('album'), 'a layout saved before: the album goes into the top row');
+ok(saved.top.join() === 'auto,bag,album,facebook,discord,menu' && !saved.menu.includes('album'), 'a layout saved before: the album goes into the top row');
 const hidden = mergeMenuLayout({ top: ['auto', 'menu'], menu: ['album', 'settings'] });
 ok(!hidden.top.includes('album'), 'an owner who moved it to the menu keeps it there');
 
