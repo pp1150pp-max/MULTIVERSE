@@ -302,9 +302,10 @@ function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
       return {
         h: m?.h ?? 1.35, seat: m?.seat ?? 0.55, shift: 0, headOnLift: 0.18, front: 0.1, cutFrontDiag: true, cutSide: true, z: 0, cutBackDiag: true, splitFront: 0.1, frontDiag: true, behind: 0.1,
         under: m?.under ?? false, underBehind: 0.05, board: m?.board ?? false, anim: 11,
-        // Owner 2026-11-14: the sitting pictures are drawn smaller than the standing ones, by class; riding
-        // grows the rider, the mount and the wings together so the rider looks about NPC size.
-        riderSword: 1.05, riderMage: 1.25, riderGunslinger: 1.2,
+        // Owner 2026-11-14 set these to 1.05 / 1.25 / 1.2 for the old sitting pictures, drawn smaller than the
+        // standing ones. The papercraft sitting pictures (#316) are drawn at the standing size, so riding made the
+        // character bigger than on foot (owner 2026-11-29): 1 for every class, the mount and the wings too.
+        riderSword: 1, riderMage: 1, riderGunslinger: 1,
       };
     }
     case 'pet': {

@@ -77,6 +77,7 @@ const TESTS = [
   'tests/cosmetics-server.test.ts',
   'tests/cos-look.test.ts',
   'tests/levelup-cosmetics.test.ts',
+  'tests/rider-scale.test.ts',
   'tests/dash-cosmetics.test.ts',
   'tests/anim-look.test.ts',
   'tests/cash-shop.test.ts',
