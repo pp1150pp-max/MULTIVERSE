@@ -274,6 +274,8 @@ export const EN_PANELS: Record<string, string> = {
   'ยังไม่มีใครติดอันดับ': 'Nobody is ranked yet',
   'Guest ไม่ติดอันดับ — สมัครสมาชิกก่อน': 'Guests are not ranked — sign up first',
   'อันดับของคุณ': 'Your rank',
+  'บอส ชั้น {0}': 'Floor {0} bosses',
+  '{0} วินาที': '{0} s',
   'คุณยังไม่ติดอันดับในกระดานนี้': 'You are not on this board yet',
   'อันดับ {0}': 'Rank {0}',
   'รางวัลทางจดหมาย': 'Rewards by mail',

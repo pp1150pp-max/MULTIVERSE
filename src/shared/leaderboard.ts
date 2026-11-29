@@ -154,12 +154,12 @@ export function lbWeek(ms: number): string {
 /** When this moment's week ends (the next Monday 00:00 Thai time), as epoch ms. */
 export const lbWeekEnd = (ms: number): number => Date.parse(`${lbWeek(ms)}T00:00:00Z`) - DAILY_TZ_OFFSET_MS + 7 * DAY_MS;
 
-/** A kill time: "42.35 วิ" or "3:05.20". */
+/** A kill time: "42.35 วินาที" or "3:05.20". */
 export function lbTime(ms: number): string {
   const cs = Math.round(ms / 10);
   const m = Math.floor(cs / 6000);
   const s = (cs % 6000) / 100;
-  return m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} วิ`;
+  return m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} วินาที`;
 }
 
 // ------------------------------------------------------------ what travels

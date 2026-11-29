@@ -31,7 +31,7 @@ ok(lbBosses().length === 8, 'a board for each of the eight bosses');
 ok(lbWeek(at('2026-11-29T16:59:59Z')) === '2026-11-23', 'Sunday 23:59 Thai time is still that week');
 ok(lbWeek(at('2026-11-29T17:00:00Z')) === '2026-11-30', 'Monday 00:00 Thai time starts the next');
 ok(lbWeekEnd(at('2026-11-25T03:00:00Z')) === at('2026-11-29T17:00:00Z'), 'the week ends at that moment');
-ok(lbTime(42_350) === '42.35 วิ' && lbTime(185_200) === '3:05.20' && lbTime(59_999) === '1:00.00', 'times read well');
+ok(lbTime(42_350) === '42.35 วินาที' && lbTime(185_200) === '3:05.20' && lbTime(59_999) === '1:00.00', 'times read well');
 ok(Object.keys(cleanLbOverrides({ ...LB_DEFAULT }) as LbOverrides).length === 0, 'the code values are not stored');
 ok(typeof cleanLbOverrides({ top: 9 }) === 'string' && typeof cleanLbOverrides({ top: 101 }) === 'string', 'places 10–100');
 ok(typeof cleanLbOverrides({ minutes: 0 }) === 'string' && typeof cleanLbOverrides({ rewards: { solo: 'x' } }) === 'string', 'bad values refused');

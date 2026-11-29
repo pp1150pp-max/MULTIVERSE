@@ -1,13 +1,36 @@
-/* "อันดับ": the leaderboard window (src/client/leaderboard.ts). */
-#lb-win { left: 50%; top: 8px; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 100px); display: flex; flex-direction: column; font-size: 13px; }
-#lb-win .lb-tabs, #lb-win .lb-row-btns { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 0; }
-#lb-win .lb-tabs button.on, #lb-win .lb-row-btns button.on { border-color: var(--gold); color: var(--gold); }
-#lb-win .lb-row-btns button { font-size: 11px; padding: 3px 7px; }
+/* "อันดับ": the leaderboard window (src/client/leaderboard.ts). Categories down the left, the board on the right. */
+#lb-win { left: 50%; top: 8px; transform: translateX(-50%); width: min(660px, calc(100vw - 24px)); max-height: calc(100vh - 60px); display: flex; flex-direction: column; font-size: 13px; }
+#lb-win .lb-body { display: flex; flex: 1; min-height: 0; }
+#lb-win .lb-side { flex: none; width: 132px; display: flex; flex-direction: column; gap: 5px; padding: 6px 6px 8px; border-right: 1px solid #4a3e2a; overflow-y: auto; }
+#lb-win .lb-side.hidden { display: none; }
+#lb-win .lb-cat { display: flex; align-items: center; gap: 6px; padding: 5px 6px; text-align: left; font-size: 12px; }
+#lb-win .lb-cat img { flex: none; width: 30px; height: 30px; object-fit: contain; }
+#lb-win .lb-cat.on { border-color: var(--gold); color: var(--gold); background: rgba(90, 70, 24, 0.8); }
+#lb-win .lb-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+#lb-win .lb-bosses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 6px 8px 0; }
+#lb-win .lb-boss { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 11px; line-height: 1.2; }
+#lb-win .lb-boss.on { border-color: var(--gold); color: var(--gold); background: rgba(90, 70, 24, 0.8); }
+#lb-win .lb-boss .lb-boss-art { width: 64px; height: 64px; }
+#lb-win .lb-altar-boss { display: flex; justify-content: center; padding: 6px 0 0; }
+#lb-win .lb-altar-boss .lb-boss-art { width: 80px; height: 80px; }
+#lb-win .lb-row-btns { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 8px 0; }
+#lb-win .lb-row-btns button { font-size: 11px; padding: 3px 9px; }
+#lb-win .lb-row-btns button.on { border-color: var(--gold); color: var(--gold); }
 #lb-win .lb-gap { width: 12px; }
-#lb-win .lb-info { padding: 6px 10px 4px; color: var(--ink-dim); font-size: 11px; line-height: 1.5; }
-#lb-win .lb-reward { color: var(--gold); max-height: 92px; overflow-y: auto; }
-#lb-win .lb-reward b { margin-right: 4px; }
-#lb-win .lb-reward span { margin-right: 8px; }
+
+#lb-win .lb-info { padding: 5px 10px 4px; color: var(--ink-dim); font-size: 11px; line-height: 1.5; }
+#lb-win .lb-reward { margin-top: 4px; border: 1px solid #4a3e2a; border-radius: 4px; background: rgba(20, 16, 10, 0.6); }
+#lb-win .lb-reward-head { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 3px 8px; border: 0; background: none; color: var(--gold); font-size: 12px; }
+#lb-win .lb-tiers { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 108px; overflow-y: auto; padding: 0 8px 6px; }
+#lb-win .lb-tiers.hidden { display: none; }
+#lb-win .lb-tier { display: flex; align-items: center; gap: 5px; }
+#lb-win .lb-tier b { color: var(--gold); font-size: 11px; min-width: 54px; }
+#lb-win .lb-slots { display: flex; flex-wrap: wrap; gap: 3px; }
+#lb-win .lb-slots .cell { position: relative; width: 40px; height: 40px; display: grid; place-items: center; cursor: default; border: 1px solid var(--rc); background: rgba(8, 6, 4, 0.55); }
+#lb-win .lb-slots .cell .gi { width: 82%; height: 82%; }
+#lb-win .lb-slots .cell .ilv { color: #fff; font-size: 10px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+
 #lb-win .lb-list { overflow-y: auto; flex: 1; min-height: 60px; padding: 0 8px; display: flex; flex-direction: column; gap: 3px; }
 #lb-win .lb-entry { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #4a3e2a; border-radius: 4px; background: rgba(20, 16, 10, 0.75); }
 #lb-win .lb-entry.top1 { border-color: #ffd34a; }
@@ -22,9 +45,24 @@
 #lb-win .lb-mine { border-top: 1px solid #4a3e2a; margin-top: 6px; padding: 6px 8px 8px; }
 #lb-win .lb-mine-head { color: var(--ink-dim); font-size: 11px; margin-bottom: 3px; }
 #lb-win .lb-empty { padding: 10px; text-align: center; color: var(--ink-dim); }
-/* A short screen (a phone on its side): the whole window scrolls instead of squeezing the list away. */
+
+/* A narrow screen: the categories become a row across the top. */
+@media (max-width: 560px) {
+  #lb-win .lb-body { flex-direction: column; }
+  #lb-win .lb-side { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #4a3e2a; overflow: visible; }
+  #lb-win .lb-cat img { width: 22px; height: 22px; }
+  #lb-win .lb-boss .lb-boss-art { width: 48px; height: 48px; }
+}
+/* A short screen (a phone on its side): the right side scrolls as one instead of squeezing the list away. */
 @media (max-height: 560px) {
-  #lb-win { max-height: calc(100vh - 16px); overflow-y: auto; }
-  #lb-win > * { flex: none; }
+  #lb-win { max-height: calc(100vh - 16px); }
+  #lb-win .lb-main { overflow-y: auto; }
+  #lb-win .lb-main > * { flex: none; }
   #lb-win .lb-list { overflow: visible; }
+  #lb-win .lb-boss .lb-boss-art { width: 40px; height: 40px; }
+  #lb-win .lb-cat img { width: 22px; height: 22px; }
+}
+@media (max-height: 560px) and (max-width: 560px) {
+  #lb-win { overflow-y: auto; }
+  #lb-win .lb-body, #lb-win .lb-main { flex: none; overflow: visible; }
 }
