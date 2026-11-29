@@ -14,6 +14,7 @@ import { LANG, LANG_NAME, LANG_ROW_LABEL, LANG_ROW_NOTE, langRowShown, langWante
 import { toggleGfxPanel } from './legacy/gfxWindow';
 import { toggleKeybindPanel } from './legacy/keybindWindow';
 import { setRow, setSelect, setSwitch } from './settingsUi';
+import { itemTipOn, setTipBar, setTipShift, tipBarOn, tipShiftMode } from './itemTipPrefs';
 import { redeemForm } from './redeem';
 import { redeemOnNow } from './cashData';
 import { currentBalance } from '../shared/balance';
@@ -391,6 +392,14 @@ export class SystemMenu {
       setRow('รับคำชวนปาร์ตี้', setSwitch(!g.party.block, (on) => { g.party.setBlock(!on); redraw(); })),
     );
     if (!g.backend.guest) rows.append(setRow('รับคำขอเทรด', setSwitch(!g.trade.block, (on) => { g.trade.setBlock(!on); redraw(); })));
+    // Item tooltip choices (owner 2026-11-30, docs/systems/items-and-forge.md), while /admin has the new tooltip on.
+    if (itemTipOn()) {
+      rows.append(
+        setRow('แถบความดีท้ายบรรทัดไอเทม', setSwitch(tipBarOn(), (on) => { setTipBar(on); redraw(); }), 'แถบเล็กบอกว่าค่าอยู่ตรงไหนในช่วงของเทียร์นั้น'),
+        setRow('กด Shift ที่ข้อมูลไอเทม แสดง', setSelect([['table', 'ตารางเทียร์'], ['bars', 'แถบเทียบ'], ['both', 'ทั้งคู่']], tipShiftMode(), (v) => { setTipShift(v); redraw(); }),
+          'ค้าง Shift ตอนชี้ไอเทม แล้วเลื่อนเมาส์ไปบรรทัดสเตตัส · จอสัมผัสแตะบรรทัดแทน'),
+      );
+    }
     if (currentBalance().auto.summary) {
       const rest = document.createElement('button');
       rest.className = 'set-btn';

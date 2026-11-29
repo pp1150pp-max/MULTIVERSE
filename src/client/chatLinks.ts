@@ -1,10 +1,11 @@
 // Item links in chat, browser side (src/shared/chatLinks.ts has the rules): the links being typed,
 // drawing a message with clickable item names, and the popup a click opens.
 import { CHAT_LINK_MAX, linkLabel, splitLinks, type ChatLink, type ChatLinkRef } from '../shared/chatLinks';
-import type { BagEntry } from '../shared/types';
+import { isItem, type BagEntry } from '../shared/types';
 import { makeDraggable } from './dragwindow';
 import { said, t } from './i18n';
 import { entryColor } from './ui/hudShared';
+import { bindTierTaps } from './ui/itemTipHtml';
 
 /** The links typed into one text box (the chat or the megaphone) since it was last sent or closed. */
 export class LinkDraft {
@@ -131,7 +132,9 @@ export class LinkPopup {
     // The tooltip builders write into #tooltip: borrow that HTML (as the touch item sheet does).
     this.host.showEntryTip(entry, new MouseEvent('mousemove'), '');
     const tip = document.getElementById('tooltip')!;
-    this.el.querySelector('.ilp-body')!.innerHTML = tip.innerHTML;
+    const body = this.el.querySelector<HTMLElement>('.ilp-body')!;
+    body.innerHTML = tip.innerHTML;
+    if (isItem(entry)) bindTierTaps(body, entry);
     this.host.hideTip();
     this.el.classList.remove('hidden');
   }

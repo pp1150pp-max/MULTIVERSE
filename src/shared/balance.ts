@@ -113,6 +113,14 @@ export const CODE_CONFIRM_KEYS = true;
 export const CODE_TOUCH_FIT = true;
 /** Touch screens: a small 💬 button by the chat log opens the chat box (there is no Enter key on a phone). */
 export const CODE_TOUCH_CHAT = true;
+/** The item tooltip in its tier-aware look (two sections, coloured T badges, quality bars, Shift panel; owner 2026-11-30). Browser side only. */
+export const CODE_ITEM_TIP = true;
+/** The players' starting choice (they can change it in the settings): the small quality bar at the end of each tooltip line. */
+export const CODE_ITEM_TIP_BAR = true;
+/** The players' starting choice: what holding Shift on a tooltip line shows. */
+export type ItemTipShift = 'table' | 'bars' | 'both';
+export const ITEM_TIP_SHIFTS: readonly ItemTipShift[] = ['table', 'bars', 'both'];
+export const CODE_ITEM_TIP_SHIFT: ItemTipShift = 'both';
 /** The title / login screens in the landing page's look (src/styles/login-new.css); off = the old look. */
 export const CODE_LOGIN_LOOK = true;
 /** Trying cosmetics on (cash shop, dress window) only in a town / safe area (owner 2026-11-25). Browser side only. */
@@ -318,6 +326,12 @@ export interface Balance {
   touchFit: boolean;
   /** Touch screens: the 💬 chat button by the chat log. Browser side only. */
   touchChat: boolean;
+  /** Item tooltip with tier badges, sections and the Shift panel (docs/systems/items-and-forge.md). Off = the old tooltip. Browser side only. */
+  itemTip: boolean;
+  /** Starting value of the players' "quality bar" choice. */
+  itemTipBar: boolean;
+  /** Starting value of the players' "Shift shows" choice. */
+  itemTipShift: ItemTipShift;
   /** The title / login screens in the landing page's look; read before login from GET /api/lang. Browser side only. */
   loginLook: boolean;
   /** Trying cosmetics on only in a town / safe area; stepping out takes the try-on off (src/client/cosLook.ts). Browser side only. */
@@ -487,6 +501,10 @@ export interface BalanceTuning {
   touchFit?: boolean;
   /** Touch chat button, when not the code's (on). */
   touchChat?: boolean;
+  /** Item tooltip look, when not the code's (on). */
+  itemTip?: boolean;
+  itemTipBar?: boolean;
+  itemTipShift?: ItemTipShift;
   /** New login look, when not the code's (on). */
   loginLook?: boolean;
   /** Try-on in town only, when not the code's (on). */
@@ -666,6 +684,9 @@ export function codeBalance(): Balance {
     confirmKeys: CODE_CONFIRM_KEYS,
     touchFit: CODE_TOUCH_FIT,
     touchChat: CODE_TOUCH_CHAT,
+    itemTip: CODE_ITEM_TIP,
+    itemTipBar: CODE_ITEM_TIP_BAR,
+    itemTipShift: CODE_ITEM_TIP_SHIFT,
     loginLook: CODE_LOGIN_LOOK,
     tryOnTownOnly: CODE_TRY_ON_TOWN_ONLY,
     wardrobeMenu: CODE_WARDROBE_MENU,
@@ -794,6 +815,9 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.confirmKeys !== undefined) b.confirmKeys = t.confirmKeys;
   if (t.touchFit !== undefined) b.touchFit = t.touchFit;
   if (t.touchChat !== undefined) b.touchChat = t.touchChat;
+  if (t.itemTip !== undefined) b.itemTip = t.itemTip;
+  if (t.itemTipBar !== undefined) b.itemTipBar = t.itemTipBar;
+  if (t.itemTipShift !== undefined) b.itemTipShift = t.itemTipShift;
   if (t.loginLook !== undefined) b.loginLook = t.loginLook;
   if (t.tryOnTownOnly !== undefined) b.tryOnTownOnly = t.tryOnTownOnly;
   if (t.wardrobeMenu !== undefined) b.wardrobeMenu = t.wardrobeMenu;
@@ -961,7 +985,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1162,6 +1186,20 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์ปุ่มแชทบนจอสัมผัสต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.touchChat) out.touchChat = x;
+    return null;
+  };
+  const itemTip = (): string | null => {
+    for (const k of ['itemTip', 'itemTipBar'] as const) {
+      const x = o[k];
+      if (x === undefined) continue;
+      if (typeof x !== 'boolean') return strict ? 'สวิตช์ tooltip ไอเทมต้องเป็นเปิด/ปิด' : null;
+      if (x !== CODE[k]) out[k] = x;
+    }
+    const sh = o.itemTipShift as unknown;
+    if (sh !== undefined) {
+      if (typeof sh !== 'string' || !(ITEM_TIP_SHIFTS as readonly string[]).includes(sh)) return strict ? 'ตัวเลือกกด Shift ใน tooltip ต้องเป็น ตาราง / แถบเทียบ / ทั้งคู่' : null;
+      if (sh !== CODE.itemTipShift) out.itemTipShift = sh as ItemTipShift;
+    }
     return null;
   };
   const loginLook = (): string | null => {
@@ -1758,6 +1796,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     confirmKeys() ??
     touchFit() ??
     touchChat() ??
+    itemTip() ??
     loginLook() ??
     tryOnTown() ??
     wardrobeMenu() ??
@@ -1944,6 +1983,9 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.shopNoEquip !== b.shopNoEquip) out.push(`ห้ามถอด/สวมขณะเปิดร้าน ${a.shopNoEquip ? 'เปิด' : 'ปิด'} → ${b.shopNoEquip ? 'เปิด' : 'ปิด'}`);
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);
   if (a.touchChat !== b.touchChat) out.push(`ปุ่มแชทบนจอสัมผัส ${a.touchChat ? 'เปิด' : 'ปิด'} → ${b.touchChat ? 'เปิด' : 'ปิด'}`);
+  if (a.itemTip !== b.itemTip) out.push(`tooltip ไอเทมแบบใหม่ ${a.itemTip ? 'เปิด' : 'ปิด'} → ${b.itemTip ? 'เปิด' : 'ปิด'}`);
+  if (a.itemTipBar !== b.itemTipBar) out.push(`tooltip: แถบความดี (ค่าเริ่มต้นผู้เล่น) ${a.itemTipBar ? 'เปิด' : 'ปิด'} → ${b.itemTipBar ? 'เปิด' : 'ปิด'}`);
+  if (a.itemTipShift !== b.itemTipShift) out.push(`tooltip: กด Shift แสดง (ค่าเริ่มต้นผู้เล่น) ${a.itemTipShift} → ${b.itemTipShift}`);
   if (a.touchFit !== b.touchFit) out.push(`จอสัมผัสพอดีจอ (หน้าจอตาย/แผงเควส) ${a.touchFit ? 'เปิด' : 'ปิด'} → ${b.touchFit ? 'เปิด' : 'ปิด'}`);
   if (a.confirmKeys !== b.confirmKeys) out.push(`Enter/Esc ในหน้าต่างยืนยัน ${a.confirmKeys ? 'เปิด' : 'ปิด'} → ${b.confirmKeys ? 'เปิด' : 'ปิด'}`);
   if (a.chatLinks !== b.chatLinks) out.push(`ลิงก์ไอเทมในแชท ${a.chatLinks ? 'เปิด' : 'ปิด'} → ${b.chatLinks ? 'เปิด' : 'ปิด'}`);

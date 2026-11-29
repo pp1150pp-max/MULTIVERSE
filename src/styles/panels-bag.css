@@ -224,6 +224,43 @@ html.paper-ui .eq-ring2 { left: 61.5%; top: 37.2%; width: 6.6%; height: 4.4%; }
 .tier.t4 { background: var(--tier4); }
 .tier.t5 { background: var(--tier5); }
 .tt-range { color: var(--ink-dim); font-size: 10px; }
+/* Tier-aware item tooltip (owner 2026-11-30): sections, a T badge and a quality bar per stat line, the Shift panel. */
+#tooltip.frozen { pointer-events: auto; }
+.tt-ctx { color: var(--ink-dim); font-size: 10px; opacity: 0.8; margin: -4px 0 6px; }
+.tt-sec { margin: 6px 0 2px; padding-top: 3px; border-top: 1px solid var(--panel-edge); color: var(--ink-dim); font-size: 10px; letter-spacing: 0.04em; }
+.tt-sec:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.tt-sec.ext { color: #7fc4ff; }
+.tt-line.tt2 { display: flex; align-items: center; gap: 6px; padding: 1px 3px; border-radius: 3px; }
+.tt-line.tt2 .tt-ltxt { flex: 1; min-width: 0; }
+.tt-line.tt2.big { font-size: 14px; font-weight: 600; }
+.tt-line.tt2.ext .tt-ltxt { color: #7fc4ff; }
+.tt-line.tt2.sel { background: rgba(255, 255, 255, 0.09); }
+.tt-bar { flex: none; width: 46px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tt-bar i { display: block; height: 100%; border-radius: 3px; }
+.tt-bar.t1 i, .tt-bars .t1 { background: var(--tier1); }
+.tt-bar.t2 i, .tt-bars .t2 { background: var(--tier2); }
+.tt-bar.t3 i, .tt-bars .t3 { background: var(--tier3); }
+.tt-bar.t4 i, .tt-bars .t4 { background: var(--tier4); }
+.tt-bar.t5 i, .tt-bars .t5 { background: var(--tier5); }
+#item-detail .tt-line.tt2, #item-link-pop .tt-line.tt2 { cursor: pointer; }
+.tt-panel { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--panel-edge); font-size: 11px; }
+.tt-ph { color: var(--gold-hi); margin-bottom: 4px; }
+.tt-ptab { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
+.tt-ptab th { color: var(--ink-dim); font-weight: normal; font-size: 10px; text-align: left; padding: 0 4px 2px; }
+.tt-ptab td { padding: 1px 4px; font-variant-numeric: tabular-nums; }
+.tt-ptab tr.me td { background: rgba(255, 211, 74, 0.12); }
+.tt-ptab tr.me td:first-child { box-shadow: inset 2px 0 var(--gold-hi); }
+.tt-bplot { position: relative; display: flex; flex-direction: column; gap: 3px; }
+.tt-brow { display: flex; align-items: center; gap: 6px; padding: 1px 2px; border: 1px solid transparent; border-radius: 3px; }
+.tt-brow.me { border-color: var(--gold-hi); }
+.tt-bname { flex: none; width: 54px; font-size: 10px; }
+.tt-btrack { position: relative; flex: 1; height: 8px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
+.tt-btrack i { position: absolute; top: 0; bottom: 0; }
+/* The line of this item's value runs through every row, over the bars only (the name column is 54px + 6px gap + 3px of row padding/border). */
+.tt-bmw { position: absolute; top: -2px; bottom: -2px; left: 63px; right: 3px; pointer-events: none; }
+.tt-bmark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #fff; margin-left: -1px; }
+.tt-baxis { display: flex; justify-content: space-between; margin: 2px 3px 0 63px; color: var(--ink-dim); font-size: 9px; }
+.tt-bnote { color: var(--ink-dim); font-size: 9px; margin-top: 3px; }
 .tt-enh { color: #ffd34a; font-size: 12px; margin-top: 2px; }
 /* Item set: name (pieces worn) and the bonus steps, lit once reached. */
 .tt-set { margin-top: 4px; font-size: 12px; }
