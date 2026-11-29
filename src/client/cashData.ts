@@ -17,6 +17,15 @@ export function useTopup(v: TopupView | undefined): void {
 }
 export const topupNow = (): TopupView => topup;
 
+let redeemOn = false;
+/** Redeem codes on / off (the /admin switch), from `welcome` and `{ t: 'redeemOn' }`. */
+export function useRedeem(on: boolean | undefined): void {
+  if (on === undefined) return;
+  redeemOn = on;
+  version++;
+}
+export const redeemOnNow = (): boolean => redeemOn;
+
 export function useCash(cat: CashCatalog | undefined): void {
   if (!cat) return;
   catalog = cat;

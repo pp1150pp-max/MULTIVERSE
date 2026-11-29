@@ -18,6 +18,7 @@ import { ANIM_TUNING_SETTING, checkAnimTuning, type AnimTuning } from '../src/sh
 import { checkCosShop, COS_SHOP_SETTING, type CosShop } from '../src/shared/cosShop';
 import type { CashPurchaseRow } from '../src/shared/cashShop';
 import type { TopupRow, TopupStatus } from '../src/shared/topup';
+import type { RedeemCodeRow, RedeemReward, RedeemSettings, RedeemUseRow } from '../src/shared/redeem';
 import { checkOrbItems, ORB_ITEMS_SETTING, registerOrbItems, type OrbItems } from '../src/shared/orbItems';
 import { cleanBoxOverrides, MYSTERY_BOX_SETTING, setBoxConfig, type BoxOverrides } from '../src/shared/mysteryBox';
 import { CARD_TUNING_SETTING, checkCardTuning, type CardTuning } from '../src/shared/cardTuning';
@@ -514,6 +515,38 @@ export class Db {
         crystals INTEGER NOT NULL,
         at INTEGER NOT NULL
       );
+      -- Redeem codes (docs/systems/redeem-codes.md). code: upper case, unique. batch: codes made together.
+      CREATE TABLE IF NOT EXISTS redeem_codes (
+        id INTEGER PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        note TEXT NOT NULL DEFAULT '',
+        batch TEXT,
+        reward TEXT NOT NULL,
+        start_at INTEGER,
+        end_at INTEGER,
+        per_account INTEGER NOT NULL,
+        max_uses INTEGER,
+        min_level INTEGER NOT NULL DEFAULT 0,
+        created_before INTEGER,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        used INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS redeem_codes_batch ON redeem_codes(batch);
+      -- Who used a code. who = 'a:<account id>' (once per account) or 'c:<character id>' (once per character).
+      CREATE TABLE IF NOT EXISTS redeem_uses (
+        id INTEGER PRIMARY KEY,
+        code_id INTEGER NOT NULL,
+        who TEXT NOT NULL,
+        account_id INTEGER NOT NULL,
+        char_id INTEGER,
+        username TEXT NOT NULL,
+        char_name TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        UNIQUE (code_id, who)
+      );
+      CREATE INDEX IF NOT EXISTS redeem_uses_account ON redeem_uses(code_id, account_id);
     `);
     // First-purchase bonus of the package (offered when asked; set to 0 at confirm if the account already had that package).
     if (!(this.db.prepare('PRAGMA table_info(topups)').all() as { name: string }[]).some((c) => c.name === 'first_bonus')) {
@@ -1460,6 +1493,89 @@ export class Db {
     return { accounts: Number(r.n), crystals: Number(r.c) };
   }
 
+  // ------------------------------------------------------------ redeem codes (server/redeem.ts)
+
+  redeemCodes(): RedeemCodeRow[] {
+    return (this.db.prepare('SELECT * FROM redeem_codes ORDER BY id DESC').all() as Record<string, unknown>[]).map(redeemRow);
+  }
+
+  redeemByCode(code: string): RedeemCodeRow | undefined {
+    const r = this.db.prepare('SELECT * FROM redeem_codes WHERE code = ?').get(code) as Record<string, unknown> | undefined;
+    return r ? redeemRow(r) : undefined;
+  }
+
+  redeemById(id: number): RedeemCodeRow | undefined {
+    const r = this.db.prepare('SELECT * FROM redeem_codes WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    return r ? redeemRow(r) : undefined;
+  }
+
+  redeemBatch(batch: string): RedeemCodeRow[] {
+    return (this.db.prepare('SELECT * FROM redeem_codes WHERE batch = ? ORDER BY id').all(batch) as Record<string, unknown>[]).map(redeemRow);
+  }
+
+  /** Adds a code; false if that code already exists. */
+  redeemInsert(code: string, s: RedeemSettings, batch: string | null, by: string, at: number): boolean {
+    const r = this.db.prepare(`INSERT OR IGNORE INTO redeem_codes (code, note, batch, reward, start_at, end_at, per_account, max_uses, min_level, created_before, enabled, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(code, s.note, batch, JSON.stringify(s.reward), s.startAt, s.endAt, s.perAccount ? 1 : 0, s.maxUses, s.minLevel, s.createdBefore, s.enabled ? 1 : 0, by, at);
+    return Number(r.changes) === 1;
+  }
+
+  /** Changes the settings of one code (`id`) or every code of a batch; `code` renames a single one. Returns rows changed (0 = none / name taken). */
+  redeemUpdate(where: { id: number } | { batch: string }, s: RedeemSettings, code?: string): number {
+    const set = `note = ?, reward = ?, start_at = ?, end_at = ?, per_account = ?, max_uses = ?, min_level = ?, created_before = ?, enabled = ?${code ? ', code = ?' : ''}`;
+    const vals = [s.note, JSON.stringify(s.reward), s.startAt, s.endAt, s.perAccount ? 1 : 0, s.maxUses, s.minLevel, s.createdBefore, s.enabled ? 1 : 0, ...(code ? [code] : [])];
+    const r = 'id' in where
+      ? this.db.prepare(`UPDATE OR IGNORE redeem_codes SET ${set} WHERE id = ?`).run(...vals, where.id)
+      : this.db.prepare(`UPDATE redeem_codes SET ${set} WHERE batch = ?`).run(...vals, where.batch);
+    return Number(r.changes);
+  }
+
+  /** Deletes one code or a whole batch, with who used them. Returns how many codes went. */
+  redeemDelete(where: { id: number } | { batch: string }): number {
+    return this.transaction(() => {
+      const ids = 'id' in where ? [where.id] : (this.db.prepare('SELECT id FROM redeem_codes WHERE batch = ?').all(where.batch) as { id: number }[]).map((r) => Number(r.id));
+      let n = 0;
+      for (const id of ids) {
+        this.db.prepare('DELETE FROM redeem_uses WHERE code_id = ?').run(id);
+        n += Number(this.db.prepare('DELETE FROM redeem_codes WHERE id = ?').run(id).changes);
+      }
+      return n;
+    });
+  }
+
+  /** Whether this account (perAccount) or character already used the code. */
+  redeemUsedBy(codeId: number, perAccount: boolean, accountId: number, charId: number): boolean {
+    const r = perAccount
+      ? this.db.prepare('SELECT 1 FROM redeem_uses WHERE code_id = ? AND account_id = ? LIMIT 1').get(codeId, accountId)
+      : this.db.prepare('SELECT 1 FROM redeem_uses WHERE code_id = ? AND char_id = ? LIMIT 1').get(codeId, charId);
+    return !!r;
+  }
+
+  /** Records one use; false if this account / character already has (the unique index). Call inside the transaction that gives the reward. */
+  redeemUseAdd(u: { codeId: number; who: string; accountId: number; charId: number; username: string; charName: string; at: number }): boolean {
+    return Number(this.db.prepare('INSERT OR IGNORE INTO redeem_uses (code_id, who, account_id, char_id, username, char_name, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(u.codeId, u.who, u.accountId, u.charId, u.username, u.charName, u.at).changes) === 1;
+  }
+
+  /** Counts one use if the code is still on and not full; false = it is not (inside the same transaction). */
+  redeemCount(codeId: number): boolean {
+    return Number(this.db.prepare('UPDATE redeem_codes SET used = used + 1 WHERE id = ? AND enabled = 1 AND (max_uses IS NULL OR used < max_uses)').run(codeId).changes) === 1;
+  }
+
+  /** Who used these codes, newest first. */
+  redeemUses(codeIds: number[], limit: number): RedeemUseRow[] {
+    if (!codeIds.length) return [];
+    const rows = this.db.prepare(`SELECT c.code, u.username, u.char_name, u.at FROM redeem_uses u JOIN redeem_codes c ON c.id = u.code_id
+      WHERE u.code_id IN (${codeIds.map(() => '?').join(',')}) ORDER BY u.at DESC LIMIT ?`).all(...codeIds, limit) as Record<string, unknown>[];
+    return rows.map((r) => ({ code: String(r.code), username: String(r.username), charName: String(r.char_name), at: Number(r.at) }));
+  }
+
+  /** When the account was made (ms), or null if unknown. */
+  accountCreatedAt(accountId: number): number | null {
+    const r = this.db.prepare('SELECT created_at FROM accounts WHERE id = ?').get(accountId) as { created_at: number } | undefined;
+    return r ? Number(r.created_at) : null;
+  }
+
   // ------------------------------------------------------------ stash (one per account)
 
   /** The account's stash; accounts without one yet get a new empty stash. */
@@ -2396,4 +2512,19 @@ export class Db {
     }[];
     return rows.map((r) => ({ id: r.id, at: r.at, admin: r.admin_name, action: r.action, target: r.target, details: r.details }));
   }
+}
+
+/** A redeem_codes row as the shared shape (a stored reward is not re-checked against today's caps). */
+function redeemRow(r: Record<string, unknown>): RedeemCodeRow {
+  let reward: RedeemReward = { crystals: 0, gold: 0, items: [] };
+  try {
+    const x = JSON.parse(String(r.reward)) as Partial<RedeemReward>;
+    reward = { crystals: Number(x.crystals) || 0, gold: Number(x.gold) || 0, items: Array.isArray(x.items) ? x.items : [] };
+  } catch { /* a broken row gives nothing */ }
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: Number(r.id), code: String(r.code), note: String(r.note ?? ''), batch: r.batch === null || r.batch === undefined ? null : String(r.batch), reward,
+    startAt: n(r.start_at), endAt: n(r.end_at), perAccount: Number(r.per_account) === 1, maxUses: n(r.max_uses), minLevel: Number(r.min_level) || 0,
+    createdBefore: n(r.created_before), enabled: Number(r.enabled) === 1, used: Number(r.used), createdBy: String(r.created_by), createdAt: Number(r.created_at),
+  };
 }

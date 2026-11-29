@@ -11,7 +11,8 @@ import { CASH_BADGE_NAME, CASH_QTY_MAX, cashBadge, cashBuyError, CURRENCY, vipBu
 import { currentBalance } from '../shared/balance';
 import { vipLeftText } from '../shared/vip';
 import type { StoneKind } from '../shared/types';
-import { cashCatalogNow, cashStateNow, cashVersion, topupNow } from './cashData';
+import { cashCatalogNow, cashStateNow, cashVersion, redeemOnNow, topupNow } from './cashData';
+import { redeemForm } from './redeem';
 import { bahtText, firstBonus, topupNewError, type TopupPending } from '../shared/topup';
 import { cosPicture } from './cosmetics';
 import { setTryOn, tryingOn, tryOnBlocked } from './cosLook';
@@ -130,6 +131,10 @@ export class CashShopUI {
   private buying: { id: string; qty: number; msg: string; ok: boolean; busy: boolean } | null = null;
   private trying = false;
   private packages = false;
+  /** The redeem code dialog is up (its form is kept, so the answer stays while the window redraws). */
+  private redeeming = false;
+  private redeemBox: HTMLElement | null = null;
+  private readonly redeemBtn: HTMLButtonElement;
   /** The top-up dialog: waiting for the server, and its last answer. */
   private topupBusy = false;
   private topupMsg: { text: string; ok: boolean } | null = null;
@@ -147,7 +152,10 @@ export class CashShopUI {
     const plus = button('+', () => this.showPackages(true), 'cash-plus');
     plus.title = `เติม${CURRENCY}`;
     this.vipBadge = el('span', 'cash-vip-badge hidden');
-    right.append(this.vipBadge, this.balance, plus);
+    // Redeem codes (owner 2026-11-29): beside the crystals, hidden while /admin switches the system off.
+    this.redeemBtn = button('ใส่โค้ด', () => this.showRedeem(), 'cash-redeem hidden');
+    this.redeemBtn.title = 'ใส่โค้ดรับของ';
+    right.append(this.vipBadge, this.balance, plus, this.redeemBtn);
     this.closeBtn = button('✕', () => this.toggle(false));
     head.append(el('span', '', 'แคชช็อป'), right, this.closeBtn);
     this.head = head;
@@ -233,7 +241,7 @@ export class CashShopUI {
       this.drawn = '';
     }
     if (!this.open) return;
-    const key = JSON.stringify([this.tab, this.sub, cashVersion(), this.g.backend.cosOwned, this.buying, this.vipBusy, this.packages, this.topupBusy, this.topupMsg, qrVersion, Math.floor(Date.now() / 30_000)]);
+    const key = JSON.stringify([this.tab, this.sub, cashVersion(), this.g.backend.cosOwned, this.buying, this.vipBusy, this.packages, this.redeeming, this.topupBusy, this.topupMsg, qrVersion, Math.floor(Date.now() / 30_000)]);
     if (key === this.drawn) return;
     this.drawn = key;
     this.draw();
@@ -252,6 +260,8 @@ export class CashShopUI {
     const owned = new Set(this.g.backend.cosOwned);
     this.balance.innerHTML = `${CRYSTAL_ICON}<b>${fmt(st.crystals)}</b>`;
     this.balance.title = CURRENCY;
+    this.redeemBtn.classList.toggle('hidden', !redeemOnNow());
+    if (this.redeeming && !redeemOnNow()) this.redeeming = false;
     const vipLeft = vipLeftText(st.vipUntil, now);
     this.vipBadge.classList.toggle('hidden', !vipLeft);
     this.vipBadge.textContent = vipLeft ? `VIP · เหลือ ${vipLeft}` : '';
@@ -408,9 +418,34 @@ export class CashShopUI {
     this.tip.classList.add('hidden');
   }
 
+  private showRedeem(): void {
+    this.redeeming = true;
+    this.packages = false;
+    this.buying = null;
+    this.update();
+  }
+
+  /** The redeem code dialog: the shared form (src/client/redeem.ts), kept between redraws. */
+  private drawRedeem(): void {
+    const box = el('div', 'cash-dialog');
+    box.append(el('div', 'cash-name', 'ใส่โค้ดรับของ'));
+    box.append(el('div', 'cash-desc', `คริสตัลมิติเข้าบัญชีทันที · ทองและไอเทมส่งเข้าจดหมาย`));
+    this.redeemBox ??= redeemForm(this.g);
+    box.append(this.redeemBox);
+    box.append(button('ปิด', () => {
+      this.closeModal();
+      this.drawn = '';
+      this.update();
+    }));
+    this.modal.replaceChildren(box);
+    this.modal.classList.remove('hidden');
+    this.redeemBox.querySelector('input')?.focus();
+  }
+
   private showPackages(on: boolean): void {
     if (on && !this.packages) this.onTalk?.('topup');
     this.packages = on;
+    if (on) this.redeeming = false;
     this.topupMsg = null;
     if (on) this.buying = null;
     this.update();
@@ -419,6 +454,8 @@ export class CashShopUI {
   private closeModal(): void {
     this.buying = null;
     this.packages = false;
+    this.redeeming = false;
+    this.redeemBox = null;
     if (this.trying) {
       this.trying = false;
       setTryOn(null);
@@ -428,6 +465,7 @@ export class CashShopUI {
   }
 
   private drawModal(owned: Set<string>, now: number): void {
+    if (this.redeeming) return this.drawRedeem();
     if (this.packages) return this.drawPackages();
     const b = this.buying;
     const e = b ? cashCatalogNow().items.find((i) => i.id === b.id) : undefined;

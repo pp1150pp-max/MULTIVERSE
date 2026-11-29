@@ -25,7 +25,7 @@ import { applySlotVars } from '../img';
 import { attackRootTime } from '../../shared/attackRootTuning';
 import { skipsAttackRoot } from '../../shared/skillTuning';
 import { applyCosHidden, applyCosTuning } from '../cosTune';
-import { useCash, useCashState, useTopup } from '../cashData';
+import { useCash, useCashState, useRedeem, useTopup } from '../cashData';
 import { EQUIP_SLOTS } from '../../shared/types';
 import { cleanCosOwned, cosCodes, cosFromCodes, type CosSlot } from '../../shared/data/cosmetics';
 import { inSafeArea, zoneById, type SpawnArea, type ZoneDef } from '../../shared/data/zones';
@@ -127,6 +127,7 @@ function useWelcome(m: WelcomeMsg): void {
   useCash(m.cash);
   useCashState(m.cashState);
   useTopup(m.topup);
+  useRedeem(m.redeem);
 }
 
 /** Opens the connection (direct or through the tunnel: route.ts), joins with the chosen character and resolves once the first snapshot arrives. */
@@ -855,6 +856,10 @@ export class OnlineBackend implements Backend {
       case 'topup':
         useTopup(m.v);
         break;
+      case 'redeemOn':
+        useRedeem(m.on);
+        break;
+      case 'redeemRes':
       case 'topupRes':
       case 'cashBuy': {
         const done = this.cashWait.get(m.req);
@@ -1556,7 +1561,13 @@ export class OnlineBackend implements Backend {
     return this.cashAnswer(req);
   }
 
-  /** Waits for the answer (`cashBuy` / `topupRes`) to request `req`. */
+  redeem(code: string): Promise<{ ok: boolean; msg: string }> {
+    const req = ++this.cashReq;
+    this.send({ t: 'act', a: 'redeem', req, code: code.slice(0, 64) });
+    return this.cashAnswer(req);
+  }
+
+  /** Waits for the answer (`cashBuy` / `topupRes` / `redeemRes`) to request `req`. */
   private cashAnswer(req: number): Promise<{ ok: boolean; msg: string }> {
     return new Promise((resolve) => {
       this.cashWait.set(req, resolve);

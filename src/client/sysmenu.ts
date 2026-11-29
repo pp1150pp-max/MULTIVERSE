@@ -14,6 +14,8 @@ import { LANG, LANG_NAME, LANG_ROW_LABEL, LANG_ROW_NOTE, langRowShown, langWante
 import { toggleGfxPanel } from './legacy/gfxWindow';
 import { toggleKeybindPanel } from './legacy/keybindWindow';
 import { setRow, setSelect, setSwitch } from './settingsUi';
+import { redeemForm } from './redeem';
+import { redeemOnNow } from './cashData';
 import { currentBalance } from '../shared/balance';
 import { newsButtonOn } from './news';
 import { contactAnchor, contactButtonOn, contactLinks, contactUrlOf } from './contact';
@@ -122,6 +124,9 @@ export class SystemMenu {
   private drawn: MenuLayoutConfig | null = null;
   /** The settings tab showing. */
   private tab: SetTab = 'general';
+  /** The redeem code form (kept, so its answer survives the tab redrawing) and the old list's copy. */
+  private redeemEl: HTMLElement | null = null;
+  private redeemOld: HTMLElement | null = null;
   /** The Google button is offered (server has Google sign-in on). */
   private googleOn = false;
 
@@ -198,6 +203,11 @@ export class SystemMenu {
     // The old list (/admin settingsTabs off): the language button goes before ตั้งค่าปุ่ม, as it always did.
     const oldView = this.panel.querySelector('[data-view="settings-old"]')!;
     oldView.insertBefore(legacyLangButton(), oldView.querySelector('#sys-keybinds'));
+    // Redeem codes (owner 2026-11-29) in the old list too, shown while /admin has them on.
+    this.redeemOld = document.createElement('div');
+    this.redeemOld.className = 'sys-redeem hidden';
+    this.redeemOld.append(redeemForm(this.g));
+    oldView.insertBefore(this.redeemOld, oldView.querySelector('#sys-keybinds'));
     void googleEnabled().then((on) => {
       this.googleOn = on;
       if (this.tab === 'general') this.drawTab();
@@ -330,6 +340,7 @@ export class SystemMenu {
     document.getElementById('sys-keybinds')?.classList.toggle('hidden', !currentBalance().fxLayer.keyRebind);
     document.getElementById('sys-rest')?.classList.toggle('hidden', !currentBalance().auto.summary);
     $('sys-partyblock').textContent = `${this.g.party.block ? '☑' : '☐'} ไม่รับคำชวนปาร์ตี้`;
+    this.redeemOld?.classList.toggle('hidden', !redeemOnNow());
     const tb = document.getElementById('sys-tradeblock');
     if (tb) tb.textContent = `${this.g.trade.block ? '☑' : '☐'} ไม่รับคำขอเทรด`;
   }
@@ -385,6 +396,11 @@ export class SystemMenu {
       rest.dataset.act = 'rest';
       rest.textContent = 'เริ่มพักหน้าจอ';
       rows.append(setRow('พักหน้าจอ', rest, 'จอมืดทั้งจอ ไม่วาดภาพเกม เหลือหน้าสรุปผล Auto นับต่อเรื่อย ๆ · ปิดด้วย ✕ หรือดับเบิลคลิก'));
+    }
+    // Redeem codes (owner 2026-11-29, docs/systems/redeem-codes.md), while /admin has them on.
+    if (redeemOnNow()) {
+      this.redeemEl ??= redeemForm(g);
+      rows.append(setRow('โค้ดแจกของ', this.redeemEl, 'คริสตัลมิติเข้าบัญชีทันที · ทองและไอเทมส่งเข้าจดหมาย'));
     }
     const b = document.createElement('button');
     b.className = 'set-btn';

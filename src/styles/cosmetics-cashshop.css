@@ -242,3 +242,20 @@
 #cash-win .cash-vip-pack { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; padding: 10px 14px; }
 #cash-win .cash-vip-pack span { display: inline-flex; align-items: center; gap: 4px; }
 #cash-win .cash-vip-pack .cry-ico { width: 16px; height: 16px; }
+
+/* Redeem codes (owner 2026-11-29, src/client/redeem.ts): the "ใส่โค้ด" button beside the crystals, both layouts. */
+#cash-win .cash-head-right .cash-redeem, #cash-win .cash-head-right .cash-redeem:hover {
+  position: static; transform: none; width: auto; height: 26px; padding: 0 10px; margin-left: 2px; font-size: 12px; line-height: 26px; white-space: nowrap;
+}
+#cash-win .cash-head-right .cash-redeem.hidden { display: none; }
+/* The form: in the cash shop dialog and in เมนู → ตั้งค่า. */
+.redeem-form { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.redeem-row { display: flex; gap: 6px; align-items: center; }
+.redeem-input { width: 190px; max-width: 100%; min-width: 0; padding: 4px 8px; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+.redeem-btn { flex: none; }
+.redeem-msg { font-size: 12px; color: #ffcf6a; min-height: 1em; overflow-wrap: anywhere; }
+.redeem-msg.ok { color: #7ae8ff; }
+#cash-win .cash-dialog .redeem-form { margin: 8px 0; }
+#sys-menu .set-ctl .redeem-form { align-items: flex-end; }
+#sys-menu .sys-redeem { padding: 6px 0; }
+#sys-menu .sys-redeem.hidden { display: none; }

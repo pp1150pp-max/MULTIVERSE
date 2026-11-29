@@ -44,6 +44,8 @@ export interface ItemPickerOpts {
   cls?: () => ClassId;
   /** Called after the user picks something. */
   onChange?: () => void;
+  /** No gear tab (redeem codes give stacks only). */
+  noGear?: boolean;
 }
 
 export class ItemPicker {
@@ -134,8 +136,12 @@ export class ItemPicker {
     ];
   }
 
+  private tabs(): Tab[] {
+    return this.o.noGear ? ['card', 'use'] : ['gear', 'card', 'use'];
+  }
+
   private all(): Choice[] {
-    return (['gear', 'card', 'use'] as Tab[]).flatMap((t) => this.sections(t).flatMap((s) => s.items));
+    return this.tabs().flatMap((t) => this.sections(t).flatMap((s) => s.items));
   }
 
   private tabOf(v: string): Tab {
@@ -172,12 +178,12 @@ export class ItemPicker {
       close();
     };
     const fill = () => {
-      tabs.replaceChildren(...(['gear', 'card', 'use'] as Tab[]).map((t) =>
+      tabs.replaceChildren(...this.tabs().map((t) =>
         h('button', { type: 'button', class: t === this.tab && !this.query ? 'on' : '', onclick: () => { this.tab = t; search.value = this.query = ''; fill(); } }, TAB_NAME[t])));
       // A search looks through every tab.
       const q = this.query.trim().toLowerCase();
       const secs = q
-        ? (['gear', 'card', 'use'] as Tab[]).flatMap((t) => this.sections(t).map((s) => ({ title: `${TAB_NAME[t]} · ${s.title}`, items: s.items.filter((c) => c.name.toLowerCase().includes(q)) })))
+        ? this.tabs().flatMap((t) => this.sections(t).map((s) => ({ title: `${TAB_NAME[t]} · ${s.title}`, items: s.items.filter((c) => c.name.toLowerCase().includes(q)) })))
         : this.sections(this.tab);
       const shown = secs.filter((s) => s.items.length);
       body.replaceChildren(...(shown.length ? shown.map((s) => h('section', {},
