@@ -1692,20 +1692,40 @@ export class Hud {
   private tipFrozen = false;
   /** The mouse is on the frozen tooltip (so leaving the item's cell does not hide it). */
   private tipHover = false;
-  /** hideTip came while the mouse was on the frozen tooltip: hide once it is let go. */
+  /** hideTip came while the tooltip was frozen: hide it unless the mouse is on it by then, or once Shift is let go. */
   private tipHidePending = false;
+  /** Where the mouse was when the tooltip was last placed (the panel is kept off it). */
+  private tipPoint = { x: 0, y: 0 };
 
   /** Starts the Shift panel for line `i` of the tooltip now showing (if it is a tier-aware one and the player wants a panel). */
   private freezeTip(i: number): void {
     const tip = $('tooltip');
     const item = this.tipItem;
-    if (!item || tip.classList.contains('hidden') || !itemTipOn()) return;
+    // Only a tooltip that really has the tier lines (a potion or stone tooltip under the same anchor does not).
+    if (!item || tip.classList.contains('hidden') || !itemTipOn() || !tip.querySelector('.tt-line[data-li]')) return;
     this.tipFrozen = true;
     tip.classList.add('frozen');
     showTierPanel(tip, item, i, false);
-    // The panel is taller than the tooltip was: keep the whole thing on screen.
-    const top = Math.max(4, Math.min(tip.offsetTop, window.innerHeight - tip.offsetHeight - 8));
-    tip.style.top = `${top}px`;
+    this.fitFrozenTip(tip);
+  }
+
+  /**
+   * The panel makes the tooltip taller (and sometimes wider): put it back fully on screen, and never under the cursor, so a
+   * Shift+click on the item still reaches the item. Tries below-right, above-right, then left of the cursor.
+   */
+  private fitFrozenTip(tip: HTMLElement): void {
+    const w = tip.offsetWidth, h = tip.offsetHeight, m = 8, gap = 16;
+    const { x: px, y: py } = this.tipPoint;
+    const spots: [number, number][] = [
+      [px + gap, py + gap], [px + gap, py - gap - h], [px - gap - w, py + gap], [px - gap - w, py - gap - h],
+    ];
+    const fits = ([x, y]: [number, number]) => x >= m && y >= m && x + w <= window.innerWidth - m && y + h <= window.innerHeight - m;
+    const spot = spots.find(fits) ?? [
+      Math.max(m, Math.min(px + gap, window.innerWidth - w - m)),
+      Math.max(m, Math.min(py + gap, window.innerHeight - h - m)),
+    ];
+    tip.style.left = `${spot[0]}px`;
+    tip.style.top = `${spot[1]}px`;
   }
 
   private unfreezeTip(): void {
@@ -1864,6 +1884,7 @@ export class Hud {
       return;
     }
     tip.classList.remove('hidden');
+    this.tipPoint = { x: e.clientX, y: e.clientY };
     // Not for a made-up event (no currentTarget) or a listener on the window/document: those keep the old rules.
     const at = e.currentTarget;
     this.tipAnchor = at instanceof Element && at !== document.documentElement && at !== document.body ? at : null;
@@ -1875,11 +1896,11 @@ export class Hud {
 
   hideTip(): void {
     if (this.tipFrozen) {
-      // A cell's mouseleave comes just before the frozen tooltip's mouseenter when the mouse moves onto it, so decide a moment later.
+      // The mouse has to cross the gap between the item and its tooltip (which sits 16px away) to point at a line: give it a moment.
       this.tipHidePending = true;
       setTimeout(() => {
         if (this.tipFrozen && this.tipHidePending && !this.tipHover) this.hideTipNow();
-      }, 0);
+      }, 300);
       return;
     }
     this.hideTipNow();
