@@ -111,3 +111,69 @@ body.touch-ui #log, body.touch-ui #chat {
 }
 body.touch-ui #hud:has(#chat:not(.hidden)) #log { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 40px); }
 
+
+/* Touch-screen fit (owner 2026-11-29, /admin Balance.touchFit; off = as before).
+   Quest tracker: hugs its title when folded (the grid above stretched it as wide as the character card)
+   and is narrower / smaller when open. */
+body.touch-ui.touch-fit #quest-tracker { justify-self: start; width: 190px; }
+body.touch-ui.touch-fit #quest-tracker.folded { width: auto; }
+body.touch-ui.touch-fit #quest-tracker .qt-head { font-size: 12px; padding: 3px 8px; }
+body.touch-ui.touch-fit #quest-tracker .qt-row { padding: 4px 8px 5px; }
+body.touch-ui.touch-fit #quest-tracker .qt-name { font-size: 12px; }
+body.touch-ui.touch-fit #quest-tracker .qt-goal { font-size: 10px; }
+/* Many quests open on a short screen ran down over the joystick: the list scrolls inside a capped height. */
+body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: max(60px, min(34vh, calc(100vh - 275px))); overflow-y: auto; overscroll-behavior: contain; }
+/* Death screen on a short screen (landscape phone; a short PC window too): same place below the fallen player, smaller text, and the
+   buttons sit side by side, so "ฟื้นคืนชีพที่เมือง" never drops off the bottom of the screen. */
+@media (max-height: 560px) {
+  body.touch-fit #death { flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: 4px 10px; }
+  body.touch-fit #death h2, body.touch-fit #death p { flex: 0 0 100%; text-align: center; }
+  body.touch-fit #death h2 { font-size: 28px; }
+  body.touch-fit #death p { margin: 0 0 6px; font-size: 13px; }
+}
+/* Full map on a short screen (landscape phone; a short PC window too): the square map was sized by the width,
+   so the window ran off the top and bottom and its ✕ / tabs could not be reached. Here the map is sized by
+   the screen's height and the legend sits beside it, so the whole window fits. */
+@media (max-height: 560px) {
+  body.touch-fit #fullmap {
+    display: grid; grid-template-columns: auto 150px; column-gap: 12px; row-gap: 0;
+    width: auto; max-height: calc(100vh - 8px); padding: 8px 12px;
+  }
+  body.touch-fit #fullmap.floor-view { grid-template-columns: auto; }
+  body.touch-fit #fullmap > .panel-head { grid-column: 1 / -1; grid-row: 1; margin: 0 8px 6px; min-height: 28px; }
+  body.touch-fit #fullmap-tabs { grid-column: 1; grid-row: 2; }
+  body.touch-fit #fullmap-box { grid-column: 1; grid-row: 3; width: calc(100vh - 130px); }
+  body.touch-fit #fullmap-travel { grid-column: 1; grid-row: 4; }
+  body.touch-fit #fullmap .fullmap-legend { grid-column: -2; grid-row: 2 / 4; margin-top: 0; align-content: flex-start; overflow-y: auto; min-height: 0; gap: 3px 10px; font-size: 11px; }
+  body.touch-fit #fullmap .fullmap-foot { grid-column: -2; grid-row: 4; flex-wrap: wrap; }
+  body.touch-ui.touch-fit #fullmap-hint { display: none; }
+}
+/* Other windows on a short screen (owner 2026-11-29 "check the other mobile UI"): measured at 700×400 they ran
+   off the top/bottom with their ✕ out of reach. Menu tiles go 6 across and smaller; help scrolls inside the screen;
+   party / friends / mail start near the top (their home spot was under the HUD bars, too low here). */
+@media (max-height: 560px) {
+  body.touch-fit #sys-menu:not(.sys-settings) { width: min(560px, 96vw); padding: 10px 12px; }
+  body.touch-fit #sys-menu:not(.sys-settings) > .panel-head { margin-bottom: 6px; }
+  body.touch-fit #sys-menu .sys-view.sys-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  body.touch-fit #sys-menu .sys-tile { padding: 4px 2px; font-size: 11px; gap: 2px; }
+  body.touch-fit #sys-menu .sys-ico { width: 36px; height: 36px; font-size: 36px; }
+  body.touch-fit #help { max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px; }
+  body.touch-fit #party-win, body.touch-fit #friends-win, body.touch-fit #mail-win {
+    top: calc(8px + var(--win-step, 0px)); max-height: calc(100vh - 16px - var(--win-step, 0px));
+  }
+  /* Channel list and boss altar sat 80–90px down: the channel window ran 2px off a 400px screen, more on 360. */
+  body.touch-fit #channels-win, body.touch-fit #room-win { top: 8px; }
+  body.touch-fit #channels-win .ch-list { max-height: calc(100vh - 140px); }
+  /* The blacksmith's bag pane has three tabs plus the sort box: on a narrow pane the sort ran past the window's edge. */
+  body.touch-fit #npc-talk .ns-tabs { flex-wrap: wrap; row-gap: 2px; }
+}
+
+/* Chat button (owner 2026-11-29, Balance.touchChat): a small 💬 at the bottom left of the chat log, right of the
+   joystick; the log and the typing box move over to make room. Open: ➤ = send, ✕ = close. */
+#touch-ui #tc-chat {
+  --d: 36px; left: calc(max(16px, env(safe-area-inset-left)) + 112px); bottom: max(8px, env(safe-area-inset-bottom));
+}
+#touch-ui #tc-chat .tc-ico { inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
+body.touch-ui.touch-chat #log, body.touch-ui.touch-chat #chat {
+  left: calc(max(16px, env(safe-area-inset-left)) + 156px); width: min(380px, calc(100vw - 464px));
+}

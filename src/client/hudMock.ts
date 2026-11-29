@@ -85,6 +85,8 @@ export function runHudMock(): void {
   quest.innerHTML = `<button class="qt-head"><span class="qt-arrow">▾</span> 📜 เควส (1)</button>`
     + `<div class="qt-list"><div class="qt-row going"><div class="qt-name">หินกุญแจ · ป่ามรกต</div><div class="qt-goal">ล่ามอนสเตอร์ในป่ามรกต 12/30</div><div class="qt-bar"><div style="width:40%"></div></div></div></div>`;
   online.after(quest);
+  // Same touch-screen fit as the game (the game sets it in QuestTracker.update).
+  document.body.classList.toggle('touch-fit', currentBalance().touchFit);
 
   // Boss bar, ping, chat log, skill bar, EXP, orbs.
   $('boss-bar').classList.remove('hidden');
