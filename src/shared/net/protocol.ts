@@ -116,6 +116,8 @@ export type ActionMsg =
   | { t: 'act'; a: 'topupNew'; req: number; crystals: number; bonus: number; baht: number }
   /** Cancel this account's open top-up request `id`. Answered with `topupRes`. */
   | { t: 'act'; a: 'topupCancel'; req: number; id: number }
+  /** Redeem code (src/shared/redeem.ts): the code as typed (the server cleans and checks it). Answered with `redeemRes`. */
+  | { t: 'act'; a: 'redeem'; req: number; code: string }
   /** Daily login: show this month's calendar / make up an earlier missed day of this month (the server checks). */
   | { t: 'act'; a: 'daily' }
   | { t: 'act'; a: 'dailyMakeup'; day: number }
@@ -439,7 +441,7 @@ export interface SnapshotMsg {
 export type ServerMsg =
   /** `guest`: playing a guest character (no stash, deleted after a day offline). */
   /** `ch`: the channel of that zone (1 when it has none). */
-  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView }
+  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean }
   /** The cash shop's catalogue changed (the owner saved /admin, or a cosmetic's price / hiding changed). */
   | { t: 'cash'; cat: CashCatalog }
   /** Your account's crystals and purchase counts changed (a purchase by any of its characters). */
@@ -452,6 +454,10 @@ export type ServerMsg =
   | { t: 'topup'; v: TopupView }
   /** The answer to `topupNew` / `topupCancel`. */
   | { t: 'topupRes'; req: number; ok: boolean; msg: string }
+  /** The answer to `redeem`. */
+  | { t: 'redeemRes'; req: number; ok: boolean; msg: string }
+  /** The owner switched redeem codes on / off (the cash shop button and the settings row show / hide). */
+  | { t: 'redeemOn'; on: boolean }
   /** The owner changed the server-wide enhancement orb look (src/shared/orbLook.ts). */
   | { t: 'orbLook'; look: OrbLook }
   /** An admin changed the server-wide game balance (src/shared/balance.ts). */

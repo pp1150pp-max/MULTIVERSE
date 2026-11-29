@@ -172,6 +172,8 @@ export interface Backend {
   /** Top-up by PromptPay: ask for a package as shown, or cancel an open request (state: topupNow() in src/client/cashData.ts). */
   topupNew(p: { crystals: number; bonus: number; baht: number }): Promise<{ ok: boolean; msg: string }>;
   topupCancel(id: number): Promise<{ ok: boolean; msg: string }>;
+  /** Redeem code: the code as typed (the server cleans and checks it; on/off: redeemOnNow() in src/client/cashData.ts). */
+  redeem(code: string): Promise<{ ok: boolean; msg: string }>;
 
   // Stash (warehouse keeper). The stash itself is `me.stash`. `to` = target slot, or -1 for wherever it fits.
   stashPut(bagIndex: number, to: number): void;
