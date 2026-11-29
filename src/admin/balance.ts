@@ -1071,7 +1071,12 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const drawMoves = (): void => {
     const groups = MOVE_GROUPS.map((g) => h('div', { class: 'bal-line' },
       h('h3', {}, g.title),
-      ...g.params.map((q) => h('div', { class: 'row bal-line' },
+      ...g.params.map((q) => q.choices ? h('div', { class: 'row bal-line' },
+        // A switch or mode: a list, the value is the index.
+        h('label', { class: draft.moves[q.key] !== q.code ? 'bal-changed' : '' }, `${q.label} `,
+          h('select', { onchange: (e: Event) => { draft.moves[q.key] = Number((e.target as HTMLSelectElement).value); updateSummary(); drawMoves(); } },
+            ...q.choices.map((c, i) => h('option', { value: String(i), selected: draft.moves[q.key] === i }, c)))),
+        h('span', { class: 'muted' }, ` · ค่าในโค้ด ${q.choices[q.code]}`)) : h('div', { class: 'row bal-line' },
         h('label', {}, `${q.label} `, numBox(() => draft.moves[q.key], (n) => { draft.moves[q.key] = n; }, q.code, q.min, q.max, q.step, () => updateSummary())),
         h('span', { class: 'muted' }, ` ${q.unit ?? ''} · ค่าในโค้ด ${q.code}`)))));
     moveCard.replaceChildren(

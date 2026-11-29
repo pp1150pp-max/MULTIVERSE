@@ -568,6 +568,14 @@ export class Sim {
     return { x: s.x + 3, z: s.z + 3 };
   }
 
+  /**
+   * `p` just used a Q/E/R skill (after it went off): monsters that react to it get told. Only the Giant Cannon Crab
+   * does (a chance to sidestep, sim/cannonCrab.ts); a plain loop with nothing to do for every other monster.
+   */
+  onPlayerSkill(p: Player): void {
+    for (const m of this.monsters) if (m.crab) m.crab.onSkill(this, m, p);
+  }
+
   /** Inside the zone's safe area (the hub's town): nobody fights there. */
   inSafe(u: { x: number; z: number }): boolean {
     return inSafeArea(this.zone, u.x, u.z);
@@ -912,7 +920,7 @@ export class Sim {
     this.sfx(m.isBoss ? 'boss_die' : 'monster_die', m.x, m.z);
     if (m.def.pattern || m.def.spells || m.def.brain) this.hazards = [];
     m.spells?.reset(this);
-    m.crab?.reset(this);
+    m.crab?.reset(this, m);
     m.captain?.remove(this);
     m.ghostCaptain?.remove(this);
     m.kraken?.remove(this);

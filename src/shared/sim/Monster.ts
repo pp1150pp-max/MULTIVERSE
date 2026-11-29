@@ -521,7 +521,7 @@ export class Monster extends Unit {
     }
     if (this.def.brain === 'cannon_crab') {
       this.crab ??= new CannonCrabBrain();
-      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.crab.reset(sim);
+      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.crab.reset(sim, this);
       // Before any early return below, so its cannonballs still land while it is stunned.
       this.crab.tick(sim, this);
     }

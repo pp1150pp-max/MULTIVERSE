@@ -9,6 +9,12 @@ export const EN_GAME: Record<string, string> = {
   'ท่าเร็วขึ้นอีกขั้น เตือนสั้นลง': 'Attacks are faster again, with shorter warnings',
   'ท่าเร็วขึ้น และซ้อนกันได้ 2 ชุด': 'Attacks are faster and can overlap in pairs',
   'โดนลาวา': 'Hit by lava',
+  // The Giant Cannon Crab (sim/cannonCrab.ts).
+  'โดนหนีบ!': 'Pinched!',
+  'มึน!': 'Dazed!',
+  'ปูยักษ์หดเข้ากระดอง!': 'The Giant Crab hides in its shell!',
+  'ปืนใหญ่ระดมยิงทั่วลาน หาที่หลบ!': 'Cannon barrage all over the arena, take cover!',
+  'ปูยักษ์หดเข้ากระดอง! ปืนใหญ่ระดมยิงทั่วลาน': 'The Giant Crab hides in its shell! Cannon barrage all over the arena',
   '{0} คลั่งสุดขีด! เคลื่อนที่เร็วมากและออกท่าไวขึ้น': '{0} goes berserk! Moving very fast and attacking quicker',
   '{0} คลั่ง! ยิ่งโจมตีไม่โดนยิ่งเร็วขึ้น': '{0} is enraged! The more it misses, the faster it gets',
   '{0} คลั่ง! ความเร็วและการโจมตีเพิ่มขึ้น': '{0} is enraged! Speed and attacks increased',

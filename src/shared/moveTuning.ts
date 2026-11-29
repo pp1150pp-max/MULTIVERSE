@@ -12,11 +12,16 @@ export interface MoveParam {
   step: number;
   /** Shown after the number in /admin (วิ, ×ATK, %, …). */
   unit?: string;
+  /** A switch or a mode instead of a number: /admin shows a list, value = the index (min 0, max length − 1, step 1). */
+  choices?: string[];
 }
 export interface MoveGroup { id: string; title: string; params: MoveParam[] }
 
 const p = (key: string, label: string, code: number, min: number, max: number, step: number, unit?: string): MoveParam =>
   ({ key, label, code, min, max, step, unit });
+/** A switch or mode (/admin list): `choices[i]` is what value i means. */
+const pick = (key: string, label: string, code: number, choices: string[]): MoveParam =>
+  ({ key, label, code, min: 0, max: choices.length - 1, step: 1, choices });
 
 /**
  * Every group, in /admin order. Shipwreck Beach (map 1): owner's numbers of 2026-11-20; Smugglers' Cove (map 2) after it, then the
@@ -65,19 +70,26 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('crab.cannonRadius', 'ปืนใหญ่: รัศมีวง', 2.2, 0.5, 8, 0.1),
       p('crab.cannonWarn', 'ปืนใหญ่: เตือนก่อนตก', 1.2, 0.2, 5, 0.1, 'วิ'),
       p('crab.cannonMult', 'ปืนใหญ่: ดาเมจ', 1.5, 0, 20, 0.1, '×ATK'),
-      p('crab.clawCd', 'ก้ามหนีบ: คูลดาวน์', 10, 1, 60, 0.5, 'วิ'),
       p('crab.clawRange', 'ก้ามหนีบ: ระยะ', 3, 0.5, 10, 0.1),
       p('crab.clawWindup', 'ก้ามหนีบ: ง้าง', 0.7, 0.1, 5, 0.1, 'วิ'),
-      p('crab.clawHold', 'ก้ามหนีบ: จับไว้', 0.8, 0, 5, 0.1, 'วิ'),
-      p('crab.clawFling', 'ก้ามหนีบ: เหวี่ยงไกล', 10, 0, 30, 0.5, 'หน่วย'),
-      p('crab.clawMult', 'ก้ามหนีบ: ดาเมจ', 1.2, 0, 20, 0.1, '×ATK'),
-      p('crab.clawStun', 'ก้ามหนีบ: มึนตอนตก', 0.5, 0, 5, 0.1, 'วิ'),
-      p('crab.sideCd', 'เดินข้าง: คูลดาวน์', 7, 1, 60, 0.5, 'วิ'),
+      p('crab.clawMult', 'ก้ามหนีบ: ดาเมจ (ทั้งสองท่า)', 1.2, 0, 20, 0.1, '×ATK'),
+      p('crab.holdCd', 'ก้ามจับไว้: คูลดาวน์', 10, 1, 60, 0.5, 'วิ'),
+      p('crab.holdSec', 'ก้ามจับไว้: จับค้าง (แล้วปล่อยตรงนั้น)', 2.3, 0, 10, 0.1, 'วิ'),
+      pick('crab.holdCannon', 'ก้ามจับไว้: ปืนใหญ่ระหว่างจับ', 1, ['ยิงตามคูลดาวน์ปืนใหญ่ปกติ', 'ยิงใส่คนที่ถูกจับทันทีเมื่อเริ่มจับ']),
+      p('crab.flingCd', 'ก้ามเหวี่ยง: คูลดาวน์', 10, 1, 60, 0.5, 'วิ'),
+      p('crab.clawFling', 'ก้ามเหวี่ยง: เหวี่ยงไกล', 10, 0, 30, 0.5, 'หน่วย'),
+      p('crab.flingDaze', 'ก้ามเหวี่ยง: มึน (นับตอนหยุดกระเด็น)', 2, 0, 10, 0.1, 'วิ'),
+      p('crab.sideCd', 'เดินข้าง: คูลดาวน์ (ใช้ร่วมกับหลบสกิล)', 7, 1, 60, 0.5, 'วิ'),
       p('crab.sideDist', 'เดินข้าง: ระยะ', 5, 1, 15, 0.5, 'หน่วย'),
+      p('crab.dodgeRange', 'หลบสกิล: ผู้เล่นที่กดสกิลอยู่ห่างไม่เกิน', 8, 0, 30, 0.5, 'หน่วย'),
+      p('crab.dodgeChance', 'หลบสกิล: โอกาสเดินข้างหนี', 0.3, 0, 1, 0.05, '×'),
+      pick('crab.dodgeInvuln', 'หลบสกิล: อมตะตอนหลบ (ตีไม่ได้ระหว่างพุ่ง 0.35 วิ)', 0, ['ปิด', 'เปิด']),
       p('crab.lowHp', 'เลือดน้อยเมื่อต่ำกว่า', 0.3, 0, 1, 0.05, '×HP'),
-      p('crab.shellSec', 'เลือดน้อย: หดกระดองนาน', 4, 0.5, 20, 0.5, 'วิ'),
-      p('crab.shellCut', 'เลือดน้อย: ลดดาเมจที่รับ', 0.8, 0, 1, 0.05, '×'),
-      p('crab.barrageShells', 'ระดมยิง: ลูกทั่วลาน', 12, 0, 60, 1, 'ลูก'),
+      p('crab.shellCut', 'เลือดน้อย: ลดดาเมจที่รับ (หดกระดองจนลูกระลอกสุดท้ายตก)', 0.8, 0, 1, 0.05, '×'),
+      p('crab.barrageWaves', 'ระดมยิง: จำนวนระลอก', 3, 1, 10, 1, 'ระลอก'),
+      p('crab.barrageGap', 'ระดมยิง: ห่างระหว่างระลอก', 1.5, 0.2, 10, 0.1, 'วิ'),
+      p('crab.barrageFall', 'ระดมยิง: เวลาตก (หลังยิง)', 1.2, 0.2, 5, 0.1, 'วิ'),
+      p('crab.barrageShells', 'ระดมยิง: ลูกทั่วลานต่อระลอก (+ใต้เท้าทุกคน)', 12, 0, 60, 1, 'ลูก'),
       p('crab.barrageEvery', 'ระดมยิง: ซ้ำทุก', 20, 3, 120, 1, 'วิ'),
     ],
   },
