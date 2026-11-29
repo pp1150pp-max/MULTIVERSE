@@ -90,7 +90,7 @@ export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Prom
               t.items.splice(n, 1);
               fill();
             } }, '✕')));
-          const picker = new ItemPicker({ bases: [], noGear: true, extraStones: true });
+          const picker = new ItemPicker({ bases: [], noGear: true });
           picker.value = 'stone:enhance';
           const count = number(1, 1, ADMIN_ITEMS_MAX, 56);
           const add = h('button', { type: 'button', class: 'small', onclick: () => {
