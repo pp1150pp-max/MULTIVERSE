@@ -20,6 +20,7 @@ import { currentBalance, monsterMults, NO_MONSTER_MULT, type MonsterMults } from
 /** A wave monster re-works out where it steers this often (s), gives steering up this long (s) once stuck, and walks along what it is stuck on this long (s) (Monster.waveWalk). */
 const WAVE_STEER_EVERY = 0.2;
 const WAVE_STUCK_SEC = 2.5;
+/** Fallback when no run is on; the run uses WaveConfig.sideSec (and WaveConfig.sideStep switches the walk along off). */
 const WAVE_SIDE_SEC = 1.5;
 /** A ringing monster this close (radians) to its side, on the ring, closes in. */
 const WAVE_RING_ON_SIDE = 0.4;
@@ -835,9 +836,9 @@ export class Monster extends Unit {
         if (this.steerOff && t >= this.steerQuitUntil) {
           this.steerQuitUntil = t + WAVE_STUCK_SEC;
           this.steerOff = null;
-        } else {
+        } else if (sim.waveRun?.cfg.sideStep !== false) {
           this.sideSign = t < this.sideUntil ? -this.sideSign : this.sideSign || (Math.random() < 0.5 ? 1 : -1);
-          this.sideUntil = t + WAVE_SIDE_SEC;
+          this.sideUntil = t + (sim.waveRun?.cfg.sideSec ?? WAVE_SIDE_SEC);
         }
       }
     }

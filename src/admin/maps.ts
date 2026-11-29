@@ -3,7 +3,7 @@
 // audit and "only what differs from the code" storage as the balance tab.
 import { mountMapEditor } from './mapEditor/mount';
 import { CODE_MAP_FROM_DB, mergeBalance, type BalanceTuning } from '../shared/balance';
-import { codeWaves, WAVE_NUMS, type WaveConfig, type WaveTuning } from '../shared/waveGame';
+import { codeWaves, WAVE_NUMS, type WaveNumKey, type WaveTuning } from '../shared/waveGame';
 import { chestOdds, codeTreasure, TREASURE_NUMS, type ChestRowTuning, type TreasureConfig, type TreasureTuning } from '../shared/treasure';
 import { fmtPct } from '../shared/mysteryBox';
 
@@ -175,7 +175,8 @@ async function renderWaves(view: HTMLElement, h: H, api: Api, onSaved: (tuning: 
   const cur = mergeBalance(saved).waves;
   const msg = h('div', { class: 'msg' });
   const on = h('input', { type: 'checkbox', checked: cur.on });
-  const keys = Object.keys(WAVE_NUMS) as Exclude<keyof WaveConfig, 'on'>[];
+  const side = h('input', { type: 'checkbox', checked: cur.sideStep });
+  const keys = Object.keys(WAVE_NUMS) as WaveNumKey[];
   const inputs = Object.fromEntries(keys.map((k) => [k, h('input', { type: 'number', step: String(WAVE_NUMS[k].step ?? 1), min: String(WAVE_NUMS[k].range[0]), max: String(WAVE_NUMS[k].range[1]), value: String(cur[k]) })])) as Record<string, HTMLInputElement>;
   const send = async (waves: WaveTuning | undefined, text: string): Promise<void> => {
     if (!confirm(text)) return;
@@ -196,6 +197,7 @@ async function renderWaves(view: HTMLElement, h: H, api: Api, onSaved: (tuning: 
   const save = h('button', { class: 'primary', onclick: () => {
     const w: WaveTuning = {};
     if (on.checked !== code.on) w.on = on.checked;
+    if (side.checked !== code.sideStep) w.sideStep = side.checked;
     for (const k of keys) {
       const n = Number(inputs[k].value);
       if (Number.isFinite(n) && n !== code[k]) w[k] = n;
@@ -207,6 +209,7 @@ async function renderWaves(view: HTMLElement, h: H, api: Api, onSaved: (tuning: 
     h('h3', {}, 'มินิเกม: รอดมอนเป็นระลอก'),
     h('div', { class: 'muted me-hint' }, 'แมพที่สร้างเองซึ่งตั้งค่าแมพเป็นมินิเกมนี้: เข้าทางประตูแล้วได้ห้องของกลุ่มตัวเอง มอนออกเป็นระลอกจากจุดเกิดระลอก ผ่านแต่ละระลอกได้ทอง (ทองต่อระลอก × เลขระลอก) ผ่านครบได้โบนัส มอนในระลอกให้ EXP ไม่ดรอปของ · ตายหมดทีมมีเวลาชุบตาม "เวลาชุบตอนตายหมดทีม" ในแท็บปรับสมดุล · AI: มอนดักหน้าวิ่งไปจุดที่ผู้เล่นกำลังจะไป มอนล้อมวงอ้อมไปฝั่งของตัวเองรอบผู้เล่นก่อนเข้าตี ที่เหลือไล่ตาม (ดักหน้า+ล้อมวงเกิน 100% = ลดล้อมวง) · ภาระ: มอนยืนพร้อมกันเกินเพดาน = รอคิว ทยอยออกเมื่อมีตัวตาย ทั้งระลอกยังครบ · ห้องเต็ม = ประตูบอกให้รอ (ปาร์ตี้ที่เล่นอยู่ยังเข้าห้องตัวเองได้) · ค่าในวงเล็บ = ค่าในโค้ด'),
     h('div', { class: 'row bal-line' }, h('label', { title: `ค่าในโค้ด: ${code.on ? 'เปิด' : 'ปิด'}` }, on, ' เปิดมินิเกมนี้ (ปิด = ประตูเข้าแมพมินิเกมบอกว่าปิดอยู่)')),
+    h('div', { class: 'row bal-line' }, h('label', { title: `ค่าในโค้ด: ${code.sideStep ? 'เปิด' : 'ปิด'}` }, side, ' AI: มอนติดของเดินเลียบ (มอนที่ไล่ตรงแล้วขยับไม่ถึง 0.5 ม. ใน 1 วิ เดินด้านข้างตาม "เดินเลียบนาน" แล้วลองไล่ใหม่ · ปิด = ดันอยู่ที่เดิม)')),
     h('div', { class: 'me-grid2' }, ...keys.map((k) => h('label', { title: `${WAVE_NUMS[k].range[0]}–${WAVE_NUMS[k].range[1]}` }, `${WAVE_NUMS[k].name} (${code[k]}) `, inputs[k]))),
     h('div', { class: 'row' }, save, reset, msg),
   );

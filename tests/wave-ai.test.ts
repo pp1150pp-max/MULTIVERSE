@@ -28,6 +28,11 @@ ok(checkBalance({ waves: { ringRadius: 6.3 } }, true).tuning?.waves?.ringRadius 
 ok(checkBalance({ waves: { base: 200, grow: 50 } }, true).tuning?.waves?.base === 200, 'up to 200 monsters in wave 1, +50 a wave');
 ok('error' in checkBalance({ waves: { maxAlive: 1 } }, true) && 'error' in checkBalance({ waves: { cutPct: 101 } }, true), 'out of range: refused');
 ok(mergeBalance({ waves: { maxRooms: 0 } }).waves.maxRooms === 0, 'no room limit can be set (0)');
+ok(code.sideStep === true && code.sideSec === 1.5, 'walking along props: on in the code, 1.5 s');
+ok(checkBalance({ waves: { sideStep: false, sideSec: 2.04 } }, true).tuning?.waves?.sideStep === false
+  && checkBalance({ waves: { sideSec: 2.04 } }, true).tuning?.waves?.sideSec === 2
+  && checkBalance({ waves: { sideStep: true, sideSec: 1.5 } }, true).tuning?.waves === undefined, 'the walk-along switch and seconds: stored only when they differ');
+ok('error' in checkBalance({ waves: { sideStep: 1 } }, true) && 'error' in checkBalance({ waves: { sideSec: 0.2 } }, true), 'walk-along: a bad switch or too short: refused');
 
 // ---------------------------------------------------------- roles
 const seq = (): (() => number) => { let i = 0; return () => ((i++ * 0.618) % 1); };
@@ -165,6 +170,14 @@ function aheadShare(ringPct: number): number {
   for (let t = 0; t < 25; t += TICK) { p.x = 0; p.z = 0; p.hp = p.stats.maxHp; sim.step(TICK); }
   const far = Math.max(...wave(sim).map((m) => Math.hypot(m.x - p.x, m.z - p.z)));
   ok(far < 6, `a wall of props straight between them and the player: the chasers get round it (furthest ${far.toFixed(1)} m)`);
+}
+{
+  // The same with the walk-along switched off in /admin: they stay pressed against the wall.
+  const wall = Array.from({ length: 9 }, (_, i) => ({ x: -8 + i * 2, z: 8, r: 1.2 }));
+  const { sim, p } = room({ base: 6, grow: 0, cutPct: 0, ringPct: 0, spawnPerSec: 60, sideStep: false }, [{ x: 0, z: 25, radius: 1 }], wall);
+  for (let t = 0; t < 25; t += TICK) { p.x = 0; p.z = 0; p.hp = p.stats.maxHp; sim.step(TICK); }
+  const far = Math.max(...wave(sim).map((m) => Math.hypot(m.x - p.x, m.z - p.z)));
+  ok(far > 6, `walk-along off: the chasers stay behind the wall (furthest ${far.toFixed(1)} m)`);
 }
 
 finish('wave-ai');
