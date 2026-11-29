@@ -1,7 +1,8 @@
 import type { Game } from '../Game';
-import { AUTO_PX_PER_UNIT, AUTO_RANGE_MAX, AUTO_RANGE_MIN, cleanAutoSettings, lootPick, lootPots, type AutoSkill } from '../../shared/sim/Player';
+import { AUTO_PX_PER_UNIT, AUTO_RANGE_MAX, AUTO_RANGE_MIN, cleanAutoSettings, lootPick, lootPots, petFilterOf, type AutoSkill, type LootFilter } from '../../shared/sim/Player';
+import { petCollects } from '../../shared/petLootTuning';
 import { LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY, type LootCat, type PickupDefaults } from '../../shared/autoTuning';
-import { RARITIES, RARITY_COLOR, RARITY_LABEL, type StoneKind } from '../../shared/types';
+import { RARITIES, RARITY_COLOR, RARITY_LABEL, type PotionKind, type PotionSize, type Rarity, type StoneKind } from '../../shared/types';
 import { CARD_IDS } from '../../shared/data/cards';
 import { MONSTERS } from '../../shared/data/monsters';
 import { currentBalance } from '../../shared/balance';
@@ -53,12 +54,40 @@ export class AutoSettingsWindow {
       $('aset-gear-more').textContent = open ? 'รายละเอียดอุปกรณ์ ▴' : 'รายละเอียดอุปกรณ์ ▾';
     };
     cats.addEventListener('change', () => this.sendPickup());
+    $('aset-who').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
+      if (!b) return;
+      this.petTab = b.dataset.who === 'pet';
+      this.fillPickup();
+    });
+    $('aset-pet-on').addEventListener('change', () => this.sendPet());
     gear.addEventListener('change', () => this.sendPickup());
   }
 
-  /** Put the player's pickup filter into the ticks. */
-  private fillPickup(): void {
+  /** Whether the ticks below are the pet's (the "สัตว์เลี้ยงเก็บให้" switch, owner 2026-11-29). */
+  private petTab = false;
+
+  /** The pet's own ticks are on for this server (/admin "สัตว์เลี้ยงมีตัวกรองเก็บของแยกจากผู้เล่น"). */
+  private petOwn(): boolean {
+    return currentBalance().petLoot.own;
+  }
+
+  /** Whether the ticks on show are the pet's (the potion ticks in hud.ts use this too). */
+  get onPetTab(): boolean {
+    return this.petTab && this.petOwn();
+  }
+
+  /** The filter the ticks show: the player's, or the pet's (its own, else a copy of the player's). */
+  private shownFilter(): Partial<LootFilter> & { rarities: Rarity[] } {
     const f = this.g.player.lootFilter;
+    return this.onPetTab ? petFilterOf(f) : f;
+  }
+
+  /** Put the player's (or the pet's) pickup filter into the ticks. */
+  fillPickup(): void {
+    const own = this.petOwn();
+    const pet = this.onPetTab;
+    const f = this.shownFilter();
     const pick = lootPick(f);
     // Built on first open, not in the constructor: the paper icon paths are only known once the HUD art is set up.
     const box = $('aset-cats');
@@ -66,20 +95,31 @@ export class AutoSettingsWindow {
       box.innerHTML = chkRow('', LOOT_CATS.map((c) =>
         `<label class="aset-cat"><input type="checkbox" data-cat="${c}">${catIcon(c)}<span>${LOOT_CAT_NAME[c]}</span></label>`).join(''));
     }
+    $('aset-pick-title').textContent = own ? 'ของที่จะเก็บ' : 'ของที่จะเก็บ (ใช้ทั้งตอน Auto เดินเก็บเอง และสัตว์เลี้ยง)';
+    $('aset-who').classList.toggle('hidden', !own);
+    for (const b of $('aset-who').querySelectorAll<HTMLButtonElement>('[data-who]')) b.classList.toggle('on', (b.dataset.who === 'pet') === pet);
+    $('aset-pet-row').classList.toggle('hidden', !pet);
+    if (pet) {
+      const p = this.g.player;
+      const has = petCollects(currentBalance().petLoot, p.cosmetics.pet);
+      const cb = $<HTMLInputElement>('aset-pet-on');
+      cb.disabled = !has;
+      cb.checked = !p.lootFilter.petOff;
+      $('aset-pet-hint').textContent = has ? 'สัตว์เลี้ยงเก็บตามช่องที่ติ๊กด้านล่าง (ทั้งตอน Auto และเล่นเอง)' : 'ต้องสวมสัตว์เลี้ยงที่เก็บของได้ก่อน';
+    }
     for (const cb of $('aset-cats').querySelectorAll<HTMLInputElement>('[data-cat]')) cb.checked = pick.cats.includes(cb.dataset.cat as LootCat);
     for (const cb of $('aset-gear').querySelectorAll<HTMLInputElement>('[data-rarity]')) cb.checked = f.rarities.includes(cb.dataset.rarity as (typeof RARITIES)[number]);
     $<HTMLSelectElement>('aset-gtier').value = String(pick.gearTier);
     $<HTMLInputElement>('aset-glo').value = String(pick.gearLvMin);
     $<HTMLInputElement>('aset-ghi').value = String(pick.gearLvMax);
+    syncPots($('aset-pots'), { ...f, pots: lootPots(f) } as LootFilter);
     // Without potions, the size ticks mean nothing.
     $('aset-pots').classList.toggle('aset-off', !pick.cats.includes('potion'));
     $('aset-gear-more').classList.toggle('aset-off', !pick.cats.includes('gear'));
   }
 
-  /** Send the whole filter with the ticks as they are now (the server cleans it). */
-  private sendPickup(): void {
-    const f = this.g.player.lootFilter;
-    const gear = $('aset-gear');
+  /** The categories / gear tier / level range as ticked now. */
+  private tickedPick(): PickupDefaults {
     const num = (id: string, def: number) => {
       const v = Math.round(Number($<HTMLInputElement>(id).value));
       return Number.isFinite(v) && v >= 1 ? Math.min(LOOT_LV_MAX, v) : def;
@@ -87,18 +127,39 @@ export class AutoSettingsWindow {
     let lo = num('aset-glo', 1);
     let hi = num('aset-ghi', LOOT_LV_MAX);
     if (lo > hi) [lo, hi] = [hi, lo];
-    const pick: PickupDefaults = {
+    return {
       cats: LOOT_CATS.filter((c) => $('aset-cats').querySelector<HTMLInputElement>(`[data-cat="${c}"]`)?.checked),
       gearTier: Number($<HTMLSelectElement>('aset-gtier').value) || LOOT_TIER_ANY,
       gearLvMin: lo,
       gearLvMax: hi,
     };
+  }
+
+  /** The pet's ticks (potion sizes `pots`, default as they are) and its on/off switch, to the server. */
+  sendPet(pots?: Record<PotionKind, PotionSize[]>): void {
+    const gear = $('aset-gear');
+    this.g.backend.setPetLootFilter({
+      rarities: RARITIES.filter((r) => gear.querySelector<HTMLInputElement>(`[data-rarity="${r}"]`)?.checked),
+      pots: pots ?? lootPots(this.shownFilter()),
+      pick: this.tickedPick(),
+    }, $<HTMLInputElement>('aset-pet-on').checked);
+    this.fillPickup();
+  }
+
+  /** Send the whole filter with the ticks as they are now (the server cleans it). */
+  private sendPickup(): void {
+    if (this.onPetTab) {
+      this.sendPet();
+      return;
+    }
+    const f = this.g.player.lootFilter;
+    const gear = $('aset-gear');
     const pots = lootPots(f);
     this.g.backend.setLootFilter({
       rarities: RARITIES.filter((r) => gear.querySelector<HTMLInputElement>(`[data-rarity="${r}"]`)?.checked),
       potions: pots.hp.length + pots.mp.length > 0,
       pots,
-      pick,
+      pick: this.tickedPick(),
     });
     this.fillPickup();
     // The bag window shows the same rarity ticks.
@@ -212,7 +273,6 @@ export class AutoSettingsWindow {
       label.append(cb, ` ${MONSTERS[id].nameTh}`);
       skipOpts.append(label);
     }
-    syncPots($('aset-pots'), p.lootFilter);
     this.fillPickup();
     const box = $('aset-skills');
     box.innerHTML = '';

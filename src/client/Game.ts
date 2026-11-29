@@ -56,6 +56,7 @@ import { ReportUI } from './report';
 import { MegaphoneUI } from './megaphone';
 import { DailyUI } from './daily';
 import { DailyQuestsUI } from './dailyQuests';
+import { LeaderboardUI } from './leaderboard';
 import { AlbumUI } from './cardAlbum';
 import { NewsUI } from './news';
 import { SkillWindow } from './skillWindow';
@@ -136,6 +137,7 @@ export class Game {
   readonly megaphone: MegaphoneUI;
   readonly daily: DailyUI;
   readonly dailyQuests: DailyQuestsUI;
+  readonly leaderboard: LeaderboardUI;
   readonly album: AlbumUI;
   readonly news: NewsUI;
   readonly skillWin: SkillWindow;
@@ -283,6 +285,7 @@ export class Game {
     this.dailyQuests = new DailyQuestsUI(this);
     this.album = new AlbumUI(this);
     this.news = new NewsUI(this);
+    this.leaderboard = new LeaderboardUI(this);
     this.skillWin = new SkillWindow(this);
     initDraggableWindows(document.getElementById('hud')!);
     this.touch = new TouchControls(this);

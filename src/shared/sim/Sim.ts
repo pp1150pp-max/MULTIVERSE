@@ -33,7 +33,7 @@ import {
   isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
-  BUYBACK_RESET, buybackPrice, cleanAutoSettings, LOOT_POTS_V, lootPots, Player, sortEntries,
+  BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPots, petFilterOf, Player, sortEntries,
   type AutoSettings, type CharacterData, type LootFilter, type SortKey,
 } from './Player';
 import { Monster } from './Monster';
@@ -218,6 +218,9 @@ export class Sim {
   cleared = false;
   /** A boss room with a countdown: sim time its boss appears (null once it has, or with no countdown). */
   bossAt: number | null = null;
+  /** A boss room: sim time its boss appeared and died, for the boss leaderboard (server/leaderboard.ts). */
+  bossArrivedAt: number | null = null;
+  clearedAt: number | null = null;
   /**
    * Minigame "รอดมอนเป็นระลอก" (opts.waves, src/shared/waveGame.ts): the run's numbers (fixed when it opened), the wave on now
    * (0 = counting down), when the next one comes (sim time, null while one is being fought), the ids of its monsters still
@@ -543,6 +546,7 @@ export class Sim {
     m.spread = spread;
     this.monsters.push(m);
     sp.alive++;
+    if (sp.boss && this.zone.roomOf) this.bossArrivedAt ??= this.time;
   }
 
   // ------------------------------------------------------------ combat
@@ -952,7 +956,10 @@ export class Sim {
     if (m.isBoss) {
       this.log(`🏆 ปราบ ${m.def.name} สำเร็จ!`, '#ffcf5a');
       this.shake(0.4, m);
-      if (this.zone.roomOf) this.cleared = true;
+      if (this.zone.roomOf) {
+        this.cleared = true;
+        this.clearedAt = this.time;
+      }
       this.terrain.releaseBossSolid();
     }
   }
@@ -2262,7 +2269,18 @@ export class Sim {
       rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots, potsV: LOOT_POTS_V,
       // Kept when the client didn't send one (an older page); cleanPickup clamps whatever it sent.
       pick: f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick) : p.lootFilter.pick,
+      // The pet's own ticks never change here; none yet = the pet keeps following these.
+      ...(p.lootFilter.pet ? { pet: p.lootFilter.pet } : {}),
+      ...(p.lootFilter.petOff ? { petOff: true } : {}),
     };
+    this.events.push({ t: 'save', to: p.id });
+  }
+
+  /** The pet's own pickup ticks (undefined = keep them) and the player's "Auto สัตว์เลี้ยงเก็บของ" switch. */
+  setPetLootFilter(p: Player, f: unknown, on: boolean): void {
+    const pet = cleanPetFilter(f) ?? petFilterOf(p.lootFilter);
+    const { petOff: _was, ...rest } = p.lootFilter;
+    p.lootFilter = { ...rest, pet, ...(on ? {} : { petOff: true }) };
     this.events.push({ t: 'save', to: p.id });
   }
 

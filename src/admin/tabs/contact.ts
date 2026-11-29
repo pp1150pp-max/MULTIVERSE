@@ -64,6 +64,6 @@ export function contactCard(): HTMLElement {
   void api<AdminContact>('GET', '/admin/contact').then(load, (e: Error) => say(e.message, false));
   return h('div', { class: 'card' }, h('h2', {}, 'ช่องทางติดต่อ'),
     h('div', { class: 'muted', style: 'margin:-6px 0 10px' },
-      `ลิงก์ใต้กล่อง Login และในเมนูเกม → "ติดต่อเรา" (เปิดแท็บใหม่) · ใส่อีโมจิหน้าชื่อได้ ไม่ใส่ก็ได้ · ลิงก์ต้องขึ้นต้น https:// · สูงสุด ${CONTACT_MAX} ช่องทาง · ปิด = เก็บไว้แต่ไม่แสดง`),
+      `ลิงก์ใต้กล่อง Login และในเมนูเกม → "ติดต่อเรา" (เปิดแท็บใหม่) · ใส่อีโมจิหน้าชื่อได้ ไม่ใส่ก็ได้ · ลิงก์ Facebook ที่ใช้ 📘 / Discord ที่ใช้ 💬 แสดงเป็นไอคอนกระดาษ (เปลี่ยนหรือลบอีโมจิ = แสดงตามที่ใส่) · ลิงก์ต้องขึ้นต้น https:// · สูงสุด ${CONTACT_MAX} ช่องทาง · ปิด = เก็บไว้แต่ไม่แสดง`),
     list, h('div', { class: 'row', style: 'margin:8px 0;gap:6px' }, add, save, reset), msg);
 }

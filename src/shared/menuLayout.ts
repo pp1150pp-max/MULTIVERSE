@@ -42,6 +42,7 @@ export const MENU_ENTRIES: readonly MenuEntryDef[] = [
   { id: 'help', label: 'วิธีเล่น' },
   { id: 'news', label: 'มีอะไรใหม่' },
   { id: 'album', label: 'อัลบั้มการ์ด' },
+  { id: 'rank', label: 'อันดับ' },
   { id: 'mail', label: 'จดหมาย' },
   { id: 'report', label: 'แจ้งปัญหา' },
   { id: 'contact', label: 'ติดต่อเรา' },
@@ -61,14 +62,14 @@ export const MENU_PLACE_NAME: Record<MenuPlace, string> = { menu: 'หน้า�
 /** The painted badges in public/assets/sprites/ui/ico_<name>.png an admin may pick ('blank' = the empty one, for a glyph). */
 export const ICON_IMAGES = [
   'blank', 'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news',
-  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu',
+  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu', 'rank', 'facebook', 'discord',
 ] as const;
 export type IconImage = (typeof ICON_IMAGES)[number];
 export const ICON_IMAGE_NAME: Record<IconImage, string> = {
   blank: 'พื้นเปล่า (ใส่อีโมจิ)', bag: 'กระเป๋า', map: 'แผนที่', friends: 'เพื่อน', daily: 'ปฏิทิน', cashshop: 'แคชช็อป', autoset: 'ตั้งค่า Auto',
   help: 'วิธีเล่น', settings: 'ฟันเฟือง', auto: 'AUTO', menu: 'เมนู',
   skills: 'สกิล', party: 'ปาร์ตี้', trade: 'เทรด', cosmetics: 'แต่งตัว', audio: 'เสียง', graphics: 'กราฟิก', news: 'ข่าว', album: 'อัลบั้มการ์ด',
-  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ',
+  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ', rank: 'อันดับ', facebook: 'Facebook', discord: 'Discord',
 };
 /** A button's picture: a painted badge, with an optional emoji / short glyph drawn on top. */
 export interface MenuIcon {
@@ -82,8 +83,8 @@ export const CODE_ICON: Readonly<Record<string, MenuIcon>> = {
   cashshop: { img: 'cashshop' }, autoset: { img: 'autoset' }, audio: { img: 'audio' }, graphics: { img: 'graphics' },
   help: { img: 'help' }, news: { img: 'news' }, album: { img: 'album' }, mail: { img: 'mail' }, report: { img: 'report' },
   contact: { img: 'blank', glyph: '📞' },
-  // Placeholders until the papercraft pictures exist (art_templates/papercraft_ui/CONTACT_ICONS.md).
-  facebook: { img: 'blank', glyph: '📘' }, discord: { img: 'blank', glyph: '💬' },
+  facebook: { img: 'facebook' }, discord: { img: 'discord' },
+  rank: { img: 'rank' },
   fullscreen: { img: 'fullscreen' }, settings: { img: 'settings' }, auto: { img: 'auto' }, menu: { img: 'menu' },
 };
 /** The top row's own short name where it differs from the menu's (an admin's rename wins over it). */
@@ -98,7 +99,7 @@ export const NO_RENAME = new Set(['auto']);
  */
 export const SHORTCUT_ACTS = [
   'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'album',
-  'mail', 'report', 'contact', 'facebook', 'discord', 'fullscreen', 'settings', 'keybinds', 'channels', 'hudstyle',
+  'mail', 'report', 'contact', 'facebook', 'discord', 'fullscreen', 'settings', 'keybinds', 'channels', 'hudstyle', 'rank',
 ] as const;
 export type ShortcutAct = (typeof SHORTCUT_ACTS)[number];
 const ACT_EXTRA_NAME: Record<string, string> = { keybinds: 'ตั้งค่าปุ่มลัดคีย์บอร์ด', channels: 'เลือกแชนแนล (เฉพาะแมพฟาร์ม)', hudstyle: 'สลับ HP/MP ลูกแก้ว/แถบ' };
@@ -142,7 +143,7 @@ export type MenuLayoutTuning = Partial<MenuLayoutConfig>;
 /** The code's own layout (a fresh copy). */
 export function codeMenuLayout(): MenuLayoutConfig {
   return {
-    menu: ['bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'contact', 'mail', 'fullscreen', 'settings'],
+    menu: ['bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'contact', 'rank', 'mail', 'fullscreen', 'settings'],
     top: ['auto', 'bag', 'skills', 'party', 'friends', 'report', 'daily', 'cashshop', 'map', 'album', 'facebook', 'discord', 'menu'],
     names: {},
     custom: [],
@@ -172,7 +173,7 @@ export function buttonAct(cfg: MenuLayoutConfig, id: string): string {
  * menu window (just before ตั้งค่า), or the button would never show on a server whose owner had arranged the menu.
  * Move one to the top row to put it there; hide it with its own switch, not by leaving it out.
  */
-const ADDED_LATER = ['news', 'dquests', 'contact'];
+const ADDED_LATER = ['news', 'dquests', 'contact', 'rank'];
 /** Like ADDED_LATER, but put in the top row (just before เมนู): the card album (owner 2026-11-25: "in the top row"). */
 const ADDED_LATER_TOP = ['album', 'facebook', 'discord'];
 

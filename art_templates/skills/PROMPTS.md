@@ -209,11 +209,10 @@ magenta (#FF00FF), no shadows on it. No readable words, no logos. Do not use pin
 
 ## พาสซีฟประจำอาชีพ (ดาวกลางของผังสกิล, เจ้าของ 2026-11-27)
 
-ใช้แม่แบบด้านบน แนบไอคอนเดิมของคลาสนั้นเป็นตัวอย่างสไตล์ ขอบให้เป็นทองหนาสองชั้น (ช่องนี้เด่นกว่าสกิลทั่วไปเล็กน้อย)
+ทำแล้ว 2026-11-29 เป็นภาพกระดาษตัดแปะจาก Codex (ไม่ใช้แม่แบบพิกเซลด้านบน): เหรียญกลมบนพื้นเขียว ไม่มีกรอบ เพราะดาวกลางวาดกรอบทองสองชั้นด้วย CSS และตัดภาพเป็นวงกลม ภาพดิบ `raw/skill_cp_<ชื่อ>.png` ตัดด้วย `node tools/cut_class_passive_icons.cjs`
 
-| ไฟล์ | พาสซีฟ | `<SYMBOL>` |
+| ไฟล์ | พาสซีฟ | สัญลักษณ์ |
 |---|---|---|
-| `skill_cp_hitrun.png` | มือปืน ยิงแล้ววิ่ง (Hit and Run) | a running boot mid-stride with a smoking revolver firing forward above it, speed lines behind |
-| `skill_cp_warp.png` | เมจ ก้าวมิติ (Warp) | two glowing purple magic circles side by side, a figure's silhouette fading out of the left one and appearing in the right one |
-| `skill_cp_slash.png` | นักดาบ ฟันทะลวง (Dash Slash) | a swordsman's blurred silhouette rushing forward, a bright blade streak along the path and three small X-shaped cuts glowing on shadowy figures it passed |
-| `skill_cp_none.png` | ยังไม่มีพาสซีฟ (สำรอง) | a sword standing in a stone pedestal wrapped in a faint question-mark of light |
+| `skill_cp_hitrun.png` | มือปืน ยิงแล้ววิ่ง (Hit and Run) | บูทกำลังวิ่ง ปืนลูกโม่ยิงไปข้างหน้า |
+| `skill_cp_warp.png` | เมจ ก้าวมิติ (Warp) | หายจากวงเวทเล็ก ไปโผล่ที่วงเวทใหญ่ |
+| `skill_cp_slash.png` | นักดาบ ฟันทะลวง (Dash Slash) | ดาบพุ่งเป็นเส้นแสง ฟันเงามอน 2 ตัว |

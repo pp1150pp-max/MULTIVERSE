@@ -179,6 +179,7 @@ const TESTS = [
   'tests/perfect-dodge.test.ts',
   'tests/pet-loot.test.ts',
   'tests/loot-pickup-filter.test.ts',
+  'tests/pet-loot-filter.test.ts',
   'tests/elements.test.ts',
   'tests/chests-shrines.test.ts',
   'tests/chest-spots.test.ts',
@@ -192,6 +193,7 @@ const TESTS = [
   'tests/stack-size.test.ts',
   'tests/redeem-server.test.ts',
   'tests/wave-ai.test.ts',
+  'tests/leaderboard.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

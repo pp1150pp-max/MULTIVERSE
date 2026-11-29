@@ -1,5 +1,5 @@
 // The way up to floor 2 (docs/plans/FLOOR2_PLAN.md 4.1–4.2, owner 2026-11-19): the navigator of the dimensions
-// stands in nexus_city in front of the fountain, seen only by characters who may go up (Lv40 and the Volcano Heart
+// stands in nexus_city in front of the fountain, seen only by characters who may go up (Lv35 and the Volcano Heart
 // beaten). Talking to him the first time is the quest: it opens the way (Player.unlocks 'floor2') and mails a reward,
 // bound, once per character (Guests can't hand it in: no mailbox). After that he takes them to the harbour.
 // One place for the rules, so his window, the server and the NPC's visibility never disagree. /admin: the
@@ -7,13 +7,18 @@
 import { describeAttach, type MailAttach } from './mail';
 import { checkReward } from './tutorial';
 
-/** The boss a character must have beaten to be offered the way up (when needBoss is on). */
+/**
+ * The boss a character must have beaten to be offered the way up (when needBoss is on). Read from Player.bossKills:
+ * kept since 2026-11-10 (#151), and a save from before that counts every boss gate below its level (gatesPassedBy),
+ * so a veteran of Lv41+ always counts. A kill with no record (only possible before 11-10) is not guessed at: that
+ * character beats the Heart again (owner 2026-11-29).
+ */
 export const FLOOR2_BOSS = 'volcano_heart';
 /** The unlock the quest gives (same as floors.ts floorUnlock(2)). */
 export const FLOOR2_UNLOCK = 'floor2';
 
 export interface FloorGateConfig {
-  /** The level the quest asks for (code 40). */
+  /** The level the quest asks for (code 35, owner 2026-11-29: was 40). */
   minLevel: number;
   /** Whether the Volcano Heart must have been beaten too (code on). */
   needBoss: boolean;
@@ -28,7 +33,7 @@ export const FLOOR_GATE_LEVEL_MAX = 80;
 
 export function codeFloorGate(): FloorGateConfig {
   return {
-    minLevel: 40,
+    minLevel: 35,
     needBoss: true,
     reward: { gold: 0, items: [{ kind: 'stone', stone: 'exp_scroll', count: 1 }, { kind: 'stone', stone: 'drop_scroll', count: 1 }] },
   };

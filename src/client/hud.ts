@@ -450,7 +450,8 @@ export class Hud {
     // The same potion toggles in the Auto settings window.
     const ap = $('aset-pots');
     ap.innerHTML = potToggles();
-    ap.addEventListener('change', () => this.sendLootFilter({ pots: readPots(ap) }));
+    // On the pet tab ("สัตว์เลี้ยงเก็บให้") they are the pet's sizes.
+    ap.addEventListener('change', () => (this.autoSet.onPetTab ? this.autoSet.sendPet(readPots(ap)) : this.sendLootFilter({ pots: readPots(ap) })));
     $('sort-go').onclick = () => {
       g.backend.sortBag($<HTMLSelectElement>('sort-key').value as SortKey, $('sort-dir').dataset.desc === '1');
       this.hideTip();
@@ -1195,11 +1196,8 @@ export class Hud {
       pick: change.pick ?? cur.pick,
     });
     syncPots($('loot-filter'), this.g.player.lootFilter);
-    syncPots($('aset-pots'), this.g.player.lootFilter);
-    // The gear details in the Auto window show the same rarity ticks.
-    for (const cb of $('aset-gear').querySelectorAll<HTMLInputElement>('[data-rarity]')) {
-      cb.checked = this.g.player.lootFilter.rarities.includes(cb.dataset.rarity as (typeof RARITIES)[number]);
-    }
+    // The Auto window shows the same potion and rarity ticks (or the pet's, on its pet tab).
+    this.autoSet.fillPickup();
   }
 
   private setMinimapZoom(i: number): void {
@@ -1270,6 +1268,7 @@ export class Hud {
     this.g.daily.toggle(false);
     this.g.dailyQuests.toggle(false);
     this.g.news.toggle(false);
+    this.g.leaderboard.toggle(false);
     this.g.friends.toggle(false);
     this.g.cosmetics.toggle(false);
     this.g.quests.toggle(false);

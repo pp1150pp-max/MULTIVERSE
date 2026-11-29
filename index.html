@@ -310,7 +310,15 @@
             <label class="aset-row">ลำดับเก็บของ <select id="aset-lootorder"></select></label>
             <div class="hint" id="aset-lootorder-hint"></div>
             <label class="aset-row">ของคนอื่น <select id="aset-others"></select></label>
-            <div class="aset-title">ของที่จะเก็บ (ใช้ทั้งตอน Auto และเดินเก็บเอง)</div>
+            <div class="aset-title" id="aset-pick-title">ของที่จะเก็บ (ใช้ทั้งตอน Auto และเดินเก็บเอง)</div>
+            <div id="aset-who" class="aset-who hidden">
+              <button type="button" data-who="player" class="on">ผู้เล่นเก็บเอง</button>
+              <button type="button" data-who="pet">สัตว์เลี้ยงเก็บให้</button>
+            </div>
+            <div id="aset-pet-row" class="hidden">
+              <label class="aset-check"><input id="aset-pet-on" type="checkbox" /> Auto สัตว์เลี้ยงเก็บของ</label>
+              <div class="hint" id="aset-pet-hint"></div>
+            </div>
             <div class="hint">ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ</div>
             <div id="aset-cats" class="bag-filter"></div>
             <button id="aset-gear-more" class="aset-more" type="button">รายละเอียดอุปกรณ์ ▾</button>

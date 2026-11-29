@@ -11,7 +11,7 @@ import type { BagPay, BagSlots, BagTab } from '../bagTabs';
 import type { LootKind } from '../sim/Loot';
 import type { ShotArt } from '../data/monsters';
 import type { SimEvent } from '../sim/types';
-import type { AutoSettings, Buffs, BuybackEntry, LootFilter, PotionSelect, SortKey } from '../sim/Player';
+import type { AutoSettings, Buffs, BuybackEntry, LootFilter, PetLootFilter, PotionSelect, SortKey } from '../sim/Player';
 import type { EnhanceResult } from '../data/enhance';
 import type { RerollKind } from '../data/reroll';
 import type { OrbLook } from '../orbLook';
@@ -22,6 +22,7 @@ import type { CardTuning } from '../cardTuning';
 import type { BalanceTuning } from '../balance';
 import type { DailyView } from '../daily';
 import type { QuestView } from '../dailyQuests';
+import type { LbPublic, LbQuery, LbView } from '../leaderboard';
 import type { NewsView } from '../news';
 import type { StashData } from '../sim/stash';
 import type { Hazard } from '../sim/volcanoHeart';
@@ -121,11 +122,14 @@ export type ActionMsg =
   /** Daily login: show this month's calendar / make up an earlier missed day of this month (the server checks). */
   | { t: 'act'; a: 'daily' }
   | { t: 'act'; a: 'dailyMakeup'; day: number }
+  | { t: 'act'; a: 'leaderboard'; q: LbQuery }
   | { t: 'act'; a: 'sort'; key: SortKey; desc: boolean }
   | { t: 'act'; a: 'move'; from: number; to: number }
   /** Auto Play on/off. The server plays it, so it keeps farming while the browser tab is hidden. */
   | { t: 'act'; a: 'auto'; on: boolean }
   | { t: 'act'; a: 'lootFilter'; filter: LootFilter }
+  /** The pet's own pickup ticks (owner 2026-11-29) and the player's "Auto สัตว์เลี้ยงเก็บของ" switch. */
+  | { t: 'act'; a: 'petLootFilter'; filter: PetLootFilter; on: boolean }
   | { t: 'act'; a: 'autoSettings'; settings: AutoSettings }
   /** Skill window (owner 2026-11-14): learn / rank up a skill for one point, take one point back, or wear a learned skill (null = take off). */
   | { t: 'act'; a: 'skillLearn'; id: string }
@@ -536,6 +540,10 @@ export type ServerMsg =
   | { t: 'daily'; view: DailyView }
   /** The account's daily and weekly quests, whenever they change (null = the system is off). */
   | { t: 'dquests'; view: QuestView | null }
+  /** What of the leaderboards is open (on join and whenever the owner changes it). */
+  | { t: 'lbConf'; v: LbPublic }
+  /** A board the player asked for (`v` null: switched off). */
+  | { t: 'leaderboard'; q: LbQuery; v: LbView | null }
   /** The countdown was cancelled: the server stays up. */
   | { t: 'shutdownCancel'; mode: ShutdownMode };
 
