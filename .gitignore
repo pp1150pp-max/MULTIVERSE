@@ -14,3 +14,4 @@ tools/bin/
 # Raw AI songs, before tools/convert_music.mjs
 art_templates/music/raw/
 art_templates/chests_shrines/raw/
+art_templates/papercraft_chars/raw/
