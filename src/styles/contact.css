@@ -1,5 +1,5 @@
 /* Contact channels (src/client/contact.ts): the row under the Login box and the menu's "ติดต่อเรา" page.
-   Links look like the game's buttons (text + emoji, no brand logos: owner 2026-11-29). */
+   Links look like the game's buttons (text + emoji, no brand logos here: owner 2026-11-29). */
 a.contact-link {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 8px 12px; font-size: 14px; text-decoration: none; cursor: pointer;

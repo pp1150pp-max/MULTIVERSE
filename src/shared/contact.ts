@@ -16,7 +16,7 @@ export const CONTACT_URL_MAX = 300;
 export interface ContactLink {
   /** Shown on the button, e.g. "Discord". */
   label: string;
-  /** An emoji in front of the name ('' = none). Text and emoji only, no brand logos (owner 2026-11-29). */
+  /** An emoji in front of the name ('' = none). These links show text and emoji only, no brand logos (owner 2026-11-29); the top-row Facebook / Discord buttons have their own paper marks. */
   icon: string;
   /** http(s) only. */
   url: string;
