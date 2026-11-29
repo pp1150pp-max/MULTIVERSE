@@ -189,6 +189,7 @@ const TESTS = [
   'tests/quest-walk.test.ts',
   'tests/floor-map.test.ts',
   'tests/stack-size.test.ts',
+  'tests/redeem-server.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

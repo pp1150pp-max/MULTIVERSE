@@ -18,6 +18,7 @@ import { renderMaps } from './maps';
 import { renderCosManage } from './cosManage';
 import { renderCashShop } from './cashShop';
 import { renderTopup } from './topup';
+import { renderRedeem } from './redeem';
 import { ADMIN_TOKEN, h, read, store, token, setToken, hooks, ApiError, api, root, me, setMe, setMeta, type Tab, tab, setCurrentTab, view, stopRefresh, closeSheet, can } from './core';
 import { stopOrbBench, setOrbOpenId, renderOrbs, renderCos, renderRig, renderAnim } from './tabs/orbBench';
 import { renderCards } from './tabs/cards';
@@ -167,13 +168,13 @@ const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number]; tabs: Tab[] }[] = [
   { name: 'ผู้เล่น', tabs: ['online', 'users'] },
   { name: 'ประวัติ', tabs: ['stats', 'sessions', 'chat', 'trades', 'audit'] },
   { name: 'สื่อสาร', tabs: ['mail', 'reports', 'broadcast', 'news'] },
-  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'menuLayout', 'hudLayout', 'maps'] },
+  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'maps'] },
   { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'anim'] },
   { name: 'ระบบ', tabs: ['server', 'roles'] },
 ];
 const TAB_LABEL: Record<Tab, string> = {
   online: 'ออนไลน์', users: 'ผู้ใช้และตัวละคร', stats: 'สถิติ', sessions: 'การเข้าเล่น', chat: 'แชท', trades: 'เทรด',
-  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', maps: 'แมพ',
+  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', maps: 'แมพ',
   orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
 };
 
@@ -201,6 +202,7 @@ function tabAllowed(t: Tab): boolean {
     case 'mysteryBox': return f.includes('mysteryBox');
     case 'cashShop': return f.includes('cashShop');
     case 'topup': return f.includes('topup');
+    case 'redeem': return f.includes('redeem');
     case 'menuLayout': return f.includes('menuLayout');
     case 'hudLayout': return f.includes('hudLayout');
     case 'cards': return f.includes('cardView');
@@ -219,7 +221,7 @@ const catOf = (t: Tab) => CATEGORIES.find((c) => c.tabs.includes(t))!;
 /** An icon per tab in the side menu (looks only). */
 const TAB_ICON: Record<Tab, string> = {
   online: '🟢', users: '👤', stats: '📈', sessions: '🕒', chat: '💬', trades: '🤝', audit: '📜', mail: '✉️', reports: '🚩',
-  broadcast: '📢', news: '🆕', balance: '⚖️', skills: '✨', cards: '🃏', daily: '📅', mysteryBox: '🎁', cashShop: '💎', topup: '💳', menuLayout: '🧭', hudLayout: '🖼️', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
+  broadcast: '📢', news: '🆕', balance: '⚖️', skills: '✨', cards: '🃏', daily: '📅', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
   anim: '🏃', server: '🖥️', roles: '🔑',
 };
 
@@ -275,6 +277,7 @@ const SEARCH_INDEX: { tab: Tab; title: string; words?: string }[] = [
   { tab: 'mysteryBox', title: 'กล่องปริศนา', words: 'กล่อง สุ่ม โอกาส ดรอป ลูกแก้ว ประกาศ' },
   { tab: 'cashShop', title: 'แคชช็อป', words: 'คริสตัลมิติ เปิดขาย แพ็กเกจ' },
   { tab: 'topup', title: 'เติมเงิน', words: 'พร้อมเพย์ QR ยืนยัน โอน คืนเพชร close beta' },
+  { tab: 'redeem', title: 'โค้ดแจกของ', words: 'โค้ด redeem code แจก กิจกรรม สุ่มโค้ด คริสตัล รางวัล' },
   { tab: 'cosManage', title: 'จัดการของแต่งตัว', words: 'ซ่อน ราคา ปีก สัตว์ขี่ สัตว์เลี้ยง ออร่า' },
   { tab: 'roles', title: 'Role และเครื่องมือที่ใช้ได้', words: 'สิทธิ์ gm' },
   { tab: 'roles', title: 'ผู้ดูแลตอนนี้' },
@@ -433,6 +436,7 @@ function setTab(t: Tab): void {
   else if (t === 'mysteryBox') void renderMysteryBox(view, h, api);
   else if (t === 'cashShop') void renderCashShop(view, h, api);
   else if (t === 'topup') void renderTopup(view, h, api);
+  else if (t === 'redeem') void renderRedeem();
   else if (t === 'menuLayout') void renderMenuLayout(view, h, api, () => undefined);
   else if (t === 'hudLayout') void renderHudLayout(view, h, api);
   else if (t === 'maps') void renderMaps(view, h, api, (tuning) => applyBalance(tuning), { balance: can('balance'), mapEdit: can('mapEdit'), mapRollback: can('mapRollback'), mapExport: can('mapExport'), mapCreate: can('mapCreate'), mapDelete: can('mapDelete') });

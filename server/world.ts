@@ -70,6 +70,7 @@ import { cosHiddenIds, mayPutOnCos } from '../src/shared/cosShop';
 import { setBoxHiddenCos } from '../src/shared/mysteryBox';
 import { CashShop } from './cashShop';
 import { Topup } from './topup';
+import { Redeem } from './redeem';
 import type { NewsView } from '../src/shared/news';
 import { orbItemsRegistered } from '../src/shared/orbItems';
 
@@ -90,6 +91,8 @@ const MARKET_ACT_MS = 100;
 const CASH_BUY_MS = 300;
 /** One top-up request / cancel per this many ms per player (each new request takes up an amount). */
 const TOPUP_ACT_MS = 2000;
+/** One redeem code try per this long per player (wrong codes are limited per minute on top, server/redeem.ts). */
+const REDEEM_ACT_MS = 1000;
 /** Delay before telling a player who just joined what sold or expired while away. */
 const MARKET_JOIN_NOTE_MS = 3000;
 const SKILL_KEYS: SkillSlot[] = ['q', 'e', 'r'];
@@ -195,6 +198,8 @@ interface Session {
   lastCashAt: number;
   /** performance.now() of the last top-up request / cancel (one per TOPUP_ACT_MS). */
   lastTopupAt: number;
+  /** performance.now() of the last redeem code try (one per REDEEM_ACT_MS). */
+  lastRedeemAt: number;
   saveDue: number | null;
   /** Where the connection came from, for the owner's log only (never sent to anyone). */
   ip: string;
@@ -434,6 +439,7 @@ export class GameWorld {
   readonly cash: CashShop;
   /** Top-up by PromptPay (server/topup.ts). */
   readonly topup: Topup;
+  readonly redeem: Redeem;
   /** The Thai calendar day last checked, to hand out the new day's reward to everyone online at midnight. */
   private dailyDay = thaiDate(Date.now()).key;
   /** Parties, keyed on character ids (in memory only: a restart ends them). */
@@ -496,6 +502,7 @@ export class GameWorld {
     setInterval(() => this.questTick(), QUEST_TICK_MS);
     this.cash = new CashShop(db);
     this.topup = new Topup(db);
+    this.redeem = new Redeem(db);
     setInterval(() => this.dailyRollover(), DAILY_CHECK_MS);
     this.reports = new Reports(db);
     this.parties = new Parties({
@@ -870,7 +877,7 @@ export class GameWorld {
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
-      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastTopupAt: -Infinity, saveDue: null,
+      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
       ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
@@ -906,7 +913,7 @@ export class GameWorld {
     // The close beta refund (once per account, after the owner switched it on), before the welcome carries the crystals.
     const refunded = !acc.guest && !pv ? this.topup.refundOnJoin(acc.id, acc.username) : 0;
     if (refunded) this.crystalsChanged(acc.id);
-    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest) });
+    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on });
     if (!pv) this.broadcastSystem(`${player.name} เข้าสู่โลก`);
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
@@ -1518,6 +1525,9 @@ export class GameWorld {
       case 'topupNew':
       case 'topupCancel':
         this.topupAct(s, m);
+        break;
+      case 'redeem':
+        this.redeemAct(s, m);
         break;
       case 'useBuff':
         // Sim.useBuffScroll ignores anything that isn't a buff scroll kind.
@@ -3273,6 +3283,29 @@ export class GameWorld {
     if (!r.ok) return;
     console.log(`[topup] ${s.username} (${s.player.name}) ${m.a === 'topupNew' ? `asked for ${String(m.baht)} baht` : `cancelled #${String(m.id)}`}`);
     this.topupChanged(s.accountId);
+  }
+
+  /**
+   * A player types a redeem code (server/redeem.ts checks and gives everything). Afterwards every character
+   * of the account gets the new crystals and the mail notice.
+   */
+  private redeemAct(s: Session, m: { req?: unknown; code?: unknown }): void {
+    const req = num(m.req, -1);
+    const now = performance.now();
+    if (now - s.lastRedeemAt < REDEEM_ACT_MS) return this.send(s.ws, { t: 'redeemRes', req, ok: false, msg: 'กดเร็วเกินไป รอสักครู่' });
+    s.lastRedeemAt = now;
+    const r = this.redeem.use({ accountId: s.accountId, guest: s.guest, charId: s.charId, charName: s.player.name, username: s.username, level: s.player.level, ip: s.ip }, m.code);
+    this.send(s.ws, { t: 'redeemRes', req, ok: r.ok, msg: r.msg });
+    if (!r.ok) return;
+    console.log(`[redeem] ${s.username} (${s.player.name}) used a code: +${r.crystals} crystals${r.mailed ? ' + mail' : ''}`);
+    if (r.crystals) this.crystalsChanged(s.accountId);
+    if (r.mailed) this.mailArrived();
+  }
+
+  /** The owner switched redeem codes on / off: everyone's button and settings row follow. */
+  redeemSwitched(): void {
+    const on = this.redeem.cfg().on;
+    for (const s of this.sessions) this.send(s.ws, { t: 'redeemOn', on });
   }
 
   /** The account's top-up requests changed: its characters get the new state (and `note`, if any, in chat). */

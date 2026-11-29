@@ -17,6 +17,7 @@ import { newsAdminApi } from './admin-news';
 import { landingAdminApi } from './landing';
 import { cashAdminApi } from './admin-cash';
 import { topupAdminApi } from './admin-topup';
+import { redeemAdminApi } from './admin-redeem';
 import { tradeAdminApi } from './admin-trade';
 import { reportsAdminApi } from './admin-reports';
 import { rolesAdminApi } from './admin-roles';
@@ -140,6 +141,7 @@ export async function adminApi(
   if (await landingAdminApi(req, res, path, method, db)) return;
   if (await cashAdminApi(req, res, path, method, db, world)) return;
   if (await topupAdminApi(req, res, path, method, db, world)) return;
+  if (await redeemAdminApi(req, res, path, method, db, world)) return;
   if (tradeAdminApi(req, res, path, method, db)) return;
   if (await reportsAdminApi(req, res, path, method, db)) return;
   if (await rolesAdminApi(req, res, path, method, url, db)) return;
