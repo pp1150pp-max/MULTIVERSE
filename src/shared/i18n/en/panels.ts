@@ -258,7 +258,6 @@ export const EN_PANELS: Record<string, string> = {
 
   // ---- leaderboards
   'อันดับ': 'Rankings',
-  '🏆 อันดับ': '🏆 Rankings',
   'อันดับ — {0}': 'Rankings — {0}',
   'เลเวล': 'Level',
   'บอสเร็วสุด': 'Fastest boss',

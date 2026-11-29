@@ -4,7 +4,6 @@
 // this only asks and draws.
 import { noTranslate } from './i18n';
 import type { Game } from './Game';
-import { sheets } from './assets';
 import { COIN_ICON } from './icons';
 import { imgUrl } from './img';
 import { CLASSES } from '../shared/data/classes';
@@ -19,8 +18,6 @@ import {
 } from '../shared/leaderboard';
 import { describeAttach, hasAttach, type MailAttachItem } from '../shared/mail';
 
-/** Placeholder medals until the painted ones are in (art_templates/leaderboard/PROMPTS.md). */
-const MEDALS = ['🥇', '🥈', '🥉'];
 /** Quick tab clicks send only the last pick (the server answers a player only so often). */
 const ASK_GAP_MS = 300;
 
@@ -48,13 +45,8 @@ const bossFloor = (id: string): number => {
 const floors = (): number[] => [...new Set(lbBosses().map(bossFloor))].sort();
 const floorBosses = (floor: number): string[] => lbBosses().filter((id) => bossFloor(id) === floor);
 
-/** Category pictures: the game's own for now (art_templates/leaderboard/PROMPTS.md has the prompts for new ones). */
-const CATEGORY_ART = {
-  level: 'assets/sprites/ui/ico_skills.png',
-  boss: 'assets/sprites/icons/map_boss.png',
-  cards: 'assets/sprites/ui/ico_album.png',
-  gold: 'assets/sprites/paper/icons/coin.png',
-} as const;
+/** The pictures (art_templates/leaderboard/PROMPTS.md, cut by tools/cut_leaderboard.cjs): categories, medals, bosses. */
+const art = (name: string): string => `assets/sprites/ui/lb_${name}.png`;
 
 function picture(src: string): HTMLImageElement {
   const img = new Image();
@@ -64,19 +56,10 @@ function picture(src: string): HTMLImageElement {
   return img;
 }
 
-/** A boss's picture: the first frame (front view) of its sheet, fitted into a square canvas. */
-function bossPicture(id: string, size: number): HTMLCanvasElement {
-  const c = el('canvas', 'lb-boss-art');
-  c.width = c.height = size;
-  const sheet = sheets[id];
-  const image = sheet?.texture.image as (CanvasImageSource & { width: number; height: number }) | undefined;
-  const ctx = c.getContext('2d');
-  if (!sheet || !image || !ctx) return c;
-  const w = image.width / sheet.cols;
-  const h = image.height / sheet.rows;
-  const k = size / Math.max(w, h);
-  ctx.drawImage(image, 0, 0, w, h, (size - w * k) / 2, size - h * k, w * k, h * k);
-  return c;
+function bossPicture(id: string): HTMLImageElement {
+  const img = picture(art(`boss_${id}`));
+  img.className = 'lb-boss-art';
+  return img;
 }
 
 /** Gold on a slot: 5000 → "5k". */
@@ -212,26 +195,26 @@ export class LeaderboardUI {
   private renderSide(): void {
     this.side.replaceChildren();
     this.side.classList.toggle('hidden', this.atAltar);
-    const add = (label: string, art: string, on: boolean, pick: () => void): void => {
+    const add = (label: string, icon: string, on: boolean, pick: () => void): void => {
       const b = el('button', `lb-cat${on ? ' on' : ''}`);
-      b.append(picture(art), el('span', '', label));
+      b.append(picture(art(`cat_${icon}`)), el('span', '', label));
       b.onclick = () => {
         pick();
         this.show();
       };
       this.side.append(b);
     };
-    if (boardOn('level')) add('เลเวล', CATEGORY_ART.level, this.board === 'level', () => (this.board = 'level'));
+    if (boardOn('level')) add('เลเวล', 'level', this.board === 'level', () => (this.board = 'level'));
     if (boardOn('boss')) {
       for (const floor of floors()) {
-        add(`บอส ชั้น ${floor}`, CATEGORY_ART.boss, this.board === 'boss' && bossFloor(this.boss) === floor, () => {
+        add(`บอส ชั้น ${floor}`, floor === 1 ? 'boss1' : 'boss2', this.board === 'boss' && bossFloor(this.boss) === floor, () => {
           this.board = 'boss';
           if (bossFloor(this.boss) !== floor) this.boss = floorBosses(floor)[0];
         });
       }
     }
-    if (boardOn('cards')) add('สะสมการ์ด', CATEGORY_ART.cards, this.board === 'cards', () => (this.board = 'cards'));
-    if (boardOn('gold')) add('ทอง', CATEGORY_ART.gold, this.board === 'gold', () => (this.board = 'gold'));
+    if (boardOn('cards')) add('สะสมการ์ด', 'cards', this.board === 'cards', () => (this.board = 'cards'));
+    if (boardOn('gold')) add('ทอง', 'gold', this.board === 'gold', () => (this.board = 'gold'));
   }
 
   private render(): void {
@@ -242,13 +225,13 @@ export class LeaderboardUI {
     if (this.board === 'boss') {
       if (this.atAltar) {
         const one = el('div', 'lb-altar-boss');
-        one.append(bossPicture(this.boss, 96));
+        one.append(bossPicture(this.boss));
         this.filters.append(one);
       } else {
         const cards = el('div', 'lb-bosses');
         for (const id of floorBosses(bossFloor(this.boss))) {
           const b = el('button', `lb-boss${id === this.boss ? ' on' : ''}`);
-          b.append(bossPicture(id, 96), el('span', '', bossName(id)));
+          b.append(bossPicture(id), el('span', '', bossName(id)));
           b.onclick = () => {
             this.boss = id;
             this.show();
@@ -337,7 +320,13 @@ export class LeaderboardUI {
 
   private row(r: LbRow): HTMLElement {
     const row = el('div', `lb-entry${r.mine ? ' mine' : ''}${r.rank <= 3 ? ` top${r.rank}` : ''}`);
-    row.append(el('span', 'lb-rank', MEDALS[r.rank - 1] ?? String(r.rank)));
+    const rank = el('span', 'lb-rank', r.rank > 3 ? String(r.rank) : '');
+    if (r.rank <= 3) {
+      const medal = picture(art(`rank_${r.rank}`));
+      medal.alt = String(r.rank);
+      rank.append(medal);
+    }
+    row.append(rank);
     const who = el('div', 'lb-who');
     const names = el('span', 'lb-names', r.names.join(', '));
     noTranslate(names);

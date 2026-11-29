@@ -8,6 +8,7 @@ import { BOSS_KEY, BOSS_QUEST_KEY, STONE_COLOR, STONE_NAME } from '../shared/dat
 import { bossShortName, ROOM_KEYS_MAX, roomInviteText, type RoomAnswer, type RoomLobbyView } from '../shared/bossRoom';
 import { potionIcon, stoneIcon } from './icons';
 import { bossBoardOn } from './leaderboard';
+import { imgUrl } from './img';
 import { playSound } from './audio/sfx';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -173,8 +174,12 @@ export class RoomUI {
       this.body.append(q);
     }
     if (bossBoardOn()) {
-      const rank = el('button', '', '🏆 อันดับ');
+      const rank = el('button');
       rank.id = 'room-rank';
+      const cup = new Image();
+      cup.src = imgUrl('assets/sprites/ui/ico_rank.png');
+      cup.alt = '';
+      rank.append(cup, el('span', '', 'อันดับ'));
       rank.onclick = () => {
         this.toggle(false);
         this.g.leaderboard.openBoss(s.boss);

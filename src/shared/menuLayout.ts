@@ -62,14 +62,14 @@ export const MENU_PLACE_NAME: Record<MenuPlace, string> = { menu: 'หน้า�
 /** The painted badges in public/assets/sprites/ui/ico_<name>.png an admin may pick ('blank' = the empty one, for a glyph). */
 export const ICON_IMAGES = [
   'blank', 'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news',
-  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu',
+  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu', 'rank',
 ] as const;
 export type IconImage = (typeof ICON_IMAGES)[number];
 export const ICON_IMAGE_NAME: Record<IconImage, string> = {
   blank: 'พื้นเปล่า (ใส่อีโมจิ)', bag: 'กระเป๋า', map: 'แผนที่', friends: 'เพื่อน', daily: 'ปฏิทิน', cashshop: 'แคชช็อป', autoset: 'ตั้งค่า Auto',
   help: 'วิธีเล่น', settings: 'ฟันเฟือง', auto: 'AUTO', menu: 'เมนู',
   skills: 'สกิล', party: 'ปาร์ตี้', trade: 'เทรด', cosmetics: 'แต่งตัว', audio: 'เสียง', graphics: 'กราฟิก', news: 'ข่าว', album: 'อัลบั้มการ์ด',
-  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ',
+  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ', rank: 'อันดับ',
 };
 /** A button's picture: a painted badge, with an optional emoji / short glyph drawn on top. */
 export interface MenuIcon {
@@ -85,7 +85,7 @@ export const CODE_ICON: Readonly<Record<string, MenuIcon>> = {
   contact: { img: 'blank', glyph: '📞' },
   // Placeholders until the papercraft pictures exist (art_templates/papercraft_ui/CONTACT_ICONS.md).
   facebook: { img: 'blank', glyph: '📘' }, discord: { img: 'blank', glyph: '💬' },
-  rank: { img: 'blank', glyph: '🏆' },
+  rank: { img: 'rank' },
   fullscreen: { img: 'fullscreen' }, settings: { img: 'settings' }, auto: { img: 'auto' }, menu: { img: 'menu' },
 };
 /** The top row's own short name where it differs from the menu's (an admin's rename wins over it). */

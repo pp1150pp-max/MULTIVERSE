@@ -11,9 +11,9 @@
 #lb-win .lb-bosses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 6px 8px 0; }
 #lb-win .lb-boss { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 11px; line-height: 1.2; }
 #lb-win .lb-boss.on { border-color: var(--gold); color: var(--gold); background: rgba(90, 70, 24, 0.8); }
-#lb-win .lb-boss .lb-boss-art { width: 64px; height: 64px; }
+#lb-win .lb-boss .lb-boss-art { width: 64px; height: 64px; object-fit: contain; }
 #lb-win .lb-altar-boss { display: flex; justify-content: center; padding: 6px 0 0; }
-#lb-win .lb-altar-boss .lb-boss-art { width: 80px; height: 80px; }
+#lb-win .lb-altar-boss .lb-boss-art { width: 88px; height: 88px; object-fit: contain; }
 #lb-win .lb-row-btns { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 8px 0; }
 #lb-win .lb-row-btns button { font-size: 11px; padding: 3px 9px; }
 #lb-win .lb-row-btns button.on { border-color: var(--gold); color: var(--gold); }
@@ -38,6 +38,7 @@
 #lb-win .lb-entry.top3 { border-color: #d89a5a; }
 #lb-win .lb-entry.mine { background: rgba(90, 70, 24, 0.8); }
 #lb-win .lb-rank { min-width: 30px; text-align: center; font-size: 14px; }
+#lb-win .lb-rank img { display: block; width: 28px; height: 28px; margin: -4px auto; object-fit: contain; }
 #lb-win .lb-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 #lb-win .lb-names { overflow-wrap: anywhere; }
 #lb-win .lb-cls { color: var(--ink-dim); font-size: 10px; }

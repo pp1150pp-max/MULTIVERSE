@@ -1,8 +1,8 @@
 # อันดับ: prompt ภาพของหน้าต่างอันดับ (ChatGPT)
 
-เจ้าของเลือกเมื่อ 2026-11-29: เจนเองใน GPT · ระหว่างที่ยังไม่มีภาพ เกมใช้รูปชั่วคราว (ปุ่มเมนู 🏆 · อันดับ 1–3 🥇🥈🥉 · หมวดซ้ายใช้ไอคอนเดิมของเกม · รูปบอสใช้เฟรมแรกของภาพบอสในเกม)
+เจ้าของเลือกเมื่อ 2026-11-29: เจนเองใน GPT · **เจนครบและใส่เข้าเกมแล้ว** (2026-11-29)
 
-มี 3 แผ่น เจนทีละแผ่นในแชทเดียวกัน · เซฟไฟล์ดิบไว้ที่ `art_templates/leaderboard/raw/` แล้วบอก Claude ให้ตัดและใส่เข้าเกม
+มี 3 แผ่น เจนทีละแผ่นในแชทเดียวกัน · ไฟล์ดิบอยู่ที่ `art_templates/leaderboard/raw/` · เจนใหม่แล้วเซฟทับ จากนั้นรัน `node tools/cut_leaderboard.cjs`
 
 ## แผ่น 1 → `rank_icons.png` (ถ้วยกับเหรียญ)
 
@@ -49,8 +49,8 @@ Every face must stay recognisable when shrunk to 64 pixels. Background ONE perfe
 
 ลำดับช่อง: `forest_bear` `bog_witch` `yeti` `volcano_heart` / `cannon_crab` `pegleg_captain` `ghost_captain` `kraken`
 
-## ตอนใส่เข้าเกม (Claude)
+## ไฟล์ที่ได้ (`tools/cut_leaderboard.cjs`)
 
-- แผ่น 1: ตัดเป็น `public/assets/sprites/paper/ui/ico_rank.png` (96 px) และ `rank_1..3.png` (64 px) ใต้ `public/assets/sprites/ui/` · `src/shared/menuLayout.ts` เพิ่ม `rank` ใน `ICON_IMAGES` / `ICON_IMAGE_NAME` แล้วเปลี่ยน `CODE_ICON.rank` เป็น `{ img: 'rank' }` · `src/client/img.ts` เพิ่ม `ico_rank` ใน `PAPER_UI` · `src/client/leaderboard.ts` แทน `MEDALS` ด้วยภาพ
-- แผ่น 2: ตัดเป็น `public/assets/sprites/ui/lb_cat_*.png` (96 px) แล้วเปลี่ยน `CATEGORY_ART` ใน `src/client/leaderboard.ts` (ไอคอนบอสแยกชั้นละภาพ)
-- แผ่น 3: ตัดเป็น `public/assets/sprites/ui/lb_boss_<id>.png` (128 px) แล้วให้ `bossPicture` ใช้ภาพนี้แทนเฟรมจากภาพบอส
+- แผ่น 1: `public/assets/sprites/paper/ui/ico_rank.png` (ปุ่มเมนูและปุ่มที่แท่นบอส, ภาพชื่อ `rank` ในจัดเมนูเกม) · `ui/lb_rank_1..3.png`
+- แผ่น 2: `ui/lb_cat_level|boss1|boss2|cards|gold.png`
+- แผ่น 3: `ui/lb_boss_<id>.png`
