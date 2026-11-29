@@ -148,3 +148,17 @@ body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: max(60px, min(34vh
   body.touch-fit #fullmap .fullmap-foot { grid-column: -2; grid-row: 4; flex-wrap: wrap; }
   body.touch-ui.touch-fit #fullmap-hint { display: none; }
 }
+/* Other windows on a short screen (owner 2026-11-29 "check the other mobile UI"): measured at 700×400 they ran
+   off the top/bottom with their ✕ out of reach. Menu tiles go 6 across and smaller; help scrolls inside the screen;
+   party / friends / mail start near the top (their home spot was under the HUD bars, too low here). */
+@media (max-height: 560px) {
+  body.touch-fit #sys-menu:not(.sys-settings) { width: min(560px, 96vw); padding: 10px 12px; }
+  body.touch-fit #sys-menu:not(.sys-settings) > .panel-head { margin-bottom: 6px; }
+  body.touch-fit #sys-menu .sys-view.sys-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  body.touch-fit #sys-menu .sys-tile { padding: 4px 2px; font-size: 11px; gap: 2px; }
+  body.touch-fit #sys-menu .sys-ico { width: 36px; height: 36px; font-size: 36px; }
+  body.touch-fit #help { max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px; }
+  body.touch-fit #party-win, body.touch-fit #friends-win, body.touch-fit #mail-win {
+    top: calc(8px + var(--win-step, 0px)); max-height: calc(100vh - 16px - var(--win-step, 0px));
+  }
+}
