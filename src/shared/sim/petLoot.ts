@@ -144,11 +144,11 @@ export function tickPetLoot(sim: Sim, dt: number): void {
       w.x = p.x;
       w.z = p.z;
     } else {
-      // Too far away: straight back beside the player, no try lost.
-      const anchor = p.autoOn ? p.autoAnchor : null;
-      const far = anchor
-        ? Math.hypot(w.x - anchor.x, w.z - anchor.z) > autoRadius(p) + pc.leash
-        : Math.hypot(w.x - p.x, w.z - p.z) > pc.leash;
+      // Too far away: straight back beside the player, no try lost. Measured like the pick (petCheck), so a drop it may
+      // pick is never past it (no walk-out-and-back loop): with Auto from the Auto circle, by hand at least past handRadius.
+      const far = p.autoOn
+        ? Math.hypot(w.x - (p.autoAnchor ?? p).x, w.z - (p.autoAnchor ?? p).z) > autoRadius(p) + pc.leash
+        : Math.hypot(w.x - p.x, w.z - p.z) > Math.max(pc.leash, pc.handRadius + 1);
       if (far) {
         goHome(w, p);
         sim.fx('petHome', p.x, p.z, p.id);
@@ -156,6 +156,13 @@ export function tickPetLoot(sim: Sim, dt: number): void {
       }
     }
     const step = pc.speed * dt;
+    if (w.state !== 'home' && w.state !== 'back' && !petCheck(sim, p)) {
+      // Looting switched off meanwhile (the player's Auto looting, an /admin switch): just walk back, no try lost.
+      w.state = 'back';
+      w.lootId = 0;
+      w.goal = null;
+      w.tripT = 0;
+    }
     if (w.state === 'go') {
       const l = sim.loots.find((o) => o.id === w.lootId);
       if (!l || l.dead) {
@@ -191,7 +198,12 @@ export function tickPetLoot(sim: Sim, dt: number): void {
     }
     if (w.state === 'back') {
       w.tripT += dt;
-      if (stepTo(sim, w, p.x, p.z, step) <= PET_HOME || w.tripT > PET_BACK_MAX) goHome(w, p);
+      if (stepTo(sim, w, p.x, p.z, step) <= PET_HOME) goHome(w, p);
+      else if (w.tripT > PET_BACK_MAX) {
+        // Stuck behind something on the way back: home at once (the browser's pet jumps there too).
+        goHome(w, p);
+        sim.fx('petHome', p.x, p.z, p.id);
+      }
     }
     if (p.petLootCd > 0) continue;
     // Rested (or at home, or on the way back): the next drop nearest to the pet, else back to the player.

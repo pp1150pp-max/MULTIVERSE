@@ -180,6 +180,22 @@ ok(sim.drainEvents().some((e) => e.t === 'fx' && e.name === 'petHome'), 'leash: 
 p.x = px;
 tick();
 ok(away.dead, 'leash: player back: the drop is fetched');
+// /admin leash below the hand radius: never a walk-out-and-back loop (the leash is at least handRadius + 1)
+setPet0({ leash: 5 });
+clear();
+const edge = drop(5.5, p.id);
+sim.drainEvents();
+tick(5);
+ok(edge.dead && !sim.drainEvents().some((e) => e.t === 'fx' && e.name === 'petHome'), 'leash 5 < hand radius 6: a drop 5.5 m away is still fetched, no teleport');
+applyBalance({});
+// looting switched off on the way: back home, no failed try
+clear();
+const midway = drop(5, p.id);
+tick(0.3);
+setPet0({ hand: false });
+tick(2);
+ok(!midway.dead && !p.pet.fails.has(midway.id) && p.pet.state !== 'go', 'switched off on the way: the pet comes back, no failed try');
+applyBalance({});
 
 // ---- Auto on: the whole Auto circle around its anchor, Auto's rules
 p.autoOn = true;
