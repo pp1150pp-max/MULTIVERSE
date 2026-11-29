@@ -35,9 +35,24 @@ export const MARKET_HISTORY_DAYS = 30;
 export const MARKET_THROTTLE_MSG = 'ค้นหาเร็วเกินไป รอสักครู่';
 
 export const listingFee = (price: number): number => Math.floor((price * MARKET_FEE_PCT) / 100);
-export const saleTax = (price: number): number => Math.floor((price * MARKET_TAX_PCT) / 100);
+/**
+ * Taken from each sale: 5% rounded down. `perPiece` = a sale from a per-piece listing: at least 1 G unless the sale
+ * was 1 G (owner 2026-11-29: buying a few at a time must not dodge the tax).
+ */
+export const saleTax = (price: number, perPiece = false): number => {
+  const t = Math.floor((price * MARKET_TAX_PCT) / 100);
+  return perPiece && price > 1 ? Math.max(1, t) : t;
+};
 /** What the seller collects when it sells. */
-export const sellerGets = (price: number): number => price - saleTax(price);
+export const sellerGets = (price: number, perPiece = false): number => price - saleTax(price, perPiece);
+/** What the seller collects for a sale already made: its price less the tax stored with it (none stored: today's rule). */
+export const soldGets = (r: { price: number; tax?: number | null }): number => r.price - (r.tax ?? saleTax(r.price));
+
+/**
+ * The unit price of a per-piece listing from a total for `count` pieces (owner 2026-11-29): rounded down, at least
+ * 1 G. The real total is then unit × count, which the sell window shows before listing.
+ */
+export const unitFromTotal = (total: number, count: number): number => Math.max(1, Math.floor(total / Math.max(1, count)));
 
 /** What a listing is, for the category filter: a gear kind, blacksmith stones, boss keys (Artifacts), consumables, cosmetics or cards. */
 export type MarketKind = SlotId | 'stone' | 'artifact' | 'consumable' | 'cosmetic' | 'card';
@@ -118,6 +133,11 @@ export interface MarketRow {
   tax?: number;
   /** Listed by this account. */
   mine?: boolean;
+  /**
+   * Per-piece listings only (owner 2026-11-29): gold per unit. A buyer may take any number up to what is left, and
+   * `price` is unit × what is left. Omitted = a whole lot (gear, or a stack that sells only all at once).
+   */
+  unit?: number;
 }
 
 export interface MarketPage { rows: MarketRow[]; total: number; page: number }
@@ -135,10 +155,15 @@ export type MarketCall =
   | { a: 'mktMine' }
   /** Price hints for the bag slot `i` (the server looks at what is really there). */
   | { a: 'mktPrice'; i: number }
-  /** `n` = list only that many stones of a stack (omitted = the whole slot); the rest stays in the bag. */
-  | { a: 'mktList'; i: number; price: number; n?: number }
+  /**
+   * `n` = list only that many stones of a stack (omitted = the whole slot); the rest stays in the bag.
+   * `price` = the total for the lot, sold all at once; or `unit` instead = sold per piece at that much each
+   * (stacks of 2+ only; the server works out the total).
+   */
+  | { a: 'mktList'; i: number; price?: number; unit?: number; n?: number }
   | { a: 'mktCancel'; id: number }
-  | { a: 'mktBuy'; id: number; price: number }
+  /** Buys everything left at `price` (the total the buyer saw); or, on a per-piece listing, `n` pieces at `unit` each (as seen). */
+  | { a: 'mktBuy'; id: number; price?: number; unit?: number; n?: number }
   /** id -1 = collect everything that fits. */
   | { a: 'mktClaim'; id: number };
 
