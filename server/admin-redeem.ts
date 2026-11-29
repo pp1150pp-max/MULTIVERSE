@@ -119,10 +119,12 @@ export async function redeemAdminApi(
   if (path === '/api/admin/redeem/edit') {
     const t = target(body);
     const rows = rowsOf(db, t);
-    const s = checkRedeemSettings(body.settings);
-    if (typeof s === 'string') throw new HttpError(400, s);
+    const checked = checkRedeemSettings(body.settings);
+    if (typeof checked === 'string') throw new HttpError(400, checked);
+    // A random code (one of a batch, or the whole batch) stays one person each.
+    const s: RedeemSettings = rows[0].batch ? { ...checked, maxUses: 1 } : checked;
     let code: string | undefined;
-    if ('id' in t && body.code !== undefined) {
+    if ('id' in t && !rows[0].batch && body.code !== undefined) {
       const c = normCode(body.code);
       if (!c) throw new HttpError(400, CODE_RULE_TEXT);
       if (c !== rows[0].code) {

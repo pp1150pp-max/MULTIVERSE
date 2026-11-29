@@ -277,6 +277,8 @@ async function run(): Promise<void> {
   ok(!r.ok && r.msg.includes('ครบจำนวน'), `someone else, same code: refused (${r.msg})`);
   r = await D.use(k2);
   ok(r.ok, `D uses another one (${r.msg})`);
+  ok((await api('POST', '/admin/redeem/edit', { batch: bt.data.batch, settings: { ...base, maxUses: 50, reward: { crystals: 3, gold: 0, items: [] } } }, ownerTok)).status === 200, 'owner edits the batch');
+  ok((db.prepare('SELECT MAX(max_uses) AS m FROM redeem_codes WHERE batch = ?').get(bt.data.batch) as { m: number }).m === 1, 'batch edit keeps one use per code');
   const ub = await api('GET', `/admin/redeem/uses?batch=${bt.data.batch}`, undefined, gmTok);
   ok(ub.status === 200 && ub.data.length === 2, 'a GM sees who used the batch');
 
