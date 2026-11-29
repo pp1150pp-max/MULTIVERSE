@@ -1,6 +1,6 @@
 // Contact channels (src/shared/contact.ts, owner 2026-11-29): the row under the Login box and the in-game menu's "ติดต่อเรา"
 // page. The list comes from GET /api/contact (set on /admin → Server → ช่องทางติดต่อ); every link opens in a new tab.
-import { CONTACT_API, contactUrlOk, type ContactView } from '../shared/contact';
+import { CONTACT_API, contactKind, contactUrlOk, type ContactKind, type ContactView } from '../shared/contact';
 
 type Link = ContactView['links'][number];
 
@@ -8,6 +8,9 @@ let asked: Promise<Link[]> | null = null;
 /** The menu's "ติดต่อเรา" button shows only once the server said there is at least one link. */
 let haveLinks = false;
 export const contactButtonOn = (): boolean => haveLinks;
+/** The Facebook / Discord top-row buttons: the first link that is on for each (none = the button hides). */
+const byKind = new Map<ContactKind, string>();
+export const contactUrlOf = (k: ContactKind): string | undefined => byKind.get(k);
 
 /** The links that are on (asked once per page; nothing when the server can't be reached). */
 export function contactLinks(): Promise<Link[]> {
@@ -17,6 +20,10 @@ export function contactLinks(): Promise<Link[]> {
     .catch(() => [] as Link[])
     .then((links) => {
       haveLinks = links.length > 0;
+      for (const l of links) {
+        const k = contactKind(l.url);
+        if (k && !byKind.has(k)) byKind.set(k, l.url);
+      }
       return links;
     });
   return asked;

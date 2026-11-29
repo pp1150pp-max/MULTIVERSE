@@ -45,6 +45,9 @@ export const MENU_ENTRIES: readonly MenuEntryDef[] = [
   { id: 'mail', label: 'จดหมาย' },
   { id: 'report', label: 'แจ้งปัญหา' },
   { id: 'contact', label: 'ติดต่อเรา' },
+  // Open the Facebook / Discord link from /admin → Server → ช่องทางติดต่อ straight away (hidden while there is none).
+  { id: 'facebook', label: 'Facebook' },
+  { id: 'discord', label: 'Discord' },
   { id: 'fullscreen', label: 'เต็มจอ', only: 'menu', why: 'ใช้เฉพาะจอสัมผัส (ซ่อนเองเมื่อใช้เมาส์) จึงอยู่ได้แค่ในหน้าต่างเมนู' },
   { id: 'auto', label: 'AUTO เปิด/ปิด', only: 'top', why: 'ปุ่มสลับ Auto โชว์สถานะ ON/OFF จึงอยู่ได้แค่แถวมุมขวาบน', pinned: true },
   { id: 'menu', label: 'เมนู', only: 'top', why: 'ปุ่มเปิดหน้าต่างเมนู ต้องมีเสมอ (ท้ายแถวมุมขวาบน)', pinned: true, last: true },
@@ -79,6 +82,8 @@ export const CODE_ICON: Readonly<Record<string, MenuIcon>> = {
   cashshop: { img: 'cashshop' }, autoset: { img: 'autoset' }, audio: { img: 'audio' }, graphics: { img: 'graphics' },
   help: { img: 'help' }, news: { img: 'news' }, album: { img: 'album' }, mail: { img: 'mail' }, report: { img: 'report' },
   contact: { img: 'blank', glyph: '📞' },
+  // Placeholders until the papercraft pictures exist (art_templates/papercraft_ui/CONTACT_ICONS.md).
+  facebook: { img: 'blank', glyph: '📘' }, discord: { img: 'blank', glyph: '💬' },
   fullscreen: { img: 'fullscreen' }, settings: { img: 'settings' }, auto: { img: 'auto' }, menu: { img: 'menu' },
 };
 /** The top row's own short name where it differs from the menu's (an admin's rename wins over it). */
@@ -93,7 +98,7 @@ export const NO_RENAME = new Set(['auto']);
  */
 export const SHORTCUT_ACTS = [
   'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'album',
-  'mail', 'report', 'contact', 'fullscreen', 'settings', 'keybinds', 'channels', 'hudstyle',
+  'mail', 'report', 'contact', 'facebook', 'discord', 'fullscreen', 'settings', 'keybinds', 'channels', 'hudstyle',
 ] as const;
 export type ShortcutAct = (typeof SHORTCUT_ACTS)[number];
 const ACT_EXTRA_NAME: Record<string, string> = { keybinds: 'ตั้งค่าปุ่มลัดคีย์บอร์ด', channels: 'เลือกแชนแนล (เฉพาะแมพฟาร์ม)', hudstyle: 'สลับ HP/MP ลูกแก้ว/แถบ' };
@@ -138,7 +143,7 @@ export type MenuLayoutTuning = Partial<MenuLayoutConfig>;
 export function codeMenuLayout(): MenuLayoutConfig {
   return {
     menu: ['bag', 'skills', 'party', 'friends', 'trade', 'daily', 'dquests', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news', 'contact', 'mail', 'fullscreen', 'settings'],
-    top: ['auto', 'bag', 'skills', 'party', 'friends', 'report', 'daily', 'cashshop', 'map', 'album', 'menu'],
+    top: ['auto', 'bag', 'skills', 'party', 'friends', 'report', 'daily', 'cashshop', 'map', 'album', 'facebook', 'discord', 'menu'],
     names: {},
     custom: [],
   };
@@ -169,7 +174,7 @@ export function buttonAct(cfg: MenuLayoutConfig, id: string): string {
  */
 const ADDED_LATER = ['news', 'dquests', 'contact'];
 /** Like ADDED_LATER, but put in the top row (just before เมนู): the card album (owner 2026-11-25: "in the top row"). */
-const ADDED_LATER_TOP = ['album'];
+const ADDED_LATER_TOP = ['album', 'facebook', 'discord'];
 
 export function mergeMenuLayout(t: MenuLayoutTuning | undefined): MenuLayoutConfig {
   const c = codeMenuLayout();

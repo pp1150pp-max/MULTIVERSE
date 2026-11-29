@@ -16,7 +16,7 @@ import { toggleKeybindPanel } from './legacy/keybindWindow';
 import { setRow, setSelect, setSwitch } from './settingsUi';
 import { currentBalance } from '../shared/balance';
 import { newsButtonOn } from './news';
-import { contactAnchor, contactButtonOn, contactLinks } from './contact';
+import { contactAnchor, contactButtonOn, contactLinks, contactUrlOf } from './contact';
 import { albumOn } from '../shared/cardAlbum';
 import { hasChannels } from '../shared/channels';
 import { buttonAct, buttonIcon, buttonLabel, codeMenuLayout, freeBtnDomId, menuEntry, type MenuIcon, type MenuLayoutConfig } from '../shared/menuLayout';
@@ -82,7 +82,7 @@ const SET_TITLE: Record<SetTab, string> = { general: 'ตั้งค่าท�
 export function menuButtonsHtml(lay: MenuLayoutConfig, guest: boolean): { top: string; free: string; tiles: string } {
   // No เต็มจอ where the browser can't do it (iPhone Safari); none of mail / report / trade / friends / daily for a guest.
   // Checked on what the button does, so an admin's shortcut to the same thing follows the same rules.
-  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn())
+  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn()) && !((a === 'facebook' || a === 'discord') && !contactUrlOf(a))
     && !(a === 'cosmetics' && !currentBalance().wardrobeMenu)
     && !(a === 'dquests' && !currentBalance().dailyQuests.on)
     && !(a === 'keybinds' && !currentBalance().fxLayer.keyRebind);
@@ -499,6 +499,13 @@ export class SystemMenu {
         return this.g.channels.toggle(true);
       case 'back':
         return this.showView('main');
+      case 'facebook':
+      case 'discord': {
+        // Straight to the link in a new tab (the game stays open).
+        const url = contactUrlOf(act);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
       case 'contact':
         // Its own page inside this window (a shortcut / top-row button opens the window on it).
         if (!this.open) this.toggle(true);

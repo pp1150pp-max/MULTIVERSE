@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finish, ok } from './check';
-import { CONTACT_MAX, cleanContacts, contactUrlOk, defaultContacts, readContacts } from '../src/shared/contact';
+import { CONTACT_MAX, cleanContacts, contactKind, contactUrlOk, defaultContacts, readContacts } from '../src/shared/contact';
 import { codeMenuLayout, mergeMenuLayout } from '../src/shared/menuLayout';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -42,6 +42,11 @@ ok('error' in cleanContacts(Array.from({ length: CONTACT_MAX + 1 }, () => row)),
 ok('error' in cleanContacts('x'), 'not a list refused');
 ok('links' in cleanContacts([]), 'an empty list is allowed (hides the links)');
 ok(readContacts(null).length === 2 && readContacts('{bad').length === 2, 'no row / unreadable row → the code list');
+
+ok(contactKind(FB) === 'facebook' && contactKind('https://fb.me/x') === 'facebook', 'Facebook links found by host');
+ok(contactKind(DC) === 'discord' && contactKind('https://discord.com/invite/x') === 'discord', 'Discord links found by host');
+ok(contactKind('https://line.me/x') === null && contactKind('https://notfacebook.com/x') === null && contactKind('bad') === null, 'other hosts / look-alikes / bad links: no button');
+ok(['facebook', 'discord'].every((id) => codeMenuLayout().top.includes(id)), 'Facebook + Discord in the code top row');
 
 // ---- menu button: in the code layout, and added to a layout an owner saved before it existed
 ok(codeMenuLayout().menu.includes('contact'), 'ติดต่อเรา is in the code menu window');

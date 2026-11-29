@@ -94,4 +94,19 @@ export function contactView(links: ContactLink[]): ContactView {
   return { links: links.filter((l) => l.on).map(({ label, icon, url }) => ({ label, icon, url })) };
 }
 
+/** Which top-row button opens this link (by its host), if any. */
+export type ContactKind = 'facebook' | 'discord';
+export function contactKind(url: string): ContactKind | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const is = (d: string) => host === d || host.endsWith(`.${d}`);
+  if (is('facebook.com') || is('fb.com') || is('fb.me')) return 'facebook';
+  if (is('discord.gg') || is('discord.com') || is('discordapp.com')) return 'discord';
+  return null;
+}
+
 export const sameContacts = (a: ContactLink[], b: ContactLink[]): boolean => JSON.stringify(a) === JSON.stringify(b);
