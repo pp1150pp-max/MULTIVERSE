@@ -43,6 +43,8 @@ import { currentCardTuning, type CardTuning } from '../src/shared/cardTuning';
 import { banMessage } from '../src/shared/api';
 import { Market, type MarketNote } from './market';
 import { Daily } from './daily';
+import type { QuestKind } from '../src/shared/dailyQuests';
+import { DailyQuests } from './dailyQuests';
 import { DAILY_GUEST_MSG, thaiDate } from '../src/shared/daily';
 import { GUEST_MAIL_MSG, Mail } from './mail';
 import type { MailCall } from '../src/shared/mail';
@@ -73,6 +75,10 @@ import { orbItemsRegistered } from '../src/shared/orbItems';
 
 /** How often the world looks for the Thai calendar day turning over. */
 const DAILY_CHECK_MS = 30_000;
+/** How often Auto time is counted for the daily quests and changed quest windows are sent. */
+const QUEST_TICK_MS = 1000;
+/** How often changed quest counts are written (also on leaving and with every autosave). */
+const QUEST_FLUSH_MS = 10_000;
 const AUTOSAVE_MS = 30_000;
 const GUEST_STASH_MSG = 'Guest ใช้คลังเก็บของไม่ได้ — สมัครสมาชิกเพื่อใช้คลัง (ตัวละครนี้จะย้ายไปอยู่ในบัญชีใหม่)';
 const JOIN_TIMEOUT_MS = 10_000;
@@ -161,6 +167,8 @@ interface Session {
   lastStash: string;
   /** The tutorial state the last snapshot sent (JSON). */
   lastTut: string;
+  /** The quests last sent (JSON); null until the browser is ready for them. */
+  questSig: string | null;
   /** The card album the last snapshot sent (ids joined). */
   lastAlbum: string;
   /** The away summary's gear list the last snapshot sent ("<run id>:<gearN>", see PrivateSnap.ag). */
@@ -418,6 +426,10 @@ export class GameWorld {
   private readonly market: Market;
   readonly mail: Mail;
   readonly daily: Daily;
+  /** Daily and weekly quests, per account (server/dailyQuests.ts). */
+  private readonly quests: DailyQuests;
+  private questAt = Date.now();
+  private questFlushAt = Date.now();
   /** The cash shop (server/cashShop.ts). */
   readonly cash: CashShop;
   /** Top-up by PromptPay (server/topup.ts). */
@@ -480,6 +492,8 @@ export class GameWorld {
     this.market = new Market(db);
     this.mail = new Mail(db);
     this.daily = new Daily(db);
+    this.quests = new DailyQuests(db);
+    setInterval(() => this.questTick(), QUEST_TICK_MS);
     this.cash = new CashShop(db);
     this.topup = new Topup(db);
     setInterval(() => this.dailyRollover(), DAILY_CHECK_MS);
@@ -856,7 +870,7 @@ export class GameWorld {
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
-      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastTopupAt: -Infinity, saveDue: null,
+      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastTopupAt: -Infinity, saveDue: null,
       ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
@@ -897,7 +911,7 @@ export class GameWorld {
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
     if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'news', v: this.newsView() }), MARKET_JOIN_NOTE_MS);
-    if (!acc.guest && !pv) setTimeout(() => this.sessions.has(s) && (this.marketOnJoin(s), this.dailyCheck(s), this.mailNote(s, true), refunded && this.send(s.ws, { t: 'chat', name: '', text: `ได้รับคริสตัลมิติคืนจากช่วง Close Beta ${refunded.toLocaleString('en-US')} (รวมโบนัส)` })), MARKET_JOIN_NOTE_MS);
+    if (!acc.guest && !pv) setTimeout(() => this.sessions.has(s) && (this.marketOnJoin(s), this.dailyCheck(s), this.questJoin(s), this.mailNote(s, true), refunded && this.send(s.ws, { t: 'chat', name: '', text: `ได้รับคริสตัลมิติคืนจากช่วง Close Beta ${refunded.toLocaleString('en-US')} (รวมโบนัส)` })), MARKET_JOIN_NOTE_MS);
     const extra = [rejoin && `reconnected: ${rejoin}`, back && 'back at the same spot', s.auto && 'Auto on'].filter(Boolean).join(' · ');
     console.log(`[world] ${acc.username} joined as ${player.name}${acc.guest ? ' (guest)' : ''} from ${ip}${edge === 'direct' ? ' direct (past Cloudflare)' : edge ? ` via Cloudflare ${edge}` : ''}${s.deflate ? '' : ' (no compression)'}${extra ? ` — ${extra}` : ''} (${this.onlineText()})`);
     return s;
@@ -1046,6 +1060,7 @@ export class GameWorld {
       this.stashes.delete(s.accountId);
       this.tuts.delete(s.accountId);
       this.albums.delete(s.accountId);
+      this.quests.forget(s.accountId);
     }
     // Offline now (or shown as another character of the account).
     if (!s.guest) this.friendsMoved(s.accountId);
@@ -2247,6 +2262,89 @@ export class GameWorld {
     }
   }
 
+  /** Whose quests count: a real account in the game (not a guest, not a map preview). */
+  private questSession(s: Session): boolean {
+    return !s.guest && !s.preview;
+  }
+
+  /** From now on this browser gets its account's quests (the game screen is up). */
+  private questJoin(s: Session): void {
+    if (!this.questSession(s)) return;
+    s.questSig = '';
+    try {
+      this.questSend(s.accountId);
+    } catch (e) {
+      console.error('[quests] sending failed', e);
+    }
+  }
+
+  /** Counts something for the account and tells its characters what that finished (rewards are in the mailbox). */
+  private questCount(accountId: number, kind: QuestKind, n = 1): void {
+    try {
+      this.questPaid(accountId, this.quests.count(accountId, kind, n));
+    } catch (e) {
+      console.error('[quests] counting failed', e);
+    }
+  }
+
+  private questPaid(accountId: number, notes: string[]): void {
+    if (!notes.length) return;
+    for (const s of this.sessions) {
+      if (s.accountId !== accountId || !this.questSession(s)) continue;
+      for (const n of notes) this.send(s.ws, { t: 'chat', name: '', text: `${n} — รางวัลส่งเข้ากล่องจดหมายแล้ว` });
+      this.mailNote(s);
+    }
+  }
+
+  /** Sends the account's quests to its characters whose copy is out of date. */
+  private questSend(accountId: number): void {
+    const view = this.quests.view(accountId);
+    // The time left runs by itself in the browser: it alone is no reason to send again.
+    const sig = JSON.stringify(view, (k, v) => (k === 'left' ? undefined : v));
+    for (const s of this.sessions) {
+      if (s.accountId !== accountId || s.questSig === null || s.questSig === sig) continue;
+      s.questSig = sig;
+      this.send(s.ws, { t: 'dquests', view });
+    }
+  }
+
+  /**
+   * Once a second: a second of Auto for each account farming with it while connected (once however many of its
+   * characters do; not while away after a drop), payments the owner's changes made due, the day turning, and
+   * fresh windows for the browsers.
+   */
+  private questTick(): void {
+    const now = Date.now();
+    // Real time since the last run, so a late timer counts fully (but never a long stall).
+    const secs = Math.min(5, (now - this.questAt) / 1000);
+    this.questAt = now;
+    const online = new Set<number>();
+    const auto = new Set<number>();
+    for (const s of this.sessions) {
+      if (!this.questSession(s)) continue;
+      online.add(s.accountId);
+      if (s.auto && s.awayAt === null && s.player.alive) auto.add(s.accountId);
+    }
+    for (const id of auto) this.questCount(id, 'auto', secs);
+    for (const id of online) {
+      try {
+        this.questPaid(id, this.quests.settle(id));
+        this.questSend(id);
+      } catch (e) {
+        console.error('[quests] update failed', e);
+      }
+    }
+    if (now - this.questFlushAt >= QUEST_FLUSH_MS) {
+      this.questFlushAt = now;
+      try {
+        this.db.transaction(() => this.quests.flush());
+      } catch (e) {
+        // Nothing lost: the counts stay in memory and are written again with their next change.
+        console.error('[quests] saving failed', e);
+      }
+    }
+  }
+
   /**
    * Hands a tutorial step in (src/shared/tutorial.ts): Sim marks it done, then its reward is mailed to this
    * character (bound items) in the same transaction as the save, so it is given exactly once. Guests have
@@ -2428,10 +2526,23 @@ export class GameWorld {
       const t0 = performance.now();
       sim.step(dt, this.intentOf);
       simMs += performance.now() - t0;
+      // A kill counts once per account, even with two of its characters hitting the monster.
+      const counted = new Set<string>();
       for (const ev of sim.drainEvents()) {
         if (ev.t === 'save') {
           const s = this.sessionById(sim, ev.to);
           if (s) s.saveDue ??= now + 2000;
+          continue;
+        }
+        if (ev.t === 'quest') {
+          const s = this.sessionById(sim, ev.to);
+          if (!s || !this.questSession(s)) continue;
+          if (ev.of !== undefined) {
+            const key = `${s.accountId}:${ev.kind}:${ev.of}`;
+            if (counted.has(key)) continue;
+            counted.add(key);
+          }
+          this.questCount(s.accountId, ev.kind);
           continue;
         }
         if (ev.t === 'cardMail') {
@@ -3291,6 +3402,7 @@ export class GameWorld {
     try {
       this.db.transaction(() => {
         for (const s of this.sessions) this.save(s);
+        this.quests.flush();
       });
     } catch (e) {
       // The commit itself failed: nothing was written; the next autosave (or a logout) tries again.

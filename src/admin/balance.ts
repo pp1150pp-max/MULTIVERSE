@@ -4,6 +4,7 @@
 // sends the whole draft, the server checks it, stores only what differs from the code, logs the change
 // and applies it to everyone online at once.
 import { foldable } from './ui';
+import { dailyQuestCard } from './dailyQuests';
 import { CIRCLE_FALLBACKS, FX_LAYER_NAME, FX_LAYER_RANGE, QUARKS_SKILLS, quarksKey, SKILL_FX_RANGE, type FxLayerNum, type QuarksSkill, type SkillFxTune } from '../shared/fxLayerTuning';
 import { circleDesign, drawInner, drawOuter } from '../client/circleDesigns';
 import { skillExtras } from '../client/skillExtras';
@@ -1843,6 +1844,9 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- daily and weekly quests (./dailyQuests.ts)
+  const questCard = dailyQuestCard(() => draft.dailyQuests, code.dailyQuests, numBox, () => updateSummary());
+
   // ---------------------------------------------------------- NPC talk window (src/shared/npcTalk.ts)
   const talkCard = h('div', { class: 'card' });
   const drawTalk = (): void => {
@@ -1953,6 +1957,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawPet();
     drawPerf();
     drawTut();
+    questCard.draw();
     drawTalk();
     drawFx();
     drawCircles();
@@ -2005,7 +2010,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         void save({ tuning: c.tuning, part: 'rest' }, `ใช้ค่าใหม่กับทั้งเซิร์ฟทันทีไหม?\n\n${changes.slice(0, 1200)}`);
       } }, '💾 บันทึกทั้งเซิร์ฟ'),
       h('button', { onclick: () => { draft = mergeBalance(saved); redraw(); fold.clearDirty(); msg.textContent = ''; } }, 'ยกเลิกที่ยังไม่บันทึก'),
-      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณมอน ห้องบอส เมืองกลาง ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
+      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณมอน ห้องบอส เมืองกลาง ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ เควสรายวัน หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
     ),
     msg,
   );
@@ -2017,7 +2022,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     { name: 'ไอเทม-ตีบวก', cards: [affixCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
-    { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, tutCard, talkCard, langCard] },
+    { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
   ];
   const ALL = 'ทั้งหมด';
   const CAT_KEY = 'adminBalanceCat';

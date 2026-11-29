@@ -55,6 +55,7 @@ import { MailUI } from './mail';
 import { ReportUI } from './report';
 import { MegaphoneUI } from './megaphone';
 import { DailyUI } from './daily';
+import { DailyQuestsUI } from './dailyQuests';
 import { AlbumUI } from './cardAlbum';
 import { NewsUI } from './news';
 import { SkillWindow } from './skillWindow';
@@ -134,6 +135,7 @@ export class Game {
   readonly report: ReportUI;
   readonly megaphone: MegaphoneUI;
   readonly daily: DailyUI;
+  readonly dailyQuests: DailyQuestsUI;
   readonly album: AlbumUI;
   readonly news: NewsUI;
   readonly skillWin: SkillWindow;
@@ -278,6 +280,7 @@ export class Game {
     this.report = new ReportUI(this);
     this.megaphone = new MegaphoneUI(this);
     this.daily = new DailyUI(this);
+    this.dailyQuests = new DailyQuestsUI(this);
     this.album = new AlbumUI(this);
     this.news = new NewsUI(this);
     this.skillWin = new SkillWindow(this);

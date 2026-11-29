@@ -28,6 +28,7 @@ import { bagExpandChanges, checkBagExpand, codeBagExpand, mergeBagExpand, type B
 import { checkNpcTalkTuning, codeNpcTalk, mergeNpcTalk, npcTalkChanges, type NpcTalkConfig, type NpcTalkTuning } from './npcTalk';
 import { bossShoutChanges, checkBossShoutTuning, codeBossShout, mergeBossShout, type BossShoutConfig, type BossShoutTuning } from './bossShout';
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
+import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkSimPerfTuning, codeSimPerf, mergeSimPerf, simPerfChanges, type SimPerfConfig, type SimPerfTuning } from './simPerfTuning';
@@ -354,6 +355,8 @@ export interface Balance {
   hudLayout: HudLayoutConfig;
   /** Tutorial quest rewards (tutorial.ts). */
   tutorial: TutorialConfig;
+  /** Daily and weekly quests: switch, reset, tasks, rewards and point chests (dailyQuests.ts). */
+  dailyQuests: DailyQuestConfig;
   /** NPC talk window and lines over NPC heads (npcTalk.ts). */
   npcTalk: NpcTalkConfig;
   /** What bosses shout over their heads (bossShout.ts). */
@@ -509,6 +512,8 @@ export interface BalanceTuning {
   hudLayout?: HudLayoutTuning;
   /** Tutorial quest rewards that differ from the code. */
   tutorial?: TutorialTuning;
+  /** Daily / weekly quest settings that differ from the code. */
+  dailyQuests?: DailyQuestTuning;
   /** NPC talk window settings and lines that differ from the code. */
   npcTalk?: NpcTalkTuning;
   bossShout?: BossShoutTuning;
@@ -660,6 +665,7 @@ export function codeBalance(): Balance {
     menuLayout: codeMenuLayout(),
     hudLayout: codeHudLayout(),
     tutorial: codeTutorial(),
+    dailyQuests: codeDailyQuests(),
     npcTalk: codeNpcTalk(),
     bossShout: codeBossShout(),
     sets: codeSets(),
@@ -765,6 +771,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.menuLayout = mergeMenuLayout(t.menuLayout);
   b.hudLayout = mergeHudLayout(t.hudLayout);
   b.tutorial = mergeTutorial(t.tutorial);
+  b.dailyQuests = mergeDailyQuests(t.dailyQuests);
   b.npcTalk = mergeNpcTalk(t.npcTalk);
   b.bossShout = mergeBossShout(t.bossShout);
   b.sets = mergeSets(t.sets);
@@ -914,7 +921,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1542,6 +1549,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.tutorial = c.tuning;
     return null;
   };
+  const dailyQuests = (): string | null => {
+    const c = checkDailyQuestTuning(o.dailyQuests, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.dailyQuests = c.tuning;
+    return null;
+  };
   const fxLayer = (): string | null => {
     const c = checkFxLayerTuning(o.fxLayer, strict);
     if ('error' in c) return c.error;
@@ -1702,6 +1715,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     treasure() ??
     bagExpand() ??
     tutorial() ??
+    dailyQuests() ??
     npcTalk() ??
     bossShout() ??
     skills() ??
@@ -1877,6 +1891,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...treasureChanges(a.treasure, b.treasure));
   out.push(...bagExpandChanges(a.bagExpand, b.bagExpand));
   out.push(...tutorialChanges(a.tutorial, b.tutorial));
+  out.push(...dailyQuestChanges(a.dailyQuests, b.dailyQuests));
   out.push(...npcTalkChanges(a.npcTalk, b.npcTalk));
   out.push(...bossShoutChanges(a.bossShout, b.bossShout));
   out.push(...skillChanges(a.skills, b.skills));

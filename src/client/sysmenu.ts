@@ -57,7 +57,7 @@ export function refreshKeyHints(): void {
 }
 
 /** No such buttons for a guest (no mail, reports, trade, friends, daily login); keyed by what the button does. */
-const GUEST_NO = new Set(['mail', 'report', 'trade', 'friends', 'daily', 'album']);
+const GUEST_NO = new Set(['mail', 'report', 'trade', 'friends', 'daily', 'dquests', 'album']);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -83,6 +83,7 @@ export function menuButtonsHtml(lay: MenuLayoutConfig, guest: boolean): { top: s
   // Checked on what the button does, so an admin's shortcut to the same thing follows the same rules.
   const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn())
     && !(a === 'cosmetics' && !currentBalance().wardrobeMenu)
+    && !(a === 'dquests' && !currentBalance().dailyQuests.on)
     && !(a === 'keybinds' && !currentBalance().fxLayer.keyRebind);
   const ok = (id: string) => okAct(buttonAct(lay, id));
   // The badge key stays the code button's own Thai name (what setBadge uses), whatever the button is called now.
@@ -415,6 +416,7 @@ export class SystemMenu {
       case 'friends': return g.friends.toggle();
       case 'report': return g.report.toggle();
       case 'daily': return g.daily.toggle();
+      case 'dquests': return g.dailyQuests.toggle();
       case 'news': return g.news.toggle();
       case 'album': return g.album.toggle();
       case 'cashshop': return g.cashShop.toggle();
@@ -459,6 +461,9 @@ export class SystemMenu {
       case 'daily':
         this.toggle(false);
         return this.g.daily.toggle(true);
+      case 'dquests':
+        this.toggle(false);
+        return this.g.dailyQuests.toggle(true);
       case 'news':
         this.toggle(false);
         return this.g.news.toggle(true);

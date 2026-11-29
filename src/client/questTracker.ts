@@ -76,6 +76,8 @@ export class QuestTracker {
       }),
       ...questRows(this.g.player).map((r) => ({ id: r.boss, name: STONE_NAME[r.key], goal: `${hunt(r.map, r.state, r.kills)}/${QUEST_KILLS}`, state: r.state as string, kills: r.kills, max: QUEST_KILLS, giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) })),
       ...gearRows(this.g.player).map((r) => ({ id: r.id, name: `${GEAR_PART_NAME[r.part]} · ${r.map.nameTh}`, goal: `${hunt(r.map, r.state, r.kills)}/${gearKills(r.map)}`, state: r.state as string, kills: r.kills, max: gearKills(r.map), giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) })),
+      // The day's quests still to do (src/client/dailyQuests.ts); a finished one pays itself and drops out.
+      ...this.g.dailyQuests.trackerRows().map((r) => ({ ...r, spot: null as QuestSpot | null })),
     ].filter((r) => r.state === 'going' || r.state === 'ready');
     // NPCs with a quest to take now (the ! over their heads), after the quests under way.
     const walk = currentBalance().questWalk;
@@ -97,8 +99,9 @@ export class QuestTracker {
     for (const r of rows) {
       const row = document.createElement('div');
       row.className = `qt-row ${r.state}`;
-      row.title = 'คลิกเพื่อเปิดแผนที่';
-      row.onclick = () => this.g.hud.toggleMap(true);
+      const daily = r.id.startsWith('dq:');
+      row.title = daily ? 'คลิกเพื่อเปิดหน้าต่างเควสรายวัน' : 'คลิกเพื่อเปิดแผนที่';
+      row.onclick = () => (daily ? this.g.dailyQuests.toggle(true) : this.g.hud.toggleMap(true));
       const name = document.createElement('div');
       name.className = 'qt-name';
       name.textContent = r.name;

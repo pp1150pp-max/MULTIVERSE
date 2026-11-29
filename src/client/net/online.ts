@@ -31,6 +31,7 @@ import { cleanCosOwned, cosCodes, cosFromCodes, type CosSlot } from '../../share
 import { inSafeArea, zoneById, type SpawnArea, type ZoneDef } from '../../shared/data/zones';
 import type { NpcId } from '../../shared/data/npcs';
 import type { DailyView } from '../../shared/daily';
+import type { QuestView } from '../../shared/dailyQuests';
 import type { NewsView } from '../../shared/news';
 import type { BuffScroll, EquipSlot, Item, PotionKind, PotionSize, Rarity, Vec2 } from '../../shared/types';
 import type { SkillSlot, WearSlot } from '../../shared/data/classes';
@@ -342,6 +343,10 @@ export class OnlineBackend implements Backend {
   onNews: ((v: NewsView) => void) | null = null;
   /** This month's daily login calendar (with `popup` after today's reward was just mailed). */
   onDaily: ((view: DailyView) => void) | null = null;
+  /** The account's daily and weekly quests changed (null = the system is off). */
+  onDailyQuests: ((view: QuestView | null) => void) | null = null;
+  /** The latest of them (undefined = none yet): one that came before the game screen was up is drawn from here. */
+  dailyQuests: QuestView | null | undefined;
   private readonly enhanceWait = new Map<number, (o: EnhanceOutcome) => void>();
   private readonly rerollWait = new Map<number, (item: Item | null) => void>();
   private kickMsg = '';
@@ -804,6 +809,10 @@ export class OnlineBackend implements Backend {
       }
       case 'daily':
         this.onDaily?.(m.view);
+        break;
+      case 'dquests':
+        this.dailyQuests = m.view;
+        this.onDailyQuests?.(m.view);
         break;
       case 'news':
         this.onNews?.(m.v);
