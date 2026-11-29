@@ -3,7 +3,7 @@
 // Display only: every number comes from shared/itemTip.ts, which reads the existing tier tables.
 import { lineTierInfo, tierPos, type LineTierInfo } from '../../shared/itemTip';
 import { rowRanges, statStep } from '../../shared/data/items';
-import { RARITY_COLOR, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, type Item } from '../../shared/types';
+import { RARITY_COLOR, type StatLine, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, type Item } from '../../shared/types';
 import { itemTipOn, tipBarOn, tipShiftMode } from '../itemTipPrefs';
 import { fmtNum } from './hudShared';
 
@@ -118,4 +118,15 @@ export function bindTierTaps(root: HTMLElement, item: Item): void {
     if (!line || !root.contains(line)) return;
     showTierPanel(root, item, Number(line.dataset.li), true);
   };
+}
+
+/**
+ * One line in the blacksmith window with the new look (owner 2026-11-30): value, T badge and the quality bar always (the bar
+ * is how a reroll's rise or fall is seen at a glance), no range. Null when /admin has the new tooltip off (old `lineHtml`).
+ */
+export function forgeLineHtml(l: StatLine): string | null {
+  if (!itemTipOn()) return null;
+  const pos = Math.round(tierPos(l.value, l.min, l.max) * 100);
+  return `<span class="tt-ltxt">+${fmtNum(l.value)} ${STAT_LABEL[l.stat]}</span> <span class="tier t${l.tier}">T${l.tier}</span>` +
+    `<span class="tt-bar t${l.tier}" title="${pos}%"><i style="width:${pos}%"></i></span>`;
 }

@@ -93,6 +93,9 @@
 #forge-item .fi-name { font-weight: 600; font-size: 14px; line-height: 1.25; }
 #forge-item .fi-meta { color: var(--ink-dim); font-size: 11px; margin-bottom: 4px; }
 #forge-info .fd-line { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 6px; padding: 1px 0; }
+#forge-info .fd-stat { display: inline-flex; align-items: center; gap: 6px; }
+#forge-info .fd-stat .tt-bar { width: 52px; }
+#forge-info .fd-stat .tier.t1, #forge-info .fd-stat .tt-bar.t1 i { background: #ffd34a; }
 #forge-info .fd-line .was { color: var(--ink-dim); font-size: 10px; white-space: nowrap; }
 #forge-info .fd-line .up, #forge-info .fd-line .down { font-weight: 600; white-space: nowrap; }
 #forge-info .fd-line .up { color: #6cff7a; }

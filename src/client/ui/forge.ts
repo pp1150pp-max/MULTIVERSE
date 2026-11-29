@@ -10,6 +10,7 @@ import { currentBalance } from '../../shared/balance';
 import { isItem, EQUIP_SLOTS, RARITY_COLOR, SLOT_LABEL, STAT_LABEL, type BagEntry, type Item, type StatLine, type StoneKind, type StatKey } from '../../shared/types';
 import { COIN_ICON, FORGE_ICON, itemIcon, stoneIcon } from '../icons';
 import { $, fmtNum, lineHtml } from './hudShared';
+import { forgeLineHtml } from './itemTipHtml';
 import { drillCost, drillOdds, isDrilled, socketCount } from '../../shared/cardSockets';
 import { gameSocketHost, openCardView, socketTipHtml } from './cardPopup';
 import { cardDef } from '../../shared/cardTuning';
@@ -407,7 +408,7 @@ export class ForgeWindow {
         : changed && was.value !== l.value ? `<span class="${l.value > was.value ? 'up' : 'down'}">${l.value > was.value ? '+' : '−'}${fmtNum(Math.abs(l.value - was.value))}</span>`
         : changed ? '<span class="was">เท่าเดิม</span>'
         : prev ? '<span class="was">เท่าเดิม</span>' : '';
-      return `<div class="fd-line${fixed ? ' fixed' : ''}"><span>${lineHtml(l)}</span>${note}</div>`;
+      return `<div class="fd-line${fixed ? ' fixed' : ''}"><span class="fd-stat">${forgeLineHtml(l) ?? lineHtml(l)}</span>${note}</div>`;
     }).join('');
   }
 
