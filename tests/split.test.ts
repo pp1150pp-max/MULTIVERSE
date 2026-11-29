@@ -3,8 +3,8 @@ import { splitInto } from '../src/shared/sim/split';
 import { newCharacterData } from '../src/shared/sim/Player';
 import { Sim } from '../src/shared/sim/Sim';
 import { ZONES } from '../src/shared/data/zones';
-import { STONE_STACK } from '../src/shared/data/stones';
-import { POTION_STACK, potionSellPrice } from '../src/shared/data/potions';
+import { useStack } from '../src/shared/data/stones';
+import { potionSellPrice } from '../src/shared/data/potions';
 import { isStack, type BagEntry } from '../src/shared/types';
 import { finish, ok } from './check';
 
@@ -21,9 +21,10 @@ const total = (...lists: (BagEntry | null)[][]) =>
   ok(splitInto(bag, 0, bag, 2, 3) && (bag[2] as { count: number }).count === 7 && (bag[0] as { count: number }).count === 2, 'merge onto the same stack');
   ok(!splitInto(bag, 2, bag, 3, 1), 'a different size does not merge');
   ok(!splitInto(bag, 2, bag, 4, 1), 'a potion does not merge with a stone');
-  // merge is capped by room: 7 + 5 would be 12, only 3 fit
+  // merge is capped by room: 17 + 5 would be 22, only 3 fit
   bag[0] = hp(9);
-  ok(splitInto(bag, 0, bag, 2, 5) && (bag[2] as { count: number }).count === POTION_STACK && (bag[0] as { count: number }).count === 6, 'merge stops at the stack limit');
+  bag[2] = hp(17);
+  ok(splitInto(bag, 0, bag, 2, 5) && (bag[2] as { count: number }).count === useStack() && (bag[0] as { count: number }).count === 6, 'merge stops at the stack limit');
   ok(!splitInto(bag, 0, bag, 2, 1), 'a full target takes nothing');
   bag[1] = null;
   const before = JSON.stringify(bag);
@@ -87,7 +88,7 @@ const total = (...lists: (BagEntry | null)[][]) =>
   const left = (p.bag[slot] as { count: number }).count;
   ok(sim.sellItem(p, slot, left) > 0 && !p.bag[slot], 'selling every one clears the slot');
   const sIdx = p.bag.findIndex((e) => (e as { stone?: string } | null)?.stone);
-  ok(sIdx >= 0 && STONE_STACK >= 2 && sim.sellItem(p, sIdx, 1) > 0 && !!p.bag[sIdx], 'a stone can be sold one at a time');
+  ok(sIdx >= 0 && useStack() >= 2 && sim.sellItem(p, sIdx, 1) > 0 && !!p.bag[sIdx], 'a stone can be sold one at a time');
 }
 
 finish('split');

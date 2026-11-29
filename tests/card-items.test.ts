@@ -1,4 +1,4 @@
-// Monster cards as bag items (card-system PR 1): a card is a stone kind that stacks 10 per slot, sorts after the other
+// Monster cards as bag items (card-system PR 1): a card is a stone kind that stacks like the stones, sorts after the other
 // stones, survives the stash and the mail, sells at its rarity's price from the card tuning, and the server's admin /
 // mail checks take real cards only. Runs on the shared rules, no server (tests/admin-server.test.ts spawns over HTTP).
 import { adminStack } from '../src/shared/admin';
@@ -23,7 +23,7 @@ const cards = (list: readonly (BagEntry | null)[], id: CardId) =>
 ok(CARD_IDS.every((id) => isStoneKind(id)), `all ${CARD_IDS.length} cards are stone kinds`);
 ok(!CARD_IDS.some((id) => (STONE_KINDS as string[]).includes(id)), 'cards are not in the fixed STONE_KINDS list');
 ok(!isStoneKind('card_not_a_monster') && !isStoneKind('card_'), 'made-up card ids are not stone kinds');
-ok(CARD_IDS.every((id) => STONE_NAME[id] === cardName(id) && stoneStackMax(id) === 10 && stoneUnit(id) === 'ใบ'), 'every card: its name, 10 per slot, unit ใบ');
+ok(CARD_IDS.every((id) => STONE_NAME[id] === cardName(id) && stoneStackMax(id) === 20 && stoneUnit(id) === 'ใบ'), 'every card: its name, 20 per slot, unit ใบ');
 ok(stoneUnit('card_ghost_monkey') === 'ใบ', 'card_ghost_monkey (has "key_" in it) is still counted in ใบ');
 ok(CARD_DEFAULTS.every((d) => STONE_COLOR[d.id] === RARITY_COLOR[d.rarity]), 'card colour = its rarity colour');
 ok(stoneSellPrice(WOLF) === 2000 && stoneSellPrice('card_forest_bear') === 10000 && stoneSellPrice('card_bog_witch') === 50000, 'sell prices: rare 2,000 · epic 10,000 · legendary 50,000 G');

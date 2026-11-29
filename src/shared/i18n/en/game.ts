@@ -91,7 +91,7 @@ export const EN_GAME: Record<string, string> = {
   'คืนแต้มสกิลระหว่างต่อสู้ไม่ได้': "Can't refund skill points in combat",
   'ทองไม่พอ — คืน {0} แต้ม แต้มละ {1} G รวม {2} G': 'Not enough gold — refunding {0} points at {1} G each costs {2} G',
   'เปลี่ยนสกิลระหว่างต่อสู้ไม่ได้': "Can't change skills in combat",
-  'กระเป๋าเต็ม — ยาช่องละไม่เกิน 10 ขวด': 'Bag full — up to 10 potions per slot',
+  'กระเป๋าเต็ม — ยาช่องละไม่เกิน {0} ขวด': 'Bag full — up to {0} potions per slot',
   'ซื้อ{0} × {1} (−{2} G)': 'Bought {0} × {1} (−{2} G)',
   'กระเป๋าเต็ม — {0}ช่องละไม่เกิน {1} อัน': 'Bag full — up to {1} {0} per slot',
   'ไม่มี{0} — ซื้อได้ที่พ่อค้าในเมือง': 'No {0} — buy it from the merchant in town',

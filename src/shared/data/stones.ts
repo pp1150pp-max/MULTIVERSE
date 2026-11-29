@@ -5,15 +5,20 @@ import { cosById } from './cosmetics';
 import { CARD_GROUP_NAME, CARD_RARITY_NAME, cardFxLines, cardName, type CardId } from './cards';
 import { cardDef, cardNum } from '../cardTuning';
 import type { RerollKind } from './reroll';
+import { currentBalance } from '../balance';
 
-/** Most stones (or keys) one bag or stash slot can hold (owner: 10). */
-export const STONE_STACK = 10;
+/**
+ * Most of one kind a bag or stash slot holds, for everything in the usable tab but mystery boxes: potions, stones,
+ * keys, feathers, scrolls, cards, orbs (owner 2026-11-29: 20, /admin balance tab, card "กระเป๋า"). A stack saved
+ * above it (the owner lowered the number) keeps its count: it just takes no more.
+ */
+export const useStack = (): number => currentBalance().useStack;
 /** Mystery boxes stack higher (owner 2026-11-23: 100 per slot, fixed in code). */
 export const MYSTERY_BOX_STACK = 100;
 /** The seconds between two box openings by one player (owner 2026-11-23: 0.2 s, fixed in code, enforced by the server). */
 export const BOX_OPEN_COOLDOWN = 0.2;
 /** Most of this stone kind one bag or stash slot can hold. */
-export const stoneStackMax = (k: StoneKind): number => (k === 'mystery_box' ? MYSTERY_BOX_STACK : STONE_STACK);
+export const stoneStackMax = (k: StoneKind): number => (k === 'mystery_box' ? MYSTERY_BOX_STACK : useStack());
 /** What the merchant pays per stone or key (owner: 1,000 G each). */
 export const STONE_SELL = 1000;
 /** Chance of each stone kind on every boss kill, rolled separately (owner: 10%). */

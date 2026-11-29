@@ -167,7 +167,7 @@ export const EN_ITEMS: Record<string, string> = {
   'ต้องมีช่องว่างในกระเป๋าและช่องประเภทใช้งานอย่างละ 1 ช่องถึงจะเปิดกล่องได้': "You need 1 free slot in both the Bag and Usable tabs to open a box",
   'ช่องประเภทใช้งานเต็ม — เคลียร์ช่องว่าง 1 ช่องก่อนรับกุญแจ': "Usable tab full — free 1 slot before taking the key",
   'ช่องประเภทใช้งานเต็ม — เคลียร์ช่องว่าง {0} ช่องก่อนรับภารกิจ': "Usable tab full — free {0} slots before taking the quest",
-  'ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน 10 ขวด': "Usable tab full — up to 10 potions per slot",
+  'ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน {0} ขวด': "Usable tab full — up to {0} potions per slot",
   'ช่องประเภทใช้งานเต็ม — {0}ช่องละไม่เกิน {1} อัน': "Usable tab full — up to {1} {0} per slot",
   'ช่องประเภทใช้งานเต็ม — {0}ช่องละไม่เกิน {1} ม้วน': "Usable tab full — up to {1} {0} per slot",
   'แบ่งกองไม่ได้ — ช่องประเภทใช้งานเต็ม': "Can't split — Usable tab full",

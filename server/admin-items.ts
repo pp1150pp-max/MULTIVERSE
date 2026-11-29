@@ -107,7 +107,7 @@ export async function itemsAdminApi(req: IncomingMessage, res: ServerResponse, p
 
   let after: BagEntry;
   if (isStack(before)) {
-    const count = int(body.count, 1, stackLimit(before), 'จำนวน');
+    const count = int(body.count, 1, Math.max(stackLimit(before), before.count), 'จำนวน');
     after = { ...before, count };
   } else {
     const item = editGear(before, body);

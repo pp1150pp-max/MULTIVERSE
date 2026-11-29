@@ -1,7 +1,7 @@
 // Boss keys (Artifacts): one per boss, dropped at 0.3% by the monsters of its map (also those standing in
 // the hub), stacking to 10 like stones, sold for 1,000 G, listed under their own market kind.
 import { ok, finish } from './check';
-import { BOSS_KEY, KEY_DROP_CHANCE, STONE_DESC, STONE_NAME, STONE_STACK, stoneStackValue } from '../src/shared/data/stones';
+import { BOSS_KEY, KEY_DROP_CHANCE, STONE_DESC, STONE_NAME, stoneStackValue, useStack } from '../src/shared/data/stones';
 import { BOSS_ROOMS, ZONE_1, ZONE_2, ZONE_3, ZONE_4, ZONE_HUB, type ZoneDef } from '../src/shared/data/zones';
 import { Sim } from '../src/shared/sim/Sim';
 import { marketKind } from '../src/shared/sim/market';
@@ -23,7 +23,7 @@ const sim = new Sim(ZONE_1);
 const p = sim.addPlayer(newCharacterData('K', 'sword'));
 ok(p.addStones('key_bear', 12) && p.stoneCount('key_bear') === 12, 'picked up 12 keys');
 const stacks = p.bag.filter((e) => e && 'stone' in e && e.stone === 'key_bear') as { count: number }[];
-ok(stacks.length === 2 && Math.max(...stacks.map((s) => s.count)) === STONE_STACK, 'they stack 10 to a slot');
+ok(stacks.length === 2 && Math.max(...stacks.map((s) => s.count)) === useStack(), 'they stack to the usable-tab size');
 ok(p.addStones('key_witch', 1) && p.stoneCount('key_bear') === 12, 'another boss key gets its own stack');
 const st = cleanStash({ size: 30, items: BOSS_KEYS.map((stone) => ({ stone, count: 4 })) });
 ok(BOSS_KEYS.every((k, i) => (st.items[i] as { stone?: string } | null)?.stone === k), 'the stash keeps every key');

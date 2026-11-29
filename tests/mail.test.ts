@@ -55,8 +55,8 @@ const guest = actor('Guesty', undefined, true);
 // ------------------------------------------------------------ checking what the admin sends
 {
   ok(typeof cleanAttach({ gold: 1_000_001 }) === 'string', 'gold over the cap is refused');
-  ok(typeof cleanAttach({ items: [{ kind: 'stone', stone: 'enhance', count: 11 }] }) === 'string', 'more than 10 pieces of one line is refused');
-  ok(typeof cleanAttach({ items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 6 }, { kind: 'potion', potion: 'mp', size: 'l', count: 5 }] }) === 'string', '10 pieces is the total per mail');
+  ok(typeof cleanAttach({ items: [{ kind: 'stone', stone: 'enhance', count: 21 }] }) === 'string', 'more than 20 pieces of one line is refused');
+  ok(typeof cleanAttach({ items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 11 }, { kind: 'potion', potion: 'mp', size: 'l', count: 10 }] }) === 'string', '20 pieces is the total per mail');
   ok(typeof cleanAttach({ items: [{ kind: 'equip', baseId: 'nope', rarity: 'rare', plus: 0, count: 1 }] }) === 'string', 'unknown gear kind is refused');
   ok(typeof cleanAttach({ items: [{ kind: 'equip', baseId: 'necklace_3', rarity: 'rare', plus: 99, count: 1 }] }) === 'string', 'plus over the max is refused');
   ok(typeof send({ kind: 'char', name: 'Alice' }, { gold: 1.5 }) === 'string', 'a fractional gold amount is refused');

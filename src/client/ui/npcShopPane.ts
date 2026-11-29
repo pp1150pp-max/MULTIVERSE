@@ -6,8 +6,8 @@
 // Switch: currentBalance().npcTalk.shopPane (off = the old small shop window). Browser only.
 import type { Game } from '../Game';
 import { sellValue } from '../../shared/data/enhance';
-import { anyStackValue, entryName, POTION_SIZES, POTION_STACK, potionHeal, potionName, potionPrice } from '../../shared/data/potions';
-import { PHOENIX_PRICE, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, STONE_STACK, stoneUnit } from '../../shared/data/stones';
+import { anyStackValue, entryName, POTION_SIZES, potionHeal, potionName, potionPrice } from '../../shared/data/potions';
+import { PHOENIX_PRICE, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, useStack, stoneUnit } from '../../shared/data/stones';
 import { buybackPrice } from '../../shared/sim/Player';
 import { isBulkSellable, sellPickKey, sellPickOf, type SellPick } from '../../shared/sim/Sim';
 import { hasCards, isDrilled } from '../../shared/cardSockets';
@@ -396,10 +396,10 @@ export class NpcShopPane {
   private askBuy(gd: Good): void {
     const p = this.g.player;
     const it = this.goodInfo(gd);
-    const max = Math.min(99, it.room, Math.floor(p.gold / it.price));
+    const stack = useStack();
+    const max = Math.min(Math.max(99, stack), it.room, Math.floor(p.gold / it.price));
     if (it.room < 1) return this.line('full');
     if (max < 1) return this.line('poor');
-    const stack = gd.kind === 'pot' ? POTION_STACK : STONE_STACK;
     this.askAmount(`<span class="ns-cardic" style="--rc:${it.color}">${it.icon}</span><div class="nm">${it.name}</div>`, `${it.sub} · ช่องละ ${stack}`, max, 1,
       (n) => n * it.price, (n) => {
         if (gd.kind === 'pot') this.g.backend.buyPotion(gd.potion, gd.size, n);
