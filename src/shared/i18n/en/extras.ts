@@ -144,6 +144,8 @@ export const EN_EXTRAS: Record<string, string> = {
   'มีอะไรใหม่': "What's new",
   'จดหมาย': 'Mail',
   'แจ้งปัญหา': 'Report',
+  'ติดต่อเรา': 'Contact us',
+  'ลิงก์จะเปิดในแท็บใหม่ เกมยังเปิดอยู่': 'Links open in a new tab; the game stays open',
   'เต็มจอ': 'Fullscreen',
   'ตั้งค่า': 'Settings',
 

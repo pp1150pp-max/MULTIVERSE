@@ -21,6 +21,7 @@ import { bearer, HttpError, readJson, send, str } from './http';
 import { adminApi } from './admin';
 import { mapsPublicApi } from './admin-maps';
 import { landingPublicApi } from './landing';
+import { contactPublicApi } from './contact';
 import { GAME_ORIGIN, LANDING_HOSTS } from '../src/shared/landing';
 import { applyMaps } from './maps-live';
 import { warmChestGround } from '../src/shared/chestSpots';
@@ -136,6 +137,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   if (mapsPublicApi(res, path, method, new URL(req.url ?? '/', 'http://localhost'), db)) return;
   // The landing page (landing.html, docs/systems/landing.md): close beta window + latest notes, no login.
   if (landingPublicApi(res, path, method, db)) return;
+  // Contact channels for the Login screen and the in-game menu (src/shared/contact.ts), no login.
+  if (contactPublicApi(res, path, method, db)) return;
 
   if (await googleApi(req, res, path, { db, world, startSession })) return;
   if (await accountApi(req, res, path, { db, world, startSession, googleOn: () => googleLoginOn(db) && !!loadGoogleConfig(ROOT) })) return;

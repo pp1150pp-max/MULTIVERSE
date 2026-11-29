@@ -12,6 +12,7 @@ import { AFTER_EXIT_KEY, GOOGLE_AFTER_EXIT_KEY, RESUME_CHAR_KEY } from './sysmen
 import { openAccountWindow } from './accountUi';
 import { beginEntryLoading, cancelEntryLoading, preloadLoadingArt } from './loadingScreen';
 import { imgUrl } from './img';
+import { fillLoginContacts } from './contact';
 
 export type Launcher = (backend: OnlineBackend) => void;
 
@@ -299,6 +300,7 @@ class OnlineMenu {
     if (waiting) this.showWaiting();
     else this.showLogin();
     void this.googleOn.then((on) => $('btn-google').classList.toggle('hidden', !on));
+    void fillLoginContacts();
     void this.showGuestMoveHint();
     if (!api.savedToken()) return;
     try {
