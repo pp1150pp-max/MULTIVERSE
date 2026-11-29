@@ -7,7 +7,7 @@
 import type { NpcId } from './data/npcs';
 import { POTION_SIZES } from './data/potions';
 import { describeAttach, type MailAttach, type MailAttachItem } from './mail';
-import { STONE_KINDS, isQuestKey, type StoneKind } from './types';
+import { STONE_KINDS, isQuestKey, type PotionSize, type StoneKind } from './types';
 
 export type TutStep = 'shop' | 'stash' | 'enhance' | 'reroll' | 'market';
 /** The chain, in order (owner): the next step opens once the one before is handed in. */
@@ -111,7 +111,7 @@ export function checkReward(x: unknown, name: string): MailAttach | string {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > TUT_COUNT_MAX) return `จำนวนของในรางวัล${name}ต้องเป็น 1–${TUT_COUNT_MAX}`;
     if (it.kind === 'potion') {
       if ((it.potion !== 'hp' && it.potion !== 'mp') || !POTION_SIZES.includes(it.size as never)) return `ยาในรางวัล${name}ไม่ถูกต้อง`;
-      items.push({ kind: 'potion', potion: it.potion, size: it.size as 's' | 'm' | 'l', count });
+      items.push({ kind: 'potion', potion: it.potion, size: it.size as PotionSize, count });
     } else if (it.kind === 'stone') {
       if (!TUT_STONES.includes(it.stone as StoneKind)) return `ของในรางวัล${name}ไม่ถูกต้อง`;
       items.push({ kind: 'stone', stone: it.stone as string, count });

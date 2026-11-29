@@ -18,8 +18,8 @@ import { tickPetLoot } from './petLoot';
 import {
   announceFrom, bannerFrom, dropsOnFail, forgeCd, enhanceCost, itemName, maxPlus, plusOf, rollEnhance, stonesNeeded, type EnhanceResult,
 } from '../data/enhance';
-import { dropPotionSize, entryName, potionName, POTION_STACK, potionPrice, stackLimit } from '../data/potions';
-import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, STONE_STACK, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
+import { dropPotionSize, entryName, pctDropChance, PCT_SIZE, potionName, potionPrice, shopSells, stackLimit } from '../data/potions';
+import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
 import { NPC_USE_RANGE, npcLook, type NpcId } from '../data/npcs';
 import { pick, rand, randInt, type Rng } from '../rng';
 import { splitExp } from '../party';
@@ -33,7 +33,7 @@ import {
   isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
-  BUYBACK_RESET, buybackPrice, cleanAutoSettings, lootPots, Player, sortEntries,
+  BUYBACK_RESET, buybackPrice, cleanAutoSettings, LOOT_POTS_V, lootPots, Player, sortEntries,
   type AutoSettings, type CharacterData, type LootFilter, type SortKey,
 } from './Player';
 import { Monster } from './Monster';
@@ -46,7 +46,7 @@ import { chestGold, chestOdds, rollChestRow, SHRINE_BUFF_ICON, SHRINE_BUFF_NAME,
 import { chestGround, pickChestSpot, type Spot } from '../chestSpots';
 import { SHRINE_BUFFS, type MapChest, type MapShrine, type ShrineBuff } from '../mapSchema';
 import { nextRowPrice, STASH_GOLD_MAX, STASH_ROW } from './stash';
-import { splitInto } from './split';
+import { splitInto, mergeStacks } from './split';
 import { questRows } from '../quests';
 import { portalLock } from '../floors';
 import { FLOOR2_UNLOCK, floorGateReward, navState } from '../floorGate';
@@ -310,6 +310,8 @@ export class Sim {
    */
   addPlayer(data: CharacterData, fromZone?: string): Player {
     const p = new Player(this.newId(), this, data);
+    // A save from before stacks of 20: its split stacks join up, once (toData marks it `stacked`).
+    if (!data.stacked) mergeStacks(p.bag);
     p.zone = this.zone.id;
     const back = fromZone ? this.zone.portals.find((pt) => pt.to === fromZone) : undefined;
     // Down from floor 2 (no portal here leads there): beside the navigator who took them up (owner 2026-11-19), a
@@ -1916,6 +1918,8 @@ export class Sim {
           const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
           if (chance(c)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
         }
+        // Divine potion (owner 2026-11-29): one bottle, HP or MP, rolled once per key (pctBoss on the /admin card "ยา").
+        if (chance(pctDropChance(true))) this.spawnLoot(m, { type: 'potion', pot: r() < 0.5 ? 'hp' : 'mp', size: PCT_SIZE, count: 1 }, owner, party);
         // Mystery box (owner 2026-11-22): once per key, while the owner has it switched on in /admin.
         if (box.enabled && chance(box.bossPct / 100)) this.spawnLoot(m, { type: 'stone', stone: 'mystery_box', count: 1 }, owner, party);
       }
@@ -1929,6 +1933,8 @@ export class Sim {
       for (const stone of MONSTER_STONES) {
         if (chance(MONSTER_STONE_CHANCE)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
       }
+      // Divine potion, rarely (owner 2026-11-29, pctMob on the /admin card "ยา").
+      if (chance(pctDropChance(false))) this.spawnLoot(m, { type: 'potion', pot: r() < 0.5 ? 'hp' : 'mp', size: PCT_SIZE, count: 1 }, owner, party);
       // The drill stone (card plan 3.4, drillDropMonster on the /admin card tab).
       if (chance(cardNum('drillDropMonster') / 100)) this.spawnLoot(m, { type: 'stone', stone: 'drill', count: 1 }, owner, party);
       // The key of its home map's boss, wherever it stands (its map or the hub).
@@ -2242,7 +2248,7 @@ export class Sim {
   setLootFilter(p: Player, f: LootFilter): void {
     const pots = lootPots(f);
     p.lootFilter = {
-      rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots,
+      rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots, potsV: LOOT_POTS_V,
       // Kept when the client didn't send one (an older page); cleanPickup clamps whatever it sent.
       pick: f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick) : p.lootFilter.pick,
     };
@@ -2294,14 +2300,15 @@ export class Sim {
   }
 
   buyPotion(p: Player, kind: PotionKind, size: PotionSize, n: number): boolean {
-    if (!this.near(p, 'merchant') || n <= 0) return false;
+    // The divine potion only drops (owner 2026-11-29): never trust a client asking to buy it.
+    if (!shopSells(size) || !this.near(p, 'merchant') || n <= 0) return false;
     const cost = potionPrice(kind, size) * n;
     if (p.gold < cost) {
       this.log('ทองไม่พอ', '#ff8a6a', p.id);
       return false;
     }
     if (!p.addPotions(kind, size, n)) {
-      this.log('ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน 10 ขวด', '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน ${useStack()} ขวด`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;
@@ -2321,7 +2328,7 @@ export class Sim {
       return false;
     }
     if (!p.addStones('phoenix', n)) {
-      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.phoenix}ช่องละไม่เกิน ${STONE_STACK} อัน`, '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.phoenix}ช่องละไม่เกิน ${useStack()} อัน`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;
@@ -2374,7 +2381,7 @@ export class Sim {
       return false;
     }
     if (!p.addStones('return_scroll', n)) {
-      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.return_scroll}ช่องละไม่เกิน ${STONE_STACK} ม้วน`, '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.return_scroll}ช่องละไม่เกิน ${useStack()} ม้วน`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;

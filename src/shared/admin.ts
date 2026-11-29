@@ -52,7 +52,7 @@ export const ADMIN_GOLD_MAX = 1_000_000;
 /** Most crystals one action may give or take. */
 export const ADMIN_CRYSTAL_MAX = 1_000_000;
 /** Most items one action may spawn. */
-export const ADMIN_ITEMS_MAX = 10;
+export const ADMIN_ITEMS_MAX = 20;
 /** Most stat rows an item with chosen stats may have (one per stat in the game; repeats allowed). */
 export const ADMIN_ITEM_ROWS_MAX = 10;
 /** A chosen stat may be at most this many times the top of its normal range. */

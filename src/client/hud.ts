@@ -13,11 +13,11 @@ import { reachRadius, reachText } from '../shared/data/skillRanges';
 import { rankedDmg, skillParamLines, skillReach } from '../shared/skillBook';
 import { effectiveStats, enhanceBonus, itemName, plusOf, sellValue } from '../shared/data/enhance';
 import {
-  entryName, POTION_SIZE_LABEL, POTION_STACK, potionHeal, potionName, potionSellPrice, stackLimit,
+  entryName, POTION_SIZE_LABEL, potionName, potionSellPrice, stackLimit,
 } from '../shared/data/potions';
 import { vipLeftText } from '../shared/vip';
 import { t } from './i18n';
-import { BUFF_LABEL, BUFF_MULT, CARD_HOW, MONSTER_STONES, RETURN_CAST, STONE_COLOR, STONE_DESC, STONE_NAME, STONE_STACK, stoneStackMax, stoneSellPrice, stoneUnit } from '../shared/data/stones';
+import { BUFF_LABEL, BUFF_MULT, CARD_HOW, MONSTER_STONES, RETURN_CAST, STONE_COLOR, STONE_DESC, STONE_NAME, stoneStackMax, useStack, stoneSellPrice, stoneUnit } from '../shared/data/stones';
 import { CARD_GROUP_NAME, CARD_RARITY_NAME, cardFxLines } from '../shared/data/cards';
 import { cardDef } from '../shared/cardTuning';
 import { cardFxHtml, gameSocketHost, openCardView, openSocketView, socketTipHtml } from './ui/cardPopup';
@@ -54,7 +54,7 @@ import { AutoSummaryWindow } from './ui/autoSummary';
 import { MapWindow } from './ui/mapWindow';
 import { ItemDetail } from './ui/itemDetail';
 import { appendLinked, linkedWords, LinkDraft, LinkPopup } from './chatLinks';
-import { resolveLinkRef, type ChatLink, type ChatLinkRef } from '../shared/chatLinks';
+import { resolveLinkRef, type ChatLink, type ChatLinkRef, type ShopLinkKind } from '../shared/chatLinks';
 import { CHAT_MAX } from '../shared/net/protocol';
 
 /** Bag slots shown at once (the painted grid). */
@@ -849,7 +849,7 @@ export class Hud {
       tip.innerHTML =
         `<div class="tt-name" style="color:${POTION_COLOR[kind]}">${potionName(kind, size)}</div>` +
         `<div class="tt-sub">ยา · ปุ่ม ${key}</div>` +
-        `<div class="tt-stats"><div>ฟื้น <span class="tt-val">${potionHeal(kind, size, p.cls.id)} ${kind.toUpperCase()}</span></div></div>` +
+        `<div class="tt-stats"><div>ฟื้น <span class="tt-val">${p.potionHealLabel(kind, size)} ${kind.toUpperCase()}</span></div></div>` +
         `<div class="tt-hint">คลิกยาในกระเป๋าเพื่อเลือกขนาด</div>`;
       this.placeTip(tip, e);
       return;
@@ -952,7 +952,7 @@ export class Hud {
         const img = s.el.querySelector<HTMLImageElement>('.icon img');
         const src = imgUrl(`assets/sprites/icons/potion_${s.kind}_${size}.png`);
         if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
-        s.el.title = `${potionName(s.kind, size)} — ฟื้น ${potionHeal(s.kind, size, p.cls.id)} ${s.kind.toUpperCase()}\nคลิกยาในกระเป๋าเพื่อเลือกขนาด`;
+        s.el.title = `${potionName(s.kind, size)} — ฟื้น ${p.potionHealLabel(s.kind, size)} ${s.kind.toUpperCase()}\nคลิกยาในกระเป๋าเพื่อเลือกขนาด`;
         s.cd.style.height = `${(Math.max(0, p.potCd) / POTION_CD) * 100}%`;
         s.el.classList.toggle('empty', count <= 0);
         continue;
@@ -1677,8 +1677,8 @@ export class Hud {
     const quick = this.g.player.potSel[s.potion] === s.size;
     tip.innerHTML =
       `<div class="tt-name" style="color:${POTION_COLOR[s.potion]}">${potionName(s.potion, s.size)}</div>` +
-      `<div class="tt-sub">ยา · ${s.count} / ${POTION_STACK} ขวด${quick ? ` · ใช้กับปุ่ม ${s.potion === 'hp' ? 1 : 2} อยู่` : ''}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
-      `<div class="tt-stats"><div>ฟื้น ${potionHeal(s.potion, s.size, this.g.player.cls.id)} ${s.potion.toUpperCase()} ต่อขวด</div></div>` +
+      `<div class="tt-sub">ยา · ${s.count} / ${useStack()} ขวด${quick ? ` · ใช้กับปุ่ม ${s.potion === 'hp' ? 1 : 2} อยู่` : ''}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
+      `<div class="tt-stats"><div>ฟื้น ${this.g.player.potionHealLabel(s.potion, s.size)} ${s.potion.toUpperCase()} ต่อขวด</div></div>` +
       `<div class="tt-hint">${hint}</div><div class="tt-val">${s.bound ? 'ขาย ทิ้ง ฝากคลัง หรือเทรดไม่ได้' : `ขายให้พ่อค้าได้ขวดละ ${potionSellPrice(s.potion, s.size)} G`}</div>`;
     this.placeTip(tip, e);
   }
@@ -1758,12 +1758,12 @@ export class Hud {
       `<div class="tt-sub">${
         isBoundKind(s.stone) && isConsumable(s.stone) ? `ของใช้ · ${s.count} / ${stoneStackMax(s.stone)} ${stoneUnit(s.stone)} · ผูกกับตัวละคร`
         : isConsumable(s.stone) ? `ของใช้ · ${s.count} / ${stoneStackMax(s.stone)} ${stoneUnit(s.stone)} · ซื้อได้ที่พ่อค้า`
-        : isBossKey(s.stone) ? `Artifact · ${s.count} / ${STONE_STACK} อัน · ดรอปจากมอนสเตอร์ในแมพของบอส`
-        : isQuestKey(s.stone) ? `กุญแจเควส · ${s.count} / ${STONE_STACK} อัน · จาก The Seeker`
-        : s.stone === 'phoenix' ? `ไอเทมชุบชีวิต · ${s.count} / ${STONE_STACK} อัน · ซื้อจากพ่อค้า`
+        : isBossKey(s.stone) ? `Artifact · ${s.count} / ${useStack()} อัน · ดรอปจากมอนสเตอร์ในแมพของบอส`
+        : isQuestKey(s.stone) ? `กุญแจเควส · ${s.count} / ${useStack()} อัน · จาก The Seeker`
+        : s.stone === 'phoenix' ? `ไอเทมชุบชีวิต · ${s.count} / ${useStack()} อัน · ซื้อจากพ่อค้า`
         // Reroll stones also drop (rarely) from ordinary monsters: MONSTER_STONES.
-        : MONSTER_STONES.includes(s.stone) ? `วัตถุดิบช่างตีเหล็ก · ${s.count} / ${STONE_STACK} ก้อน · ดรอปจากบอส และมอนสเตอร์ทั่วไป (หายาก)`
-        : `วัตถุดิบตีบวก · ${s.count} / ${STONE_STACK} ก้อน · ดรอปจากบอสเท่านั้น`}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
+        : MONSTER_STONES.includes(s.stone) ? `วัตถุดิบช่างตีเหล็ก · ${s.count} / ${useStack()} ก้อน · ดรอปจากบอส และมอนสเตอร์ทั่วไป (หายาก)`
+        : `วัตถุดิบตีบวก · ${s.count} / ${useStack()} ก้อน · ดรอปจากบอสเท่านั้น`}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
       `<div class="tt-stats"><div>${STONE_DESC[s.stone].replace('ปุ่ม G', `ปุ่ม ${keyHint('scroll')}`)}</div></div>` +
       `<div class="tt-hint">${hint}</div><div class="tt-val">${isBound(s) ? 'ขาย ทิ้ง ฝากคลัง หรือเทรดไม่ได้' : `ขายให้พ่อค้าได้${stoneUnit(s.stone)}ละ ${stoneSellPrice(s.stone).toLocaleString()} G`}</div>`;
     this.placeTip(tip, e);
@@ -1831,7 +1831,7 @@ export class Hud {
       const slot = t?.closest<HTMLElement>('#equip-slots [data-slot]');
       if (slot) return { slot: slot.dataset.slot as EquipSlot };
       const buy = t?.closest<HTMLElement>('#shop-buy [data-buy]');
-      if (buy) return { shop: buy.dataset.buy as `${'hp' | 'mp'}:${'s' | 'm' | 'l'}` };
+      if (buy) return { shop: buy.dataset.buy as ShopLinkKind };
       if (t?.closest('#shop-buy [data-phoenix]')) return { shop: 'phoenix' };
       if (t?.closest('#shop-buy [data-buy-scroll]')) return { shop: 'return_scroll' };
       return null;

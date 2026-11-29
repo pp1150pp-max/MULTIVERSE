@@ -2,7 +2,7 @@
 import { POTION_SIZES, POTION_SIZE_LABEL } from '../../shared/data/potions';
 import { STONE_COLOR } from '../../shared/data/stones';
 import { lootPots, type LootFilter } from '../../shared/sim/Player';
-import { isPotion, isStone, RARITY_COLOR, STAT_LABEL, type BagEntry, type PotionKind, type StatLine } from '../../shared/types';
+import { isPotion, isStone, RARITY_COLOR, STAT_LABEL, type BagEntry, type PotionKind, type PotionSize, type StatLine } from '../../shared/types';
 import { potionIcon } from '../icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -44,7 +44,7 @@ export function readPots(box: HTMLElement): LootFilter['pots'] {
 export function syncPots(box: HTMLElement, f: LootFilter): void {
   const pots = lootPots(f);
   for (const cb of box.querySelectorAll<HTMLInputElement>('[data-pot]')) {
-    cb.checked = pots[cb.dataset.pot as 'hp' | 'mp'].includes(cb.dataset.size as 's' | 'm' | 'l');
+    cb.checked = pots[cb.dataset.pot as 'hp' | 'mp'].includes(cb.dataset.size as PotionSize);
   }
 }
 

@@ -11,6 +11,7 @@ import type { Game } from '../Game';
 import { t } from '../i18n';
 import { COIN_ICON, iconImg } from '../icons';
 import { currentBalance } from '../../shared/balance';
+import { POTION_SIZES } from '../../shared/data/potions';
 import { copyTally, emptyTally, rarityRank, tallySince, type AutoTally } from '../../shared/sim/autoTally';
 import { isStoneKind, type BagEntry, type PotionKind, type PotionSize } from '../../shared/types';
 
@@ -32,7 +33,7 @@ function clock(ms: number): string {
 }
 
 const POT_ORDER: Record<string, number> = { hp: 0, mp: 1 };
-const SIZE_ORDER: Record<string, number> = { l: 0, m: 1, s: 2 };
+const SIZE_ORDER: Record<string, number> = { pct: 0, xl: 1, l: 2, m: 3, s: 4 };
 
 /**
  * Everything picked up in `d`, as bag entries in the summary's order: gear (best rarity, then highest level), then
@@ -50,7 +51,7 @@ export function summaryEntries(d: AutoTally): BagEntry[] {
       if (isStoneKind(stone)) stones.push({ stone, count });
     } else if (key.startsWith('pot:')) {
       const [, potion, size] = key.split(':');
-      if ((potion === 'hp' || potion === 'mp') && (size === 's' || size === 'm' || size === 'l')) pots.push({ potion, size, count });
+      if ((potion === 'hp' || potion === 'mp') && POTION_SIZES.includes(size as PotionSize)) pots.push({ potion, size: size as PotionSize, count });
     }
   }
   pots.sort((a, b) => POT_ORDER[a.potion] - POT_ORDER[b.potion] || SIZE_ORDER[a.size] - SIZE_ORDER[b.size]);

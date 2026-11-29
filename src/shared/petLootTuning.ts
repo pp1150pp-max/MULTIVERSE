@@ -1,5 +1,6 @@
 // Pets pick up loot (owner 2026-11-27, docs/systems/pet-loot.md): a worn pet cosmetic that may collect fetches drops for
-// its owner, one every `interval` seconds. Auto on = anything Auto itself may take inside the Auto circle; Auto off = drops
+// its owner: the pet walks to a drop at `speed`, picks it up when it gets there (owner 2026-11-29), rests `interval` s
+// and goes on to the next one; after `tries` failed tries it skips that drop `skipSec` s. Auto on = anything Auto itself may take inside the Auto circle; Auto off = drops
 // from monsters this player got the loot of, within `handRadius` of the player. The Sim decides it (sim/petLoot.ts).
 // Tuned on the /admin "ปรับสมดุล" tab; saved inside the balance tuning (`BalanceTuning.petLoot`), only what differs from the code.
 import { COSMETICS } from './data/cosmetics';
@@ -13,8 +14,16 @@ export interface PetLootConfig {
   hand: boolean;
   /** Playing by hand: how far from the player (world units) the pet fetches. */
   handRadius: number;
-  /** Seconds between two pickups of one pet. */
+  /** Seconds the pet rests after a pickup (or after coming back) before it sets off for the next drop. */
   interval: number;
+  /** How fast the pet walks to a drop and back (world units = metres per second). */
+  speed: number;
+  /** Failed tries (not there in time, stuck, or there but couldn't take it) before the pet skips a drop. */
+  tries: number;
+  /** Seconds a drop is skipped after `tries` failures (0 = for good, until it is gone). */
+  skipSec: number;
+  /** Teleports back beside the player past this distance: from the player by hand, past the Auto circle with Auto on. */
+  leash: number;
   /** Which pets collect, by pet cosmetic id. A pet missing here (a new one) collects. */
   pets: Record<string, boolean>;
 }
@@ -26,18 +35,32 @@ export interface PetLootTuning {
   hand?: boolean;
   handRadius?: number;
   interval?: number;
+  speed?: number;
+  tries?: number;
+  skipSec?: number;
+  leash?: number;
   /** Only the pets whose switch differs from the code's (on). */
   pets?: Record<string, boolean>;
 }
 
 export const PET_LOOT_RANGE = {
   handRadius: [1, 20],
-  interval: [0.1, 5],
+  interval: [0, 5],
+  speed: [1, 20],
+  tries: [1, 10],
+  skipSec: [0, 600],
+  leash: [5, 40],
 } as const satisfies Record<string, readonly [number, number]>;
 export const PET_LOOT_NUM_NAME: Record<keyof typeof PET_LOOT_RANGE, string> = {
   handRadius: 'สัตว์เลี้ยงเก็บของ: ระยะตอนเล่นเอง (ม.)',
-  interval: 'สัตว์เลี้ยงเก็บของ: เก็บทุก (วิ)',
+  interval: 'สัตว์เลี้ยงเก็บของ: พักก่อนไปชิ้นถัดไป (วิ)',
+  speed: 'ความเร็วสัตว์เลี้ยงเดินไปเก็บ (ม./วิ)',
+  tries: 'สัตว์เลี้ยงเก็บของ: พลาดกี่ครั้งแล้วข้ามชิ้นนั้น',
+  skipSec: 'สัตว์เลี้ยงเก็บของ: ข้ามชิ้นนั้นนาน (วิ, 0 = ถาวร)',
+  leash: 'สัตว์เลี้ยงเก็บของ: ห่างเกินนี้วาร์ปกลับ (ม.)',
 };
+/** Numbers that must be whole. */
+const WHOLE: ReadonlySet<string> = new Set(['tries']);
 export const PET_LOOT_FLAG_NAME = {
   on: 'สัตว์เลี้ยงช่วยเก็บของ (ทั้งเซิร์ฟ)',
   auto: 'สัตว์เลี้ยงเก็บของตอนเปิด Auto',
@@ -55,11 +78,12 @@ function petName(id: string): string {
   return COSMETICS.find((c) => c.id === id)?.name ?? id;
 }
 
-/** The code's own numbers (a fresh copy): on, every pet collects, 6 m by hand, one drop every 0.5 s. */
+/** The code's own numbers (a fresh copy): on, every pet collects, 6 m by hand, walks 7 m/s (a player 3.5), rests 0.3 s,
+ * skips a drop 30 s after 3 failed tries, teleports back past 12 m. */
 export function codePetLoot(): PetLootConfig {
   const pets: Record<string, boolean> = {};
   for (const id of petIds()) pets[id] = true;
-  return { on: true, auto: true, hand: true, handRadius: 6, interval: 0.5, pets };
+  return { on: true, auto: true, hand: true, handRadius: 6, interval: 0.3, speed: 7, tries: 3, skipSec: 30, leash: 12, pets };
 }
 const CODE = codePetLoot();
 
@@ -106,7 +130,7 @@ export function checkPetLootTuning(x: unknown, strict: boolean): { tuning: PetLo
     const v = x[k];
     if (v === undefined) continue;
     const [lo, hi] = PET_LOOT_RANGE[k];
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi || (WHOLE.has(k) && !Number.isInteger(v))) {
       if (strict) return { error: `${PET_LOOT_NUM_NAME[k]} ต้องอยู่ระหว่าง ${lo} ถึง ${hi}` };
       continue;
     }

@@ -965,6 +965,11 @@ export class OnlineBackend implements Backend {
     // A mage's Warp (class passive): someone else who warped stands at the far end at once, never sliding there.
     const warped = new Set<number>();
     for (const ev of s.events) if (ev.t === 'fx' && ev.name === 'warp') warped.add(ev.args[4]);
+    // Where each pet picked a drop up (server side): the drawn pet jumps there (sim/petWalk.ts `snap`).
+    const petAt = new Map<number, [number, number]>();
+    for (const ev of s.events) {
+      if (ev.t === 'fx' && (ev.name === 'petLoot' || ev.name === 'petHome')) petAt.set(ev.args[2], [ev.args[0], ev.args[1]]);
+    }
     const seenP = new Set<number>();
     for (const ps of s.players) {
       seenP.add(ps.id);
@@ -987,6 +992,9 @@ export class OnlineBackend implements Backend {
       p.buffBits = ps.bf ?? 0;
       p.buffSkill = ps.bs ?? '';
       p.guardT = ps.gd ? 1 : 0;
+      p.pet.goal = ps.pg ?? null;
+      const at = petAt.get(ps.id);
+      if (at) p.pet.snap = at;
       if (look) {
         p.aura = ps.aura ?? 0;
         p.toadT = ps.toad ? 1 : 0;

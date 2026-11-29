@@ -116,6 +116,8 @@ export interface FxApi {
   dashSlash(x1: number, z1: number, x2: number, z2: number, by: number, hits: number[]): void;
   /** Player `by`'s pet picked up the drop that lay at (x, z) (sim/petLoot.ts): the client flies it to the player. */
   petLoot(x: number, z: number, by: number, kind: 'gold' | 'item' | 'potion' | 'stone'): void;
+  /** Player `by`'s pet, away fetching drops, got too far and is back beside the player at (x, z) at once (sim/petLoot.ts). */
+  petHome(x: number, z: number, by: number): void;
 }
 
 export type SkillEffect = 'slash' | 'whirlwind' | 'charge' | 'quake' | 'explosion' | 'frost' | 'crater' | 'muzzle' | 'impact'

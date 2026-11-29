@@ -4,7 +4,7 @@ import { ADMIN_GOLD_MAX, ADMIN_ITEMS_MAX, adminStack, addStackToBag, adminStackN
 import { ITEM_BASES, makeItem } from './data/items';
 import { PLUS_CAP } from './data/enhance';
 import { MAX_LEVEL } from './formulas';
-import { RARITIES, RARITY_LABEL, isPotion, type BagEntry, type ClassId, type Item, type Rarity } from './types';
+import { RARITIES, RARITY_LABEL, isPotion, type BagEntry, type ClassId, type Item, type PotionSize, type Rarity } from './types';
 import { BAG_TABS, freeCount, freeSlot, TAB_NAME, type BagSlots, type BagTab } from './bagTabs';
 
 /** Mail lives this long after it is sent; unclaimed attachments go with it. */
@@ -18,7 +18,7 @@ export const MAIL_BODY_MAX = 1000;
 /** One attachment line. Gear is rolled when it is claimed, for the character that claims it. */
 export type MailAttachItem =
   | { kind: 'equip'; baseId: string; rarity: Rarity; plus: number; level?: number; count: number }
-  | { kind: 'potion'; potion: 'hp' | 'mp'; size: 's' | 'm' | 'l'; count: number; bound?: true }
+  | { kind: 'potion'; potion: 'hp' | 'mp'; size: PotionSize; count: number; bound?: true }
   | { kind: 'stone'; stone: string; count: number; bound?: true };
 // `bound`: given bound to the character that claims it (tutorial quest rewards, src/shared/tutorial.ts).
 // Only the server sets it; cleanAttach (the admin form) never does.

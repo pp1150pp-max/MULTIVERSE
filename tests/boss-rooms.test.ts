@@ -323,7 +323,7 @@ const lastSaid = (id: number) => said.filter(([c]) => c === id).at(-1)?.[1] ?? '
   ok(L.stoneCount('key_bear') === 3, 'server stopping: keys back');
 }
 
-// Phoenix feathers at the merchant: 1,000 G, sell back for half, stack to 10, not on the market.
+// Phoenix feathers at the merchant: 1,000 G, sell back for half, stack like stones, not on the market.
 {
   const town = new Sim(ZONE_HUB);
   const buyer = town.addPlayer({ ...hero('Buyer'), gold: 15_000 });
@@ -331,7 +331,7 @@ const lastSaid = (id: number) => said.filter(([c]) => c === id).at(-1)?.[1] ?? '
   buyer.x = m.x + 1;
   buyer.z = m.z + 1;
   ok(town.buyPhoenix(buyer, 12) && buyer.stoneCount('phoenix') === 12 && buyer.gold === 3_000, '12 feathers for 12,000 G');
-  ok(buyer.bag.filter((e) => e && 'stone' in e && e.stone === 'phoenix').length === 2, 'they stack 10 to a slot');
+  ok(buyer.bag.filter((e) => e && 'stone' in e && e.stone === 'phoenix').length === 1, 'all 12 in one slot');
   ok(!town.buyPhoenix(buyer, 5) && buyer.gold === 3_000, 'not without the gold');
   const i = buyer.bag.findIndex((e) => e && 'stone' in e && e.stone === 'phoenix');
   ok(town.sellItem(buyer, i, 1) === 500, 'sold back for 500 G');
