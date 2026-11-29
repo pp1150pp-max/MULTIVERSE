@@ -154,10 +154,19 @@ export function cardsOfMonster(monster: string): CardDef[] {
   return CARD_DEFAULTS.filter((d) => (d.dropFrom ?? d.monster) === monster);
 }
 
-/** "การ์ดหมาป่า" (the monster's Thai name without "(Boss)" / "(Mini Boss)"). */
+/**
+ * Card-only names, where the card should not carry its monster's name (owner 2026-11-29: the polar bear card's art is a
+ * yeti, so it and the boss Yeti's card get yeti names; the monsters keep theirs). English is in i18n/en/items.ts.
+ */
+const CARD_NAME_TH: Partial<Record<CardId, string>> = {
+  card_polar_bear: 'เยติพายุหิมะ',
+  card_yeti: 'หัวหน้าเผ่าเยติ',
+};
+
+/** "การ์ดหมาป่า" (the monster's Thai name without "(Boss)" / "(Mini Boss)", or its CARD_NAME_TH name). */
 export function cardName(id: CardId): string {
   const d = CARD_DEFAULTS.find((x) => x.id === id);
-  const th = d ? MONSTERS[d.monster]?.nameTh ?? d.monster : id;
+  const th = CARD_NAME_TH[id] ?? (d ? MONSTERS[d.monster]?.nameTh ?? d.monster : id);
   return `การ์ด${th.replace(/\s*\(.*\)\s*$/, '')}`;
 }
 

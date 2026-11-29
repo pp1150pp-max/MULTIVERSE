@@ -100,6 +100,8 @@ export const EN_ITEMS: Record<string, string> = {
   'แม่มดหนอง': 'Bog Witch',
   'หนองน้ำหมอก': 'Misty Marsh',
   'เยติ': 'Yeti',
+  'เยติพายุหิมะ': 'Blizzard Yeti',
+  'หัวหน้าเผ่าเยติ': 'Yeti Chieftain',
   'ดินแดนหิมะ': 'Snowlands',
   'หัวใจภูเขาไฟ': 'Volcano Heart',
   'เกาะภูเขาไฟ': 'Volcano Island',
