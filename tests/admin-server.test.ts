@@ -173,7 +173,7 @@ async function run(): Promise<void> {
   const badStacks: [unknown, string][] = [
     [{ kind: 'gem', count: 1 }, 'ประเภทไอเทมไม่ถูกต้อง'],
     [{ kind: 'potion', potion: 'sp', size: 's', count: 1 }, 'ชนิดยาไม่ถูกต้อง'],
-    [{ kind: 'potion', potion: 'hp', size: 'xl', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
+    [{ kind: 'potion', potion: 'hp', size: 'xxl', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
     [{ kind: 'potion', potion: 'hp', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
     [{ kind: 'stone', stone: 'gold', count: 1 }, 'ชนิดหินไม่ถูกต้อง'],
     // Monster cards (card-system PR 1): only cards that exist.
