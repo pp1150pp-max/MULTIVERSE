@@ -36,6 +36,10 @@ import { cleanAlbum } from '../src/shared/cardAlbum';
 import type { CardId } from '../src/shared/data/cards';
 import { ADMIN_FEATURES, BUILTIN_ROLE_NAME, BUILTIN_ROLES, isAdminFeature, OWNER_ROLE, roleFeatures, type AdminFeature, type AdminRole, type AuditRow, type FeatureOverrides, type RoleDef, type ChatLogRow, type PlaySessionRow, type RoleRow, type SessionQuery, type SessionSort } from '../src/shared/admin';
 
+/** The per-class ride scale fields of a mount (src/shared/cosTuning.ts) and the mark that they were reset once (resetRiderScale). */
+const RIDER_KEYS = ['riderSword', 'riderMage', 'riderGunslinger'] as const;
+export const RIDER_RESET_SETTING = 'rider_scale_reset';
+
 /** A play session's username as the admin page shows it. */
 const GUEST_AS_GUEST = "(CASE WHEN guest = 1 THEN 'Guest' ELSE username END)";
 
@@ -610,6 +614,7 @@ export class Db {
     // worn cosmetics, hidden pieces or prices (those drop ids they don't know).
     registerOrbItems(this.orbItems().items);
     this.migrateLevelUpLook();
+    this.resetRiderScale();
     // The owner's mystery box table (src/shared/mysteryBox.ts): in use from the start.
     setBoxConfig(this.boxOverrides());
   }
@@ -929,6 +934,29 @@ export class Db {
     });
     console.log(`[db] level-up look moved from the balance tab to ${OLD_LEVELUP_PIECE}: ${JSON.stringify(moved)}`);
     return true;
+  }
+
+  /**
+   * Owner 2026-11-29: riding drew the character bigger than on foot (the per-class ride scale was tuned for the
+   * old, smaller sitting pictures; the code default is now 1). Clears every mount's saved riderSword / riderMage /
+   * riderGunslinger once, marked by RIDER_RESET_SETTING, so a value the owner sets afterwards is kept. True if it cleared any.
+   */
+  resetRiderScale(): boolean {
+    if (this.getSetting(RIDER_RESET_SETTING) !== null) return false;
+    const t = this.cosTuning();
+    let cleared = 0;
+    for (const id of Object.keys(t)) {
+      const v = { ...t[id] };
+      for (const k of RIDER_KEYS) if (k in v) { delete v[k]; cleared++; }
+      if (Object.keys(v).length) t[id] = v;
+      else delete t[id];
+    }
+    this.transaction(() => {
+      if (cleared) this.setCosTuning(t);
+      this.setSetting(RIDER_RESET_SETTING, '1');
+    });
+    if (cleared) console.log(`[db] ride scale reset to the code default (${cleared} saved values cleared)`);
+    return cleared > 0;
   }
 
   /** Saves the server-wide cosmetic tuning (already clean; nothing changed is stored as no row). */

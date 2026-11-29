@@ -70,9 +70,9 @@ const PLAYER_SCALE = 2.4 / 2.6;
 /** Tuning fields that are not sizes or distances (a fraction, a speed, a rate, a brightness): not scaled. */
 const UNSCALED = new Set(['riderSword', 'riderMage', 'riderGunslinger', 'frontDist', 'frontSide', 'oneSize', 'oneBack', 'oneBackSeat', 'oneTilt', 'oneSqueeze', 'oneDepth', 'root', 'flap', 'flapWalk', 'anim', 'alpha', 'pulse', 'sparks', 'stepEvery']);
 /**
- * How much bigger a character is drawn while riding (owner 2026-11-14): the sitting pictures are drawn
- * smaller than the standing ones, so the rider, the mount and the wings grow together by the mount's
- * per-class factor (the /admin "ของแต่งตัว" tab). 1 on foot. The pet and the aura keep their size.
+ * How much bigger a character is drawn while riding: the rider, the mount and the wings grow together by the
+ * mount's per-class factor (the /admin "ของแต่งตัว" tab). 1 on foot, and 1 riding by default since the papercraft
+ * sitting pictures are drawn at the standing size (owner 2026-11-29). The pet and the aura keep their size.
  */
 export function rideScale(p: Player): number {
   const m = shownRiding(p) ? shownCos(p, 'mount') : undefined;
