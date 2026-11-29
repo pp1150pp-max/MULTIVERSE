@@ -172,7 +172,7 @@ async function run(): Promise<void> {
   ok((await edit(good)).status === 400, 'the same edit again: no change → 400');
 
   const pot = saved(charId).bag[pi];
-  ok((await edit({ place: 'bag', charId, key: pi, sig: entrySig(pot), op: 'save', count: 11 })).status === 400, 'stack count over 10 refused');
+  ok((await edit({ place: 'bag', charId, key: pi, sig: entrySig(pot), op: 'save', count: 21 })).status === 400, 'stack count over 20 refused');
   ok((await edit({ place: 'bag', charId, key: pi, sig: entrySig(pot), op: 'save', count: 7 })).status === 200 && saved(charId).bag[pi].count === 7, 'potion count 3 → 7');
   ok((await edit({ place: 'bag', charId, key: pi, sig: entrySig(pot), op: 'delete' })).status === 200 && saved(charId).bag[pi] === null, 'delete the potions');
 

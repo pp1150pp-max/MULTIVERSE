@@ -1,4 +1,4 @@
-// Monster cards as bag items (card-system PR 1): a card is a stone kind that stacks 10 per slot, sorts after the other
+// Monster cards as bag items (card-system PR 1): a card is a stone kind that stacks like the stones, sorts after the other
 // stones, survives the stash and the mail, sells at its rarity's price from the card tuning, and the server's admin /
 // mail checks take real cards only. Runs on the shared rules, no server (tests/admin-server.test.ts spawns over HTTP).
 import { adminStack } from '../src/shared/admin';
@@ -23,7 +23,7 @@ const cards = (list: readonly (BagEntry | null)[], id: CardId) =>
 ok(CARD_IDS.every((id) => isStoneKind(id)), `all ${CARD_IDS.length} cards are stone kinds`);
 ok(!CARD_IDS.some((id) => (STONE_KINDS as string[]).includes(id)), 'cards are not in the fixed STONE_KINDS list');
 ok(!isStoneKind('card_not_a_monster') && !isStoneKind('card_'), 'made-up card ids are not stone kinds');
-ok(CARD_IDS.every((id) => STONE_NAME[id] === cardName(id) && stoneStackMax(id) === 10 && stoneUnit(id) === 'ใบ'), 'every card: its name, 10 per slot, unit ใบ');
+ok(CARD_IDS.every((id) => STONE_NAME[id] === cardName(id) && stoneStackMax(id) === 20 && stoneUnit(id) === 'ใบ'), 'every card: its name, 20 per slot, unit ใบ');
 ok(stoneUnit('card_ghost_monkey') === 'ใบ', 'card_ghost_monkey (has "key_" in it) is still counted in ใบ');
 ok(CARD_DEFAULTS.every((d) => STONE_COLOR[d.id] === RARITY_COLOR[d.rarity]), 'card colour = its rarity colour');
 ok(stoneSellPrice(WOLF) === 2000 && stoneSellPrice('card_forest_bear') === 10000 && stoneSellPrice('card_bog_witch') === 50000, 'sell prices: rare 2,000 · epic 10,000 · legendary 50,000 G');
@@ -38,11 +38,11 @@ const sim = new Sim(Object.values(ZONES)[0]);
 const data = newCharacterData('T', 'sword');
 data.level = 30;
 const p = sim.addPlayer(data);
-ok(p.addStones(WOLF, 25), 'add 25 wolf cards');
-ok(cards(p.bag, WOLF).sort((a, b) => b - a).join(',') === '10,10,5', `25 cards = 10 + 10 + 5 (${cards(p.bag, WOLF)})`);
+ok(p.addStones(WOLF, 45), 'add 45 wolf cards');
+ok(cards(p.bag, WOLF).sort((a, b) => b - a).join(',') === '20,20,5', `45 cards = 20 + 20 + 5 (${cards(p.bag, WOLF)})`);
 ok(p.addStones('card_kraken', 1) && p.addStones('enhance', 1), 'add a kraken card and a stone');
 const sorted = sortEntries(p.bag, 'rarity', true);
-ok(cards(sorted, WOLF).join(',') === '10,10,5', 'sorting keeps every card');
+ok(cards(sorted, WOLF).join(',') === '20,20,5', 'sorting keeps every card');
 const order = sorted.filter((e): e is StoneStack => !!e && 'stone' in e).map((e) => e.stone);
 ok(order.indexOf('enhance') < order.indexOf(WOLF) && order.indexOf(WOLF) < order.indexOf('card_kraken'), `cards after stones, in table order (${order.join(' ')})`);
 
@@ -57,10 +57,10 @@ const stand = (id: string) => {
   return false;
 };
 ok(stand('keeper'), 'standing at the warehouse keeper');
-const slot = p.bag.findIndex((e) => !!e && 'stone' in e && e.stone === WOLF && e.count === 10);
-ok(sim.stashPut(p, slot, -1), 'a stack of 10 cards goes into the stash');
+const slot = p.bag.findIndex((e) => !!e && 'stone' in e && e.stone === WOLF && e.count === 20);
+ok(sim.stashPut(p, slot, -1), 'a stack of 20 cards goes into the stash');
 const loaded = cleanStash(JSON.parse(JSON.stringify(p.stash)));
-ok(cards(loaded.items, WOLF).join(',') === '10', 'the stash saved and loaded back still has the 10 cards');
+ok(cards(loaded.items, WOLF).join(',') === '20', 'the stash saved and loaded back still has the 20 cards');
 ok(cleanStash({ size: 30, items: [{ stone: 'card_made_up', count: 3 }] }).items[0] === null, 'a made-up card in a stash save is dropped');
 
 // ---------------------------------------------------------- merchant sells at the card price

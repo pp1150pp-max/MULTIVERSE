@@ -3,12 +3,9 @@
 import { isPotion, isStone, type BagEntry, type PotionKind, type PotionSize, type PotionStack, type Stack } from '../types';
 import { currentBalance } from '../balance';
 import { itemName } from './enhance';
-import { STONE_NAME, stoneStackMax, stoneStackValue } from './stones';
+import { STONE_NAME, stoneStackMax, stoneStackValue, useStack } from './stones';
 
 export const POTION_SIZES: PotionSize[] = ['s', 'm', 'l'];
-/** Most potions one bag slot can hold. */
-export const POTION_STACK = 10;
-
 export const POTION_SIZE_LABEL: Record<PotionSize, string> = { s: 'เล็ก', m: 'กลาง', l: 'ใหญ่' };
 
 /** How much one bottle restores before any class bonus (the /admin balance tuning on top of the code). */
@@ -48,7 +45,7 @@ export function stackSellValue(s: PotionStack): number {
 
 /** Most of this stack one bag or stash slot can hold. */
 export function stackLimit(s: Stack): number {
-  return isPotion(s) ? POTION_STACK : stoneStackMax(s.stone);
+  return isPotion(s) ? useStack() : stoneStackMax(s.stone);
 }
 
 /** What the merchant pays for a whole stack. */

@@ -1,6 +1,26 @@
 import { isStack, sameStack, type BagEntry } from '../types';
 import { stackLimit } from '../data/potions';
 
+/**
+ * Joins split stacks in place (the one-time merge after the stack size went up, owner 2026-11-29): each stack moves
+ * into earlier ones of its kind as far as they have room, an emptied slot becomes null. Nothing else moves, bound
+ * stacks stay apart from unbound ones (sameStack) and the total of every kind stays the same.
+ */
+export function mergeStacks(list: (BagEntry | null)[]): void {
+  list.forEach((a, i) => {
+    if (!isStack(a)) return;
+    for (let j = 0; j < i && a.count > 0; j++) {
+      const b = list[j];
+      if (!isStack(b) || !sameStack(a, b)) continue;
+      const n = Math.min(a.count, stackLimit(b) - b.count);
+      if (n <= 0) continue;
+      b.count += n;
+      a.count -= n;
+    }
+    if (a.count <= 0) list[i] = null;
+  });
+}
+
 const slot = (i: unknown, len: number): i is number => typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < len;
 
 /**

@@ -18,8 +18,8 @@ import { tickPetLoot } from './petLoot';
 import {
   announceFrom, bannerFrom, dropsOnFail, forgeCd, enhanceCost, itemName, maxPlus, plusOf, rollEnhance, stonesNeeded, type EnhanceResult,
 } from '../data/enhance';
-import { dropPotionSize, entryName, potionName, POTION_STACK, potionPrice, stackLimit } from '../data/potions';
-import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, STONE_STACK, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
+import { dropPotionSize, entryName, potionName, potionPrice, stackLimit } from '../data/potions';
+import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
 import { NPC_USE_RANGE, npcLook, type NpcId } from '../data/npcs';
 import { pick, rand, randInt, type Rng } from '../rng';
 import { splitExp } from '../party';
@@ -46,7 +46,7 @@ import { chestGold, chestOdds, rollChestRow, SHRINE_BUFF_ICON, SHRINE_BUFF_NAME,
 import { chestGround, pickChestSpot, type Spot } from '../chestSpots';
 import { SHRINE_BUFFS, type MapChest, type MapShrine, type ShrineBuff } from '../mapSchema';
 import { nextRowPrice, STASH_GOLD_MAX, STASH_ROW } from './stash';
-import { splitInto } from './split';
+import { splitInto, mergeStacks } from './split';
 import { questRows } from '../quests';
 import { portalLock } from '../floors';
 import { FLOOR2_UNLOCK, floorGateReward, navState } from '../floorGate';
@@ -310,6 +310,8 @@ export class Sim {
    */
   addPlayer(data: CharacterData, fromZone?: string): Player {
     const p = new Player(this.newId(), this, data);
+    // A save from before stacks of 20: its split stacks join up, once (toData marks it `stacked`).
+    if (!data.stacked) mergeStacks(p.bag);
     p.zone = this.zone.id;
     const back = fromZone ? this.zone.portals.find((pt) => pt.to === fromZone) : undefined;
     // Down from floor 2 (no portal here leads there): beside the navigator who took them up (owner 2026-11-19), a
@@ -2301,7 +2303,7 @@ export class Sim {
       return false;
     }
     if (!p.addPotions(kind, size, n)) {
-      this.log('ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน 10 ขวด', '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ยาช่องละไม่เกิน ${useStack()} ขวด`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;
@@ -2321,7 +2323,7 @@ export class Sim {
       return false;
     }
     if (!p.addStones('phoenix', n)) {
-      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.phoenix}ช่องละไม่เกิน ${STONE_STACK} อัน`, '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.phoenix}ช่องละไม่เกิน ${useStack()} อัน`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;
@@ -2374,7 +2376,7 @@ export class Sim {
       return false;
     }
     if (!p.addStones('return_scroll', n)) {
-      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.return_scroll}ช่องละไม่เกิน ${STONE_STACK} ม้วน`, '#ff8a6a', p.id);
+      this.log(`ช่องประเภทใช้งานเต็ม — ${STONE_NAME.return_scroll}ช่องละไม่เกิน ${useStack()} ม้วน`, '#ff8a6a', p.id);
       return false;
     }
     p.gold -= cost;

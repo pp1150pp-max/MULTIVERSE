@@ -17,8 +17,8 @@ import { cleanCosWorn, MOUNT_SPEED, type CosWorn } from '../data/cosmetics';
 import { auraTier, effectiveStats, orbCodes, plusOf, sellValue } from '../data/enhance';
 import { itemClass, starterWeapon, upgradeItem } from '../data/items';
 import { setBonusStats } from '../data/sets';
-import { anyStackValue, potionHeal, potionPrice, POTION_SIZES, POTION_STACK, stackLimit } from '../data/potions';
-import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax } from '../data/stones';
+import { anyStackValue, potionHeal, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
+import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '../data/stones';
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
 import { albumBonus } from '../cardAlbum';
@@ -242,7 +242,15 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   // Bound stacks (tutorial rewards) are counted apart and never merge with unbound ones ("b" in the key).
   const pots = new Map<string, number>();
   const stones = new Map<string, number>();
-  const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  // How many slots each kind came in: sorting never uses more, so stacks saved above a lowered stack size can't
+  // spill past the end of the list and be lost (such a kind keeps fewer, bigger stacks).
+  const slotsOf = new Map<string, number>();
+  const add = (m: Map<string, number>, k: string, n: number) => {
+    m.set(k, (m.get(k) ?? 0) + n);
+    const id = `${m === pots ? 'p' : 's'}${k}`;
+    slotsOf.set(id, (slotsOf.get(id) ?? 0) + 1);
+  };
+  const chunk = (id: string, n: number, limit: number) => Math.max(limit, Math.ceil(n / (slotsOf.get(id) ?? 1)));
   for (const e of list) {
     if (!e) continue;
     if (isPotion(e)) add(pots, `${e.potion}:${e.size}${e.bound ? ':b' : ''}`, e.count);
@@ -271,9 +279,10 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   const bound = (b: boolean) => (b ? { bound: true as const } : {});
   for (const [k, s] of potOrder) {
     for (const b of [false, true]) {
-      for (let n = pots.get(`${k}:${s}${b ? ':b' : ''}`) ?? 0; n > 0; n -= POTION_STACK) {
-        stacks.push({ potion: k, size: s, count: Math.min(n, POTION_STACK), ...bound(b) });
-      }
+      const id = `${k}:${s}${b ? ':b' : ''}`;
+      const total = pots.get(id) ?? 0;
+      const max = chunk(`p${id}`, total, useStack());
+      for (let n = total; n > 0; n -= max) stacks.push({ potion: k, size: s, count: Math.min(n, max), ...bound(b) });
     }
   }
   // Stones last, merged into full stacks too.
@@ -282,7 +291,10 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   // Monster cards last, in their table order (CARD_DEFAULTS: floor 1 map by map, then floor 2).
   for (const k of [...STONE_KINDS, ...orbs, ...CARD_IDS]) {
     for (const b of [false, true]) {
-      for (let n = stones.get(`${k}${b ? ':b' : ''}`) ?? 0; n > 0; n -= stoneStackMax(k)) stacks.push({ stone: k, count: Math.min(n, stoneStackMax(k)), ...bound(b) });
+      const id = `${k}${b ? ':b' : ''}`;
+      const total = stones.get(id) ?? 0;
+      const max = chunk(`s${id}`, total, stoneStackMax(k));
+      for (let n = total; n > 0; n -= max) stacks.push({ stone: k, count: Math.min(n, max), ...bound(b) });
     }
   }
   const all = [...items, ...stacks];
@@ -313,6 +325,8 @@ export interface CharacterData {
    * from before the tabs (owner 2026-11-23): loading sorts the old bag into the two tabs (normalizeBag).
    */
   bagSlots?: BagSlots;
+  /** The one-time merge of split stacks has run (owner 2026-11-29: stacks went 10 → 20). Missing = merged on load. */
+  stacked?: true;
   /** Missing in saves from before potion sizes existed. */
   potSel?: PotionSelect;
   /** Missing in older saves = pick up everything. */
@@ -958,6 +972,7 @@ export class Player extends Unit {
       equipment: this.equipment,
       bag: this.bag,
       bagSlots: { ...this.bagSlots },
+      stacked: true,
       zone: this.zone,
       potSel: this.potSel,
       lootFilter: this.lootFilter,
@@ -1146,8 +1161,8 @@ export class Player extends Unit {
 
   /** How many more of these potions fit: room left in matching stacks plus empty slots. */
   potionRoom(kind: PotionKind, size: PotionSize): number {
-    let n = this.freeSlots('use') * POTION_STACK;
-    for (const e of this.bag) if (isPotion(e) && !e.bound && e.potion === kind && e.size === size) n += Math.max(0, POTION_STACK - e.count);
+    let n = this.freeSlots('use') * useStack();
+    for (const e of this.bag) if (isPotion(e) && !e.bound && e.potion === kind && e.size === size) n += Math.max(0, useStack() - e.count);
     return n;
   }
 
@@ -1156,8 +1171,8 @@ export class Player extends Unit {
     if (n <= 0 || this.potionRoom(kind, size) < n) return false;
     for (const e of this.bag) {
       if (n <= 0) break;
-      if (isPotion(e) && !e.bound && e.potion === kind && e.size === size && e.count < POTION_STACK) {
-        const add = Math.min(n, POTION_STACK - e.count);
+      if (isPotion(e) && !e.bound && e.potion === kind && e.size === size && e.count < useStack()) {
+        const add = Math.min(n, useStack() - e.count);
         e.count += add;
         n -= add;
       }
@@ -1165,7 +1180,7 @@ export class Player extends Unit {
     const [ua, ub] = tabRange(this.bagSlots, 'use');
     for (let i = ua; i < ub && n > 0; i++) {
       if (this.bag[i]) continue;
-      const add = Math.min(n, POTION_STACK);
+      const add = Math.min(n, useStack());
       this.bag[i] = { potion: kind, size, count: add };
       n -= add;
     }
