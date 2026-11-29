@@ -46,6 +46,8 @@ export interface ItemPickerOpts {
   onChange?: () => void;
   /** No gear tab (redeem codes give stacks only). */
   noGear?: boolean;
+  /** Also the phoenix feather, return scroll and mystery box (the leaderboard's rewards). */
+  extraStones?: boolean;
 }
 
 export class ItemPicker {
@@ -133,6 +135,7 @@ export class ItemPicker {
       { title: 'หินช่างตีเหล็ก', items: BLACKSMITH_STONES.map(stone) },
       { title: 'กุญแจห้องบอส (Artifact)', items: BOSS_KEYS.map(stone) },
       { title: 'ของใช้ (ผูกตัวละคร)', items: REWARD_ITEMS.map(stone) },
+      ...(this.o.extraStones ? [{ title: 'อื่น ๆ', items: (['phoenix', 'return_scroll', 'mystery_box'] as const).map(stone) }] : []),
     ];
   }
 

@@ -32,6 +32,7 @@ import { inSafeArea, zoneById, type SpawnArea, type ZoneDef } from '../../shared
 import type { NpcId } from '../../shared/data/npcs';
 import type { DailyView } from '../../shared/daily';
 import type { QuestView } from '../../shared/dailyQuests';
+import type { LbPublic, LbQuery, LbView } from '../../shared/leaderboard';
 import type { NewsView } from '../../shared/news';
 import type { BuffScroll, EquipSlot, Item, PotionKind, PotionSize, Rarity, Vec2 } from '../../shared/types';
 import type { SkillSlot, WearSlot } from '../../shared/data/classes';
@@ -342,6 +343,9 @@ export class OnlineBackend implements Backend {
   /** New mail arrived (or you joined with some): `fresh` is how many you haven't been told about. */
   onMailNote: ((unread: number, fresh: number) => void) | null = null;
   onNews: ((v: NewsView) => void) | null = null;
+  /** What of the leaderboards is open, and a board that was asked for. */
+  onLbConf: ((v: LbPublic) => void) | null = null;
+  onLeaderboard: ((q: LbQuery, v: LbView | null) => void) | null = null;
   /** This month's daily login calendar (with `popup` after today's reward was just mailed). */
   onDaily: ((view: DailyView) => void) | null = null;
   /** The account's daily and weekly quests changed (null = the system is off). */
@@ -814,6 +818,12 @@ export class OnlineBackend implements Backend {
       case 'dquests':
         this.dailyQuests = m.view;
         this.onDailyQuests?.(m.view);
+        break;
+      case 'lbConf':
+        this.onLbConf?.(m.v);
+        break;
+      case 'leaderboard':
+        this.onLeaderboard?.(m.q, m.v);
         break;
       case 'news':
         this.onNews?.(m.v);
@@ -1431,6 +1441,7 @@ export class OnlineBackend implements Backend {
   useMegaphone(text: string, links?: ChatLinkRef[]): void { this.send({ t: 'act', a: 'megaphone', text, ...(links?.length ? { links } : {}) }); }
   dailyOpen(): void { this.send({ t: 'act', a: 'daily' }); }
   dailyMakeup(day: number): void { this.send({ t: 'act', a: 'dailyMakeup', day }); }
+  leaderboard(q: LbQuery): void { this.send({ t: 'act', a: 'leaderboard', q }); }
   sortBag(key: SortKey, desc: boolean): void { this.send({ t: 'act', a: 'sort', key, desc }); }
   moveInBag(from: number, to: number): void { this.send({ t: 'act', a: 'move', from, to }); }
   setAuto(on: boolean): void { this.send({ t: 'act', a: 'auto', on }); }

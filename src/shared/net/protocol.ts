@@ -22,6 +22,7 @@ import type { CardTuning } from '../cardTuning';
 import type { BalanceTuning } from '../balance';
 import type { DailyView } from '../daily';
 import type { QuestView } from '../dailyQuests';
+import type { LbPublic, LbQuery, LbView } from '../leaderboard';
 import type { NewsView } from '../news';
 import type { StashData } from '../sim/stash';
 import type { Hazard } from '../sim/volcanoHeart';
@@ -121,6 +122,7 @@ export type ActionMsg =
   /** Daily login: show this month's calendar / make up an earlier missed day of this month (the server checks). */
   | { t: 'act'; a: 'daily' }
   | { t: 'act'; a: 'dailyMakeup'; day: number }
+  | { t: 'act'; a: 'leaderboard'; q: LbQuery }
   | { t: 'act'; a: 'sort'; key: SortKey; desc: boolean }
   | { t: 'act'; a: 'move'; from: number; to: number }
   /** Auto Play on/off. The server plays it, so it keeps farming while the browser tab is hidden. */
@@ -538,6 +540,10 @@ export type ServerMsg =
   | { t: 'daily'; view: DailyView }
   /** The account's daily and weekly quests, whenever they change (null = the system is off). */
   | { t: 'dquests'; view: QuestView | null }
+  /** What of the leaderboards is open (on join and whenever the owner changes it). */
+  | { t: 'lbConf'; v: LbPublic }
+  /** A board the player asked for (`v` null: switched off). */
+  | { t: 'leaderboard'; q: LbQuery; v: LbView | null }
   /** The countdown was cancelled: the server stays up. */
   | { t: 'shutdownCancel'; mode: ShutdownMode };
 

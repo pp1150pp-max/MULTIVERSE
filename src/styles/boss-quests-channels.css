@@ -7,6 +7,8 @@
 #room-win .room-key .gi { width: 24px; height: 24px; }
 #room-win .room-pick { display: flex; align-items: center; gap: 8px; }
 #room-win .room-pick button { width: 30px; }
+#room-rank { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#room-rank img { width: 24px; height: 24px; }
 #room-win .room-num { min-width: 36px; text-align: center; font-size: 16px; color: #ffd34a; }
 .room-note { font-size: 11px; color: var(--ink-dim); }
 /* Reminder before going in: phoenix feathers and potions carried (none = red). */
