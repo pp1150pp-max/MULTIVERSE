@@ -116,5 +116,6 @@ Check: exactly 1 visible hand per frame (the pistol hand); no second fist above 
 
 - ตัดเหมือนท่าวิ่ง (ดู [GUNSLINGER_RUN_CODEX.md](GUNSLINGER_RUN_CODEX.md)) แล้วคัดลอกเฉพาะ `run_attack.png` และ `ride.png` · แถวอื่นในสองชีตนี้ต้องตรงกับของเดิมทุกพิกเซล
 - `ride` ไม่ได้ปรับขนาดอัตโนมัติ (ใช้สเกลของ `idle`) ถ้าภาพใหม่ตัวใหญ่หรือเล็กกว่าแถวเดิม ให้ย่อ/ขยายไฟล์ดิบในโฟลเดอร์ชั่วคราวก่อนตัด โดยเทียบความกว้างหัวกับ `idle_up` / `idle_up_side`
+- ผล (2026-11-29): ถูกทั้ง 3 ภาพในรอบเดียว · `ride_up.png` ตัวใหญ่กว่า `idle_up` ราว 13% จึงย่อไฟล์ดิบเหลือ **90%** (lanczos3) ในโฟลเดอร์ชั่วคราวก่อนตัด อีก 2 ภาพใช้ขนาดเดิม · ดิบอยู่ที่ `MULTIVERSE\art_templates\papercraft_chars\raw\gunslinger\` (ไม่ commit)
 - ตัดแล้วตรวจจำนวนมือทีละเฟรมเอง อย่าเชื่อรายงานของ Codex อย่างเดียว (รอบท่าวิ่ง `run_up` เฟรม 2 ลอกความผิดจากภาพอ้างอิงเดิมมา)
 - ภาพอ้างอิง `gsrun_*.png` / `gsrun2_*.png` อยู่ที่ `D:\Claude\Game\codex_art_refs\`
