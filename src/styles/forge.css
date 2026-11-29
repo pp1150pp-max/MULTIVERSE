@@ -93,7 +93,12 @@
 #forge-item .fi-name { font-weight: 600; font-size: 14px; line-height: 1.25; }
 #forge-item .fi-meta { color: var(--ink-dim); font-size: 11px; margin-bottom: 4px; }
 #forge-info .fd-line { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 6px; padding: 1px 0; }
-#forge-info .fd-stat { display: inline-flex; align-items: center; gap: 6px; }
+/* Stat lines in columns so the bars line up: text | T badge | bar | note (fixed width, right aligned). */
+#forge-info .fd-line:has(.fd-stat) { display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; }
+#forge-info .fd-line:has(.fd-stat) > .was, #forge-info .fd-line:has(.fd-stat) > .up, #forge-info .fd-line:has(.fd-stat) > .down { grid-column: 2; text-align: right; white-space: normal; }
+#forge-info .fd-stat { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#forge-info .fd-stat .tt-ltxt { flex: 1; min-width: 0; }
+#forge-info .fd-stat .tier { flex: none; width: 24px; box-sizing: border-box; }
 #forge-info .fd-stat .tt-bar { width: 52px; }
 #forge-info .fd-stat .tier.t1, #forge-info .fd-stat .tt-bar.t1 i { background: #ffd34a; }
 #forge-info .fd-line .was { color: var(--ink-dim); font-size: 10px; white-space: nowrap; }
