@@ -37,6 +37,7 @@ import { attackRootTime } from '../attackRootTuning';
 import { classPassiveOn } from '../classPassives';
 import { cleanPickup, LOOT_TIER_ANY, type PickupDefaults } from '../autoTuning';
 import { lootCat } from './Loot';
+import { newPetWalk, type PetWalk } from './petWalk';
 import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDERS, AUTO_OUT_ACTIONS, AUTO_TARGET_MODES, type AutoDefaults, type AutoLootOrder, type AutoOutAction, type AutoTargetMode } from '../autoTuning';
 import { MONSTERS } from '../data/monsters';
 import type { ShrineBuff } from '../mapSchema';
@@ -534,8 +535,10 @@ export class Player extends Unit {
   autoOn = false;
   /** Centre of the Auto circle while Auto runs (set by the server with autoOn; the pet loots inside it, sim/petLoot.ts). Never saved. */
   autoAnchor: { x: number; z: number } | null = null;
-  /** Seconds until the worn pet may pick up its next drop (sim/petLoot.ts). Never saved. */
+  /** Seconds until the worn pet may set off for its next drop (sim/petLoot.ts). Never saved. */
   petLootCd = 0;
+  /** The worn pet's walk to drops (server: sim/petLoot.ts; browser: `goal` from the snapshot's `pg`). Never saved. */
+  pet: PetWalk = newPetWalk();
   /** What the running Auto Play has earned (the server's AutoPlay keeps it; the browser's copy comes from the snapshot). Never saved. */
   autoTally: AutoTally | null = null;
   /** Browser only: the away summary's gear pictures of that run (PrivateSnap.ag, sent apart from autoTally). */

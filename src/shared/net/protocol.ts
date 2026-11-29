@@ -298,6 +298,8 @@ export interface PlayerSnap {
   bs?: string;
   /** Untouchable after a phoenix-feather revive: drawn blinking (missing = not). */
   gd?: 1;
+  /** The worn pet is away fetching a drop: where it walks to or stands (sim/petLoot.ts). Missing = with the player. */
+  pg?: [number, number];
   /** Enhancement aura tier 1–4 (missing = none). */
   aura?: number;
   /** Enhancement orbs, one per worn item at +7 or higher: `slot index * 16 + plus` (see orbCodes). Missing = none. */
