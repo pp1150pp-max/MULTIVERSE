@@ -1,11 +1,12 @@
 // Potion numbers (owner 2026-11-17): 100/500/1000 for HP and MP, prices scaling with the heal, swordsman +75% on HP;
 // all of it tunable from /admin "ปรับสมดุล" → ยา, saved only when different from the code, effective at once.
 import { applyBalance, balanceChanges, checkBalance } from '../src/shared/balance';
-import { dropPotionSize, pctDropChance, potionAmount, potionHeal, potionPrice, potionSellPrice, POTION_SIZES, SHOP_POTION_SIZES, shopSells } from '../src/shared/data/potions';
+import { stackLimit, dropPotionSize, pctDropChance, potionAmount, potionHeal, potionPrice, potionSellPrice, POTION_SIZES, SHOP_POTION_SIZES, shopSells } from '../src/shared/data/potions';
 import { LOOT_POTS_V, migrateLootPots, newCharacterData } from '../src/shared/sim/Player';
 import { Sim } from '../src/shared/sim/Sim';
 import { ZONES } from '../src/shared/data/zones';
 import { finish, ok } from './check';
+import { useStack } from '../src/shared/data/stones';
 
 const eq = (a: unknown[], b: unknown[]) => JSON.stringify(a) === JSON.stringify(b);
 const S = ['s', 'm', 'l'] as const;
@@ -140,5 +141,16 @@ applyBalance({});
   delete (legacy as { lootFilter?: unknown }).lootFilter;
   const r = sim.addPlayer(legacy);
   ok(r.potSel.hp === 's' && eq(r.lootFilter.pots!.hp, POTION_SIZES), 'a save without quick-key or filter data still loads');
+}
+
+// The new sizes stack like every other usable (PR #590: useStack, /admin setting).
+{
+  applyBalance({});
+  const sim = new Sim(Object.values(ZONES)[0]);
+  const p = sim.addPlayer(newCharacterData('S', 'mage'));
+  for (const size of ['xl', 'pct'] as const) {
+    ok(stackLimit({ potion: 'hp', size, count: 1 }) === useStack(), `${size} stacks to useStack (${useStack()})`);
+    ok(p.addPotions('hp', size, useStack()) && p.potionCount('hp', size) === useStack(), `${useStack()} ${size} potions fit one slot`);
+  }
 }
 finish('potions');
