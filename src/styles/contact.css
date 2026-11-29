@@ -1,5 +1,5 @@
 /* Contact channels (src/client/contact.ts): the row under the Login box and the menu's "ติดต่อเรา" page.
-   Links look like the game's buttons (text + emoji, no brand logos here: owner 2026-11-29). */
+   Links look like the game's buttons: text + emoji, or the paper mark for Facebook / Discord (owner 2026-11-29). */
 a.contact-link {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 8px 12px; font-size: 14px; text-decoration: none; cursor: pointer;
@@ -11,6 +11,8 @@ a.contact-link {
 }
 a.contact-link:hover { border-color: var(--gold-hi); color: #fff; }
 a.contact-link .contact-ico { font-size: 16px; line-height: 1; }
+/* The negative margin keeps the button as tall as an emoji one. */
+a.contact-link .contact-mark { width: 26px; height: 26px; margin: -4px 0; }
 
 .contact-row { margin-top: 14px; text-align: center; }
 .contact-row.hidden { display: none; }

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finish, ok } from './check';
-import { CONTACT_MAX, cleanContacts, contactKind, contactUrlOk, defaultContacts, readContacts } from '../src/shared/contact';
+import { CONTACT_MAX, cleanContacts, contactKind, contactMark, contactUrlOk, defaultContacts, readContacts } from '../src/shared/contact';
 import { codeMenuLayout, mergeMenuLayout } from '../src/shared/menuLayout';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -30,6 +30,9 @@ function freePort(): Promise<number> {
 const FB = 'https://www.facebook.com/profile.php?id=61596904743527';
 const DC = 'https://discord.gg/2yYvm79BdU';
 const def = defaultContacts();
+ok(def.every((d) => contactMark(d.url, d.icon) === d.label.toLowerCase()), 'the code links show their paper marks');
+ok(contactMark(def[0]!.url, '⭐') === null && contactMark(def[0]!.url, '') === null, 'another emoji (or none) is shown as set');
+ok(contactMark(def[0]!.url, '💬') === null && contactMark('https://example.com', '📘') === null, 'only the matching emoji on its own site');
 ok(def.length === 2 && def[0]!.url === FB && def[1]!.url === DC && def.every((l) => l.on), 'code list: Facebook + Discord, both on');
 ok(contactUrlOk(FB) && contactUrlOk('http://example.com'), 'https / http accepted');
 ok(!contactUrlOk('javascript:alert(1)') && !contactUrlOk('ftp://x.com') && !contactUrlOk('https://a b.com') && !contactUrlOk('discord.gg/x') && !contactUrlOk(''), 'javascript:, ftp:, spaces, no scheme, empty refused');
