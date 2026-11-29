@@ -686,3 +686,20 @@ details.bal-line { overflow-x: auto; }
 .ipick-tile.sel { outline: 2px solid var(--gold-hi); outline-offset: 1px; background: color-mix(in srgb, var(--gold-hi) 14%, transparent); }
 .ipick-tname { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ipick-sub { font-size: 10px; color: var(--ink-dim); }
+/* The minigame card "รอดมอนเป็นระลอก" (maps.ts renderWaves): groups, a row per value, rows that differ from the code in gold. */
+.wv-card { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.wv-group { border: 1px solid var(--edge-dim); border-radius: 6px; padding: 6px 10px 8px; margin: 0; }
+.wv-group > legend { color: var(--gold-hi); font-weight: 600; padding: 0 6px; }
+.wv-row { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(150px, 1fr) minmax(110px, 1fr) 32px; align-items: center; gap: 4px 10px; padding: 3px 4px; border-radius: 4px; }
+.wv-row.wv-bool .wv-name { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.wv-name[title]:not([title=""]) { text-decoration: underline dotted var(--edge); cursor: help; }
+.wv-in { display: flex; align-items: center; gap: 6px; }
+.wv-in input { width: 90px; }
+.wv-in input:disabled { opacity: 0.45; }
+.wv-row .wv-back { visibility: hidden; padding: 0 6px; }
+.wv-row.wv-dirty { background: #3a2e17; }
+.wv-row.wv-dirty .wv-name { color: var(--gold-hi); }
+.wv-row.wv-dirty .wv-back { visibility: visible; }
+.wv-out { color: var(--gold); font-size: 13px; padding: 4px 4px 0; }
+.wv-warn:empty { display: none; }
+@media (max-width: 700px) { .wv-row { grid-template-columns: 1fr auto; } .wv-row > .muted.small { grid-column: 1 / -1; } }

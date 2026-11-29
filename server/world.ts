@@ -3195,6 +3195,8 @@ export class GameWorld {
       tell(s, `เข้าร่วมมินิเกม "${zone.nameTh}" กับปาร์ตี้`);
       return;
     }
+    // Server load (owner 2026-11-29): only so many runs at once over the whole server.
+    if (this.waveRooms.full()) return tell(s, `ห้องมินิเกมเต็มอยู่ (${cfg.maxRooms} ห้อง) รอสักครู่แล้วเดินเข้าใหม่`);
     const group = [s];
     for (const m of party?.members ?? []) {
       if (m.charId === s.charId) continue;

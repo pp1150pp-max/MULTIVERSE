@@ -15,6 +15,9 @@
 //   mix     every map: 20% in town, 40% over the four floor-1 farm maps, 40% over the four floor-2 ones; farm bots
 //           by turns Auto / Auto / fight / fight / walk, town bots stand or walk; --ch-split N sends every Nth bot of a
 //           map to CH 2 (0 = the server places everyone, as for real players)
+//   waves   every bot in a minigame "รอดมอนเป็นระลอก" map made for the test (each bot its own run = its own Sim), fighting;
+//           --wave-base N monsters every wave (no growth, 50 waves, 1 s rests, no room limit), --wave-mon the monster kind,
+//           --wave-alive N at most N standing at once, --wave-spawn N let out N a second (default: the /admin values)
 // --auto 0..1  share of the farm bots with Auto Play on (the rest fight by hand)
 // --prof       runs the server with --cpu-prof (a .cpuprofile lands in --out's folder)
 // --out file   writes the results as JSON as well
@@ -104,6 +107,8 @@ if (process.argv.includes('--worker')) {
       } else if (m.t === 'zone') {
         this.you = m.you;
         this.zone = m.zone;
+        // The wave countdown waits for the map to load (server/loadGate.ts): say it is up, like the browser does.
+        this.send({ t: 'act', a: 'zoneReady' });
         this.x = m.x;
         this.z = m.z;
         this.autoSent = false;
@@ -296,6 +301,10 @@ async function main(): Promise<void> {
   const out = arg('out', '');
   const chSplit = Number(arg('ch-split', '0'));
   const prof = process.argv.includes('--prof');
+  const waveBase = Number(arg('wave-base', '30'));
+  const waveMon = arg('wave-mon', 'green_slime');
+  const waveAlive = arg('wave-alive', '');
+  const waveSpawn = arg('wave-spawn', '');
 
   const dir = mkdtempSync(join(tmpdir(), 'multiverse-load-'));
   const DB_FILE = join(dir, 'load.db');
@@ -337,6 +346,25 @@ async function main(): Promise<void> {
   const cli = spawnSync(process.execPath, ['--import', 'tsx', 'server/admin-role.ts', 'loadowner', 'owner'], { cwd: ROOT, env: { ...process.env, DB_FILE }, encoding: 'utf8' });
   if (cli.status !== 0) throw new Error(`admin-role failed: ${cli.stderr}`);
 
+  let waveZone = '';
+  if (scenario === 'waves') {
+    // A minigame map of its own (throwaway DB), four wave spots round the start, and its numbers: the same count every wave.
+    const bal = await api('GET', '/admin/balance', undefined, ownerTok);
+    const waves = { base: waveBase, grow: 0, waves: 50, statUp: 0, countdown: 1, rest: 1, maxRooms: 0, ...(waveAlive ? { maxAlive: Number(waveAlive) } : {}), ...(waveSpawn ? { spawnPerSec: Number(waveSpawn) } : {}) };
+    const sb = await api('POST', '/admin/balance', { tuning: { ...bal.data.tuning, waves }, part: 'rest' }, ownerTok);
+    if (sb.status !== 200) throw new Error(`wave numbers: ${sb.status} ${JSON.stringify(sb.data)}`);
+    const def = { nameTh: 'สนามทดสอบภาระ', name: 'Load Waves', floor: 1, levels: [1, 10], safe: false, channels: false, autoPlay: false, minigame: 'waves', waveMonsters: [waveMon] };
+    const made = await api('POST', '/admin/maps/new', { mode: 'empty', theme: 'forest', half: 50, def }, ownerTok);
+    if (made.status !== 200) throw new Error(`wave map: ${made.status} ${JSON.stringify(made.data)}`);
+    waveZone = made.data.id;
+    const draft = (await api('GET', `/admin/maps/${waveZone}/draft`, undefined, ownerTok)).data.map;
+    draft.waveSpots = [{ x: 18, z: 0, radius: 4 }, { x: -18, z: 0, radius: 4 }, { x: 0, z: 18, radius: 4 }, { x: 0, z: -18, radius: 4 }];
+    await api('PUT', `/admin/maps/${waveZone}/draft`, { map: draft }, ownerTok);
+    const pub = await api('POST', `/admin/maps/${waveZone}/publish`, {}, ownerTok);
+    if (pub.status !== 200) throw new Error(`wave map publish: ${pub.status} ${JSON.stringify(pub.data)}`);
+    FARM_LEVEL[waveZone] = 80;
+  }
+
   const workers: ChildProcess[] = [];
   const statsWaiters: ((s: WorkerStats) => void)[][] = [];
   const specs: BotSpec[] = [];
@@ -368,6 +396,7 @@ async function main(): Promise<void> {
     if (scenario === 'hub') return 'nexus_city';
     if (scenario === 'one') return FARMS[0];
     if (scenario === 'mix') return MIX[n % MIX.length];
+    if (scenario === 'waves') return waveZone;
     // Spread evenly: --hub 0.2 = every fifth bot stays in town, the rest go round the four farm maps.
     const hubBefore = Math.floor(n * hubShare);
     if (Math.floor((n + 1) * hubShare) > hubBefore) return 'nexus_city';
@@ -375,6 +404,7 @@ async function main(): Promise<void> {
   };
 
   const results: any[] = [];
+  if (scenario === 'waves') console.log(`waves: ${waveBase} × ${waveMon} a wave${waveAlive ? `, at most ${waveAlive} standing` : ''}, one run per bot`);
   console.log(`scenario ${scenario}${chSplit ? `, every ${chSplit}th bot of a map in CH 2` : ''}, auto ${autoShare * 100}%${hubShare ? `, hub ${hubShare * 100}%` : ''}, hold ${hold} s, ${nWorkers} bot workers, server port ${PORT}`);
   // A step with 0 bots first: the idle server (Windows timers jitter on their own).
   for (const target of [0, ...steps]) {
@@ -418,6 +448,7 @@ async function main(): Promise<void> {
       bots: target,
       online: perf.at(-1)?.online ?? 0,
       sims: perf.at(-1)?.sims ?? 0,
+      monsters: Math.round(avg(perf.map((p) => p.monsters))),
       tickAvg: r1(avg(perf.map((p) => p.tickAvg))),
       tickP99: r1(Math.max(0, ...perf.map((p) => p.tickP99))),
       tickMax: r1(Math.max(0, ...perf.map((p) => p.tickMax))),
@@ -446,7 +477,7 @@ async function main(): Promise<void> {
     };
     results.push(row);
     console.log(
-      `${String(target).padStart(4)} bots (${row.online} on, ${row.sims} sims): tick avg ${row.tickAvg} p99 ${row.tickP99} max ${row.tickMax} ms` +
+      `${String(target).padStart(4)} bots (${row.online} on, ${row.sims} sims, ${row.monsters} monsters): tick avg ${row.tickAvg} p99 ${row.tickP99} max ${row.tickMax} ms` +
         ` [sim ${row.sim} ev ${row.events} snap ${row.snap} save ${row.save}] autosave ${row.autosaveMax} ms · ${row.ticksPerSec} t/s` +
         ` · lag p99 ${row.lagP99} max ${row.lagMax} · busy ${row.busy}% cpu ${row.cpu}% · ${row.rssMb} MB` +
         ` · out ${row.wireKbps} kbps (json ${row.jsonKbps}) · ping p50 ${row.pingP50} p95 ${row.pingP95} max ${row.pingMax}` +

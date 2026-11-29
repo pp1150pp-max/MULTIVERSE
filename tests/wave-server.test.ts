@@ -146,6 +146,13 @@ async function run(): Promise<void> {
   await sleep(400);
   ok(A.zone() === 'nexus_city' && A.chats().some((t) => t.includes('ปิดอยู่')), 'switched off: not let in, told why');
 
+  // Server load (owner 2026-11-29): at most this many runs at once — B's run is the one; A is told to wait.
+  ok((await saveBal({ countdown: 1, waves: 2, maxRooms: 1 })).status === 200, 'the room limit saves');
+  await warp(a.char);
+  await sleep(400);
+  ok(A.zone() === 'nexus_city' && A.chats().some((t) => t.includes('ห้องมินิเกมเต็ม')), 'all rooms taken: not let in, told to wait');
+  ok(B.zone() === id, 'B plays on');
+
   // Hiding the map takes B out too.
   await api('POST', `/admin/maps/${id}/hide`, { hidden: true }, owner.token);
   await sleep(400);
