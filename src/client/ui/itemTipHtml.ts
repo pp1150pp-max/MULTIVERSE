@@ -2,7 +2,7 @@
 // badge and a quality bar each, and the panel that holding Shift (or tapping a line on a touch screen) opens under them.
 // Display only: every number comes from shared/itemTip.ts, which reads the existing tier tables.
 import { lineTierInfo, tierPos, type LineTierInfo } from '../../shared/itemTip';
-import { rowRanges } from '../../shared/data/items';
+import { rowRanges, statStep } from '../../shared/data/items';
 import { RARITY_COLOR, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, type Item } from '../../shared/types';
 import { itemTipOn, tipBarOn, tipShiftMode } from '../itemTipPrefs';
 import { fmtNum } from './hudShared';
@@ -55,7 +55,11 @@ function tableHtml(item: Item, i: number, info: LineTierInfo): string {
 
 function barsHtml(item: Item, i: number, info: LineTierInfo): string {
   const lo = Math.min(...info.bands.map((b) => b.min));
-  const hi = Math.max(...info.bands.map((b) => b.max));
+  const top = Math.max(...info.bands.map((b) => b.max));
+  // A value covers one whole step of its stat, so the axis runs one step past the highest value: a tier that is a single value
+  // (small numbers) still gets a visible segment instead of a zero-width one.
+  const step = statStep(info.stat);
+  const hi = top + step;
   const span = hi > lo ? hi - lo : 1;
   const at = (v: number) => Math.max(0, Math.min(100, ((v - lo) / span) * 100));
   const value = item.lines![i].value;
@@ -63,7 +67,7 @@ function barsHtml(item: Item, i: number, info: LineTierInfo): string {
     // Each tier's colour runs up to where the next better tier begins, so the bar has no gaps.
     const segs = b.tiers.map((t, k) => {
       const from = at(t.min);
-      const to = k === 0 ? at(t.max) : at(b.tiers[k - 1].min);
+      const to = k === 0 ? at(t.max + step) : at(b.tiers[k - 1].min);
       return `<i class="t${t.tier}" style="left:${from}%;width:${Math.max(0, to - from)}%"></i>`;
     }).join('');
     return `<div class="tt-brow${b.rarity === item.rarity ? ' me' : ''}">` +
@@ -71,7 +75,7 @@ function barsHtml(item: Item, i: number, info: LineTierInfo): string {
       `<span class="tt-btrack">${segs}</span></div>`;
   }).join('');
   return `<div class="tt-bars"><div class="tt-bplot">${rows}<span class="tt-bmw"><i class="tt-bmark" style="left:${at(value)}%"></i></span></div>` +
-    `<div class="tt-baxis"><span>${fmtNum(lo)}</span><span>${fmtNum((lo + hi) / 2)}</span><span>${fmtNum(hi)}</span></div>` +
+    `<div class="tt-baxis"><span>${fmtNum(lo)}</span><span>${fmtNum((lo + top) / 2)}</span><span>${fmtNum(top)}</span></div>` +
     `<div class="tt-bnote">เส้นตั้ง = ค่าของชิ้นนี้ · แถวที่มีกรอบ = ระดับของชิ้นนี้</div></div>`;
 }
 
