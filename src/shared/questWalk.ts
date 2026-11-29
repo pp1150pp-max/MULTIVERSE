@@ -6,20 +6,25 @@ import { portalLock } from './floors';
 import { currentBalance, packCount, type Balance } from './balance';
 import type { NpcId } from './data/npcs';
 
-/** Where a quest is done: an NPC in a zone, or (no npc) the monsters of a zone. */
-export interface QuestSpot { zone: string; npc?: NpcId }
+/**
+ * Where a quest is done: an NPC in a zone, or (no npc) the monsters of a zone. `at` = a point in that zone instead
+ * (the full map's whole-floor tab walks to a map's town or way in, owner 2026-11-29).
+ */
+export interface QuestSpot { zone: string; npc?: NpcId; at?: { x: number; z: number } }
 
 /**
  * The next leg from here:
  * - portal: walk into it (`last` = stop once through: the way to another floor ends there, owner's pick)
  * - npc: walk up beside this NPC here and stop
  * - hunt: walk to the nearest monster spot here and stop
+ * - point: walk to this point here (QuestSpot.at) and stop
  * - stop: no way from here (a boss room, a shut portal), with why
  */
 export type QuestLeg =
   | { t: 'portal'; x: number; z: number; to: string; last: boolean }
   | { t: 'npc'; npc: NpcId }
   | { t: 'hunt' }
+  | { t: 'point'; x: number; z: number }
   | { t: 'stop'; msg: string };
 
 /** What the way reads from a player (Player has it). */
@@ -58,7 +63,7 @@ const NO_WAY = 'ไปจุดเควสจากที่นี่ไม่�
 
 /** The next leg toward `spot` for this player standing in `here`. */
 export function questLeg(here: ZoneDef, spot: QuestSpot, p: WalkHolder, b: Rules = currentBalance()): QuestLeg {
-  if (here.id === spot.zone) return spot.npc ? { t: 'npc', npc: spot.npc } : { t: 'hunt' };
+  if (here.id === spot.zone) return spot.at ? { t: 'point', x: spot.at.x, z: spot.at.z } : spot.npc ? { t: 'npc', npc: spot.npc } : { t: 'hunt' };
   const target = ZONES[spot.zone];
   if (!target) return { t: 'stop', msg: NO_WAY };
   const leg = (to: string, last: boolean): QuestLeg => {
