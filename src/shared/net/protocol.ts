@@ -11,7 +11,7 @@ import type { BagPay, BagSlots, BagTab } from '../bagTabs';
 import type { LootKind } from '../sim/Loot';
 import type { ShotArt } from '../data/monsters';
 import type { SimEvent } from '../sim/types';
-import type { AutoSettings, Buffs, BuybackEntry, LootFilter, PotionSelect, SortKey } from '../sim/Player';
+import type { AutoSettings, Buffs, BuybackEntry, LootFilter, PetLootFilter, PotionSelect, SortKey } from '../sim/Player';
 import type { EnhanceResult } from '../data/enhance';
 import type { RerollKind } from '../data/reroll';
 import type { OrbLook } from '../orbLook';
@@ -126,6 +126,8 @@ export type ActionMsg =
   /** Auto Play on/off. The server plays it, so it keeps farming while the browser tab is hidden. */
   | { t: 'act'; a: 'auto'; on: boolean }
   | { t: 'act'; a: 'lootFilter'; filter: LootFilter }
+  /** The pet's own pickup ticks (owner 2026-11-29) and the player's "Auto สัตว์เลี้ยงเก็บของ" switch. */
+  | { t: 'act'; a: 'petLootFilter'; filter: PetLootFilter; on: boolean }
   | { t: 'act'; a: 'autoSettings'; settings: AutoSettings }
   /** Skill window (owner 2026-11-14): learn / rank up a skill for one point, take one point back, or wear a learned skill (null = take off). */
   | { t: 'act'; a: 'skillLearn'; id: string }

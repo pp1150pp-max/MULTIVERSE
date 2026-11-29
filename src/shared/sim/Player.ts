@@ -91,6 +91,19 @@ export interface LootFilter {
    * boxes: on load, every kind with any size ticked gets the two new sizes ticked once (see migrateLootPots).
    */
   potsV?: number;
+  /**
+   * The pet's own pickup ticks (owner 2026-11-29, docs/systems/pet-loot.md). Missing = never set: the pet follows the
+   * player's ticks. The first change on the pet tab (or its switch) stores the pet's own copy; after that they are apart.
+   */
+  pet?: PetLootFilter;
+  /** The player switched "Auto สัตว์เลี้ยงเก็บของ" off: the pet picks nothing up. Missing = on. */
+  petOff?: boolean;
+}
+/** The pet's pickup ticks: gear rarities, potion sizes, categories / gear tier / level (missing = the server default). */
+export interface PetLootFilter {
+  rarities: Rarity[];
+  pots: Record<PotionKind, PotionSize[]>;
+  pick?: PickupDefaults;
 }
 /** Current `LootFilter.potsV`. */
 export const LOOT_POTS_V = 2;
@@ -120,6 +133,23 @@ export function migrateLootPots(f: Partial<LootFilter> | undefined): Record<Poti
 export function lootPick(f: Partial<LootFilter> | undefined): PickupDefaults {
   const def = currentBalance().auto.pickup;
   return f?.pick && typeof f.pick === 'object' ? cleanPickup(f.pick, def) : { ...def, cats: [...def.cats] };
+}
+
+/** A pet filter from a save or a client, made safe (undefined when it isn't one). */
+export function cleanPetFilter(raw: unknown): PetLootFilter | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const f = raw as Partial<Record<keyof PetLootFilter, unknown>>;
+  const rarities = Array.isArray(f.rarities) ? RARITIES.filter((r) => (f.rarities as unknown[]).includes(r)) : [...RARITIES];
+  const pots = f.pots && typeof f.pots === 'object' ? lootPots({ pots: f.pots as Record<PotionKind, PotionSize[]> }) : lootPots(undefined);
+  const pick = f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick as Partial<PickupDefaults>) : undefined;
+  return pick ? { rarities, pots, pick } : { rarities, pots };
+}
+
+/** The pet's ticks in effect (a fresh copy): its own, else the player's. */
+export function petFilterOf(f: LootFilter): PetLootFilter {
+  const src = f.pet ?? f;
+  const pots = f.pet ? lootPots(f.pet) : lootPots(f);
+  return { rarities: [...src.rarities], pots, ...(src.pick ? { pick: { ...src.pick, cats: [...src.pick.cats] } } : {}) };
 }
 
 /** Whether a piece of gear passes the gear detail filter: rarity, best stat line tier, level range. */
@@ -720,6 +750,9 @@ export class Player extends Unit {
       ? {
         ...data.lootFilter, rarities: [...data.lootFilter.rarities], pots: migrateLootPots(data.lootFilter), potsV: LOOT_POTS_V,
         pick: data.lootFilter.pick && typeof data.lootFilter.pick === 'object' ? cleanPickup(data.lootFilter.pick) : undefined,
+        // Saves from before the pet's own ticks have neither: the pet follows the player's ticks and picks up (on).
+        pet: cleanPetFilter(data.lootFilter.pet),
+        petOff: data.lootFilter.petOff === true ? true : undefined,
       }
       : { ...DEFAULT_LOOT_FILTER, rarities: [...RARITIES], pots: lootPots(DEFAULT_LOOT_FILTER) };
     this.autoSettings = cleanAutoSettings(data.autoSettings);
@@ -1039,15 +1072,17 @@ export class Player extends Unit {
 
   /**
    * Whether the loot filter lets this player pick it up (gold always; a thrown-away item always). Used by Auto, walking
-   * over loot and the pet alike; anything filtered out stays on the ground for others.
+   * over loot and the pet alike; anything filtered out stays on the ground for others. `forPet` = the pet's own ticks
+   * (while /admin "สัตว์เลี้ยงมีตัวกรองเก็บของแยก" is on; off = the player's).
    */
-  wantsLoot(kind: LootKind, dropped: boolean): boolean {
+  wantsLoot(kind: LootKind, dropped: boolean, forPet = false): boolean {
     const cat = lootCat(kind);
     if (!cat || dropped) return true;
-    const pick = lootPick(this.lootFilter);
+    const f: Partial<LootFilter> & { rarities: Rarity[] } = forPet && currentBalance().petLoot.own ? petFilterOf(this.lootFilter) : this.lootFilter;
+    const pick = lootPick(f);
     if (!pick.cats.includes(cat)) return false;
-    if (kind.type === 'potion') return lootPots(this.lootFilter)[kind.pot].includes(kind.size);
-    if (kind.type === 'item') return gearPasses(kind.item, this.lootFilter.rarities, pick);
+    if (kind.type === 'potion') return lootPots(f)[kind.pot].includes(kind.size);
+    if (kind.type === 'item') return gearPasses(kind.item, f.rarities, pick);
     return true;
   }
 

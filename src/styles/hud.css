@@ -311,3 +311,7 @@ body:has(.auto-sum-back:not(.hidden)) #tooltip { z-index: 901; }
 #aset-gear { margin-top: 4px; padding: 4px 6px; background: rgba(12, 10, 8, 0.5); border: 1px solid var(--panel-edge); border-radius: 3px; }
 #aset-gear input[type='number'] { width: 52px; }
 #auto-settings .aset-off { opacity: 0.45; }
+/* Pet pickup ticks (owner 2026-11-29): switch at the top between the player's ticks and the pet's. */
+#auto-settings .aset-who { display: flex; gap: 4px; margin: 4px 0; }
+#auto-settings .aset-who button { flex: 1; font-size: 12px; opacity: 0.6; }
+#auto-settings .aset-who button.on { opacity: 1; outline: 1px solid var(--gold-hi); }

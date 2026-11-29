@@ -1594,6 +1594,10 @@ export class GameWorld {
         sim.setLootFilter(p, { rarities: RARITIES.filter((r) => f.rarities!.includes(r)), potions: f.potions !== false, pots: f.pots, pick: f.pick });
         break;
       }
+      case 'petLootFilter':
+        // Sim.setPetLootFilter cleans the ticks itself (cleanPetFilter); anything that isn't a filter keeps the old ones.
+        if (typeof m.on === 'boolean') sim.setPetLootFilter(p, m.filter, m.on);
+        break;
       case 'move': {
         const from = num(m.from, -1);
         const to = num(m.to, -1);

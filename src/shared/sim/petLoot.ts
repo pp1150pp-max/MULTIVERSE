@@ -36,17 +36,19 @@ function petCheck(sim: Sim, p: Player): ((l: Loot) => boolean) | null {
   const cfg = currentBalance();
   const pc = cfg.petLoot;
   if (!p.alive || !petCollects(pc, p.cosmetics.pet)) return null;
+  // The player's own "Auto สัตว์เลี้ยงเก็บของ" switch (only while pets have their own settings, /admin `own`).
+  if (pc.own && p.lootFilter.petOff) return null;
   if (p.autoOn) {
     if (!pc.auto || !p.autoSettings.loot) return null;
     const anchor = p.autoAnchor ?? p;
     const R = autoRadius(p);
     const others = p.autoSettings.othersLoot && cfg.auto.allow.othersLoot;
-    return (l) => autoMayTake(p, l, sim.time, sim.zone, anchor, R, others);
+    return (l) => autoMayTake(p, l, sim.time, sim.zone, anchor, R, others, true);
   }
   if (!pc.hand) return null;
   const R = pc.handRadius;
   return (l) => l.owner === p.id && !l.dead && !l.dropped && Math.hypot(l.x - p.x, l.z - p.z) <= R
-    && l.canTake(p, sim.time) && p.wantsLoot(l.kind, false) && p.canFit(l.kind);
+    && l.canTake(p, sim.time) && p.wantsLoot(l.kind, false, true) && p.canFit(l.kind);
 }
 
 /** The drop the pet of `p` would go for now (nearest to `from`, the pet's own spot by default), or null. */

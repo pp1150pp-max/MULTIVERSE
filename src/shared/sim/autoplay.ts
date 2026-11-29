@@ -57,9 +57,9 @@ export function autoRadius(p: Player): number {
  * (canTake), the loot filter, room in the bag (a full bag just keeps fighting), and with `othersLoot` false only this
  * player's or the party's drops and those nobody owns.
  */
-export function autoMayTake(p: Player, l: Loot, time: number, zone: ZoneDef, anchor: { x: number; z: number }, R: number, othersLoot: boolean): boolean {
+export function autoMayTake(p: Player, l: Loot, time: number, zone: ZoneDef, anchor: { x: number; z: number }, R: number, othersLoot: boolean, forPet = false): boolean {
   if (Math.hypot(l.x - anchor.x, l.z - anchor.z) > R + 0.5 || inBossArena(zone, l.x, l.z) || lavaAt(zone, l.x, l.z)) return false;
-  if (l.dead || l.dropped || !l.canTake(p, time) || !p.wantsLoot(l.kind, false) || !p.canFit(l.kind)) return false;
+  if (l.dead || l.dropped || !l.canTake(p, time) || !p.wantsLoot(l.kind, false, forPet) || !p.canFit(l.kind)) return false;
   return othersLoot || l.owner === null || l.owner === p.id || (p.partyId !== null && l.ownerParty === p.partyId);
 }
 
