@@ -6,11 +6,16 @@ import { HARBOR_ID } from '../src/shared/data/harbor';
 import { FLOOR_SPOTS, MAP_FLOORS, floorWalkLock, floorWalkSpot, floorHome } from '../src/shared/floorMap';
 import { questLeg } from '../src/shared/questWalk';
 import { floorUnlock } from '../src/shared/floors';
+import { currentBalance } from '../src/shared/balance';
+import { FLOOR2_BOSS } from '../src/shared/floorGate';
 
-const open = { floorGateOpen: true, floorGateQuest: true };
-const shut = { floorGateOpen: false, floorGateQuest: true };
-const low = { level: 1, unlocks: [] as string[] };
-const up = { level: 80, unlocks: [floorUnlock(2)] };
+const gate = { ...currentBalance().floorGate, minLevel: 40, needBoss: true };
+const open = { floorGateOpen: true, floorGateQuest: true, floorGate: gate };
+const shut = { floorGateOpen: false, floorGateQuest: true, floorGate: gate };
+const low = { level: 1, unlocks: [] as string[], bossKills: [] as string[] };
+const up = { level: 80, unlocks: [floorUnlock(2)], bossKills: [FLOOR2_BOSS] };
+const ready = { level: 45, unlocks: [] as string[], bossKills: [FLOOR2_BOSS] };
+const noBoss = { level: 45, unlocks: [] as string[], bossKills: [] as string[] };
 const hub = ZONES[HUB_ID];
 const forest = ZONES.emerald_forest;
 const marsh = ZONES.misty_marsh;
@@ -31,9 +36,17 @@ ok(floorWalkLock(forest, marsh.id, low, open) === null, 'farm map → other farm
 ok(floorWalkLock(forest, forest.id, low, open) === null, 'the map you stand in: no lock');
 ok(floorWalkLock(harbor, ZONES.shipwreck_beach.id, up, open) === null, 'harbour → beach: walkable');
 
-// Other floor: look only.
-ok(floorWalkLock(hub, HARBOR_ID, up, open) === 'อยู่คนละชั้น', 'floor 1 → floor 2: other floor');
-ok(floorWalkLock(harbor, forest.id, up, open) === 'อยู่คนละชั้น', 'floor 2 → floor 1: other floor');
+// Other floor (owner's pick): walk as far as the way between floors, while it is there for this player.
+ok(floorWalkLock(hub, HARBOR_ID, up, open) === null, 'floor 1 → floor 2, way open: walkable (to the navigator)');
+const upLeg = questLeg(hub, floorWalkSpot(ZONES.shipwreck_beach.id)!, up, open);
+ok(upLeg.t === 'npc' && upLeg.npc === 'navigator', 'floor 1 → floor 2 from town: the leg is the navigator');
+ok(floorWalkLock(hub, HARBOR_ID, ready, open) === null, 'quest not done yet but the navigator offers it: walkable');
+ok(floorWalkLock(hub, HARBOR_ID, low, open) === 'ต้อง Lv.40', 'navigator not there yet (level): needs Lv');
+ok(floorWalkLock(hub, HARBOR_ID, noBoss, open) === 'ต้องปราบบอสก่อน', 'navigator not there yet (boss): beat the boss first');
+ok(floorWalkLock(hub, HARBOR_ID, up, shut) === 'ยังไม่เปิด', 'way up switched shut: not open yet');
+ok(floorWalkLock(harbor, forest.id, up, open) === null, 'floor 2 → floor 1: walkable (to the way back)');
+const downLeg = questLeg(harbor, floorWalkSpot(forest.id)!, up, open);
+ok(downLeg.t === 'portal' && downLeg.to === HUB_ID && downLeg.last, 'floor 2 → floor 1 from the harbour: its way back, then stop');
 
 // A portal the player may not pass yet: greyed with why.
 const gated = { ...hub, id: 'test_gate_town', portals: [{ to: forest.id, x: 10, z: 10, minLevel: 0, requires: floorUnlock(2) }] };

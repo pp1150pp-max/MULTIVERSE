@@ -108,7 +108,7 @@ export class MapWindow {
     this.mapOpen = force ?? !this.mapOpen;
     $('fullmap').classList.toggle('hidden', !this.mapOpen);
     if (!this.mapOpen) return;
-    // Opening always starts on this map, and on the floor the player is on.
+    // Opening shows the tab used last, on the floor the player is on.
     this.floor = this.myFloor();
     this.setTab(this.tab === 'floor' && currentBalance().mapFloor ? 'floor' : 'zone');
   }
@@ -137,9 +137,9 @@ export class MapWindow {
         : `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
     } else {
       const other = this.floor !== floorOf(z);
-      $('fullmap-title').textContent = `แผนที่ — ชั้น ${this.floor}${other ? ' (ดูอย่างเดียว)' : ''}`;
+      $('fullmap-title').textContent = `แผนที่ — ชั้น ${this.floor}`;
       $('fullmap-hint').textContent = other
-        ? `อีกชั้นดูได้อย่างเดียว ไปชั้นอื่นทางนักเดินเรือในเมือง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
+        ? `คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (นักเดินเรือในเมือง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
         : `คลิกแมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
     }
     this.syncPinUi();
@@ -188,8 +188,12 @@ export class MapWindow {
     const lock = floorWalkLock(here, zone, g.player);
     const name = ZONES[zone]?.nameTh ?? zone;
     if (lock) {
-      g.hud.log(lock === 'อยู่คนละชั้น' ? `${name} อยู่คนละชั้น — ไปทางนักเดินเรือในเมือง` : `ไป${name}ไม่ได้: ${lock}`, '#ff9a6a');
+      g.hud.log(`ไป${name}ไม่ได้: ${lock}`, '#ff9a6a');
       return;
+    }
+    // Another floor: the walk ends at the way between floors (owner's pick), the player goes through themselves.
+    if (floorOf(ZONES[zone]) !== floorOf(here)) {
+      g.hud.log(floorOf(ZONES[zone]) > floorOf(here) ? `${name} อยู่ชั้นอื่น — เดินไปนักเดินเรือในเมือง คุยเพื่อขึ้นชั้น` : `${name} อยู่ชั้นอื่น — เดินไปประตูกลับชั้นล่าง`, '#9fd8ff');
     }
     const spot = floorWalkSpot(zone);
     if (!spot) return;
@@ -214,7 +218,9 @@ export class MapWindow {
   /** "Walking to …" with a cancel button: in the map window's foot, and on screen while the map is shut. */
   private syncTravel(): void {
     const to = this.travelTarget();
-    const text = to ? `กำลังเดินไป ${ZONES[to]?.nameTh ?? to}` : '';
+    const dest = to ? ZONES[to] : undefined;
+    const name = dest?.nameTh ?? to ?? '';
+    const text = !to ? '' : dest && floorOf(dest) !== floorOf(this.g.backend.zone) ? `กำลังเดินไปทางข้ามชั้น (ไป${name})` : `กำลังเดินไป ${name}`;
     const foot = $('fullmap-travel');
     foot.classList.toggle('hidden', !to);
     $('fullmap-travel-text').textContent = text;

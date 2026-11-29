@@ -74,8 +74,7 @@ export class FloorMapView {
         ctx.lineTo(sx - half, sy);
         ctx.closePath();
       };
-      // Another floor is to look at only: no veil there, the title says so.
-      if (lock && lock !== 'อยู่คนละชั้น') {
+      if (lock) {
         diamond();
         ctx.fillStyle = 'rgba(20, 18, 24, 0.62)';
         ctx.fill();
@@ -87,8 +86,8 @@ export class FloorMapView {
       }
       const z = ZONES[s.zone];
       const name = z ? `${z.nameTh} Lv.${z.levels[0]}-${z.levels[1]}` : s.zone;
-      pill(ctx, sx, sy - half * 0.72 - 6 * px, name, lock && lock !== 'อยู่คนละชั้น' ? '#b9b2a6' : '#fff0c0', 13 * px);
-      if (lock && lock !== 'อยู่คนละชั้น') pill(ctx, sx, sy + 4 * px, `🔒 ${lock}`, '#ff9a8a', 12 * px);
+      pill(ctx, sx, sy - half * 0.72 - 6 * px, name, lock ? '#b9b2a6' : '#fff0c0', 13 * px);
+      if (lock) pill(ctx, sx, sy + 4 * px, `🔒 ${lock}`, '#ff9a8a', 12 * px);
       if (s.zone === target) drawMapIcon(ctx, 'flag', sx + 22 * px, sy - 8 * px, 30 * px);
       if (s.zone === home) {
         drawMapIcon(ctx, 'player', sx, sy, 34 * px, facingAngle(g.player.faceX, g.player.faceZ));

@@ -7,6 +7,7 @@ import { floorOf, FLOOR_HUBS, ZONES, ZONE_1, ZONE_2, ZONE_3, ZONE_4, ZONE_BEACH,
 import { portalLock } from './floors';
 import { questLeg, type WalkHolder } from './questWalk';
 import { currentBalance, type Balance } from './balance';
+import { navState } from './floorGate';
 
 /** A map's island on its floor's picture: centre and hit radius, as fractions of the picture's side. */
 export interface FloorSpot { zone: string; x: number; y: number; r: number }
@@ -32,18 +33,27 @@ export const FLOOR_SPOTS: Record<number, FloorSpot[]> = {
 /** The floors that have a picture, lowest first. */
 export const MAP_FLOORS = Object.keys(FLOOR_SPOTS).map(Number).sort((a, b) => a - b);
 
-type Rules = Pick<Balance, 'floorGateOpen' | 'floorGateQuest'>;
+type Rules = Pick<Balance, 'floorGateOpen' | 'floorGateQuest' | 'floorGate'>;
+/** What the lock reads from a player (Player has it). */
+export type FloorWalker = WalkHolder & { bossKills: readonly string[] };
 
 /**
- * Whether this player standing in `here` can walk to map `to` from the whole-floor tab: null = yes (or already
- * there), otherwise the short reason shown on the greyed island.
+ * Whether this player standing in `here` can walk toward map `to` from the whole-floor tab: null = yes (or already
+ * there), otherwise the short reason shown on the greyed island. A map on another floor (owner's pick 2026-11-29)
+ * is walkable as far as the way between floors: up = to the navigator in nexus_city while he is there for this
+ * player (Game.shownNpcs) and the way is open; down = to the harbour's way back. The player goes through themselves.
  */
-export function floorWalkLock(here: ZoneDef, to: string, p: WalkHolder, b: Rules = currentBalance()): string | null {
+export function floorWalkLock(here: ZoneDef, to: string, p: FloorWalker, b: Rules = currentBalance()): string | null {
   if (here.id === to) return null;
   const dest = ZONES[to];
   if (!dest) return 'ยังไม่เปิด';
-  if (floorOf(dest) !== floorOf(here)) return 'อยู่คนละชั้น';
+  if (floorOf(dest) > floorOf(here)) {
+    const nav = navState(p, b);
+    if (nav === 'closed') return 'ยังไม่เปิด';
+    if (nav === 'locked') return p.level < b.floorGate.minLevel ? `ต้อง Lv.${b.floorGate.minLevel}` : 'ต้องปราบบอสก่อน';
+  }
   if (questLeg(here, { zone: to, at: dest.start }, p, b).t !== 'stop') return null;
+  if (floorOf(dest) !== floorOf(here)) return 'ไปจากที่นี่ไม่ได้';
   // No way: say why from the portals that lead there (the town's door to it, as a rule).
   for (const z of Object.values(ZONES)) {
     if (floorOf(z) !== floorOf(dest)) continue;

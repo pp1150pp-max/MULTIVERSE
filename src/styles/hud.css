@@ -57,6 +57,7 @@
 #fullmap-tabs button.on, #fullmap-floors button.on { opacity: 1; border-color: #ffd98a; color: #ffe9a8; }
 #fullmap-floors { display: flex; gap: 4px; margin-left: auto; }
 #fullmap-box { position: relative; }
+#fullmap.floor-view .fullmap-legend { display: none; }
 #fullmap-canvas { touch-action: none; }
 #fullmap-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; }
 #fullmap-zoom button { width: 30px; height: 30px; padding: 0; font-size: 17px; line-height: 1; border-radius: 50%; }
