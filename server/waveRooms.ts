@@ -64,6 +64,12 @@ export class WaveRooms {
     return undefined;
   }
 
+  /** As many runs on as /admin allows at once (waves.maxRooms, 0 = no limit): no new one opens; a party still joins its own. */
+  full(): boolean {
+    const max = currentBalance().waves.maxRooms;
+    return max > 0 && this.runs.size >= max;
+  }
+
   /** Runs this character has left today (Infinity with no limit). */
   runsLeft(charId: number): number {
     const limit = currentBalance().waves.dailyLimit;

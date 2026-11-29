@@ -10,14 +10,14 @@ import { finish, ok } from './check';
 
 // ---------------------------------------------------------- settings
 const code = codeWaves();
-ok(code.on && code.waves === 10 && code.base === 5 && code.grow === 2 && code.statUp === 10 && code.countdown === 10 && code.rest === 5
+ok(code.on && code.waves === 10 && code.base === 8 && code.grow === 3 && code.statUp === 10 && code.countdown === 10 && code.rest === 5
   && code.goldPerWave === 100 && code.bonusGold === 2000 && code.dailyLimit === 0, 'code values = what the owner agreed');
 ok(JSON.stringify(mergeBalance({}).waves) === JSON.stringify(code), 'nothing saved: the code values');
 ok(JSON.stringify(checkBalance({ waves: { waves: 10, on: true } }, true).tuning) === '{}', 'code values are not stored');
 ok(checkBalance({ waves: { waves: 3 } }, true).tuning?.waves?.waves === 3, 'a changed value is stored');
 ok('error' in checkBalance({ waves: { waves: 0 } }, true) && 'error' in checkBalance({ waves: { nope: 1 } }, true) && 'error' in checkBalance({ waves: { on: 1 } }, true), 'out of range / unknown / not a switch: refused');
 ok(balanceChanges({}, { waves: { on: false, bonusGold: 5 } }).includes('มินิเกมรอดมอนเป็นระลอก เปิด → ปิด'), 'the audit names the change');
-ok(waveCount(code, 1) === 5 && waveCount(code, 10) === 23 && Math.abs(waveStats(code, 3) - 1.2) < 1e-9, 'wave 1 = 5, +2 each, +10% each');
+ok(waveCount(code, 1) === 8 && waveCount(code, 10) === 35 && Math.abs(waveStats(code, 3) - 1.2) < 1e-9, 'wave 1 = 8, +3 each, +10% each (owner 2026-11-29)');
 
 // ---------------------------------------------------------- a map's settings
 const base = { nameTh: 'ทดสอบ', name: '', floor: 1, levels: [1, 10], safe: false, channels: true, autoPlay: true };

@@ -176,7 +176,7 @@ async function renderWaves(view: HTMLElement, h: H, api: Api, onSaved: (tuning: 
   const msg = h('div', { class: 'msg' });
   const on = h('input', { type: 'checkbox', checked: cur.on });
   const keys = Object.keys(WAVE_NUMS) as Exclude<keyof WaveConfig, 'on'>[];
-  const inputs = Object.fromEntries(keys.map((k) => [k, h('input', { type: 'number', step: '1', min: String(WAVE_NUMS[k].range[0]), max: String(WAVE_NUMS[k].range[1]), value: String(cur[k]) })])) as Record<string, HTMLInputElement>;
+  const inputs = Object.fromEntries(keys.map((k) => [k, h('input', { type: 'number', step: String(WAVE_NUMS[k].step ?? 1), min: String(WAVE_NUMS[k].range[0]), max: String(WAVE_NUMS[k].range[1]), value: String(cur[k]) })])) as Record<string, HTMLInputElement>;
   const send = async (waves: WaveTuning | undefined, text: string): Promise<void> => {
     if (!confirm(text)) return;
     const tuning: BalanceTuning = { ...saved };
@@ -205,7 +205,7 @@ async function renderWaves(view: HTMLElement, h: H, api: Api, onSaved: (tuning: 
   const reset = h('button', { onclick: () => void send(undefined, 'คืนค่ามินิเกม "รอดมอนเป็นระลอก" เป็นค่าในโค้ดทั้งหมด?') }, '↺ คืนค่าในโค้ด');
   view.replaceChildren(
     h('h3', {}, 'มินิเกม: รอดมอนเป็นระลอก'),
-    h('div', { class: 'muted me-hint' }, 'แมพที่สร้างเองซึ่งตั้งค่าแมพเป็นมินิเกมนี้: เข้าทางประตูแล้วได้ห้องของกลุ่มตัวเอง มอนออกเป็นระลอกจากจุดเกิดระลอก ผ่านแต่ละระลอกได้ทอง (ทองต่อระลอก × เลขระลอก) ผ่านครบได้โบนัส มอนในระลอกให้ EXP ไม่ดรอปของ · ตายหมดทีมมีเวลาชุบตาม "เวลาชุบตอนตายหมดทีม" ในแท็บปรับสมดุล · ค่าในวงเล็บ = ค่าในโค้ด'),
+    h('div', { class: 'muted me-hint' }, 'แมพที่สร้างเองซึ่งตั้งค่าแมพเป็นมินิเกมนี้: เข้าทางประตูแล้วได้ห้องของกลุ่มตัวเอง มอนออกเป็นระลอกจากจุดเกิดระลอก ผ่านแต่ละระลอกได้ทอง (ทองต่อระลอก × เลขระลอก) ผ่านครบได้โบนัส มอนในระลอกให้ EXP ไม่ดรอปของ · ตายหมดทีมมีเวลาชุบตาม "เวลาชุบตอนตายหมดทีม" ในแท็บปรับสมดุล · AI: มอนดักหน้าวิ่งไปจุดที่ผู้เล่นกำลังจะไป มอนล้อมวงอ้อมไปฝั่งของตัวเองรอบผู้เล่นก่อนเข้าตี ที่เหลือไล่ตาม (ดักหน้า+ล้อมวงเกิน 100% = ลดล้อมวง) · ภาระ: มอนยืนพร้อมกันเกินเพดาน = รอคิว ทยอยออกเมื่อมีตัวตาย ทั้งระลอกยังครบ · ห้องเต็ม = ประตูบอกให้รอ (ปาร์ตี้ที่เล่นอยู่ยังเข้าห้องตัวเองได้) · ค่าในวงเล็บ = ค่าในโค้ด'),
     h('div', { class: 'row bal-line' }, h('label', { title: `ค่าในโค้ด: ${code.on ? 'เปิด' : 'ปิด'}` }, on, ' เปิดมินิเกมนี้ (ปิด = ประตูเข้าแมพมินิเกมบอกว่าปิดอยู่)')),
     h('div', { class: 'me-grid2' }, ...keys.map((k) => h('label', { title: `${WAVE_NUMS[k].range[0]}–${WAVE_NUMS[k].range[1]}` }, `${WAVE_NUMS[k].name} (${code[k]}) `, inputs[k]))),
     h('div', { class: 'row' }, save, reset, msg),

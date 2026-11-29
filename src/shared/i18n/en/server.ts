@@ -48,6 +48,7 @@ export const EN_SERVER: Record<string, string> = {
   'อยู่ที่ CH {0} อยู่แล้ว': 'Already in CH {0}',
   'มินิเกม "{0}" ปิดอยู่ตอนนี้': 'The mini-game "{0}" is closed right now',
   'วันนี้เล่น "{0}" ครบ {1} รอบแล้ว': 'You have played "{0}" {1} times today already',
+  'ห้องมินิเกมเต็มอยู่ ({0} ห้อง) รอสักครู่แล้วเดินเข้าใหม่': 'The mini-game rooms are full ({0} rooms) — wait a moment and walk in again',
   'เข้าร่วมมินิเกม "{0}" กับปาร์ตี้': 'Joined the mini-game "{0}" with your party',
   'เข้าสู่มินิเกม "{0}" (ห้อง {1}) — รอดให้ครบ {2} ระลอก!': 'Entered the mini-game "{0}" (room {1}) — survive all {2} waves!',
   'ไปห้องเดียวกันได้เฉพาะเพื่อนหรือคนในปาร์ตี้ที่ออนไลน์อยู่': 'You can only join the room of an online friend or party member',

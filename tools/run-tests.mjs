@@ -191,6 +191,7 @@ const TESTS = [
   'tests/floor-map.test.ts',
   'tests/stack-size.test.ts',
   'tests/redeem-server.test.ts',
+  'tests/wave-ai.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

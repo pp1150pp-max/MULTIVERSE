@@ -26,16 +26,31 @@ export interface WaveConfig {
   dailyLimit: number;
   /** Seconds the winners stay (to see the result) before being sent out. */
   endSec: number;
+  /**
+   * Smarter wave monsters (owner 2026-11-29): % of each wave that runs ahead of the player to cut them off (where they will be
+   * `lead` seconds from now, from how they move), and % that spread round them on a ring of `ringRadius` m, each to its own side,
+   * before closing in. The rest chase as before. Only where they walk changes; their hits and moves are the same.
+   */
+  cutPct: number;
+  ringPct: number;
+  lead: number;
+  ringRadius: number;
+  /** Server load (owner 2026-11-29): at most this many wave monsters stand at once in a run; the rest wait and come out as others fall. */
+  maxAlive: number;
+  /** How many waiting monsters may come out a second. */
+  spawnPerSec: number;
+  /** Runs on at once over the whole server (0 = no limit); full = the door says to wait. */
+  maxRooms: number;
 }
 
 export type WaveTuning = Partial<WaveConfig>;
 type NumKey = Exclude<keyof WaveConfig, 'on'>;
 
 /** Each number's name in /admin and its allowed range. */
-export const WAVE_NUMS: Record<NumKey, { name: string; range: [number, number] }> = {
+export const WAVE_NUMS: Record<NumKey, { name: string; range: [number, number]; step?: number }> = {
   waves: { name: 'จำนวนระลอก', range: [1, 50] },
-  base: { name: 'มอนระลอกแรก (ตัว)', range: [1, 50] },
-  grow: { name: 'มอนเพิ่มต่อระลอก (ตัว)', range: [0, 20] },
+  base: { name: 'มอนระลอกแรก (ตัว)', range: [1, 200] },
+  grow: { name: 'มอนเพิ่มต่อระลอก (ตัว)', range: [0, 50] },
   statUp: { name: 'มอนแรงขึ้นต่อระลอก (% HP/พลังโจมตี)', range: [0, 100] },
   countdown: { name: 'นับถอยหลังก่อนระลอกแรก (วิ)', range: [0, 60] },
   rest: { name: 'พักระหว่างระลอก (วิ)', range: [0, 60] },
@@ -44,12 +59,22 @@ export const WAVE_NUMS: Record<NumKey, { name: string; range: [number, number] }
   bonusExp: { name: 'โบนัส EXP เมื่อผ่านครบ', range: [0, 10000000] },
   dailyLimit: { name: 'เล่นได้ต่อวันต่อตัวละคร (0 = ไม่จำกัด)', range: [0, 100] },
   endSec: { name: 'รอก่อนส่งออกหลังชนะ (วิ)', range: [0, 120] },
+  cutPct: { name: 'AI: มอนดักหน้า (% ของระลอก)', range: [0, 100] },
+  ringPct: { name: 'AI: มอนล้อมวง (% ของระลอก)', range: [0, 100] },
+  lead: { name: 'AI ดักหน้า: คาดล่วงหน้า (วิ)', range: [0, 2], step: 0.1 },
+  ringRadius: { name: 'AI ล้อมวง: รัศมีวง (ม.)', range: [2, 12], step: 0.5 },
+  maxAlive: { name: 'ภาระ: มอนยืนพร้อมกันสูงสุดต่อห้อง', range: [5, 200] },
+  spawnPerSec: { name: 'ภาระ: ทยอยออกจากคิว (ตัว/วิ)', range: [1, 60] },
+  maxRooms: { name: 'ภาระ: ห้องมินิเกมพร้อมกันทั้งเซิร์ฟ (0 = ไม่จำกัด)', range: [0, 100] },
 };
 const NUM_KEYS = Object.keys(WAVE_NUMS) as NumKey[];
 
-/** The values in code (owner 2026-11-21). */
+/** The values in code (owner 2026-11-21; more monsters, the AI and the load limits 2026-11-29). */
 export function codeWaves(): WaveConfig {
-  return { on: true, waves: 10, base: 5, grow: 2, statUp: 10, countdown: 10, rest: 5, goldPerWave: 100, bonusGold: 2000, bonusExp: 1000, dailyLimit: 0, endSec: 10 };
+  return {
+    on: true, waves: 10, base: 8, grow: 3, statUp: 10, countdown: 10, rest: 5, goldPerWave: 100, bonusGold: 2000, bonusExp: 1000, dailyLimit: 0, endSec: 10,
+    cutPct: 25, ringPct: 35, lead: 0.8, ringRadius: 5, maxAlive: 40, spawnPerSec: 10, maxRooms: 8,
+  };
 }
 
 export function mergeWaves(t: WaveTuning | undefined): WaveConfig {
@@ -78,7 +103,8 @@ export function checkWaveTuning(x: unknown, strict: boolean): { tuning: WaveTuni
       if (strict) return { error: `${WAVE_NUMS[k].name} ต้องอยู่ระหว่าง ${lo} ถึง ${hi}` };
       continue;
     }
-    const n = Math.round(v);
+    const step = WAVE_NUMS[k].step ?? 1;
+    const n = Math.round(Math.round(v / step) * step * 100) / 100;
     if (n !== code[k]) out[k] = n;
   }
   return { tuning: Object.keys(out).length ? out : undefined };
@@ -94,6 +120,22 @@ export function waveChanges(a: WaveConfig, b: WaveConfig): string[] {
 
 /** Monsters in wave `n` (1-based). */
 export const waveCount = (c: WaveConfig, n: number): number => c.base + c.grow * (n - 1);
+/** How a wave monster walks at its player (Monster.waveRole): runs ahead to cut them off, takes its side of a ring, or just chases. */
+export type WaveRole = 'cut' | 'ring' | 'chase';
+
+/** The roles of a wave of `count`, shuffled with `r` (cut and ring shares rounded; ring cut back when both add up past 100%). */
+export function waveRoles(c: WaveConfig, count: number, r: () => number): WaveRole[] {
+  const cut = Math.min(count, Math.round((count * c.cutPct) / 100));
+  const ring = Math.min(count - cut, Math.round((count * c.ringPct) / 100));
+  const out: WaveRole[] = [];
+  for (let i = 0; i < count; i++) out.push(i < cut ? 'cut' : i < cut + ring ? 'ring' : 'chase');
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 /** The strength multiplier of wave `n`. */
 export const waveStats = (c: WaveConfig, n: number): number => 1 + (c.statUp / 100) * (n - 1);
 

@@ -58,7 +58,7 @@ import { freeSlot, nextExpand, TAB_FULL, TAB_NAME, tabOf, type BagSlots, type Ba
 import { RARITY_COLOR } from '../types';
 import { passiveOnCrit, passiveDealMult, passiveTakenMult } from '../passives';
 import type { MapData } from '../mapSchema';
-import { waveCount, waveStats, type WaveConfig } from '../waveGame';
+import { waveCount, waveRoles, waveStats, type WaveConfig, type WaveRole } from '../waveGame';
 import { IDLE_INTENT, type FxApi, type FxName, type HitOpts, type Intent, type SfxName, type SimEvent } from './types';
 import { boxNow, boxOdds, boxOrbs, rollBoxRow, type BoxRow } from '../mysteryBox';
 import { cardNum, cardDef } from '../cardTuning';
@@ -221,9 +221,15 @@ export class Sim {
   /**
    * Minigame "รอดมอนเป็นระลอก" (opts.waves, src/shared/waveGame.ts): the run's numbers (fixed when it opened), the wave on now
    * (0 = counting down), when the next one comes (sim time, null while one is being fought), the ids of its monsters still
-   * counted, and whether the last wave fell. Null on every other Sim.
+   * counted, and whether the last wave fell. Null on every other Sim. `queue`: the roles of this wave's monsters still waiting to come
+   * out (at most cfg.maxAlive stand at once, cfg.spawnPerSec come out a second, `budget` counting up to it); `ring` their next ring
+   * side; `vel` each player's smoothed walk (m/s), for the monsters that cut them off.
    */
-  readonly waveRun: { cfg: WaveConfig; wave: number; nextAt: number | null; ids: Set<number>; won: boolean } | null = null;
+  readonly waveRun: {
+    cfg: WaveConfig; wave: number; nextAt: number | null; ids: Set<number>; won: boolean;
+    queue: WaveRole[]; budget: number; ring: { n: number; of: number; turn: number };
+    vel: Map<number, { x: number; z: number; vx: number; vz: number }>;
+  } | null = null;
   /** Where getting up / leaving takes a player from this Sim (a wave run: back out by the door they came through). */
   private readonly exitTo: { field: string; x: number; z: number } | undefined;
   /** The boss room's countdown (seconds; 0 = the boss is there from the start). */
@@ -248,7 +254,12 @@ export class Sim {
     this.bossDelay = delay;
     const waveHold = !!opts.hold && !!opts.waves && !!zone.waves && opts.waves.countdown > 0;
     this.waiting = !!opts.hold && (delay > 0 || waveHold);
-    if (opts.waves && zone.waves) this.waveRun = { cfg: { ...opts.waves }, wave: 0, nextAt: waveHold ? null : opts.waves.countdown, ids: new Set(), won: false };
+    if (opts.waves && zone.waves) {
+      this.waveRun = {
+        cfg: { ...opts.waves }, wave: 0, nextAt: waveHold ? null : opts.waves.countdown, ids: new Set(), won: false,
+        queue: [], budget: 0, ring: { n: 0, of: 1, turn: 0 }, vel: new Map(),
+      };
+    }
     else {
       // A spot that never wanders (radius 0: the kraken's tentacles round its whirlpool's rim) stays put on a farm map too.
       const farm = FARM_IDS.includes(zone.id);
@@ -2885,22 +2896,28 @@ export class Sim {
         if (sp.boss && this.bossAt !== null) this.bossArrives(sp.area);
       }
     }
-    if (this.waveRun) this.tickWaves();
+    if (this.waveRun) this.tickWaves(dt);
   }
 
   // ------------------------------------------------------------ minigame "รอดมอนเป็นระลอก"
 
-  /** Monsters of the wave on now still standing. */
+  /** Monsters of the wave on now still standing, and still waiting to come out. */
   waveLeft(): number {
     const w = this.waveRun;
     if (!w) return 0;
-    let n = 0;
+    let n = w.queue.length;
     for (const m of this.monsters) if (m.alive && w.ids.has(m.id)) n++;
     return n;
   }
 
-  private tickWaves(): void {
+  /** How a player is walking (m/s, smoothed over a few ticks) in a wave run; standing still elsewhere. */
+  waveVel(p: Player): { vx: number; vz: number } {
+    return this.waveRun?.vel.get(p.id) ?? { vx: 0, vz: 0 };
+  }
+
+  private tickWaves(dt: number): void {
     const w = this.waveRun!;
+    this.trackWaveVel(w, dt);
     if (w.won || !this.players.length) return;
     if (w.nextAt !== null) {
       if (this.time >= w.nextAt) {
@@ -2909,6 +2926,7 @@ export class Sim {
       }
       return;
     }
+    if (w.wave > 0 && w.queue.length) this.releaseWave(dt);
     if (w.wave === 0 || this.waveLeft() > 0) return;
     // The wave fell: gold for it to everyone in the room (alive or not), then a rest or the win.
     w.ids.clear();
@@ -2934,20 +2952,70 @@ export class Sim {
     this.events.push({ t: 'banner', text: 'รอดครบทุกระลอก!', sub: this.zone.nameTh, x: s.x, z: s.z });
   }
 
-  /** Wave `n` comes out of the map's wave spots (none drawn: around the start), each monster of a random picked kind. */
+  /**
+   * Each player's walk, smoothed (online the position comes from the browser in steps): what the cutting-off monsters aim ahead of.
+   * A jump past what anyone runs (a dash, a warp, getting up) counts as standing.
+   */
+  private trackWaveVel(w: NonNullable<Sim['waveRun']>, dt: number): void {
+    if (dt <= 0) return;
+    const k = Math.min(1, dt * 6);
+    for (const p of this.players) {
+      const v = w.vel.get(p.id);
+      if (!v) {
+        w.vel.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 });
+        continue;
+      }
+      let vx = (p.x - v.x) / dt;
+      let vz = (p.z - v.z) / dt;
+      if (!p.alive || Math.hypot(vx, vz) > 20) vx = vz = 0;
+      v.vx += (vx - v.vx) * k;
+      v.vz += (vz - v.vz) * k;
+      v.x = p.x;
+      v.z = p.z;
+    }
+    if (w.vel.size > this.players.length) for (const id of w.vel.keys()) if (!this.players.some((p) => p.id === id)) w.vel.delete(id);
+  }
+
+  /** Wave `n` begins: its monsters are queued with their roles and come out of the map's wave spots (releaseWave). */
   private startWave(n: number): void {
     const w = this.waveRun!;
-    const z = this.zone.waves!;
     w.wave = n;
-    const kinds = z.monsters.filter((id) => MONSTERS[id] && MONSTERS[id].behavior !== 'boss');
-    if (!kinds.length) kinds.push('green_slime');
-    const spots = z.spots.length ? z.spots : [{ x: this.zone.start.x, z: this.zone.start.z, radius: 8 }];
-    // Every wave monster goes for any player on the map, stronger each wave.
-    const boost: MonsterBoost = { stats: waveStats(w.cfg, n), speed: 1, aggro: 60 };
     const count = waveCount(w.cfg, n);
+    w.queue = waveRoles(w.cfg, count, Math.random);
+    const ringOf = w.queue.filter((r) => r === 'ring').length;
+    // Ring sides: as many as stand at once at most, spread evenly; the ring turns a little each wave so it is not always the same.
+    w.ring = { n: 0, of: Math.max(1, Math.min(ringOf, w.cfg.maxAlive)), turn: Math.random() * Math.PI * 2 };
+    // The first second's worth comes out at once.
+    w.budget = w.cfg.spawnPerSec;
+    const spots = this.waveSpots();
+    this.events.push({ t: 'banner', text: `ระลอก ${n}/${w.cfg.waves}`, sub: `มอน ${count} ตัว`, x: spots[0].x, z: spots[0].z });
+    this.releaseWave(0);
+  }
+
+  private waveSpots(): { x: number; z: number; radius: number }[] {
+    const z = this.zone.waves!;
+    return z.spots.length ? z.spots : [{ x: this.zone.start.x, z: this.zone.start.z, radius: 8 }];
+  }
+
+  /** Waiting monsters come out while fewer than maxAlive stand, spawnPerSec a second, round the wave spots in turn. */
+  private releaseWave(dt: number): void {
+    const w = this.waveRun!;
+    w.budget = Math.min(w.budget + w.cfg.spawnPerSec * dt, Math.max(1, w.cfg.spawnPerSec));
+    let alive = 0;
+    for (const m of this.monsters) if (m.alive && w.ids.has(m.id)) alive++;
+    if (alive >= w.cfg.maxAlive || w.budget < 1) return;
+    const kinds = this.zone.waves!.monsters.filter((id) => MONSTERS[id] && MONSTERS[id].behavior !== 'boss');
+    if (!kinds.length) kinds.push('green_slime');
+    const spots = this.waveSpots();
+    // Every wave monster goes for any player on the map, stronger each wave.
+    const boost: MonsterBoost = { stats: waveStats(w.cfg, w.wave), speed: 1, aggro: 60 };
     const r = Math.random;
-    for (let i = 0; i < count; i++) {
-      const spot = spots[i % spots.length];
+    const total = waveCount(w.cfg, w.wave);
+    while (w.queue.length && alive < w.cfg.maxAlive && w.budget >= 1) {
+      const role = w.queue.shift()!;
+      w.budget--;
+      alive++;
+      const spot = spots[(total - w.queue.length - 1) % spots.length];
       const def = MONSTERS[pick(r, kinds)];
       const area: SpawnArea = { monster: def.id, x: spot.x, z: spot.z, radius: Math.max(0.5, spot.radius), count: 1, respawn: [3600, 3600] };
       let x = spot.x, zz = spot.z;
@@ -2959,12 +3027,12 @@ export class Sim {
       }
       const m = new Monster(this.newId(), def, randInt(r, def.levels[0], def.levels[1]), area, x, zz, boost);
       m.hunter = true;
+      m.waveRole = role;
+      if (role === 'ring') m.ringAngle = w.ring.turn + (w.ring.n++ % w.ring.of) * ((Math.PI * 2) / w.ring.of);
       this.monsters.push(m);
       w.ids.add(m.id);
       this.fx('burst', x, 1, zz, '#ff9a3a', 10, 2);
     }
-    const s = spots[0];
-    this.events.push({ t: 'banner', text: `ระลอก ${n}/${w.cfg.waves}`, sub: `มอน ${count} ตัว`, x: s.x, z: s.z });
   }
 
   /** The countdown ran out: the boss rises in the middle of the arena. */

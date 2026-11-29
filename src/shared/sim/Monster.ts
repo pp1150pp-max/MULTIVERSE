@@ -14,7 +14,17 @@ import { curseLand, ghostAct, type GhostMove } from './graveMoves';
 import { GhostCaptainBrain } from './ghostCaptain';
 import { bubbleStun, bubbleTrapped, seaAct, tentacleTick, type SeaMove } from './maelstromMoves';
 import { KrakenBrain } from './kraken';
+import type { WaveRole } from '../waveGame';
 import { currentBalance, monsterMults, NO_MONSTER_MULT, type MonsterMults } from '../balance';
+
+/** A wave monster re-works out where it steers this often (s), gives steering up this long (s) once stuck, and walks along what it is stuck on this long (s) (Monster.waveWalk). */
+const WAVE_STEER_EVERY = 0.2;
+const WAVE_STUCK_SEC = 2.5;
+const WAVE_SIDE_SEC = 1.5;
+/** A ringing monster this close (radians) to its side, on the ring, closes in. */
+const WAVE_RING_ON_SIDE = 0.4;
+/** How far round (radians) a ringing monster aims ahead of where it is now. */
+const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
 const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'keg', 'tentacle']);
@@ -335,6 +345,23 @@ export class Monster extends Unit {
 
   /** A wave monster (minigame "รอดมอนเป็นระลอก"): always hunts the nearest living player, never walks home, never gives up. */
   hunter = false;
+  /**
+   * How a wave monster walks at its player (owner 2026-11-29, Sim.releaseWave): 'cut' runs to where they will be (WaveConfig.lead
+   * seconds ahead of how they walk), 'ring' to its own side of a ring round them (`ringAngle`, WaveConfig.ringRadius) before
+   * closing in, 'chase' straight at them. Only the walk changes; up close all of them go straight in and hit as usual.
+   */
+  waveRole: WaveRole = 'chase';
+  ringAngle = 0;
+  /** Where the steering aims, from the player (null = straight at them), re-worked out a few times a second (WAVE_STEER_EVERY). */
+  private steerOff: { x: number; z: number } | null = null;
+  private steerAt = -Infinity;
+  /** Stuck on something while steering (no pathfinding): straight at the player until this sim time. */
+  private steerQuitUntil = 0;
+  /** Where it was when this second of walking at its player began (`last`: the tick it last walked so, a gap starts a new second). */
+  private stuckCheck = { at: -Infinity, last: -Infinity, x: 0, z: 0 };
+  /** Stuck going straight at the player (a wall of props between): walking along it, this way round (±1), until this sim time. */
+  private sideUntil = 0;
+  private sideSign = 0;
 
   get isBoss(): boolean { return this.def.behavior === 'boss'; }
 
@@ -735,8 +762,9 @@ export class Monster extends Unit {
               this.comboStep = 0;
             }
           } else {
-            mx = dx / d;
-            mz = dz / d;
+            const st = this.hunter ? this.waveWalk(sim, dx, dz, d) ?? (this.waveRole !== 'chase' && sim.time >= this.steerQuitUntil ? this.waveSteer(sim, p, d) : null) : null;
+            mx = st ? st.x : dx / d;
+            mz = st ? st.z : dz / d;
             spd = this.chaseSpeed();
           }
         } else if (!this.hunter && (this.hp < this.maxHp || this.enraged)) {
@@ -781,6 +809,82 @@ export class Monster extends Unit {
     } else if (this.state === 'chase' && p) {
       this.face(dx, dz);
     }
+  }
+
+  /**
+   * Any wave monster walking at its player that hardly moved for a second (no pathfinding: pressed against props): steering
+   * (cut / ring) is given up for WAVE_STUCK_SEC and it goes straight at them; already going straight, it walks along the obstacle
+   * (square to the way to the player) for WAVE_SIDE_SEC, the same way round each time, the other way if it got stuck doing that too.
+   * The way to walk while it does, else null.
+   */
+  private waveWalk(sim: Sim, dx: number, dz: number, d: number): { x: number; z: number } | null {
+    const sc = this.stuckCheck;
+    const t = sim.time;
+    if (t - sc.last > 0.2) {
+      sc.at = t;
+      sc.x = this.x;
+      sc.z = this.z;
+    }
+    sc.last = t;
+    if (t - sc.at >= 1) {
+      const moved = Math.hypot(this.x - sc.x, this.z - sc.z);
+      sc.at = t;
+      sc.x = this.x;
+      sc.z = this.z;
+      if (moved < 0.5) {
+        if (this.steerOff && t >= this.steerQuitUntil) {
+          this.steerQuitUntil = t + WAVE_STUCK_SEC;
+          this.steerOff = null;
+        } else {
+          this.sideSign = t < this.sideUntil ? -this.sideSign : this.sideSign || (Math.random() < 0.5 ? 1 : -1);
+          this.sideUntil = t + WAVE_SIDE_SEC;
+        }
+      }
+    }
+    if (t >= this.sideUntil) return null;
+    return { x: (-dz / d) * this.sideSign, z: (dx / d) * this.sideSign };
+  }
+
+  /**
+   * A wave monster's walk when it cuts off or rings its player (waveRole): the way to go this tick (a unit vector), or null for
+   * straight at them — once there (on the spot ahead, on its ring side), when the spot it aims for is in a wall / prop / off the
+   * map. Within reach it hits as usual whatever it was doing (Monster.step).
+   */
+  private waveSteer(sim: Sim, p: Player, d: number): { x: number; z: number } | null {
+    const w = sim.waveRun;
+    if (!w) return null;
+    const cfg = w.cfg;
+    if (sim.time - this.steerAt >= WAVE_STEER_EVERY) {
+      this.steerAt = sim.time;
+      this.steerOff = null;
+      if (this.waveRole === 'cut') {
+        const v = sim.waveVel(p);
+        // Where they will be `lead` seconds from now: it runs there (past them, from behind) and meets them head on.
+        if (Math.hypot(v.vx, v.vz) > 0.5 && cfg.lead > 0) this.steerOff = { x: v.vx * cfg.lead, z: v.vz * cfg.lead };
+      } else {
+        // Spiral in round the player (round where they will be in `lead` s, if they walk) towards its own side, at most
+        // WAVE_RING_STEP round per aim so not through them, onto the ring, then in.
+        const v = sim.waveVel(p);
+        const lx = v.vx * cfg.lead;
+        const lz = v.vz * cfg.lead;
+        const at = Math.atan2(this.z - p.z - lz, this.x - p.x - lx);
+        const dc = Math.hypot(this.z - p.z - lz, this.x - p.x - lx);
+        let off = this.ringAngle - at;
+        off = Math.atan2(Math.sin(off), Math.cos(off));
+        // Well inside the ring already (pushed in, or the player walked up to it): in it goes.
+        if (d >= cfg.ringRadius * 0.5 && (dc > cfg.ringRadius + 1 || Math.abs(off) > WAVE_RING_ON_SIDE)) {
+          const aim = at + Math.max(-WAVE_RING_STEP, Math.min(WAVE_RING_STEP, off));
+          const r = Math.max(cfg.ringRadius, dc * 0.75);
+          this.steerOff = { x: lx + Math.cos(aim) * r, z: lz + Math.sin(aim) * r };
+        }
+      }
+      if (this.steerOff && sim.terrain.isBlocked(p.x + this.steerOff.x, p.z + this.steerOff.z, this.radius)) this.steerOff = null;
+    }
+    if (!this.steerOff) return null;
+    const tx = p.x + this.steerOff.x - this.x;
+    const tz = p.z + this.steerOff.z - this.z;
+    const td = Math.hypot(tx, tz);
+    return td < 0.5 ? null : { x: tx / td, z: tz / td };
   }
 
   /** It landed a hit: back to normal speed. */
