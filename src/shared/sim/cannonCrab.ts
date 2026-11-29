@@ -53,8 +53,8 @@ export class CannonCrabBrain {
   private lowSeen = false;
   private nextId = 1;
   private active: Active[] = [];
-  /** Hiding for the barrage. */
-  private hideT = 0;
+  /** Sim time the barrage's hide ends (0 = not hiding); a time, so a stun can't make it last longer. */
+  private hideUntil = 0;
   /** Barrage waves still to fire, and the sim time of the next one (run by tick, so a stun doesn't stop them). */
   private wavesLeft = 0;
   private nextWave = 0;
@@ -66,7 +66,8 @@ export class CannonCrabBrain {
   private clawX = 0;
   private clawZ = 0;
   private held: Player | null = null;
-  private holdT = 0;
+  /** Sim time the hold lets go (a time, ended by tick, so a stun can't make it last longer). */
+  private holdUntil = 0;
   /** Thrown by the fling: stunned while sliding, dazed once stopped. `flungAt` = sim time of the throw. */
   private flung: Player | null = null;
   private flungAt = 0;
@@ -78,7 +79,7 @@ export class CannonCrabBrain {
 
   /** Something on the ground or a move going on: the crab is busy. */
   get busy(): boolean {
-    return this.hideT > 0 || this.cannonT > 0 || this.clawT > 0 || this.holdT > 0 || this.dashT > 0;
+    return this.hideUntil > 0 || this.cannonT > 0 || this.clawT > 0 || !!this.held || this.dashT > 0;
   }
 
   private publish(sim: Sim): void {
@@ -95,7 +96,7 @@ export class CannonCrabBrain {
     this.flung = null;
     if (m && this.dodgeUntil) m.noHit = false;
     this.dodgeUntil = 0;
-    this.hideT = this.cannonT = this.clawT = this.dashT = 0;
+    this.hideUntil = this.cannonT = this.clawT = this.dashT = 0;
     this.wavesLeft = 0;
     this.cannonCd = FIRST.cannon;
     this.holdCd = FIRST.hold;
@@ -109,7 +110,7 @@ export class CannonCrabBrain {
   private release(): void {
     if (this.held) this.held.snareT = 0;
     this.held = null;
-    this.holdT = 0;
+    this.holdUntil = 0;
   }
 
   /** Every tick, before anything can stop the crab (stuns): the balls in the air still land, waves still fire. */
@@ -119,6 +120,8 @@ export class CannonCrabBrain {
       m.noHit = false;
     }
     this.tickFlung(sim);
+    if (this.held && sim.time >= this.holdUntil) this.release();
+    if (this.hideUntil && sim.time >= this.hideUntil) this.hideUntil = 0;
     let changed = false;
     while (this.wavesLeft > 0 && sim.time >= this.nextWave) {
       this.wave(sim, m);
@@ -225,16 +228,14 @@ export class CannonCrabBrain {
     const p = m.target;
 
     // Hiding in the shell while the barrage falls.
-    if (this.hideT > 0) {
-      this.hideT -= dt;
+    if (this.hideUntil > 0) {
       m.windupT = 0;
       return true;
     }
     // Holding someone in its claw, then letting go where they are; its cannon still fires meanwhile.
-    if (this.holdT > 0) {
+    if (this.held) {
       const h = this.held;
-      this.holdT -= dt;
-      if (!h?.alive) {
+      if (!h.alive) {
         this.release();
         return true;
       }
@@ -245,7 +246,6 @@ export class CannonCrabBrain {
         this.cannonCd = mv('crab.cannonCd');
         this.fireCannon(sim, m, at);
       }
-      if (this.holdT <= 0) this.release();
       return true;
     }
     if (this.clawT > 0) {
@@ -334,7 +334,7 @@ export class CannonCrabBrain {
     const hold = mv('crab.holdSec');
     if (hold <= 0) return;
     this.held = t;
-    this.holdT = hold;
+    this.holdUntil = sim.time + hold;
     t.snareT = Math.max(t.snareT, hold + 0.1);
     sim.anim(m.id, 'claw_hold', { duration: hold });
     sim.text(t.x, t.topY + 0.4, t.z, 'โดนหนีบ!', 'info', 0.8, t.id);
@@ -369,7 +369,7 @@ export class CannonCrabBrain {
   /** Into the shell until the last wave lands; the waves of balls fall all over the arena meanwhile. */
   private barrage(sim: Sim, m: Monster): void {
     const sec = CannonCrabBrain.hideSecs();
-    this.hideT = sec;
+    this.hideUntil = sim.time + sec;
     this.barrageCd = mv('crab.barrageEvery');
     m.windupT = 0;
     guard(sim, m, mv('crab.shellCut'), sec);

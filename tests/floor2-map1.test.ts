@@ -398,6 +398,50 @@ withMoves({ 'crab.holdCannon': 0 }, () => {
     ok(!crab.untargetable, 'and hittable again after the dash');
   });
 }
+{
+  // Stunned mid-hold or mid-hide: neither lasts longer than it should (both end on sim time).
+  const { sim, crab, p } = clawFight('hold');
+  let heldAt = -1;
+  let freeAt = -1;
+  for (let i = 0; i < 400 && freeAt < 0; i++) {
+    run(sim, TICK);
+    if (heldAt < 0 && p.snareT > 0) {
+      heldAt = sim.time;
+      crab.stunT = 1.5;
+    } else if (heldAt >= 0 && p.snareT <= 0) freeAt = sim.time;
+  }
+  run(sim, 1.5);
+  ok(Math.abs(freeAt - heldAt - mv('crab.holdSec')) < 0.1 && p.snareT <= 0, `stunned crab: hold still ends on time (${(freeAt - heldAt).toFixed(2)} s), not held again after`);
+  const sim2 = new Sim(ROOM);
+  const crab2 = sim2.monsters.find((m) => m.isBoss)!;
+  const q = tough(sim2, crab2.x + 5, crab2.z);
+  crab2.target = q;
+  crab2.state = 'chase';
+  crab2.hp = crab2.maxHp * mv('crab.lowHp') * 0.9;
+  run(sim2, 1);
+  crab2.stunT = 2;
+  const end = crab2.guardUntil;
+  run(sim2, end - sim2.time + 0.1);
+  ok((crab2.crab as unknown as { hideUntil: number }).hideUntil === 0 && crab2.stunT <= 0, 'stunned crab: out of the shell as the last wave lands');
+}
+{
+  // Defaults, standing next to it for 20 s: when each claw goes (printed for the owner's numbers).
+  const sim = new Sim(ROOM);
+  const crab = sim.monsters.find((m) => m.isBoss)!;
+  const p = tough(sim, crab.x + 2.2, crab.z);
+  crab.target = p;
+  crab.state = 'chase';
+  const log: string[] = [];
+  for (let i = 0; i < Math.round(20 / TICK); i++) {
+    if (p.snareT <= 0 && p.stunT <= 0 && Math.abs(p.kbx) + Math.abs(p.kbz) < 0.05) {
+      p.x = crab.x + 2.2;
+      p.z = crab.z;
+    }
+    run(sim, TICK);
+    for (const e of sim.drainEvents()) if (e.t === 'anim' && e.id === crab.id && (e.name === 'claw_hold' || e.name === 'claw_fling')) log.push(`${e.name === 'claw_hold' ? 'จับ' : 'เหวี่ยง'}@${sim.time.toFixed(1)}`);
+  }
+  ok(log.length >= 2, `claws in 20 s with the code numbers: ${log.join(' ')}`);
+}
 withMoves({ 'crab.dodgeChance': 1 }, () => {
   // A real Q cast next to it: it sidesteps, and an instant hit of that skill has still landed.
   const sim = new Sim(ROOM);
