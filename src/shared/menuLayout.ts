@@ -62,14 +62,14 @@ export const MENU_PLACE_NAME: Record<MenuPlace, string> = { menu: 'หน้า�
 /** The painted badges in public/assets/sprites/ui/ico_<name>.png an admin may pick ('blank' = the empty one, for a glyph). */
 export const ICON_IMAGES = [
   'blank', 'bag', 'skills', 'party', 'friends', 'trade', 'daily', 'map', 'cosmetics', 'cashshop', 'autoset', 'audio', 'graphics', 'help', 'news',
-  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu', 'rank',
+  'album', 'mail', 'report', 'fullscreen', 'settings', 'auto', 'menu', 'rank', 'facebook', 'discord',
 ] as const;
 export type IconImage = (typeof ICON_IMAGES)[number];
 export const ICON_IMAGE_NAME: Record<IconImage, string> = {
   blank: 'พื้นเปล่า (ใส่อีโมจิ)', bag: 'กระเป๋า', map: 'แผนที่', friends: 'เพื่อน', daily: 'ปฏิทิน', cashshop: 'แคชช็อป', autoset: 'ตั้งค่า Auto',
   help: 'วิธีเล่น', settings: 'ฟันเฟือง', auto: 'AUTO', menu: 'เมนู',
   skills: 'สกิล', party: 'ปาร์ตี้', trade: 'เทรด', cosmetics: 'แต่งตัว', audio: 'เสียง', graphics: 'กราฟิก', news: 'ข่าว', album: 'อัลบั้มการ์ด',
-  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ', rank: 'อันดับ',
+  mail: 'จดหมาย', report: 'แจ้งปัญหา', fullscreen: 'เต็มจอ', rank: 'อันดับ', facebook: 'Facebook', discord: 'Discord',
 };
 /** A button's picture: a painted badge, with an optional emoji / short glyph drawn on top. */
 export interface MenuIcon {
@@ -83,8 +83,7 @@ export const CODE_ICON: Readonly<Record<string, MenuIcon>> = {
   cashshop: { img: 'cashshop' }, autoset: { img: 'autoset' }, audio: { img: 'audio' }, graphics: { img: 'graphics' },
   help: { img: 'help' }, news: { img: 'news' }, album: { img: 'album' }, mail: { img: 'mail' }, report: { img: 'report' },
   contact: { img: 'blank', glyph: '📞' },
-  // Placeholders until the papercraft pictures exist (art_templates/papercraft_ui/CONTACT_ICONS.md).
-  facebook: { img: 'blank', glyph: '📘' }, discord: { img: 'blank', glyph: '💬' },
+  facebook: { img: 'facebook' }, discord: { img: 'discord' },
   rank: { img: 'rank' },
   fullscreen: { img: 'fullscreen' }, settings: { img: 'settings' }, auto: { img: 'auto' }, menu: { img: 'menu' },
 };

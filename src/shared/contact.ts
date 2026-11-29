@@ -16,7 +16,7 @@ export const CONTACT_URL_MAX = 300;
 export interface ContactLink {
   /** Shown on the button, e.g. "Discord". */
   label: string;
-  /** An emoji in front of the name ('' = none). Text and emoji only, no brand logos (owner 2026-11-29). */
+  /** An emoji in front of the name ('' = none). A Facebook / Discord link on its code emoji shows the paper mark instead (contactMark). */
   icon: string;
   /** http(s) only. */
   url: string;
@@ -107,6 +107,15 @@ export function contactKind(url: string): ContactKind | null {
   if (is('facebook.com') || is('fb.com') || is('fb.me')) return 'facebook';
   if (is('discord.gg') || is('discord.com') || is('discordapp.com')) return 'discord';
   return null;
+}
+
+/**
+ * The paper mark a link shows instead of its emoji (Login row, "ติดต่อเรา" page; owner 2026-11-29): a Facebook / Discord
+ * link that still has the code's emoji for it. Another emoji, or none, is shown as /admin set it.
+ */
+export function contactMark(url: string, icon: string): ContactKind | null {
+  const k = contactKind(url);
+  return k && defaultContacts().some((d) => d.icon === icon && contactKind(d.url) === k) ? k : null;
 }
 
 export const sameContacts = (a: ContactLink[], b: ContactLink[]): boolean => JSON.stringify(a) === JSON.stringify(b);

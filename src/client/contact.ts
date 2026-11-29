@@ -1,6 +1,7 @@
 // Contact channels (src/shared/contact.ts, owner 2026-11-29): the row under the Login box and the in-game menu's "ติดต่อเรา"
 // page. The list comes from GET /api/contact (set on /admin → Server → ช่องทางติดต่อ); every link opens in a new tab.
-import { CONTACT_API, contactKind, contactUrlOk, type ContactKind, type ContactView } from '../shared/contact';
+import { CONTACT_API, contactKind, contactMark, contactUrlOk, type ContactKind, type ContactView } from '../shared/contact';
+import { imgUrl } from './img';
 
 type Link = ContactView['links'][number];
 
@@ -36,7 +37,14 @@ export function contactAnchor(l: Link, cls: string): HTMLAnchorElement {
   a.href = l.url;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
-  if (l.icon) {
+  const mark = contactMark(l.url, l.icon);
+  if (mark) {
+    const img = document.createElement('img');
+    img.className = 'contact-mark';
+    img.src = imgUrl(`assets/sprites/ui/ico_${mark}.png`);
+    img.alt = '';
+    a.append(img);
+  } else if (l.icon) {
     const i = document.createElement('span');
     i.className = 'contact-ico';
     i.textContent = l.icon;
