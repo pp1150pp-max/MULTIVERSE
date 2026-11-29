@@ -7,6 +7,7 @@ import type { ForgeWindow } from './forge';
 import type { ShopWindow } from './shop';
 import type { StashWindow } from './stash';
 import { $, scrollBody } from './hudShared';
+import { bindTierTaps } from './itemTipHtml';
 import { freeSlot } from '../../shared/bagTabs';
 
 /** What the item detail sheet needs from the HUD (tooltips, bag actions). */
@@ -84,6 +85,8 @@ export class ItemDetail {
     icon?.removeAttribute('data-slot');
     icon?.classList.remove('sel', 'dragging');
     this.detailEl.querySelector('.idt-top')!.innerHTML = `<div class="idt-icon">${icon?.outerHTML ?? ''}</div><div class="idt-info">${info}</div>`;
+    // Tapping a stat line opens its tier panel (owner 2026-11-30).
+    if (isItem(entry)) bindTierTaps(this.detailEl.querySelector<HTMLElement>('.idt-info')!, entry);
 
     const acts: { label: string; run: () => void; main?: boolean; off?: boolean }[] = [];
     if ('stash' in at) {

@@ -231,4 +231,18 @@ export const EN_HUD: Record<string, string> = {
   'ยังไม่ได้ไอเทม': 'No items yet',
   'ยาที่ใช้ {0} ขวด': 'Potions used: {0}',
   'ตาย {0} ครั้ง': 'Died {0} times',
+  // Tier-aware item tooltip (owner 2026-11-30)
+  'ค่าหลัก': 'Main stats',
+  'ค่าเสริม': 'Bonus stats',
+  'เทียร์เทียบกับ': 'Tier vs',
+  'เทียร์': 'Tier',
+  'ช่วงค่า': 'Range',
+  'เส้นตั้ง = ค่าของชิ้นนี้ · แถวที่มีกรอบ = ระดับของชิ้นนี้': "Vertical line = this item's value · framed row = this item's rarity",
+  'แถบความดีท้ายบรรทัดไอเทม': 'Quality bar on item lines',
+  'แถบเล็กบอกว่าค่าอยู่ตรงไหนในช่วงของเทียร์นั้น': "A small bar showing where the value sits within its tier's range",
+  'กด Shift ที่ข้อมูลไอเทม แสดง': 'Holding Shift on item info shows',
+  'ตารางเทียร์': 'Tier table',
+  'แถบเทียบ': 'Rarity bars',
+  'ทั้งคู่': 'Both',
+  'ค้าง Shift ตอนชี้ไอเทม แล้วเลื่อนเมาส์ไปบรรทัดสเตตัส · จอสัมผัสแตะบรรทัดแทน': 'Hold Shift while pointing at an item, then move the mouse onto a stat line · on touch screens tap the line instead',
 };

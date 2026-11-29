@@ -45,6 +45,8 @@ import { FashionBag } from './fashionBag';
 import { nextExpand, TAB_NAME, tabAt, tabOf, tabRange, type BagPay, type BagTab } from '../shared/bagTabs';
 import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
+import { itemTipOn } from './itemTipPrefs';
+import { showTierPanel, tierContextHtml, tierLinesHtml } from './ui/itemTipHtml';
 import { $, chkRow, entryColor, lineHtml, POTION_COLOR, potionTotals, potToggles, readPots, syncPots } from './ui/hudShared';
 import { ForgeWindow } from './ui/forge';
 import { ShopWindow } from './ui/shop';
@@ -168,13 +170,14 @@ export class Hud {
     // bag), or a grid redrawn under the mouse so its cells never get their leave event.
     document.addEventListener('mousemove', (e) => {
       const a = this.tipAnchor;
-      if (!a) return;
+      if (!a || this.tipFrozen) return;
       if (!a.isConnected || !(e.target instanceof Node) || !a.contains(e.target)) {
         this.tipAnchor = null;
         this.hideTip();
       }
     }, true);
     document.documentElement.addEventListener('mouseleave', () => this.hideTip());
+    this.setupTipShift();
     // The skill-buff icons over the skill bar (owner 2026-11-19): point at one for that skill's details and time left.
     const barBuffs = $('bar-buffs');
     const buffTip = (e: MouseEvent) => {
@@ -1633,9 +1636,12 @@ export class Hud {
       return Math.abs(d) > 0.05 ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</span>` : '';
     };
     let lines: string;
+    let tipTiered = false;
     if (item.lines?.length) {
       // Each rolled line with its tier (T1 best) and that tier's range at this item level.
-      lines = item.lines.map((l) => `<div class="tt-line">${lineHtml(l)}</div>`).join('');
+      const tiered = tierLinesHtml(item);
+      lines = tiered ?? item.lines.map((l) => `<div class="tt-line">${lineHtml(l)}</div>`).join('');
+      tipTiered = tiered !== null;
       const bonus = enhanceBonus(item);
       const bonusText = (Object.keys(bonus) as StatKey[]).filter((k) => bonus[k]).map((k) => `+${r1(bonus[k] ?? 0)} ${STAT_LABEL[k]}`).join(' · ');
       if (bonusText) lines += `<div class="tt-enh">ตีบวก: ${bonusText}</div>`;
@@ -1660,15 +1666,99 @@ export class Hud {
         return `<div>+${r1(stats[k] ?? 0)} ${STAT_LABEL[k]}${d ? ` (${d})` : ''}</div>`;
       }).join('');
     }
+    // A frozen tooltip (Shift held) stays as it is until Shift is let go.
+    if (this.tipFrozen) return;
     tip.innerHTML =
       `<div class="tt-name" style="color:${RARITY_COLOR[item.rarity]}">${itemName(item)}</div>` +
       `<div class="tt-sub">${RARITY_LABEL[item.rarity]} · ${SLOT_LABEL[item.slot]} · iLv.${item.level}${plusOf(item) ? ` · ตีบวก +${plusOf(item)}` : ''}</div>` +
+      (tipTiered ? tierContextHtml(item) : '') +
       `<div class="tt-stats">${lines || '<div>—</div>'}</div>` +
       setHtml(item, p.equipment) +
       socketTipHtml(item) +
       (p.equipBlock(item) ? `<div class="tt-req">${p.equipBlock(item)}</div>` : '') +
       `<div class="tt-hint">${hint}</div><div class="tt-val">ขายให้พ่อค้าได้ ${sellValue(item)} G</div>`;
+    this.tipItem = tipTiered ? item : null;
+    tip.classList.toggle('tt-new', tipTiered);
     this.placeTip(tip, e);
+    // Shift already down when the mouse arrives: show the panel at once.
+    if (tipTiered && e.shiftKey && !isTouchMode()) this.freezeTip(0);
+  }
+
+  // ------------------------------------------------------------ tooltip: Shift panel (owner 2026-11-30)
+
+  /** The item whose tier-aware tooltip is up (null: any other tooltip). */
+  private tipItem: Item | null = null;
+  /** Shift is held on that tooltip: it stops following the mouse and can be pointed at (its lines pick the panel). */
+  private tipFrozen = false;
+  /** The mouse is on the frozen tooltip (so leaving the item's cell does not hide it). */
+  private tipHover = false;
+  /** hideTip came while the tooltip was frozen: hide it unless the mouse is on it by then, or once Shift is let go. */
+  private tipHidePending = false;
+  /** Where the mouse was when the tooltip was last placed (the panel is kept off it). */
+  private tipPoint = { x: 0, y: 0 };
+
+  /** Starts the Shift panel for line `i` of the tooltip now showing (if it is a tier-aware one and the player wants a panel). */
+  private freezeTip(i: number): void {
+    const tip = $('tooltip');
+    const item = this.tipItem;
+    // Only a tooltip that really has the tier lines (a potion or stone tooltip under the same anchor does not).
+    if (!item || tip.classList.contains('hidden') || !itemTipOn() || !tip.querySelector('.tt-line[data-li]')) return;
+    this.tipFrozen = true;
+    tip.classList.add('frozen');
+    showTierPanel(tip, item, i, false);
+    this.fitFrozenTip(tip);
+  }
+
+  /**
+   * The panel makes the tooltip taller (and sometimes wider): put it back fully on screen, and never under the cursor, so a
+   * Shift+click on the item still reaches the item. Tries below-right, above-right, then left of the cursor.
+   */
+  private fitFrozenTip(tip: HTMLElement): void {
+    const w = tip.offsetWidth, h = tip.offsetHeight, m = 8, gap = 16;
+    const { x: px, y: py } = this.tipPoint;
+    const spots: [number, number][] = [
+      [px + gap, py + gap], [px + gap, py - gap - h], [px - gap - w, py + gap], [px - gap - w, py - gap - h],
+    ];
+    const fits = ([x, y]: [number, number]) => x >= m && y >= m && x + w <= window.innerWidth - m && y + h <= window.innerHeight - m;
+    const spot = spots.find(fits) ?? [
+      Math.max(m, Math.min(px + gap, window.innerWidth - w - m)),
+      Math.max(m, Math.min(py + gap, window.innerHeight - h - m)),
+    ];
+    tip.style.left = `${spot[0]}px`;
+    tip.style.top = `${spot[1]}px`;
+  }
+
+  private unfreezeTip(): void {
+    if (!this.tipFrozen) return;
+    this.tipFrozen = false;
+    const tip = $('tooltip');
+    tip.classList.remove('frozen');
+    tip.querySelector('.tt-panel')?.remove();
+    tip.querySelectorAll('.tt-line.sel').forEach((el) => el.classList.remove('sel'));
+    if (this.tipHidePending) this.hideTipNow();
+  }
+
+  /** Shift down / up and pointing at a line of the tooltip. Set up once, with the constructor. */
+  private setupTipShift(): void {
+    const tip = $('tooltip');
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift' && !e.repeat && !this.tipFrozen) this.freezeTip(0);
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') this.unfreezeTip();
+    });
+    window.addEventListener('blur', () => this.unfreezeTip());
+    tip.addEventListener('mouseenter', () => { this.tipHover = true; });
+    tip.addEventListener('mouseleave', () => {
+      this.tipHover = false;
+      // Off the tooltip again: it follows the mouse as usual (hidden at once if the mouse had left the item for it).
+      this.unfreezeTip();
+    });
+    tip.addEventListener('mouseover', (e) => {
+      if (!this.tipFrozen || !this.tipItem) return;
+      const line = (e.target as HTMLElement).closest<HTMLElement>('.tt-line[data-li]');
+      if (line) showTierPanel(tip, this.tipItem, Number(line.dataset.li), false);
+    });
   }
 
   showPotionTip(s: PotionStack, e: MouseEvent, hint: string): void {
@@ -1794,6 +1884,7 @@ export class Hud {
       return;
     }
     tip.classList.remove('hidden');
+    this.tipPoint = { x: e.clientX, y: e.clientY };
     // Not for a made-up event (no currentTarget) or a listener on the window/document: those keep the old rules.
     const at = e.currentTarget;
     this.tipAnchor = at instanceof Element && at !== document.documentElement && at !== document.body ? at : null;
@@ -1804,7 +1895,23 @@ export class Hud {
   }
 
   hideTip(): void {
+    if (this.tipFrozen) {
+      // The mouse has to cross the gap between the item and its tooltip (which sits 16px away) to point at a line: give it a moment.
+      this.tipHidePending = true;
+      setTimeout(() => {
+        if (this.tipFrozen && this.tipHidePending && !this.tipHover) this.hideTipNow();
+      }, 300);
+      return;
+    }
+    this.hideTipNow();
+  }
+
+  private hideTipNow(): void {
+    this.tipHidePending = false;
+    this.unfreezeTip();
     this.tipAnchor = null;
+    this.tipItem = null;
+    this.tipHover = false;
     $('tooltip').classList.add('hidden');
   }
 
