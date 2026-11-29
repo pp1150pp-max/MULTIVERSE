@@ -18,9 +18,18 @@ export class QuestWalker {
 
   constructor(private readonly g: Game) {}
 
-  /** The 📍 was pressed. */
-  start(spot: QuestSpot): void {
+  /** Turning Auto off for this trip says why. */
+  private autoOff = AUTO_OFF;
+
+  /** The 📍 was pressed, or a map picked on the full map's whole-floor tab (with its own Auto-off line). */
+  start(spot: QuestSpot, autoOff = AUTO_OFF): void {
+    this.autoOff = autoOff;
     this.leg(spot);
+  }
+
+  /** The trip still going on past this map, for the map window's "walking to …" line. */
+  get pending(): QuestSpot | null {
+    return this.spot;
   }
 
   /** The player took over (walked, clicked, tapped, died): the trip ends here. */
@@ -61,7 +70,7 @@ export class QuestWalker {
       }
       // Beside him, not into him (owner: stop there, the player talks).
       const stand = terrain.standSpot(at.x, at.z, p.radius, p) ?? at;
-      g.walkTo(stand.x, stand.z, AUTO_OFF);
+      g.walkTo(stand.x, stand.z, this.autoOff);
       return;
     }
     if (leg.t === 'hunt') {
@@ -75,14 +84,18 @@ export class QuestWalker {
       for (const s of spots) {
         const stand = terrain.standSpot(s.x, s.z, p.radius, p) ?? s;
         if (findPath(terrain, from, stand)) {
-          g.walkTo(stand.x, stand.z, AUTO_OFF);
+          g.walkTo(stand.x, stand.z, this.autoOff);
           return;
         }
       }
       g.hud.log('ไม่พบจุดล่ามอนที่เดินไปได้', '#ff8a6a');
       return;
     }
+    if (leg.t === 'point') {
+      g.walkTo(leg.x, leg.z, this.autoOff);
+      return;
+    }
     // A portal: walk into it; unless it is the last leg (to another floor), go on after the zone change.
-    if (g.walkTo(leg.x, leg.z, AUTO_OFF) && !leg.last) this.spot = spot;
+    if (g.walkTo(leg.x, leg.z, this.autoOff) && !leg.last) this.spot = spot;
   }
 }

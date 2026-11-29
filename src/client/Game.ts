@@ -397,7 +397,12 @@ export class Game {
       return;
     }
     this.autoPlay = force ?? !this.autoPlay;
-    if (this.autoPlay) this.autoAnchor = { x: this.player.x, z: this.player.z };
+    if (this.autoPlay) {
+      this.autoAnchor = { x: this.player.x, z: this.player.z };
+      // Auto takes over from a map/quest walk (owner 2026-11-29: turning Auto on ends the trip).
+      this.questWalk.cancel();
+      this.mapRoute = [];
+    }
     this.backend.setAuto(this.autoPlay);
     this.hud.log(this.autoPlay ? 'เปิด Auto Play — โจมตีเองได้ตลอด · เดินเองเมื่อไหร่ Auto จะปิด' : offMsg, '#9fd8ff');
   }

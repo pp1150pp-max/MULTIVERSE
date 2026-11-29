@@ -231,6 +231,25 @@ export const EN_PANELS: Record<string, string> = {
 
   // ---- map window
   'แผนที่ — {0} (Lv.{1}-{2})': 'Map — {0} (Lv.{1}-{2})',
-  'คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ) · กด {0} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว': 'Left-click to walk there · right-click to drop a pin (right-click a pin to remove it) · {0} or Esc to close · online you only see nearby monsters / players',
-  'คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ) · กด {0} หรือ Esc เพื่อปิด': 'Left-click to walk there · right-click to drop a pin (right-click a pin to remove it) · {0} or Esc to close',
+  'คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ){0} · กด {1} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว': 'Left-click to walk there · right-click to drop a pin (right-click a pin to remove it){0} · {1} or Esc to close · online you only see nearby monsters / players',
+  'คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ){0} · กด {1} หรือ Esc เพื่อปิด': 'Left-click to walk there · right-click to drop a pin (right-click a pin to remove it){0} · {1} or Esc to close',
+  // Full map zoom + whole-floor tab (owner 2026-11-29).
+  '· ล้อเมาส์/ปุ่ม +− ซูม ลากเพื่อเลื่อน': "· wheel / +− to zoom, drag to pan",
+  'แผนที่ — ชั้น {0}{1}': "Map — floor {0}{1}",
+  '(ดูอย่างเดียว)': "(view only)",
+  'อีกชั้นดูได้อย่างเดียว ไปชั้นอื่นทางนักเดินเรือในเมือง{0} · กด {1} หรือ Esc เพื่อปิด': "Another floor is view only — the navigator in town takes you between floors{0} · {1} or Esc to close",
+  'คลิกแมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด{0} · กด {1} หรือ Esc เพื่อปิด': "Click a map and your character walks there (portal by portal) · walk yourself or press Cancel to stop{0} · {1} or Esc to close",
+  'ชั้น {0}': "Floor {0}",
+  'อยู่คนละชั้น': "Another floor",
+  '{0} อยู่คนละชั้น — ไปทางนักเดินเรือในเมือง': "{0} is on another floor — go by the navigator in town",
+  'ไป{0}ไม่ได้: {1}': "Can't go to {0}: {1}",
+  'ยกเลิกการเดิน': "Walk cancelled",
+  'กำลังเดินไป {0}': "Walking to {0}",
+  'ปิด Auto Play — เดินไปแมพที่เลือก': "Auto Play off — walking to the picked map",
+  'คุณอยู่ที่นี่': "You are here",
+  'ต้องทำเควสก่อน': "Quest needed first",
+  'ไปจากที่นี่ไม่ได้': "Can't go from here",
+  'แมพนี้': "This map",
+  'ทั้งชั้น': "Whole floor",
+  'ยังไม่เปิด': "Not open yet",
 };

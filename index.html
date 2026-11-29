@@ -327,9 +327,15 @@
           </div>
         </div>
 
+        <div id="travel-chip" class="hidden"><span></span><button type="button" title="ยกเลิก">✕</button></div>
         <div id="fullmap" class="panel hidden">
           <div class="panel-head"><span id="fullmap-title">แผนที่</span><button id="fullmap-close">✕</button></div>
-          <canvas id="fullmap-canvas"></canvas>
+          <div id="fullmap-tabs" class="hidden"><button id="fullmap-tab-zone" type="button">แมพนี้</button><button id="fullmap-tab-floor" type="button">ทั้งชั้น</button><span id="fullmap-floors"></span></div>
+          <div id="fullmap-box">
+            <canvas id="fullmap-canvas"></canvas>
+            <div id="fullmap-zoom"><button id="fullmap-zoom-in" type="button" title="ซูมเข้า">+</button><button id="fullmap-zoom-out" type="button" title="ซูมออก">−</button><button id="fullmap-zoom-fit" type="button" title="ขนาดเริ่มต้น">⤾</button></div>
+          </div>
+          <div id="fullmap-travel" class="hidden"><span id="fullmap-travel-text"></span><button id="fullmap-travel-stop" type="button">ยกเลิก</button></div>
           <div class="fullmap-legend">
             <span><img src="assets/sprites/icons/map_player.png" alt="">คุณ</span>
             <span><img src="assets/sprites/icons/map_ally.png" alt="">ผู้เล่นอื่น</span>

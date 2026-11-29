@@ -22,6 +22,13 @@ function dangerColour(monsterLevel: number, playerLevel: number): string {
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 /**
+ * Zoom and pan of a map view (owner 2026-11-29): k = scale on top of the fit-to-window size (1 = whole map),
+ * fx/fy = the picture's top-left corner as fractions of the canvas side (0 at k = 1, down to 1 - k).
+ */
+export interface MapView { k: number; fx: number; fy: number }
+export const fitView = (): MapView => ({ k: 1, fx: 0, fy: 0 });
+
+/**
  * Whole-zone map (M or click the minimap). Drawn turned 45 degrees like the minimap so it matches the camera.
  * Spawn areas are labelled from zone data; markers are what this client can see right now
  * (online that is only what is near the player).
@@ -32,13 +39,15 @@ export class FullMap {
   private c = 0;
   private sc = 1;
   private px = 1;
+  /** The view of the last draw. */
+  private v: MapView = fitView();
 
   constructor(canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
   }
 
   /** `pin` is the player's own pin for this zone, if any. */
-  draw(g: Game, pin: { x: number; z: number } | null = null): void {
+  draw(g: Game, pin: { x: number; z: number } | null = null, view: MapView = fitView()): void {
     const ctx = this.ctx;
     const cv = ctx.canvas;
     // Keep the backing store sharp at the size CSS gives it.
@@ -51,16 +60,20 @@ export class FullMap {
     const sc = (W * 0.96) / (2 * H * Math.SQRT2);
     const zone = g.backend.zone;
     const me = g.player;
-    const at = (x: number, z: number): [number, number] => [c + (x - z) * S * sc, c + (x + z) * S * sc];
+    const k = view.k;
+    const ox = view.fx * W;
+    const oy = view.fy * W;
+    const at = (x: number, z: number): [number, number] => [(c + (x - z) * S * sc) * k + ox, (c + (x + z) * S * sc) * k + oy];
     this.c = c;
     this.sc = sc;
     this.px = px;
+    this.v = view;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, W);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(g.world.mapImage, 0, 0, W, W);
+    ctx.drawImage(g.world.mapImage, ox, oy, W * k, W * k);
     cv.style.borderColor = g.world.mapEdge;
 
     const icon = (name: MapIcon, x: number, z: number, size: number, angle = 0) => drawMapIcon(ctx, name, ...at(x, z), size * px, angle);
@@ -77,7 +90,7 @@ export class FullMap {
     const area = (x: number, z: number, r: number, colour: string) => {
       const [sx, sy] = at(x, z);
       ctx.beginPath();
-      ctx.arc(sx, sy, r * sc, 0, Math.PI * 2);
+      ctx.arc(sx, sy, r * sc * k, 0, Math.PI * 2);
       ctx.globalAlpha = 0.1;
       ctx.fillStyle = colour;
       ctx.fill();
@@ -249,8 +262,9 @@ export class FullMap {
     const rect = cv.getBoundingClientRect();
     const sx = ((clientX - rect.left) / rect.width) * cv.width;
     const sy = ((clientY - rect.top) / rect.height) * cv.height;
-    const px = this.c + (pin.x - pin.z) * S * this.sc;
-    const py = this.c + (pin.x + pin.z) * S * this.sc;
+    const v = this.v;
+    const px = (this.c + (pin.x - pin.z) * S * this.sc) * v.k + v.fx * cv.width;
+    const py = (this.c + (pin.x + pin.z) * S * this.sc) * v.k + v.fy * cv.width;
     // The teardrop's head sits above its tip.
     return Math.hypot(sx - px, sy - (py - 10 * this.px)) < 14 * this.px;
   }
@@ -261,8 +275,11 @@ export class FullMap {
     const rect = cv.getBoundingClientRect();
     const sx = ((clientX - rect.left) / rect.width) * cv.width;
     const sy = ((clientY - rect.top) / rect.height) * cv.height;
-    const u = (sx - this.c) / (S * this.sc);
-    const v = (sy - this.c) / (S * this.sc);
+    const view = this.v;
+    const bx = (sx - view.fx * cv.width) / view.k;
+    const by = (sy - view.fy * cv.width) / view.k;
+    const u = (bx - this.c) / (S * this.sc);
+    const v = (by - this.c) / (S * this.sc);
     return { x: (u + v) / 2, z: (v - u) / 2 };
   }
 }

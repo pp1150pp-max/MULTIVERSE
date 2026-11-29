@@ -79,6 +79,12 @@ export const CODE_ENGLISH = true;
 export const CODE_WALK_HIDDEN = true;
 /** The 📍 on a quest tracker row walks to where the quest is done, through portals (owner 2026-11-29, src/shared/questWalk.ts). */
 export const CODE_QUEST_WALK = true;
+/** The full map (M) zooms and pans: wheel, +/− buttons, pinch (owner 2026-11-29, docs/systems/world-and-ui.md). */
+export const CODE_MAP_ZOOM = true;
+/** How far in the full map zooms, in % of the fit-to-window size. */
+export const CODE_MAP_ZOOM_MAX = 400;
+/** The full map's "whole floor" tab: pick a map of this floor and the character walks there through the portals. */
+export const CODE_MAP_FLOOR = true;
 /** Portals that need an unlock (PortalDef.requires, e.g. the way up to floor 2) let anyone through who has it; off = closed to everyone. Off in the code (owner 2026-11-24: floor 2 shut to players on main, admins go in with the /admin teleport) until the owner opens it in /admin. */
 export const CODE_FLOOR_GATE_OPEN = false;
 /** Those portals check the unlock (The Seeker's quest) (owner 2026-11-19: on); off = anyone at minLevel walks through. */
@@ -268,6 +274,12 @@ export interface Balance {
   walkHidden: boolean;
   /** The quest tracker's 📍 (walk to the quest's spot) and its "go take a quest" rows; off = neither shows. */
   questWalk: boolean;
+  /** The full map zooms/pans; off = fixed as before. */
+  mapZoom: boolean;
+  /** The full map's deepest zoom, % of the fit size. */
+  mapZoomMax: number;
+  /** The full map's "whole floor" tab (pick a map, walk there); off = this map only. */
+  mapFloor: boolean;
   /** Portals with an unlock (PortalDef.requires) open at all; off = closed to everyone (src/shared/floors.ts). */
   floorGateOpen: boolean;
   /** Those portals need the unlock (quest done); off = level only. */
@@ -424,6 +436,12 @@ export interface BalanceTuning {
   walkHidden?: boolean;
   /** Quest tracker 📍 walk, when not the code's (on). */
   questWalk?: boolean;
+  /** Full map zoom, when not the code's (on). */
+  mapZoom?: boolean;
+  /** Full map deepest zoom (%), when not the code's. */
+  mapZoomMax?: number;
+  /** Full map whole-floor tab, when not the code's (on). */
+  mapFloor?: boolean;
   /** Unlock portals open, when not the code's (on). */
   floorGateOpen?: boolean;
   /** Unlock portals check the quest, when not the code's (on). */
@@ -534,6 +552,7 @@ export const BALANCE_RANGE = {
   bossSwitchSec: [0, 120],
   mobGiveUpSec: [0, 120],
   mobRoamReach: [2, 30],
+  mapZoomMax: [150, 800],
   roomWipeSec: [3, 60],
   roomBossDelay: [0, 60],
   roomLoadWait: [0, 60],
@@ -598,6 +617,9 @@ export function codeBalance(): Balance {
     forge: codeForge(),
     walkHidden: CODE_WALK_HIDDEN,
     questWalk: CODE_QUEST_WALK,
+    mapZoom: CODE_MAP_ZOOM,
+    mapZoomMax: CODE_MAP_ZOOM_MAX,
+    mapFloor: CODE_MAP_FLOOR,
     floorGateOpen: CODE_FLOOR_GATE_OPEN,
     floorGateQuest: CODE_FLOOR_GATE_QUEST,
     floorGate: codeFloorGate(),
@@ -717,6 +739,9 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.forge = mergeForge(t.forge);
   if (t.walkHidden !== undefined) b.walkHidden = t.walkHidden;
   if (t.questWalk !== undefined) b.questWalk = t.questWalk;
+  if (t.mapZoom !== undefined) b.mapZoom = t.mapZoom;
+  if (t.mapZoomMax !== undefined) b.mapZoomMax = t.mapZoomMax;
+  if (t.mapFloor !== undefined) b.mapFloor = t.mapFloor;
   if (t.floorGateOpen !== undefined) b.floorGateOpen = t.floorGateOpen;
   if (t.floorGateQuest !== undefined) b.floorGateQuest = t.floorGateQuest;
   b.floorGate = mergeFloorGate(t.floorGate);
@@ -889,7 +914,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -966,7 +991,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   }
 
   // Single numbers
-  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
+  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'mapZoomMax' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
     const n = num(o[key], range[0], range[1], what);
     if (typeof n === 'string') return n;
     if (n !== undefined && n !== CODE[key]) out[key] = n;
@@ -1040,6 +1065,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์เดินไปจุดเควสต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.questWalk) out.questWalk = x;
+    return null;
+  };
+  const mapFlag = (key: 'mapZoom' | 'mapFloor', name: string) => (): string | null => {
+    const x = o[key];
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? `สวิตช์${name}ต้องเป็นเปิด/ปิด` : null;
+    if (x !== CODE[key]) out[key] = x;
     return null;
   };
   const flag = (key: 'floorGateOpen' | 'floorGateQuest', name: string) => (): string | null => {
@@ -1635,6 +1667,9 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     forge() ??
     walkHidden() ??
     questWalk() ??
+    mapFlag('mapZoom', 'ซูมแผนที่')() ??
+    mapFlag('mapFloor', 'แผนที่ทั้งชั้น')() ??
+    one('mapZoomMax', BALANCE_RANGE.mapZoomMax, 'ซูมแผนที่สูงสุด') ??
     gateOpen() ??
     gateQuest() ??
     floorGate() ??
@@ -1822,6 +1857,9 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);
   if (a.confirmKeys !== b.confirmKeys) out.push(`Enter/Esc ในหน้าต่างยืนยัน ${a.confirmKeys ? 'เปิด' : 'ปิด'} → ${b.confirmKeys ? 'เปิด' : 'ปิด'}`);
   if (a.chatLinks !== b.chatLinks) out.push(`ลิงก์ไอเทมในแชท ${a.chatLinks ? 'เปิด' : 'ปิด'} → ${b.chatLinks ? 'เปิด' : 'ปิด'}`);
+  if (a.mapZoom !== b.mapZoom) out.push(`ซูม/เลื่อนแผนที่ใหญ่ ${a.mapZoom ? 'เปิด' : 'ปิด'} → ${b.mapZoom ? 'เปิด' : 'ปิด'}`);
+  if (a.mapZoomMax !== b.mapZoomMax) out.push(`ซูมแผนที่ใหญ่สูงสุด ${a.mapZoomMax}% → ${b.mapZoomMax}%`);
+  if (a.mapFloor !== b.mapFloor) out.push(`แผนที่ทั้งชั้น (กดแมพแล้วเดินไปเอง) ${a.mapFloor ? 'เปิด' : 'ปิด'} → ${b.mapFloor ? 'เปิด' : 'ปิด'}`);
   if (a.questWalk !== b.questWalk) out.push(`เดินไปจุดเควส (📍 ในตัวติดตามเควส) ${a.questWalk ? 'เปิด' : 'ปิด'} → ${b.questWalk ? 'เปิด' : 'ปิด'}`);
   if (a.walkHidden !== b.walkHidden) out.push(`เดินต่อเมื่อสลับแท็บ ${a.walkHidden ? 'เปิด' : 'ปิด'} → ${b.walkHidden ? 'เปิด' : 'ปิด'}`);
   if (a.floorGateOpen !== b.floorGateOpen) out.push(`ประตูที่ต้องทำเควส (ทางขึ้นชั้น 2) ${a.floorGateOpen ? 'เปิด' : 'ปิด'} → ${b.floorGateOpen ? 'เปิด' : 'ปิด'}`);
