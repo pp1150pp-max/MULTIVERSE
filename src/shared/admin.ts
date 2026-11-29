@@ -206,7 +206,7 @@ export interface AdminDirectWs {
  * switch: the Permissions tab, the audit log, restarting / stopping the server, deleting accounts or
  * characters, and making someone owner (command line).
  */
-export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact';
+export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard';
 
 /**
  * The defaults: which built-in role may use each tool (owner always has all). The owner can change
@@ -278,6 +278,8 @@ export const FEATURE_ROLES: Record<AdminFeature, AdminRole[]> = {
   // Confirming item stat multipliers on the "ปรับสมดุล" tab, which also scales every saved item (owner 2026-11-11: owner only).
   itemStatMult: ['owner'],
   daily: ['owner'],
+  // The "อันดับ" tab (owner 2026-11-29: owner only).
+  leaderboard: ['owner'],
   mysteryBox: ['owner', 'gm'],
   mysteryBoxEdit: ['owner'],
   // The "มีอะไรใหม่" tab (owner 2026-11-22): GMs look, only the owner adds / edits / hides / deletes and flips the switches.
@@ -385,6 +387,7 @@ export const FEATURE_INFO: Record<AdminFeature, { name: string; desc: string; gr
   cosPreview: { name: 'ทดลองของแต่งตัว', desc: 'แท็บ "ของแต่งตัว": ลองตำแหน่ง/หน้าตาปีก สัตว์ขี่ สัตว์เลี้ยง ออร่า ไม่เปลี่ยนอะไรในเกม', group: 'หน้าตา' },
   balance: { name: 'ปรับสมดุล (อาชีพ, tier)', desc: 'แท็บ "ปรับสมดุล": แก้ค่าสเตตัสอาชีพ ตัวคูณ ตัวตัดฟื้น และตาราง tier T1–T5 ของทั้งเซิร์ฟ มีผลทันที', group: 'ปรับเกม' },
   daily: { name: 'ล็อกอินรายวัน', desc: 'แท็บ "ล็อกอินรายวัน": แก้ของรางวัลแต่ละวันของปฏิทิน (มีผลกับของที่ส่งหลังบันทึก)', group: 'ปรับเกม' },
+  leaderboard: { name: 'อันดับ', desc: 'แท็บ "อันดับ": เปิด/ปิดระบบและแต่ละกระดาน จำนวนอันดับ เวลารีเฟรช ซ่อนแอดมิน ทองรางวัลรายสัปดาห์ และลบสถิติบอส', group: 'ปรับเกม' },
   mysteryBox: { name: 'กล่องปริศนา (ดู)', desc: 'แท็บ "กล่องปริศนา": ดูของในกล่องและโอกาสเป็น %', group: 'ปรับเกม' },
   news: { name: 'มีอะไรใหม่ (ดู)', desc: 'แท็บ "มีอะไรใหม่": ดูประกาศอัปเดตที่ผู้เล่นเห็นในเกม', group: 'สื่อสาร' },
   newsEdit: { name: 'มีอะไรใหม่ (แก้)', desc: 'เพิ่ม/แก้/ซ่อน/ลบประกาศอัปเดต และเปิด/ปิดปุ่ม + การเด้งหน้าต่างเองครั้งแรกหลังอัปเดต (มีผลทันที) + เวลาเริ่ม/จบ close beta และข่าวบนหน้าแนะนำเกม', group: 'สื่อสาร' },

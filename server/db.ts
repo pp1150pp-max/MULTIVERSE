@@ -108,6 +108,14 @@ export interface SessionAccount { id: number; username: string; guest: boolean }
 export interface MapLayoutRow { id: number; zoneId: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updatedAt: number; bytes?: number }
 /** One row of custom_zones: a map made in the editor. */
 export interface CustomZoneRow { id: string; def: string; status: 'live' | 'hidden'; author: string; createdAt: number; updatedAt: number }
+/** One character as the leaderboards read it (guests left out). */
+export interface LbCharRow {
+  charId: number; accountId: number; name: string; classId: ClassId; level: number; exp: number; gold: number;
+  /** When it reached this level, if seen since the leaderboards started. */
+  reachedAt: number | null; role: string | null; banUntil: number | null;
+}
+/** A lb_boss row. */
+export interface LbBossRow { id: number; boss: string; mode: string; week: string; team: string; ms: number; members: string; at: number }
 /** How many published revisions of one map are kept (older ones are deleted when a new one is published). */
 export const MAP_KEEP_REVS = 20;
 
@@ -443,6 +451,33 @@ export class Db {
         granted_at INTEGER NOT NULL,
         granted_by TEXT NOT NULL,
         PRIMARY KEY (account_id, cosmetic_id)
+      );
+      -- Leaderboards (server/leaderboard.ts, docs/systems/leaderboard.md). When each character reached the level it
+      -- is now (ties on the level board: first there is higher).
+      CREATE TABLE IF NOT EXISTS lb_level (
+        char_id INTEGER PRIMARY KEY,
+        level INTEGER NOT NULL,
+        at INTEGER NOT NULL
+      );
+      -- Boss kill times: each team's best per boss, mode and Thai week. team = sorted character ids; members is the
+      -- JSON [{c, a, n}] (character, account, name then).
+      CREATE TABLE IF NOT EXISTS lb_boss (
+        id INTEGER PRIMARY KEY,
+        boss TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        week TEXT NOT NULL,
+        team TEXT NOT NULL,
+        ms INTEGER NOT NULL,
+        members TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        UNIQUE (boss, mode, week, team)
+      );
+      CREATE INDEX IF NOT EXISTS lb_boss_time ON lb_boss(boss, mode, ms);
+      -- Weeks whose rewards have been dealt with (once each).
+      CREATE TABLE IF NOT EXISTS lb_paid (
+        week TEXT PRIMARY KEY,
+        at INTEGER NOT NULL,
+        mails INTEGER NOT NULL
       );
     `);
     // Columns added after the first release: add them to databases made before that.
@@ -1785,6 +1820,93 @@ export class Db {
 
   saveCharacter(id: number, data: CharacterData): void {
     this.db.prepare('UPDATE characters SET data = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(data), Date.now(), id);
+    this.lbNoteLevel(id, data.level);
+  }
+
+  /** The level each character was last seen saved at, so the level board's table is written only when it changes. */
+  private readonly lbLevels = new Map<number, number>();
+
+  private lbNoteLevel(charId: number, level: number): void {
+    if (this.lbLevels.get(charId) === level) return;
+    this.db.prepare(`INSERT INTO lb_level (char_id, level, at) VALUES (?, ?, ?)
+      ON CONFLICT(char_id) DO UPDATE SET level = excluded.level, at = excluded.at WHERE lb_level.level != excluded.level`).run(charId, level, Date.now());
+    this.lbLevels.set(charId, level);
+  }
+
+  // ------------------------------------------------------------ leaderboards (server/leaderboard.ts)
+
+  /** Every registered character with what the level, card and gold boards need (each save is parsed once). */
+  lbCharacters(): LbCharRow[] {
+    const rows = this.db.prepare(`SELECT c.id, c.account_id, c.name, c.class_id, a.admin_role, a.ban_until, l.level AS seen_level, l.at AS seen_at,
+        json_extract(c.data, '$.level', '$.exp', '$.gold') AS v
+      FROM characters c JOIN accounts a ON a.id = c.account_id LEFT JOIN lb_level l ON l.char_id = c.id
+      WHERE a.is_guest = 0`).all() as {
+      id: number; account_id: number; name: string; class_id: string; admin_role: string | null; ban_until: number | null;
+      seen_level: number | null; seen_at: number | null; v: string;
+    }[];
+    return rows.map((r) => {
+      const [level, exp, gold] = (JSON.parse(r.v) as (number | null)[]).map((n) => Number(n) || 0);
+      return {
+        charId: r.id, accountId: r.account_id, name: r.name, classId: r.class_id as ClassId, level, exp, gold,
+        reachedAt: r.seen_level === level ? r.seen_at : null, role: r.admin_role, banUntil: r.ban_until,
+      };
+    });
+  }
+
+  /** Gold in each account's stash. */
+  lbStashGold(): Map<number, number> {
+    const rows = this.db.prepare("SELECT account_id, json_extract(data, '$.gold') AS gold FROM stashes").all() as { account_id: number; gold: number | null }[];
+    return new Map(rows.map((r) => [r.account_id, Number(r.gold) || 0]));
+  }
+
+  /** Cards registered per account, with when the last one went in. */
+  lbCards(): Map<number, { n: number; at: number }> {
+    const rows = this.db.prepare('SELECT account_id, COUNT(*) AS n, MAX(at) AS at FROM card_album GROUP BY account_id').all() as { account_id: number; n: number; at: number }[];
+    return new Map(rows.map((r) => [r.account_id, { n: Number(r.n), at: Number(r.at) }]));
+  }
+
+  /** A character with its account's standing (undefined: no such character, or a guest's). */
+  lbMember(charId: number): { accountId: number; name: string; createdAt: number; role: string | null; banUntil: number | null } | undefined {
+    const r = this.db.prepare(`SELECT c.account_id, c.name, c.created_at, a.admin_role, a.ban_until FROM characters c
+      JOIN accounts a ON a.id = c.account_id WHERE c.id = ? AND a.is_guest = 0`).get(charId) as
+      { account_id: number; name: string; created_at: number; admin_role: string | null; ban_until: number | null } | undefined;
+    return r && { accountId: r.account_id, name: r.name, createdAt: r.created_at, role: r.admin_role, banUntil: r.ban_until };
+  }
+
+  /** Keeps the faster of this run and the team's best that week. */
+  lbBossPut(row: Omit<LbBossRow, 'id'>): void {
+    this.db.prepare(`INSERT INTO lb_boss (boss, mode, week, team, ms, members, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(boss, mode, week, team) DO UPDATE SET ms = excluded.ms, members = excluded.members, at = excluded.at
+      WHERE excluded.ms < lb_boss.ms`).run(row.boss, row.mode, row.week, row.team, row.ms, row.members, row.at);
+  }
+
+  /** A board's records, fastest first (earlier wins a tie); `week` null = all time. */
+  lbBossRows(boss: string, mode: string, week: string | null): LbBossRow[] {
+    const sql = `SELECT * FROM lb_boss WHERE boss = ? AND mode = ?${week === null ? '' : ' AND week = ?'} ORDER BY ms, at, id`;
+    return this.db.prepare(sql).all(...(week === null ? [boss, mode] : [boss, mode, week])) as unknown as LbBossRow[];
+  }
+
+  lbBossGet(id: number): LbBossRow | undefined {
+    return this.db.prepare('SELECT * FROM lb_boss WHERE id = ?').get(id) as unknown as LbBossRow | undefined;
+  }
+
+  lbBossDelete(id: number): void {
+    this.db.prepare('DELETE FROM lb_boss WHERE id = ?').run(id);
+  }
+
+  /** Finished weeks (before `current`) with records whose rewards are still to be dealt with, oldest first. */
+  lbPendingWeeks(current: string): string[] {
+    return (this.db.prepare('SELECT DISTINCT week FROM lb_boss WHERE week < ? AND week NOT IN (SELECT week FROM lb_paid) ORDER BY week')
+      .all(current) as { week: string }[]).map((r) => r.week);
+  }
+
+  /** Marks a week dealt with; false when it already was (so it can't be paid twice). */
+  lbMarkPaid(week: string, at: number): boolean {
+    return Number(this.db.prepare('INSERT OR IGNORE INTO lb_paid (week, at, mails) VALUES (?, ?, 0)').run(week, at).changes) === 1;
+  }
+
+  lbPaidMails(week: string, mails: number): void {
+    this.db.prepare('UPDATE lb_paid SET mails = ? WHERE week = ?').run(mails, week);
   }
 
   /** Returns false when there is no such character on this account. */

@@ -1270,6 +1270,7 @@ export class Hud {
     this.g.daily.toggle(false);
     this.g.dailyQuests.toggle(false);
     this.g.news.toggle(false);
+    this.g.leaderboard.toggle(false);
     this.g.friends.toggle(false);
     this.g.cosmetics.toggle(false);
     this.g.quests.toggle(false);

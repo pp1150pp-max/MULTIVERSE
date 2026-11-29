@@ -48,6 +48,8 @@ export interface RoomHost {
   /** Gives keys back: into the bag if there is room (and the character is online), else by mail. */
   refund(charId: number, key: StoneKind, n: number): void;
   save(charId: number): void;
+  /** A room's boss died: a run for the boss leaderboard, `ms` from the boss appearing to its death. */
+  cleared?(run: { boss: string; keys: number; ms: number; entrants: number; players: Player[] }): void;
 }
 
 interface Lobby {
@@ -78,6 +80,8 @@ export interface Run {
   wipeAt: number | null;
   /** Waiting for everyone to load before the boss countdown starts (null once it has). */
   gate: LoadGate | null;
+  /** How many were sent in: one = a solo run, more = a party run, whoever is left at the end. */
+  entrants: number;
 }
 
 export class BossRooms {
@@ -270,6 +274,10 @@ export class BossRooms {
     if (r.gate?.check(t)) r.gate = null;
     if (sim.cleared && r.endAt === null) {
       r.endAt = t + ROOM_END_SECONDS * 1000;
+      if (sim.bossArrivedAt !== null && sim.clearedAt !== null) {
+        const ms = Math.round((sim.clearedAt - sim.bossArrivedAt) * 1000);
+        this.host.cleared?.({ boss: r.boss, keys: r.keys, ms, entrants: r.entrants, players: [...sim.players] });
+      }
       for (const p of sim.players) {
         sim.log(`ปราบบอสสำเร็จ! เก็บของได้ ${ROOM_END_SECONDS} วินาทีก่อนออกไปที่แท่นเรียกบอส — คลิกที่ประตูเพื่อออกก่อนได้`, '#ffcf5a', p.id);
       }
@@ -299,7 +307,7 @@ export class BossRooms {
     while (used.has(channel)) channel++;
     const bal = currentBalance();
     const sim = new Sim(room, { keys, bossDelay: bal.roomBossDelay, hold: true });
-    const run: Run = { sim, boss, keys, channel, endAt: null, wipeAt: null, gate: null };
+    const run: Run = { sim, boss, keys, channel, endAt: null, wipeAt: null, gate: null, entrants: charIds.length };
     this.runs.set(sim, run);
     this.host.enter(charIds, sim);
     // The countdown waits for those actually sent in (one away from the keyboard is not moved) to load the map.

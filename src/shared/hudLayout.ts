@@ -73,6 +73,7 @@ export const HUD_PARTS: readonly HudPartDef[] = [
   { id: 'keybind-panel', label: 'หน้าต่าง: ปุ่มลัด', kind: 'window', origin: 'top left', box: { desktop: WIN_MID, touch: [10, 4, 80, 92] } },
   { id: 'help', label: 'หน้าต่าง: วิธีเล่น', kind: 'window', origin: 'top left', box: { desktop: [32, 0, 35.9, 100], touch: [22.7, 0, 54.5, 100] } },
   { id: 'news-win', label: 'หน้าต่าง: มีอะไรใหม่', kind: 'window', origin: 'top left', box: { desktop: [25.8, 1.1, 48.4, 22.1], touch: [13.3, 2.1, 73.5, 40.8] } },
+  { id: 'lb-win', label: 'หน้าต่าง: อันดับ', kind: 'window', origin: 'top left', box: { desktop: [31.3, 1.1, 37.5, 70], touch: [22, 2.1, 56, 80] } },
   { id: 'report-win', label: 'หน้าต่าง: แจ้งปัญหา', kind: 'window', origin: 'top left', box: { desktop: [34.4, 11.1, 31.3, 46.1], touch: [26.3, 20.5, 47.4, 79.5] } },
   { id: 'quest-win', label: 'หน้าต่าง: เควส The Seeker', kind: 'window', origin: 'top left', box: { desktop: WIN_MID, touch: [10, 4, 80, 92] } },
   { id: 'channels-win', label: 'หน้าต่าง: เลือกแชนแนล', kind: 'window', origin: 'top left', box: { desktop: [35, 20, 30, 50], touch: [20, 4, 60, 92] } },

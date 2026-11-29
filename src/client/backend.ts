@@ -27,6 +27,7 @@ import type { FriendsView } from '../shared/friends';
 import type { ChannelsView } from '../shared/channels';
 import type { ChatLinkRef } from '../shared/chatLinks';
 import type { BagPay, BagTab } from '../shared/bagTabs';
+import type { LbQuery } from '../shared/leaderboard';
 
 /** What a projectile view needs; the local simulation's Projectile fits this too. */
 export interface ProjectileLike {
@@ -111,6 +112,8 @@ export interface Backend {
   dailyOpen(): void;
   /** Makes up an earlier missed day of this month (the server checks). */
   dailyMakeup(day: number): void;
+  /** Asks for a leaderboard (answered through onLeaderboard). */
+  leaderboard(q: LbQuery): void;
   sortBag(key: SortKey, desc: boolean): void;
   /** Drag & drop between two bag slots (swap, or merge the same potion). */
   moveInBag(from: number, to: number): void;

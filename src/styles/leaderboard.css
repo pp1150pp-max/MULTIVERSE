@@ -1,0 +1,30 @@
+/* "อันดับ": the leaderboard window (src/client/leaderboard.ts). */
+#lb-win { left: 50%; top: 8px; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 100px); display: flex; flex-direction: column; font-size: 13px; }
+#lb-win .lb-tabs, #lb-win .lb-row-btns { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 0; }
+#lb-win .lb-tabs button.on, #lb-win .lb-row-btns button.on { border-color: var(--gold); color: var(--gold); }
+#lb-win .lb-row-btns button { font-size: 11px; padding: 3px 7px; }
+#lb-win .lb-gap { width: 12px; }
+#lb-win .lb-info { padding: 6px 10px 4px; color: var(--ink-dim); font-size: 11px; line-height: 1.5; }
+#lb-win .lb-reward { color: var(--gold); max-height: 92px; overflow-y: auto; }
+#lb-win .lb-reward b { margin-right: 4px; }
+#lb-win .lb-reward span { margin-right: 8px; }
+#lb-win .lb-list { overflow-y: auto; flex: 1; min-height: 60px; padding: 0 8px; display: flex; flex-direction: column; gap: 3px; }
+#lb-win .lb-entry { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #4a3e2a; border-radius: 4px; background: rgba(20, 16, 10, 0.75); }
+#lb-win .lb-entry.top1 { border-color: #ffd34a; }
+#lb-win .lb-entry.top2 { border-color: #cfd6e0; }
+#lb-win .lb-entry.top3 { border-color: #d89a5a; }
+#lb-win .lb-entry.mine { background: rgba(90, 70, 24, 0.8); }
+#lb-win .lb-rank { min-width: 30px; text-align: center; font-size: 14px; }
+#lb-win .lb-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+#lb-win .lb-names { overflow-wrap: anywhere; }
+#lb-win .lb-cls { color: var(--ink-dim); font-size: 10px; }
+#lb-win .lb-value { white-space: nowrap; color: var(--gold); }
+#lb-win .lb-mine { border-top: 1px solid #4a3e2a; margin-top: 6px; padding: 6px 8px 8px; }
+#lb-win .lb-mine-head { color: var(--ink-dim); font-size: 11px; margin-bottom: 3px; }
+#lb-win .lb-empty { padding: 10px; text-align: center; color: var(--ink-dim); }
+/* A short screen (a phone on its side): the whole window scrolls instead of squeezing the list away. */
+@media (max-height: 560px) {
+  #lb-win { max-height: calc(100vh - 16px); overflow-y: auto; }
+  #lb-win > * { flex: none; }
+  #lb-win .lb-list { overflow: visible; }
+}

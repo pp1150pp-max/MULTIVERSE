@@ -45,6 +45,8 @@ import { Market, type MarketNote } from './market';
 import { Daily } from './daily';
 import type { QuestKind } from '../src/shared/dailyQuests';
 import { DailyQuests } from './dailyQuests';
+import { Leaderboard } from './leaderboard';
+import { cleanLbQuery, type LbQuery } from '../src/shared/leaderboard';
 import { DAILY_GUEST_MSG, thaiDate } from '../src/shared/daily';
 import { GUEST_MAIL_MSG, Mail } from './mail';
 import type { MailCall } from '../src/shared/mail';
@@ -81,6 +83,9 @@ const QUEST_TICK_MS = 1000;
 /** How often changed quest counts are written (also on leaving and with every autosave). */
 const QUEST_FLUSH_MS = 10_000;
 const AUTOSAVE_MS = 30_000;
+/** How often a finished week's leaderboard rewards are looked for, and the fastest a player may ask for boards. */
+const LB_CHECK_MS = 60_000;
+const LB_ASK_MS = 250;
 const GUEST_STASH_MSG = 'Guest ใช้คลังเก็บของไม่ได้ — สมัครสมาชิกเพื่อใช้คลัง (ตัวละครนี้จะย้ายไปอยู่ในบัญชีใหม่)';
 const JOIN_TIMEOUT_MS = 10_000;
 /** How often listings whose time is up are ended (their sellers are told if online). */
@@ -435,6 +440,11 @@ export class GameWorld {
   private readonly quests: DailyQuests;
   private questAt = Date.now();
   private questFlushAt = Date.now();
+  /** Leaderboards (server/leaderboard.ts). */
+  readonly leaderboard: Leaderboard;
+  /** When each session was last answered a board, and the board it is waiting for (only its newest request). */
+  private readonly lbAnsweredAt = new WeakMap<Session, number>();
+  private readonly lbWaiting = new WeakMap<Session, LbQuery>();
   /** The cash shop (server/cashShop.ts). */
   readonly cash: CashShop;
   /** Top-up by PromptPay (server/topup.ts). */
@@ -504,6 +514,8 @@ export class GameWorld {
     this.topup = new Topup(db);
     this.redeem = new Redeem(db);
     setInterval(() => this.dailyRollover(), DAILY_CHECK_MS);
+    this.leaderboard = new Leaderboard(db);
+    setInterval(() => this.leaderboardRollover(), LB_CHECK_MS);
     this.reports = new Reports(db);
     this.parties = new Parties({
       notice: (ids, text) => {
@@ -612,7 +624,20 @@ export class GameWorld {
         const s = this.sessionOfChar(charId);
         if (s) this.save(s);
       },
+      cleared: ({ players, ...run }) => {
+        const members = players.flatMap((p) => {
+          const s = this.byPlayer.get(p);
+          return s && !s.preview ? [{ c: s.charId, a: s.accountId, n: p.name }] : [];
+        });
+        try {
+          this.leaderboard.record({ ...run, members });
+        } catch (e) {
+          console.error('[leaderboard] recording a boss run failed', e);
+        }
+      },
     });
+    // A week that ended while the server was off.
+    this.leaderboardRollover();
     setInterval(() => this.rooms.tick(), 250);
     setInterval(() => this.waveRooms.tick(), 250);
     this.expireMarket();
@@ -918,6 +943,7 @@ export class GameWorld {
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
     if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'news', v: this.newsView() }), MARKET_JOIN_NOTE_MS);
+    if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'lbConf', v: this.leaderboard.publicConfig() }), MARKET_JOIN_NOTE_MS);
     if (!acc.guest && !pv) setTimeout(() => this.sessions.has(s) && (this.marketOnJoin(s), this.dailyCheck(s), this.questJoin(s), this.mailNote(s, true), refunded && this.send(s.ws, { t: 'chat', name: '', text: `ได้รับคริสตัลมิติคืนจากช่วง Close Beta ${refunded.toLocaleString('en-US')} (รวมโบนัส)` })), MARKET_JOIN_NOTE_MS);
     const extra = [rejoin && `reconnected: ${rejoin}`, back && 'back at the same spot', s.auto && 'Auto on'].filter(Boolean).join(' · ');
     console.log(`[world] ${acc.username} joined as ${player.name}${acc.guest ? ' (guest)' : ''} from ${ip}${edge === 'direct' ? ' direct (past Cloudflare)' : edge ? ` via Cloudflare ${edge}` : ''}${s.deflate ? '' : ' (no compression)'}${extra ? ` — ${extra}` : ''} (${this.onlineText()})`);
@@ -1176,6 +1202,50 @@ export class GameWorld {
     if (day === this.dailyDay) return;
     this.dailyDay = day;
     for (const s of [...this.sessions]) this.dailyCheck(s);
+  }
+
+  /**
+   * Answers a board request, at most one every LB_ASK_MS per player. A request that comes sooner is not dropped (two
+   * can arrive together on a slow link, and the window would wait for ever): the newest one is answered when due.
+   */
+  private sendLeaderboard(s: Session, q: LbQuery): void {
+    if (s.preview) return;
+    const due = this.lbWaiting.has(s);
+    this.lbWaiting.set(s, q);
+    if (due) return;
+    const wait = (this.lbAnsweredAt.get(s) ?? -Infinity) + LB_ASK_MS - performance.now();
+    if (wait > 0) setTimeout(() => this.answerLeaderboard(s), wait);
+    else this.answerLeaderboard(s);
+  }
+
+  private answerLeaderboard(s: Session): void {
+    const q = this.lbWaiting.get(s);
+    this.lbWaiting.delete(s);
+    if (!q || !this.sessions.has(s)) return;
+    this.lbAnsweredAt.set(s, performance.now());
+    try {
+      this.send(s.ws, { t: 'leaderboard', q, v: this.leaderboard.view(s.accountId, s.charId, q) });
+    } catch (e) {
+      console.error('[leaderboard] view failed', e);
+    }
+  }
+
+  /** The finished week's boss rewards, by mail (also checked at start-up). */
+  private leaderboardRollover(): void {
+    try {
+      const mails = this.leaderboard.payWeeks();
+      if (!mails) return;
+      console.log(`[leaderboard] weekly rewards: ${mails} mail(s) sent`);
+      this.mailArrived();
+    } catch (e) {
+      console.error('[leaderboard] weekly rewards failed', e);
+    }
+  }
+
+  /** The owner changed the leaderboard settings: everyone online learns what is open now. */
+  leaderboardChanged(): void {
+    const v = this.leaderboard.publicConfig();
+    for (const s of this.sessions) if (!s.preview) this.send(s.ws, { t: 'lbConf', v });
   }
 
   /**
@@ -1516,6 +1586,11 @@ export class GameWorld {
       case 'dailyMakeup':
         this.dailyMakeup(s, m.day);
         break;
+      case 'leaderboard': {
+        const q = cleanLbQuery(m.q);
+        if (q) this.sendLeaderboard(s, q);
+        break;
+      }
       case 'megaphone':
         this.megaphone(s, m.text, m.links);
         break;

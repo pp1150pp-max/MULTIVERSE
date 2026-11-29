@@ -46,6 +46,8 @@ function launch(backend: OnlineBackend): void {
   backend.onMarketNote = (text, sub) => game.hud.marketNote(text, sub);
   backend.onMailNote = (unread, fresh) => game.mailUI.note(unread, fresh);
   backend.onNews = (v) => game.news.show(v);
+  backend.onLbConf = (v) => game.leaderboard.config(v);
+  backend.onLeaderboard = (q, v) => game.leaderboard.receive(q, v);
   backend.onDaily = (view) => game.daily.show(view);
   backend.onDailyQuests = (view) => game.dailyQuests.show(view);
   if (backend.dailyQuests !== undefined) game.dailyQuests.show(backend.dailyQuests);

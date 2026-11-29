@@ -218,6 +218,9 @@ export class Sim {
   cleared = false;
   /** A boss room with a countdown: sim time its boss appears (null once it has, or with no countdown). */
   bossAt: number | null = null;
+  /** A boss room: sim time its boss appeared and died, for the boss leaderboard (server/leaderboard.ts). */
+  bossArrivedAt: number | null = null;
+  clearedAt: number | null = null;
   /**
    * Minigame "รอดมอนเป็นระลอก" (opts.waves, src/shared/waveGame.ts): the run's numbers (fixed when it opened), the wave on now
    * (0 = counting down), when the next one comes (sim time, null while one is being fought), the ids of its monsters still
@@ -532,6 +535,7 @@ export class Sim {
     m.spread = spread;
     this.monsters.push(m);
     sp.alive++;
+    if (sp.boss && this.zone.roomOf) this.bossArrivedAt ??= this.time;
   }
 
   // ------------------------------------------------------------ combat
@@ -941,7 +945,10 @@ export class Sim {
     if (m.isBoss) {
       this.log(`🏆 ปราบ ${m.def.name} สำเร็จ!`, '#ffcf5a');
       this.shake(0.4, m);
-      if (this.zone.roomOf) this.cleared = true;
+      if (this.zone.roomOf) {
+        this.cleared = true;
+        this.clearedAt = this.time;
+      }
       this.terrain.releaseBossSolid();
     }
   }
