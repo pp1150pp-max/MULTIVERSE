@@ -1735,6 +1735,7 @@ export class Player extends Unit {
         this.guardT = 0;
         this.lastAttack = sim.time;
         passiveOnCast(this, sk);
+        sim.onPlayerSkill(this);
         this.faceLockT = 0.3;
         // Movement skills and buffs don't stop the player, nor do ones that already stand them still (Headshot...).
         if (this.dashT <= 0 && this.rootT <= 0 && !skipsAttackRoot(currentBalance().skills, sk.id)) this.startAttackRoot(sk.id);

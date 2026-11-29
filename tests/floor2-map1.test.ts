@@ -16,6 +16,7 @@ import type { Player } from '../src/shared/sim/Player';
 import { chainStrike, mv, stealGold } from '../src/shared/sim/beachMoves';
 import { IDLE_INTENT } from '../src/shared/sim/types';
 import type { ShellHazard } from '../src/shared/sim/cannonCrab';
+import { oldSkills } from './skills';
 
 const TICK = 1 / 30;
 const BEACH = ZONES.shipwreck_beach;
@@ -182,49 +183,241 @@ function alone(kind: string, x = 0, z = 0): { sim: Sim; m: Monster } {
   }
   ok(saw > 0 && hurt, `cannonballs marked and landing (${saw} at once)`);
 }
-{
-  // The claw: hold, then a fling that stays inside the arena.
+/** The crab's brain, its private timers reachable for the tests below. */
+type CrabState = { holdCd: number; flingCd: number; sideCd: number; cannonCd: number; dashT: number; busy: boolean };
+const brainOf = (sim: Sim, crab: Monster): CrabState => {
+  sim.step(TICK, () => IDLE_INTENT);
+  return crab.crab as unknown as CrabState;
+};
+/** A crab room with `p` beside the crab, fighting it, only the claw `kind` ready. */
+function clawFight(kind: 'hold' | 'fling'): { sim: Sim; crab: Monster; p: Player; b: CrabState } {
   const sim = new Sim(ROOM);
   const crab = sim.monsters.find((m) => m.isBoss)!;
   const p = tough(sim, crab.x + 2.2, crab.z);
   crab.target = p;
   crab.state = 'chase';
-  let held = false;
-  let maxD = 0;
-  // Its picture's events, in order (src/client/paperMoves.ts): grab wind-up, held up, flung.
+  const b = brainOf(sim, crab);
+  b.sideCd = b.cannonCd = 99;
+  b.holdCd = kind === 'hold' ? 0 : 99;
+  b.flingCd = kind === 'fling' ? 0 : 99;
+  p.x = crab.x + 2.2;
+  p.z = crab.z;
+  return { sim, crab, p, b };
+}
+/** Runs `f` with these move numbers changed, then puts the balance back. */
+function withMoves(moves: Record<string, number>, f: () => void): void {
+  applyBalance({ moves });
+  try {
+    f();
+  } finally {
+    applyBalance({});
+  }
+}
+{
+  // Hold: held 2.3 s where they stand (no fling), and the cannon fires at them as the grab lands (code mode).
+  const { sim, crab, p, b } = clawFight('hold');
   const anims: string[] = [];
-  for (let i = 0; i < 600; i++) {
-    run(sim, 0.05);
+  let heldAt = -1;
+  let freeAt = -1;
+  let shellsAtGrab = 0;
+  let startX = 0;
+  let maxMove = 0;
+  let hurtByBall = false;
+  for (let i = 0; i < 400 && freeAt < 0; i++) {
+    const before = p.hp;
+    run(sim, TICK);
     for (const e of sim.drainEvents()) if (e.t === 'anim' && e.id === crab.id && e.name.startsWith('claw')) anims.push(e.name);
-    if (p.snareT > 0) held = true;
-    maxD = Math.max(maxD, Math.hypot(p.x - crab.x, p.z - crab.z));
-    if (held && maxD > 6) break;
-    if (!held) {
-      p.x = crab.x + 2.2;
-      p.z = crab.z;
+    if (heldAt < 0 && p.snareT > 0) {
+      heldAt = sim.time;
+      startX = p.x;
+      shellsAtGrab = sim.hazards.filter((h) => h.k === 'shell' && Math.hypot(h.x - p.x, h.z - p.z) < 0.01).length;
+    } else if (heldAt >= 0) {
+      maxMove = Math.max(maxMove, Math.abs(p.x - startX));
+      if (p.snareT <= 0) freeAt = sim.time;
+      if (p.hp < before && sim.hazards.some((h) => h.k === 'shell' && Math.abs(h.hit - sim.time) < 0.05)) hurtByBall = true;
     }
   }
-  ok(held, 'the claw grabs');
-  ok(anims.slice(0, 3).join() === 'claw,claw_hold,claw_fling', `and says so for its picture (${anims.slice(0, 3).join()})`);
-  ok(maxD > 6, `then flings far (${maxD.toFixed(1)} away)`);
+  const held = freeAt - heldAt;
+  ok(heldAt >= 0 && Math.abs(held - mv('crab.holdSec')) < 0.1, `hold claw: held ${held.toFixed(2)} s (${mv('crab.holdSec')})`);
+  ok(anims.join() === 'claw,claw_hold', `no fling after the hold (${anims.join()})`);
+  ok(maxMove < 0.05, `let go where they were (moved ${maxMove.toFixed(2)})`);
+  ok(shellsAtGrab === 1 && hurtByBall, `cannon at the held one as the grab lands, hits them while held (${shellsAtGrab} on them)`);
+  ok(b.holdCd > 5 && b.flingCd > 50, 'only the hold claw went on cooldown');
+}
+withMoves({ 'crab.holdCannon': 0 }, () => {
+  // Hold, "on cooldown" mode: no cannon at the grab, one once its cooldown is up during the hold.
+  const { sim, p, b } = clawFight('hold');
+  let grabShells = -1;
+  let laterShells = 0;
+  for (let i = 0; i < 200; i++) {
+    run(sim, TICK);
+    if (p.snareT > 0 && grabShells < 0) {
+      grabShells = sim.hazards.length;
+      b.cannonCd = 0.5;
+    }
+    if (grabShells >= 0 && p.snareT > 0) laterShells = Math.max(laterShells, sim.hazards.length);
+  }
+  ok(grabShells === 0 && laterShells === mv('crab.cannonShells'), `mode "on cooldown": none at the grab, ${laterShells} once ready while holding`);
+});
+{
+  // Fling: thrown at once, stunned through the slide, dazed 2 s from the moment the slide stops.
+  const { sim, crab, p } = clawFight('fling');
+  const anims: string[] = [];
+  let flungAt = -1;
+  let stopAt = -1;
+  let freeAt = -1;
+  let maxD = 0;
+  let snared = false;
+  let actedMidAir = false;
+  for (let i = 0; i < 400 && freeAt < 0; i++) {
+    run(sim, TICK);
+    for (const e of sim.drainEvents()) if (e.t === 'anim' && e.id === crab.id && e.name.startsWith('claw')) anims.push(e.name);
+    if (p.snareT > 0) snared = true;
+    const sliding = Math.abs(p.kbx) + Math.abs(p.kbz) > 0.05;
+    if (flungAt < 0 && sliding) flungAt = sim.time;
+    if (flungAt >= 0) {
+      maxD = Math.max(maxD, Math.hypot(p.x - crab.x, p.z - crab.z));
+      if (stopAt < 0 && !sliding) stopAt = sim.time;
+      if (sliding && p.stunT <= 0) actedMidAir = true;
+      if (stopAt >= 0 && p.stunT <= 0) freeAt = sim.time;
+    }
+  }
+  ok(!snared && anims.join() === 'claw,claw_fling', `fling claw: no hold, flung at once (${anims.join()})`);
+  ok(maxD > 6, `flung far (${maxD.toFixed(1)} away)`);
+  const daze = freeAt - stopAt;
+  ok(!actedMidAir && stopAt > flungAt, `stunned all through the slide (${(stopAt - flungAt).toFixed(2)} s)`);
+  ok(Math.abs(daze - mv('crab.flingDaze')) < 0.1, `then dazed ${daze.toFixed(2)} s counted from the stop (${mv('crab.flingDaze')})`);
   run(sim, 1);
   ok(Math.hypot(p.x - ROOM.boss!.x, p.z - ROOM.boss!.z) <= (ROOM.arenaRadius ?? 11) + 1.6, 'and never out of the arena');
 }
 {
-  // Low HP: into the shell, barrage over the arena.
+  // Both claws ready at once: either, about half each.
+  let holds = 0;
+  const N = 200;
+  for (let i = 0; i < N; i++) {
+    const { sim, b } = clawFight('hold');
+    b.flingCd = 0;
+    run(sim, mv('crab.clawWindup') + 0.2);
+    if (b.holdCd > 5) holds++;
+  }
+  ok(holds > N * 0.35 && holds < N * 0.65, `both ready: hold ${holds}/${N}, fling the rest`);
+}
+{
+  // Low HP: into the shell; 3 waves 1.5 s apart, each 12 balls + one under each player (where they stand then),
+  // landing 1.2 s after; hidden until the last wave is down.
   const sim = new Sim(ROOM);
   const crab = sim.monsters.find((m) => m.isBoss)!;
   const p = tough(sim, crab.x + 5, crab.z);
+  const q = tough(sim, crab.x - 5, crab.z + 3);
   crab.target = p;
   crab.state = 'chase';
   crab.hp = crab.maxHp * mv('crab.lowHp') * 0.9;
-  run(sim, 0.2);
-  ok(sim.time < crab.guardUntil && crab.guard === mv('crab.shellCut'), 'low HP: hides in its shell');
-  ok(sim.hazards.length >= mv('crab.barrageShells'), `and a barrage falls (${sim.hazards.length} balls)`);
+  const seen = new Map<number, ShellHazard>();
+  const shells = () => sim.hazards.filter((h): h is ShellHazard => h.k === 'shell');
+  let hideStart = -1;
+  let underQ = 0;
+  for (let i = 0; i < Math.round(6 / TICK); i++) {
+    // q walks between waves: each wave's ball under them follows.
+    if (i % 20 === 10) q.x += 1;
+    run(sim, TICK);
+    if (hideStart < 0 && sim.time < crab.guardUntil) hideStart = sim.time;
+    for (const h of shells()) {
+      // Barrage balls only (its plain cannon fires again once it is out of the shell).
+      if (seen.has(h.id) || !h.up) continue;
+      seen.set(h.id, { ...h });
+      if (Math.hypot(h.x - q.x, h.z - q.z) < 0.01) underQ++;
+    }
+  }
+  const all = [...seen.values()];
+  const starts = [...new Set(all.map((h) => h.start.toFixed(3)))].map(Number).sort((a, b) => a - b);
+  const per = starts.map((s) => all.filter((h) => Math.abs(h.start - s) < 1e-3).length);
+  const gaps = starts.slice(1).map((s, i) => s - starts[i]);
+  ok(hideStart >= 0 && crab.guard === mv('crab.shellCut'), 'low HP: hides in its shell');
+  ok(starts.length === mv('crab.barrageWaves'), `${mv('crab.barrageWaves')} waves (${starts.length})`);
+  ok(gaps.every((g) => Math.abs(g - mv('crab.barrageGap')) < 0.05), `${mv('crab.barrageGap')} s apart (${gaps.map((g) => g.toFixed(2)).join(', ')})`);
+  ok(per.every((n) => n === mv('crab.barrageShells') + 2), `each wave ${mv('crab.barrageShells')} + 2 players (${per.join(', ')})`);
+  ok(underQ === starts.length, `a ball under the walking player each wave (${underQ})`);
+  ok(all.every((h) => Math.abs(h.hit - h.start - mv('crab.barrageFall')) < 1e-6 && h.up === 1), `every barrage ball lands ${mv('crab.barrageFall')} s after its wave, drawn up into the sky`);
+  const hide = crab.guardUntil - starts[0];
+  ok(Math.abs(hide - (2 * mv('crab.barrageGap') + mv('crab.barrageFall'))) < 0.05, `hidden until the last wave lands (${hide.toFixed(2)} s)`);
+  ok(Math.abs(Math.max(...all.map((h) => h.hit)) - crab.guardUntil) < 0.05, 'the shell opens as the last ball lands');
   crab.hp = 0;
   sim.hitMonster(p, crab, 1);
   ok(!crab.alive && sim.hazards.length === 0, 'dead: nothing left on the ground');
 }
+{
+  // Skills near it: about 30% of the time a sidestep (only when free and the shared cooldown is ready).
+  const sim = new Sim(ROOM);
+  const crab = sim.monsters.find((m) => m.isBoss)!;
+  const p = tough(sim, crab.x + 6, crab.z);
+  crab.target = p;
+  crab.state = 'chase';
+  const b = brainOf(sim, crab);
+  const tries = (from: Player, n: number, before: () => void): number => {
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      before();
+      b.dashT = 0;
+      sim.onPlayerSkill(from);
+      if (b.dashT > 0) k++;
+    }
+    b.dashT = 0;
+    return k;
+  };
+  const N = 4000;
+  const dodged = tries(p, N, () => { b.sideCd = 0; });
+  ok(Math.abs(dodged / N - mv('crab.dodgeChance')) < 0.03, `dodges a skill ${(100 * dodged / N).toFixed(1)}% of the time (${100 * mv('crab.dodgeChance')}%)`);
+  b.sideCd = 0;
+  for (let i = 0; i < 200 && b.dashT <= 0; i++) sim.onPlayerSkill(p);
+  ok(b.dashT > 0 && b.sideCd > 6, 'a dodge spends the shared sidestep cooldown');
+  b.dashT = 0;
+  const far = tough(sim, crab.x + mv('crab.dodgeRange') + crab.radius + 2, crab.z);
+  ok(tries(far, 300, () => { b.sideCd = 0; }) === 0, 'not for a skill from further than its range');
+  ok(tries(p, 300, () => { b.sideCd = 3; }) === 0, 'not while the sidestep cooldown runs');
+  crab.windupT = 0.5;
+  ok(tries(p, 300, () => { b.sideCd = 0; }) === 0, 'not in the middle of a wind-up');
+  crab.windupT = 0;
+  crab.stunT = 1;
+  ok(tries(p, 300, () => { b.sideCd = 0; }) === 0, 'not while stunned');
+  crab.stunT = 0;
+  withMoves({ 'crab.dodgeChance': 1 }, () => {
+    b.sideCd = 0;
+    sim.onPlayerSkill(p);
+    const hp = crab.hp;
+    sim.hitMonster(p, crab, 1);
+    ok(b.dashT > 0 && crab.hp < hp && !crab.untargetable, 'switch off (code): still hittable while dodging');
+    run(sim, 0.5);
+  });
+  withMoves({ 'crab.dodgeChance': 1, 'crab.dodgeInvuln': 1 }, () => {
+    b.sideCd = 0;
+    sim.onPlayerSkill(p);
+    const hp = crab.hp;
+    sim.hitMonster(p, crab, 1);
+    ok(b.dashT > 0 && crab.hp === hp && crab.untargetable, 'switch on: not hurt while dodging');
+    run(sim, 0.5);
+    ok(!crab.untargetable, 'and hittable again after the dash');
+  });
+}
+withMoves({ 'crab.dodgeChance': 1 }, () => {
+  // A real Q cast next to it: it sidesteps, and an instant hit of that skill has still landed.
+  const sim = new Sim(ROOM);
+  const crab = sim.monsters.find((m) => m.isBoss)!;
+  const p = tough(sim, crab.x + 1.5, crab.z, { skills: oldSkills('sword') });
+  crab.target = p;
+  crab.state = 'chase';
+  const b = brainOf(sim, crab);
+  b.sideCd = 0;
+  b.holdCd = b.flingCd = b.cannonCd = 99;
+  crab.windupT = 0;
+  p.x = crab.x + 1.5;
+  p.z = crab.z;
+  p.mp = 1e6;
+  p.cd = {};
+  const hp = crab.hp;
+  sim.step(TICK, (x) => (x === p ? { ...IDLE_INTENT, aim: { x: crab.x, z: crab.z }, skills: ['q'] } : IDLE_INTENT));
+  ok(b.dashT > 0, 'a real Q cast next to it makes it sidestep');
+  ok(crab.hp < hp, `and the instant hit of that skill still landed (${Math.round(hp - crab.hp)} damage)`);
+});
 
 // ---- /admin numbers
 {

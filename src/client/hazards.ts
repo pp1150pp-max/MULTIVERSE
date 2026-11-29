@@ -394,6 +394,10 @@ function hexView(h: HexHazard): View {
 /** Its paper picture (fx_cannonball, fx_warn_ring) once cut, else null (the plain warning and a dark glow instead). */
 const paperFx = (key: string): THREE.Texture | null => (assetSources[key] === 'file' ? sheets[key]?.texture ?? null : null);
 
+/** A barrage ball (ShellHazard.up): the share of its flight spent going up out of the crab, and how high it goes. */
+const SKY_UP = 0.35;
+const SKY_TOP = 16;
+
 function shellView(h: ShellHazard): View {
   const group = new THREE.Group();
   group.position.set(h.x, Y, h.z);
@@ -416,9 +420,20 @@ function shellView(h: ShellHazard): View {
     update(t) {
       const k = Math.min(1, Math.max(0, (t - h.start) / (h.hit - h.start)));
       fill(k);
-      // Fired up from the crab, falling onto the circle.
       ball.visible = t < h.hit;
-      ball.position.set((h.fromX - h.x) * (1 - k), 1 + Math.sin(Math.PI * k) * 7 * (1 - k * 0.6), (h.fromZ - h.z) * (1 - k));
+      if (h.up) {
+        // A barrage ball: shot straight up out of the crab into the sky, then dropping straight down onto its circle.
+        if (k < SKY_UP) {
+          const u = k / SKY_UP;
+          ball.position.set(h.fromX - h.x, 1.5 + (1 - (1 - u) * (1 - u)) * SKY_TOP, h.fromZ - h.z);
+        } else {
+          const u = (k - SKY_UP) / (1 - SKY_UP);
+          ball.position.set(0, 0.4 + (1 - u * u) * SKY_TOP, 0);
+        }
+      } else {
+        // Fired up from the crab (or a gunboat), falling onto the circle.
+        ball.position.set((h.fromX - h.x) * (1 - k), 1 + Math.sin(Math.PI * k) * 7 * (1 - k * 0.6), (h.fromZ - h.z) * (1 - k));
+      }
       ball.material.rotation = t * 6;
     },
   };
