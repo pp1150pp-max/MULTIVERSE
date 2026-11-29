@@ -1,4 +1,4 @@
-// Return scroll (owner 2026-11-10): bought at the merchant for 500 G, 10 per slot, a 3 s cast that a hit,
+// Return scroll (owner 2026-11-10): bought at the merchant for 500 G, 20 per slot, a 3 s cast that a hit,
 // walking or attacking cancels (the scroll is kept), then back to the hub's town square.
 import { finish, ok } from './check';
 import { HUB_ID, ZONES, ZONE_HUB } from '../src/shared/data/zones';
@@ -33,7 +33,7 @@ ok(marketKind({ stone: 'return_scroll', count: 1 }) === 'consumable', 'listed un
   p.z = m.z;
   ok(sim.buyReturnScroll(p, 11), 'buys 11');
   ok(p.stoneCount('return_scroll') === 11 && p.gold === RETURN_SCROLL_PRICE, `11 scrolls, 500 G left (${p.gold})`);
-  ok(p.bag.filter((e) => e && 'stone' in e).length === 2, 'two slots: 10 + 1');
+  ok(p.bag.filter((e) => e && 'stone' in e).length === 1, 'all 11 in one slot');
   ok(!sim.buyReturnScroll(p, 2), 'not enough gold for 2');
 }
 

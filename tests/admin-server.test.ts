@@ -173,7 +173,7 @@ async function run(): Promise<void> {
   const badStacks: [unknown, string][] = [
     [{ kind: 'gem', count: 1 }, 'ประเภทไอเทมไม่ถูกต้อง'],
     [{ kind: 'potion', potion: 'sp', size: 's', count: 1 }, 'ชนิดยาไม่ถูกต้อง'],
-    [{ kind: 'potion', potion: 'hp', size: 'xl', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
+    [{ kind: 'potion', potion: 'hp', size: 'xxl', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
     [{ kind: 'potion', potion: 'hp', count: 1 }, 'ขนาดยาไม่ถูกต้อง'],
     [{ kind: 'stone', stone: 'gold', count: 1 }, 'ชนิดหินไม่ถูกต้อง'],
     // Monster cards (card-system PR 1): only cards that exist.
@@ -235,9 +235,9 @@ async function run(): Promise<void> {
     'offline level to max (EXP 0 at max)');
   ok((await edit('teleport', { zone: 'frost_reach' })).status === 400, 'teleport offline refused (they log in to the hub anyway)');
   // Gear tab (30 slots, owner 2026-11-23: potions are in the usable tab): 3 items used, 27 free.
-  for (let k = 0; k < 2; k++) await edit('items', { baseId: 'cap', rarity: 'common', count: ADMIN_ITEMS_MAX });
+  await edit('items', { baseId: 'cap', rarity: 'common', count: ADMIN_ITEMS_MAX });
   const part = await edit('items', { baseId: 'cap', rarity: 'common', count: ADMIN_ITEMS_MAX });
-  ok(part.status === 200 && part.data.msg.includes('7/10') && part.data.msg.includes('กระเป๋าเต็ม'), `partly fits: ${part.data.msg}`);
+  ok(part.status === 200 && part.data.msg.includes('7/20') && part.data.msg.includes('กระเป๋าเต็ม'), `partly fits: ${part.data.msg}`);
   const full = await edit('items', { baseId: 'cap', rarity: 'common', count: 1 });
   ok(full.status === 400 && full.data.error === 'กระเป๋าเต็ม', 'full bag → "กระเป๋าเต็ม"');
   ok(saved(charId).bag.slice(0, 30).every(Boolean) && saved(charId).bag.slice(0, 30).every((e: any) => !e.potion && !e.stone), 'gear tab has exactly 30 items');
@@ -245,7 +245,7 @@ async function run(): Promise<void> {
   const potPart = await edit('items', { kind: 'potion', potion: 'hp', size: 's', count: ADMIN_ITEMS_MAX }, ownerTok);
   const afterPot = saved(charId).bag;
   const hpStack = afterPot.filter((e: any) => e?.potion === 'hp' && e.size === 's');
-  ok(potPart.status === 200 && potPart.data.msg === 'เสกให้ 10 ชิ้น: ยา HP เล็ก' && hpStack.length === 2 && hpStack[0].count === 10 && hpStack[1].count === 5 && afterPot.indexOf(hpStack[1]) >= 30,
+  ok(potPart.status === 200 && potPart.data.msg === 'เสกให้ 20 ชิ้น: ยา HP เล็ก' && hpStack.length === 2 && hpStack[0].count === 20 && hpStack[1].count === 5 && afterPot.indexOf(hpStack[1]) >= 30,
     `potions top up the stack, the rest in the usable tab (${potPart.data.msg})`);
   const stoneIn = await edit('items', { kind: 'stone', stone: 'protect', count: 1 }, ownerTok);
   ok(stoneIn.status === 200 && saved(charId).bag.findIndex((e: any) => e?.stone === 'protect') >= 30, 'a stone fits in the usable tab while the gear tab is full');
@@ -274,29 +274,29 @@ async function run(): Promise<void> {
   const gSnap = gc.msgs.filter((m) => m.t === 'snap').at(-1);
   ok(typeof gSnap?.online === 'number' && gSnap.online >= 1 && gSnap.here >= 1, `a GM's snapshot also has the whole server's count (here ${gSnap?.here}, online ${gSnap?.online})`);
   const gmPot = await edit('items', { kind: 'potion', potion: 'mp', size: 'm', count: ADMIN_ITEMS_MAX }, gmTok, own.data.id);
-  ok(gmPot.status === 200 && gmPot.data.msg === 'เสกให้ 10 ชิ้น: ยา MP กลาง', `GM spawns 10 potions online (${gmPot.data.msg ?? gmPot.data.error})`);
+  ok(gmPot.status === 200 && gmPot.data.msg === 'เสกให้ 20 ชิ้น: ยา MP กลาง', `GM spawns 20 potions online (${gmPot.data.msg ?? gmPot.data.error})`);
   const gmStone = await edit('items', { kind: 'stone', stone: 'protect', count: 3 }, gmTok, own.data.id);
   ok(gmStone.status === 200 && gmStone.data.msg === 'เสกให้ 3 ชิ้น: หินกันระดับลด', `GM spawns 3 stones online (${gmStone.data.msg ?? gmStone.data.error})`);
   const ownStone = await edit('items', { kind: 'stone', stone: 'protect', count: ADMIN_ITEMS_MAX }, ownerTok, own.data.id);
-  ok(ownStone.status === 200 && ownStone.data.char.bagFree === 60 - 2 - 1 - 2, `owner spawns 10 stones: 3+10 = a full stack + 3 (${ownStone.data.char.bagFree} free)`);
+  ok(ownStone.status === 200 && ownStone.data.char.bagFree === 60 - 2 - 1 - 2, `owner spawns 20 stones: 3+20 = a full stack + 3 (${ownStone.data.char.bagFree} free)`);
   ok((await edit('items', { kind: 'stone', stone: 'enhance', count: 2 }, ownerTok, own.data.id)).status === 200, 'owner spawns enhance stones');
-  // Monster cards stack 10 per slot like stones (card-system PR 1).
+  // Monster cards stack like stones (card-system PR 1).
   const card1 = await edit('items', { kind: 'stone', stone: 'card_forest_wolf', count: ADMIN_ITEMS_MAX }, ownerTok, own.data.id);
   const card2 = await edit('items', { kind: 'stone', stone: 'card_forest_wolf', count: 3 }, ownerTok, own.data.id);
   ok(card1.status === 200 && card2.status === 200 && card2.data.msg === 'เสกให้ 3 ชิ้น: การ์ดหมาป่า', `owner spawns monster cards (${card2.data.msg ?? card2.data.error})`);
   await sleep(400);
   const gBag = gc.msgs.filter((x) => x.t === 'snap' && x.me.inv).at(-1)?.me.inv.bag ?? [];
   const counts = (pred: (e: any) => boolean) => gBag.filter((e: any) => e && pred(e)).map((e: any) => e.count).sort((a: number, b: number) => b - a).join(',');
-  ok(counts((e) => e.potion === 'mp' && e.size === 'm') === '10' && counts((e) => e.stone === 'protect') === '10,3' && counts((e) => e.stone === 'enhance') === '2',
+  ok(counts((e) => e.potion === 'mp' && e.size === 'm') === '20' && counts((e) => e.stone === 'protect') === '20,3' && counts((e) => e.stone === 'enhance') === '2',
     `the player sees the stacks (mp m ${counts((e) => e.potion === 'mp' && e.size === 'm')}, protect ${counts((e) => e.stone === 'protect')})`);
-  ok(counts((e) => e.stone === 'card_forest_wolf') === '10,3', `cards stack 10 per slot (${counts((e) => e.stone === 'card_forest_wolf')})`);
+  ok(counts((e) => e.stone === 'card_forest_wolf') === '20,3', `cards stack 20 per slot (${counts((e) => e.stone === 'card_forest_wolf')})`);
   ok(gc.msgs.some((x) => x.t === 'chat' && x.name === '' && x.text === 'GM มอบ หินกันระดับลด × 3'), 'the player gets the Thai GM message for stones');
   gc.send({ t: 'act', a: 'sort', key: 'rarity', desc: true });
   await sleep(2600);
   const gSaved = saved(own.data.id).bag.filter(Boolean);
-  ok(gSaved.filter((e: any) => e.stone === 'protect').reduce((n: number, e: any) => n + e.count, 0) === 13
-    && gSaved.some((e: any) => e.potion === 'mp' && e.size === 'm' && e.count === 10), 'spawned potions/stones survive the next save');
-  ok(gSaved.filter((e: any) => e.stone === 'card_forest_wolf').map((e: any) => e.count).join(',') === '10,3', 'cards survive sorting and the next save as 10 + 3');
+  ok(gSaved.filter((e: any) => e.stone === 'protect').reduce((n: number, e: any) => n + e.count, 0) === 23
+    && gSaved.some((e: any) => e.potion === 'mp' && e.size === 'm' && e.count === 20), 'spawned potions/stones survive the next save');
+  ok(gSaved.filter((e: any) => e.stone === 'card_forest_wolf').map((e: any) => e.count).join(',') === '20,3', 'cards survive sorting and the next save as 20 + 3');
   gc.ws.close();
   await sleep(300);
 
@@ -334,7 +334,7 @@ async function run(): Promise<void> {
   ok(!rows.some((r) => r.details.includes('999999')), 'refused edits are not logged');
   ok(!rows.some((r) => r.action === 'gold' && r.details.startsWith('0 → 0')), 'no "0 → 0" gold row for a refused take');
   ok(rows.some((r) => r.action === 'items' && r.details.includes('ขั้นต่ำของชนิดนี้')), 'audit: item level raise is noted');
-  ok(rows.some((r) => r.admin_name === 'owner1' && r.action === 'items' && r.details === 'ยา HP เล็ก × 10'), 'audit: potion spawn');
+  ok(rows.some((r) => r.admin_name === 'owner1' && r.action === 'items' && r.details === 'ยา HP เล็ก × 20'), 'audit: potion spawn');
   ok(rows.some((r) => r.admin_name === 'gm1' && r.action === 'items' && r.target.includes('GmChar') && r.details === 'หินกันระดับลด × 3'), 'audit: GM stone spawn');
   ok(!rows.some((r) => r.target.includes('OwnerChar') && r.admin_name === 'gm1'), "refused GM edits on the owner's character are not logged");
   const log = await api('GET', '/admin/audit', undefined, ownerTok);

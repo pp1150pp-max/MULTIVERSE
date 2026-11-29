@@ -3,7 +3,7 @@
 // reward goes to the account's mailbox. A missed day is gone, except for DAILY_MAKEUPS free make-ups a
 // month, which can pick any earlier day of this month. Guests have no calendar. On top of that (owner
 // 2026-11-29) a bonus is mailed when the days got this month reach 7, 15 and 30. Pure rules, no DOM.
-import { stoneStackMax } from './data/stones';
+import { MYSTERY_BOX_STACK } from './data/stones';
 import { BLACKSMITH_STONES, REWARD_ITEMS, type StoneKind } from './types';
 
 /** Thailand is UTC+7 all year (no daylight saving), so the calendar day is just this offset. */
@@ -97,6 +97,9 @@ export interface BonusConfig { on: boolean; tiers: BonusTier[] }
 const tier = (exp_scroll: number, drop_scroll: number, mystery_box: number): BonusTier => ({ on: true, exp_scroll, drop_scroll, mystery_box });
 export const BONUS_DEFAULT: BonusConfig = { on: true, tiers: [tier(1, 1, 1), tier(2, 2, 3), tier(3, 3, 5)] };
 
+/** Most of one kind a bonus tier may hand out (its own cap, not the bag's stack size, so changing that breaks no saved table). */
+export const bonusMax = (k: BonusKind): number => (k === 'mystery_box' ? MYSTERY_BOX_STACK : 10);
+
 /** A clean copy of the bonus settings from /admin or the database, or a Thai error. */
 export function cleanBonus(raw: unknown): BonusConfig | string {
   const r = raw as { on?: unknown; tiers?: unknown } | null | undefined;
@@ -108,7 +111,7 @@ export function cleanBonus(raw: unknown): BonusConfig | string {
     const out: BonusTier = { on: x.on, exp_scroll: 0, drop_scroll: 0, mystery_box: 0 };
     for (const k of DAILY_BONUS_KINDS) {
       const n = x[k];
-      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > stoneStackMax(k)) return `ขั้น ${DAILY_BONUS_DAYS[i]} วัน: จำนวนต้องเป็น 0–${stoneStackMax(k)}`;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > bonusMax(k)) return `ขั้น ${DAILY_BONUS_DAYS[i]} วัน: จำนวนต้องเป็น 0–${bonusMax(k)}`;
       out[k] = n;
     }
     tiers.push(out);

@@ -1,7 +1,7 @@
 // Mystery box (src/shared/mysteryBox.ts): the odds match the owner's table, the roll follows them, the /admin
 // checks hold, and opening in the Sim gives the prize and keeps orb items working. Shared rules, no server.
 import { cashBuyError, cashCatalog, emptyCashShop } from '../src/shared/cashShop';
-import { BOX_OPEN_COOLDOWN, MYSTERY_BOX_STACK, STONE_NAME, STONE_STACK } from '../src/shared/data/stones';
+import { BOX_OPEN_COOLDOWN, MYSTERY_BOX_STACK, STONE_NAME, useStack } from '../src/shared/data/stones';
 import { ZONES } from '../src/shared/data/zones';
 import {
   BOX_ROWS, boxConfig, boxOdds, cleanBoxOverrides, rollBoxRow, setBoxConfig, setBoxHiddenCos, boxOrbs, type BoxOverrides,
@@ -133,7 +133,7 @@ ok(p.addStones('mystery_box', 250) && (p.bag[U] as StoneStack).count === 100 && 
 ok(p.stoneRoom('mystery_box') === 100 * (p.bagSlots.use - 3) + 50, 'box room counts 100 per free usable slot');
 p.bag.fill(null);
 p.addStones('reroll_stat', 25);
-ok((p.bag[U] as StoneStack).count === STONE_STACK, 'other stones still stack to 10');
+ok((p.bag[U] as StoneStack).count === useStack(), 'other stones stack to the usable-tab size');
 
 // Orb item to the account.
 p.bag.fill(null);

@@ -31,7 +31,7 @@ import { customDefs } from '../shared/customZones';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
 import { ITEM_BASES, itemRowKinds, statStep, rowRanges, TIER_BAND_NAME, TIER_BANDS, tierBandOf, tierChances, tierRanges } from '../shared/data/items';
 import { expToNext, MAX_LEVEL } from '../shared/formulas';
-import { ITEM_ONLY_STATS, RARITIES, RARITY_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, type ClassId, type Rarity, type SlotId, type StatKey } from '../shared/types';
+import { ITEM_ONLY_STATS, RARITIES, RARITY_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, type ClassId, type PotionSize, type Rarity, type SlotId, type StatKey } from '../shared/types';
 import { FLOOR_GATE_LEVEL_MAX, FLOOR_GATE_LEVEL_MIN } from '../shared/floorGate';
 import { GEAR_KILLS_MAX, GEAR_KILLS_MIN, gearFloors, gearMaps } from '../shared/gearTuning';
 import { NPC_INFO, type NpcId } from '../shared/data/npcs';
@@ -39,7 +39,7 @@ import { SHOUT_LEN, SHOUT_MOVES } from '../shared/bossShout';
 import { PANE_LINES, TALK_LINE_LEN, TALK_LINES_MAX, TALK_NPCS, TALK_NUM_KEYS, TALK_NUMS, type PanePart, type TalkNumKey } from '../shared/npcTalk';
 import { TUT_ACCEPT_GOLD, TUT_COUNT_MAX, TUT_GOLD_MAX, TUT_LINES_MAX, TUT_REWARD_KEYS, TUT_REWARD_NAME, TUT_STONES, tutRewardText, type TutRewardKey } from '../shared/tutorial';
 import type { MailAttachItem } from '../shared/mail';
-import { POTION_SIZES, potionName } from '../shared/data/potions';
+import { PCT_SIZE, POTION_SIZES, potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { MOVE_GROUPS } from '../shared/moveTuning';
@@ -854,17 +854,19 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       const cv = code.potions[k][z];
       const out = h('td', { class: 'bal-out' });
       outs.push(() => {
-        out.textContent = `ขายคืน ${Math.floor(v.price / 2).toLocaleString()} G` + (k === 'hp' ? ` · นักดาบฟื้น ${Math.round((v.amount * (100 + pb.swordBonus)) / 100).toLocaleString()}` : '');
+        const pct = z === PCT_SIZE;
+        out.textContent = `${pct ? 'ไม่ขายในร้าน · ' : ''}ขายคืน ${Math.floor(v.price / 2).toLocaleString()} G` +
+          (pct ? ` · ฟื้น ${v.amount}% ของ ${k.toUpperCase()} สูงสุด ไม่มีโบนัสนักดาบ` : k === 'hp' ? ` · นักดาบฟื้น ${Math.round((v.amount * (100 + pb.swordBonus)) / 100).toLocaleString()}` : '');
       });
       return h('tr', {},
         h('td', {}, potionName(k, z)),
-        h('td', {}, numBox(() => v.amount, (n) => { v.amount = Math.round(n); }, cv.amount, ...POTION_RANGE.amount, 1, refresh)),
+        h('td', {}, numBox(() => v.amount, (n) => { v.amount = Math.round(n); }, cv.amount, (z === PCT_SIZE ? POTION_RANGE.pctAmount : POTION_RANGE.amount)[0], (z === PCT_SIZE ? POTION_RANGE.pctAmount : POTION_RANGE.amount)[1], 1, refresh), z === PCT_SIZE ? ' %' : ''),
         h('td', {}, numBox(() => v.price, (n) => { v.price = Math.round(n); }, cv.price, ...POTION_RANGE.price, 1, refresh)),
         out);
     }));
     potionCard.replaceChildren(
       h('h2', {}, 'ยา'),
-      h('div', { class: 'muted' }, 'ฟื้นต่อขวด (HP/MP ตามชนิดยา) และราคาที่พ่อค้าขาย · พ่อค้ารับซื้อคืนครึ่งราคา (ปัดลง) · มีผลทันทีกับร้าน tooltip การกินยา และการเรียงตามมูลค่า · ของที่อยู่ในกระเป๋าแล้วใช้ค่าใหม่'),
+      h('div', { class: 'muted' }, 'ฟื้นต่อขวด (HP/MP ตามชนิดยา) และราคาที่พ่อค้าขาย · ยาเทพฟื้นเป็น % ของ HP/MP สูงสุด ไม่ขายในร้าน (ราคาใช้คิดราคาขายคืนอย่างเดียว) · พ่อค้ารับซื้อคืนครึ่งราคา (ปัดลง) · มีผลทันทีกับร้าน tooltip การกินยา และการเรียงตามมูลค่า · ของที่อยู่ในกระเป๋าแล้วใช้ค่าใหม่'),
       h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'ยา'), h('th', {}, 'ฟื้น'), h('th', {}, 'ราคา (G)'), h('th', { class: 'bal-out' }, 'ได้จริง'))),
         h('tbody', {}, ...rows))),
@@ -872,6 +874,10 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'ยาที่มอนดรอป (ทั้งมอนธรรมดาและบอส) ขนาดตามเลเวลของมอน: ต่ำกว่าเลเวลยากลาง = ยาเล็ก · 81 = ไม่ดรอปขนาดนั้น'),
       h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยากลางตั้งแต่ Lv', numBox(() => pb.dropM, (n) => { pb.dropM = Math.round(n); }, code.potions.dropM, ...POTION_RANGE.dropLevel, 1, refresh))),
       h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยาใหญ่ตั้งแต่ Lv', numBox(() => pb.dropL, (n) => { pb.dropL = Math.round(n); }, code.potions.dropL, ...POTION_RANGE.dropLevel, 1, refresh))),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'ดรอปยาใหญ่พิเศษตั้งแต่ Lv', numBox(() => pb.dropXl, (n) => { pb.dropXl = Math.round(n); }, code.potions.dropXl, ...POTION_RANGE.dropLevel, 1, refresh))),
+      h('div', { class: 'muted' }, 'ยาเทพ (HP หรือ MP อย่างละครึ่ง ขวดละ 1) ดรอปเพิ่มจากขนาดตามเลเวล · มอนธรรมดาที่ดรอปไอเทมได้ (ไม่รวมลูกน้องที่บอสเรียก) · บอสสุ่มทุกกุญแจ · ใบดรอป ×2 คูณด้วย · 0 = ไม่ดรอป'),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'โอกาสมอนธรรมดาดรอปยาเทพ (%)', numBox(() => pb.pctMob, (n) => { pb.pctMob = n; }, code.potions.pctMob, ...POTION_RANGE.pctChance, 0.1, refresh))),
+      h('div', { class: 'row bal-line' }, h('label', {}, 'โอกาสบอสดรอปยาเทพ (%)', numBox(() => pb.pctBoss, (n) => { pb.pctBoss = n; }, code.potions.pctBoss, ...POTION_RANGE.pctChance, 1, refresh))),
     );
     outs.forEach((f) => f());
   };
@@ -1131,6 +1137,9 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     bagCard.replaceChildren(
       h('h2', {}, 'กระเป๋า ร้านค้า แชท'),
       h('h3', {}, 'กระเป๋าและขยายช่อง'),
+      h('div', { class: 'muted' }, 'จำนวนซ้อนต่อช่อง (เจ้าของ 2026-11-29): ยา หิน กุญแจ ขนนก ม้วน ใบคูณ โทรโข่ง การ์ด ลูกแก้ว ในกระเป๋าและคลัง รวมปุ่มลัดซื้อเต็มช่องที่พ่อค้า · กล่องปริศนาคง 100 · ลดค่าลง = กองที่เกินอยู่แล้วไม่ถูกตัด แค่เติมเพิ่มไม่ได้ · กองที่แยกอยู่หลังเพิ่มค่า ผู้เล่นกดปุ่มเรียงเพื่อรวม · มีผลทันที'),
+      h('div', { class: 'row bal-line' },
+        h('label', {}, 'จำนวนซ้อนต่อช่อง ', numBox(() => draft.useStack, (n) => { draft.useStack = Math.round(n); }, code.useStack, ...BALANCE_RANGE.useStack, 1, updateSummary))),
       h('div', { class: 'muted' }, 'กระเป๋ามี 2 แท็บ (เจ้าของ 2026-11-23): "กระเป๋า" ของสวมใส่ 30 ช่อง · "ประเภทใช้งาน" ยา หิน กุญแจ ขนนก ม้วน ใบคูณ โทรโข่ง กล่องปริศนา ลูกแก้ว 30 ช่อง · แท็บเต็ม = เก็บ/ซื้อ/รับไม่ได้'),
       h('div', { class: 'muted' }, 'ขยายช่อง: ปิด = ผู้เล่นไม่เห็นปุ่มและ server ไม่รับ · เปิด = ปุ่มใต้ช่องกระเป๋า ขยายทีละแท็บ ต่อตัวละคร · ครั้งที่ k (เริ่ม 0) ราคา = ราคาครั้งแรก × ตัวคูณ^k · คริสตัลหักใน transaction เดียวกับการเซฟ · Guest จ่ายคริสตัลไม่ได้'),
       h('div', { class: 'row bal-line' }, flag('on'), flag('gold'), flag('crystal')),
@@ -1338,11 +1347,14 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     petCard.replaceChildren(
       h('h2', {}, 'สัตว์เลี้ยงช่วยเก็บของ'),
       h('div', { class: 'muted' },
-        'สวมสัตว์เลี้ยง (ของแต่งตัว) ที่ติ๊กไว้ = สัตว์เลี้ยงเก็บของให้ทีละชิ้นตามเวลาที่ตั้ง (server ตัดสิน ของบินเข้าตัวผู้เล่น) · ' +
+        'สวมสัตว์เลี้ยง (ของแต่งตัว) ที่ติ๊กไว้ = สัตว์เลี้ยงเดินไปเก็บของให้ทีละชิ้น (server ตัดสิน) ถึงของแล้วของบินเข้าตัวผู้เล่น พักตามเวลาที่ตั้งแล้วไปชิ้นที่ใกล้ตัวมันที่สุดต่อ ไม่มีของแล้วเดินกลับมาหาผู้เล่น · ' +
+        'เก็บไม่สำเร็จ (ไปไม่ถึงในเวลา/ติดกำแพง/ถึงแล้วเก็บไม่ได้ เช่นกระเป๋าเต็ม สิทธิ์หลุด) ครบจำนวนครั้งที่ตั้ง = ข้ามชิ้นนั้นตามเวลาที่ตั้ง (0 = ถาวร) ของที่คนอื่นเก็บไปก่อนไม่นับ · ' +
+        'ห่างเกินระยะวาร์ป (เล่นเอง: จากตัวผู้เล่น · เปิด Auto: เลยขอบวง Auto ออกไป) ผู้เล่นตาย ถอดสัตว์เลี้ยง = กลับข้างผู้เล่นทันที ไม่นับว่าพลาด · ' +
         'เปิด Auto = เก็บได้ทั้งวง Auto ตามกติกาเดียวกับที่ Auto เก็บ (สิทธิ์ 10 วิ ตัวกรองกระเป๋า ตัวเลือกเก็บของคนอื่น ผู้เล่นปิดเก็บของใน Auto = ไม่เก็บ กระเป๋าเต็ม = ข้าม ไม่เก็บในลาวา/ลานบอส) · ' +
         'เล่นเอง = เก็บเฉพาะของจากมอนที่เราได้สิทธิ์เก็บ (ทำดาเมจมากสุด ไม่รวมของเพื่อนในปาร์ตี้) ในระยะรอบตัว ตามตัวกรองกระเป๋า · ของที่ผู้เล่นวางลงพื้นไม่เก็บ · มีผลทันที'),
       h('div', { class: 'row bal-line' }, flag('on'), flag('auto'), flag('hand')),
-      h('div', { class: 'row bal-line' }, num('handRadius', 0.5), num('interval', 0.1)),
+      h('div', { class: 'row bal-line' }, num('speed', 0.5), num('interval', 0.1), num('handRadius', 0.5), num('leash', 1)),
+      h('div', { class: 'row bal-line' }, num('tries', 1), num('skipSec', 5)),
       h('h3', {}, 'สัตว์เลี้ยงที่เก็บของ'),
       h('div', { class: 'row bal-line' }, ...petIds().map(pet)),
     );
@@ -1771,7 +1783,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // ---------------------------------------------------------- tutorial quest rewards (src/shared/tutorial.ts)
   const tutCard = h('div', { class: 'card' });
   /** Every potion and stone a reward may give, as select options (value = JSON of the line without count). */
-  type TutLine = { kind: 'potion'; potion: 'hp' | 'mp'; size: 's' | 'm' | 'l' } | { kind: 'stone'; stone: string };
+  type TutLine = { kind: 'potion'; potion: 'hp' | 'mp'; size: PotionSize } | { kind: 'stone'; stone: string };
   const tutKinds: { label: string; line: TutLine }[] = [
     ...(['hp', 'mp'] as const).flatMap((potion) => POTION_SIZES.map((size) => ({ label: potionName(potion, size), line: { kind: 'potion' as const, potion, size } }))),
     ...TUT_STONES.map((stone) => ({ label: STONE_NAME[stone], line: { kind: 'stone' as const, stone } })),

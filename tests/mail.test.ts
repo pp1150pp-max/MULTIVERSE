@@ -55,8 +55,8 @@ const guest = actor('Guesty', undefined, true);
 // ------------------------------------------------------------ checking what the admin sends
 {
   ok(typeof cleanAttach({ gold: 1_000_001 }) === 'string', 'gold over the cap is refused');
-  ok(typeof cleanAttach({ items: [{ kind: 'stone', stone: 'enhance', count: 11 }] }) === 'string', 'more than 10 pieces of one line is refused');
-  ok(typeof cleanAttach({ items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 6 }, { kind: 'potion', potion: 'mp', size: 'l', count: 5 }] }) === 'string', '10 pieces is the total per mail');
+  ok(typeof cleanAttach({ items: [{ kind: 'stone', stone: 'enhance', count: 21 }] }) === 'string', 'more than 20 pieces of one line is refused');
+  ok(typeof cleanAttach({ items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 11 }, { kind: 'potion', potion: 'mp', size: 'l', count: 10 }] }) === 'string', '20 pieces is the total per mail');
   ok(typeof cleanAttach({ items: [{ kind: 'equip', baseId: 'nope', rarity: 'rare', plus: 0, count: 1 }] }) === 'string', 'unknown gear kind is refused');
   ok(typeof cleanAttach({ items: [{ kind: 'equip', baseId: 'necklace_3', rarity: 'rare', plus: 99, count: 1 }] }) === 'string', 'plus over the max is refused');
   ok(typeof send({ kind: 'char', name: 'Alice' }, { gold: 1.5 }) === 'string', 'a fractional gold amount is refused');
@@ -162,11 +162,11 @@ const guest = actor('Guesty', undefined, true);
 {
   const a = actor('Stacker');
   for (let i = 0; i < a.player.bag.length; i++) a.player.bag[i] = makeItem('ring_jade', 'common', 1, 'mage')!;
-  a.player.bag[5] = { potion: 'hp', size: 'l', count: 7 };
+  a.player.bag[5] = { potion: 'hp', size: 'l', count: 17 };
   send({ kind: 'char', name: 'Stacker' }, { items: [{ kind: 'potion', potion: 'hp', size: 'l', count: 5 }] });
-  ok(!call(a, { a: 'mailClaim', id: -1 }).ok, 'a full bag cannot take potions that overflow the stack (7 + 5 > 10, no empty slot)');
-  a.player.bag[5] = { potion: 'hp', size: 'l', count: 5 };
-  ok(call(a, { a: 'mailClaim', id: -1 }).ok && (a.player.bag[5] as { count: number }).count === 10, 'potions top up an existing stack when it has room');
+  ok(!call(a, { a: 'mailClaim', id: -1 }).ok, 'a full bag cannot take potions that overflow the stack (17 + 5 > 20, no empty slot)');
+  a.player.bag[5] = { potion: 'hp', size: 'l', count: 15 };
+  ok(call(a, { a: 'mailClaim', id: -1 }).ok && (a.player.bag[5] as { count: number }).count === 20, 'potions top up an existing stack when it has room');
 }
 
 // ------------------------------------------------------------ a stored mail is not re-checked against today's caps

@@ -1,8 +1,10 @@
 // The account-wide storage box kept by the warehouse keeper in town. Every character on the same
 // account opens the same stash, so gear and gold can be passed between characters (guests have none). Saved apart from the characters themselves.
-import { POTION_SIZES, POTION_STACK } from '../data/potions';
+import { POTION_SIZES } from '../data/potions';
 import { isStoneKind, RARITIES, SLOTS, type BagEntry, type PotionSize } from '../types';
-import { stoneStackMax } from '../data/stones';
+import { BALANCE_RANGE } from '../balance';
+import { MYSTERY_BOX_STACK } from '../data/stones';
+import { mergeStacks } from './split';
 import { upgradeItem } from '../data/items';
 
 /** Slots a new stash starts with. */
@@ -21,10 +23,12 @@ export interface StashData {
   gold: number;
   /** Always `size` long; null = empty slot. */
   items: (BagEntry | null)[];
+  /** The one-time merge of split stacks has run (see CharacterData.stacked). Missing = merged on load. */
+  stacked?: true;
 }
 
 export function newStash(): StashData {
-  return { size: STASH_START, gold: 0, items: Array.from({ length: STASH_START }, () => null) };
+  return { size: STASH_START, gold: 0, items: Array.from({ length: STASH_START }, () => null), stacked: true };
 }
 
 /** What the next row costs, or null once the stash is at its maximum. */
@@ -41,13 +45,14 @@ function cleanEntry(e: unknown): BagEntry | null {
     const count = o.count;
     if ((o.potion !== 'hp' && o.potion !== 'mp') || !POTION_SIZES.includes(o.size as never)) return null;
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return null;
-    return { potion: o.potion, size: o.size as PotionSize, count: Math.min(count, POTION_STACK) };
+    // Capped at the highest stack size /admin allows, not today's: lowering the number never cuts what a player has.
+    return { potion: o.potion, size: o.size as PotionSize, count: Math.min(count, BALANCE_RANGE.useStack[1]) };
   }
   if ('stone' in o) {
     const count = o.count;
     if (!isStoneKind(o.stone)) return null;
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return null;
-    return { stone: o.stone, count: Math.min(count, stoneStackMax(o.stone)) };
+    return { stone: o.stone, count: Math.min(count, o.stone === 'mystery_box' ? MYSTERY_BOX_STACK : BALANCE_RANGE.useStack[1]) };
   }
   if (typeof o.uid !== 'string' || !SLOTS.includes(o.slot as never) || !RARITIES.includes(o.rarity as never)) return null;
   return upgradeItem(e as BagEntry);
@@ -60,5 +65,7 @@ export function cleanStash(raw: unknown): StashData {
   size = Math.min(STASH_MAX, Math.max(STASH_START, size - ((size - STASH_START) % STASH_ROW)));
   const gold = typeof r.gold === 'number' && Number.isFinite(r.gold) ? Math.min(STASH_GOLD_MAX, Math.max(0, Math.floor(r.gold))) : 0;
   const src = Array.isArray(r.items) ? r.items : [];
-  return { size, gold, items: Array.from({ length: size }, (_, i) => cleanEntry(src[i])) };
+  const items = Array.from({ length: size }, (_, i) => cleanEntry(src[i]));
+  if (!r.stacked) mergeStacks(items);
+  return { size, gold, items, stacked: true };
 }

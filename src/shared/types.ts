@@ -131,9 +131,10 @@ export interface StatLine {
 }
 
 export type PotionKind = 'hp' | 'mp';
-export type PotionSize = 's' | 'm' | 'l';
+/** Potion sizes: small / medium / large / extra large (2000) / divine (pct = % of max, drop only). */
+export type PotionSize = 's' | 'm' | 'l' | 'xl' | 'pct';
 
-/** Potions of one kind and size sharing a bag slot (up to POTION_STACK). */
+/** Potions of one kind and size sharing a bag slot (up to stackLimit in data/potions). */
 export interface PotionStack {
   potion: PotionKind;
   size: PotionSize;
@@ -184,7 +185,7 @@ export type BaseStoneKind = BlacksmithStone | BossKey | QuestKey | ShopStone | C
 export type OrbStoneKind = `orb_${number}`;
 /**
  * Everything a stone stack can hold: the fixed kinds (STONE_KINDS), orb items and monster cards (`card_<monster>`,
- * src/shared/data/cards.ts, plan docs/plans/card-system.md PR 1). Cards stack 10 per slot, trade, go in the stash,
+ * src/shared/data/cards.ts, plan docs/plans/card-system.md PR 1). Cards stack like stones (useStack), trade, go in the stash,
  * the mail and on the market like a stone, and sell to the merchant at their rarity's price (card tuning).
  */
 export type StoneKind = BaseStoneKind | OrbStoneKind | CardId;
@@ -206,7 +207,7 @@ export const isBoundKind = (k: StoneKind): boolean => (REWARD_ITEMS as StoneKind
 /** A bound stack (isBoundKind, or marked bound: tutorial quest rewards): stays in its owner's bag. */
 export const isBound = (e: BagEntry | null | undefined): boolean => (isStack(e) && e.bound === true) || (isStone(e) && isBoundKind(e.stone));
 
-/** Stones of one kind sharing a bag slot (up to STONE_STACK). */
+/** Stones of one kind sharing a bag slot (up to stoneStackMax in data/stones). */
 export interface StoneStack {
   stone: StoneKind;
   count: number;

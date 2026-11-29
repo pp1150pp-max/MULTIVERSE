@@ -17,8 +17,8 @@ import { cleanCosWorn, MOUNT_SPEED, type CosWorn } from '../data/cosmetics';
 import { auraTier, effectiveStats, orbCodes, plusOf, sellValue } from '../data/enhance';
 import { itemClass, starterWeapon, upgradeItem } from '../data/items';
 import { setBonusStats } from '../data/sets';
-import { anyStackValue, potionHeal, potionPrice, POTION_SIZES, POTION_STACK, stackLimit } from '../data/potions';
-import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax } from '../data/stones';
+import { anyStackValue, potionHeal, potionHealText, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
+import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '../data/stones';
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
 import { albumBonus } from '../cardAlbum';
@@ -37,6 +37,7 @@ import { attackRootTime } from '../attackRootTuning';
 import { classPassiveOn } from '../classPassives';
 import { cleanPickup, LOOT_TIER_ANY, type PickupDefaults } from '../autoTuning';
 import { lootCat } from './Loot';
+import { newPetWalk, type PetWalk } from './petWalk';
 import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDERS, AUTO_OUT_ACTIONS, AUTO_TARGET_MODES, type AutoDefaults, type AutoLootOrder, type AutoOutAction, type AutoTargetMode } from '../autoTuning';
 import { MONSTERS } from '../data/monsters';
 import type { ShrineBuff } from '../mapSchema';
@@ -85,8 +86,15 @@ export interface LootFilter {
    * default applies (admin "ปรับสมดุล" → Auto Play), even after the owner changes it.
    */
   pick?: PickupDefaults;
+  /**
+   * 2 = `pots` already knows the extra large and divine sizes (2026-11-29). Older saves only had small/medium/large
+   * boxes: on load, every kind with any size ticked gets the two new sizes ticked once (see migrateLootPots).
+   */
+  potsV?: number;
 }
-export const DEFAULT_LOOT_FILTER: LootFilter = { rarities: [...RARITIES], potions: true, pots: { hp: [...POTION_SIZES], mp: [...POTION_SIZES] } };
+/** Current `LootFilter.potsV`. */
+export const LOOT_POTS_V = 2;
+export const DEFAULT_LOOT_FILTER: LootFilter = { rarities: [...RARITIES], potions: true, pots: { hp: [...POTION_SIZES], mp: [...POTION_SIZES] }, potsV: LOOT_POTS_V };
 
 /** Potion sizes to pick up, filling in old saves (and anything a client sends) safely. */
 export function lootPots(f: Partial<LootFilter> | undefined): Record<PotionKind, PotionSize[]> {
@@ -94,6 +102,18 @@ export function lootPots(f: Partial<LootFilter> | undefined): Record<PotionKind,
   if (f?.pots && typeof f.pots === 'object') return { hp: clean(f.pots.hp), mp: clean(f.pots.mp) };
   const all = f?.potions !== false;
   return { hp: all ? [...POTION_SIZES] : [], mp: all ? [...POTION_SIZES] : [] };
+}
+
+/**
+ * Pickup sizes of a saved filter, once: a save from before the extra large and divine potions (no `potsV`) that
+ * picks up any size of a kind also picks up the two new sizes of it, so nobody loses them silently. Filters saved
+ * since (or sent by the client) are taken as they are, so unticking the new sizes sticks.
+ */
+export function migrateLootPots(f: Partial<LootFilter> | undefined): Record<PotionKind, PotionSize[]> {
+  const pots = lootPots(f);
+  if (!f?.pots || typeof f.pots !== 'object' || (f.potsV ?? 0) >= LOOT_POTS_V) return pots;
+  const add = (v: PotionSize[]) => (v.length ? POTION_SIZES.filter((s) => v.includes(s) || s === 'xl' || s === 'pct') : v);
+  return { hp: add(pots.hp), mp: add(pots.mp) };
 }
 
 /** Categories, gear tier and level range in effect: the player's own, else the server's default. */
@@ -242,7 +262,15 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   // Bound stacks (tutorial rewards) are counted apart and never merge with unbound ones ("b" in the key).
   const pots = new Map<string, number>();
   const stones = new Map<string, number>();
-  const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  // How many slots each kind came in: sorting never uses more, so stacks saved above a lowered stack size can't
+  // spill past the end of the list and be lost (such a kind keeps fewer, bigger stacks).
+  const slotsOf = new Map<string, number>();
+  const add = (m: Map<string, number>, k: string, n: number) => {
+    m.set(k, (m.get(k) ?? 0) + n);
+    const id = `${m === pots ? 'p' : 's'}${k}`;
+    slotsOf.set(id, (slotsOf.get(id) ?? 0) + 1);
+  };
+  const chunk = (id: string, n: number, limit: number) => Math.max(limit, Math.ceil(n / (slotsOf.get(id) ?? 1)));
   for (const e of list) {
     if (!e) continue;
     if (isPotion(e)) add(pots, `${e.potion}:${e.size}${e.bound ? ':b' : ''}`, e.count);
@@ -271,9 +299,10 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   const bound = (b: boolean) => (b ? { bound: true as const } : {});
   for (const [k, s] of potOrder) {
     for (const b of [false, true]) {
-      for (let n = pots.get(`${k}:${s}${b ? ':b' : ''}`) ?? 0; n > 0; n -= POTION_STACK) {
-        stacks.push({ potion: k, size: s, count: Math.min(n, POTION_STACK), ...bound(b) });
-      }
+      const id = `${k}:${s}${b ? ':b' : ''}`;
+      const total = pots.get(id) ?? 0;
+      const max = chunk(`p${id}`, total, useStack());
+      for (let n = total; n > 0; n -= max) stacks.push({ potion: k, size: s, count: Math.min(n, max), ...bound(b) });
     }
   }
   // Stones last, merged into full stacks too.
@@ -282,7 +311,10 @@ export function sortEntries(list: readonly (BagEntry | null)[], key: SortKey, de
   // Monster cards last, in their table order (CARD_DEFAULTS: floor 1 map by map, then floor 2).
   for (const k of [...STONE_KINDS, ...orbs, ...CARD_IDS]) {
     for (const b of [false, true]) {
-      for (let n = stones.get(`${k}${b ? ':b' : ''}`) ?? 0; n > 0; n -= stoneStackMax(k)) stacks.push({ stone: k, count: Math.min(n, stoneStackMax(k)), ...bound(b) });
+      const id = `${k}${b ? ':b' : ''}`;
+      const total = stones.get(id) ?? 0;
+      const max = chunk(`s${id}`, total, stoneStackMax(k));
+      for (let n = total; n > 0; n -= max) stacks.push({ stone: k, count: Math.min(n, max), ...bound(b) });
     }
   }
   const all = [...items, ...stacks];
@@ -313,6 +345,8 @@ export interface CharacterData {
    * from before the tabs (owner 2026-11-23): loading sorts the old bag into the two tabs (normalizeBag).
    */
   bagSlots?: BagSlots;
+  /** The one-time merge of split stacks has run (owner 2026-11-29: stacks went 10 → 20). Missing = merged on load. */
+  stacked?: true;
   /** Missing in saves from before potion sizes existed. */
   potSel?: PotionSelect;
   /** Missing in older saves = pick up everything. */
@@ -534,8 +568,10 @@ export class Player extends Unit {
   autoOn = false;
   /** Centre of the Auto circle while Auto runs (set by the server with autoOn; the pet loots inside it, sim/petLoot.ts). Never saved. */
   autoAnchor: { x: number; z: number } | null = null;
-  /** Seconds until the worn pet may pick up its next drop (sim/petLoot.ts). Never saved. */
+  /** Seconds until the worn pet may set off for its next drop (sim/petLoot.ts). Never saved. */
   petLootCd = 0;
+  /** The worn pet's walk to drops (server: sim/petLoot.ts; browser: `goal` from the snapshot's `pg`). Never saved. */
+  pet: PetWalk = newPetWalk();
   /** What the running Auto Play has earned (the server's AutoPlay keeps it; the browser's copy comes from the snapshot). Never saved. */
   autoTally: AutoTally | null = null;
   /** Browser only: the away summary's gear pictures of that run (PrivateSnap.ag, sent apart from autoTally). */
@@ -682,7 +718,7 @@ export class Player extends Unit {
     this.potSel = { hp: 's', mp: 's', ...data.potSel };
     this.lootFilter = data.lootFilter
       ? {
-        ...data.lootFilter, rarities: [...data.lootFilter.rarities], pots: lootPots(data.lootFilter),
+        ...data.lootFilter, rarities: [...data.lootFilter.rarities], pots: migrateLootPots(data.lootFilter), potsV: LOOT_POTS_V,
         pick: data.lootFilter.pick && typeof data.lootFilter.pick === 'object' ? cleanPickup(data.lootFilter.pick) : undefined,
       }
       : { ...DEFAULT_LOOT_FILTER, rarities: [...RARITIES], pots: lootPots(DEFAULT_LOOT_FILTER) };
@@ -958,6 +994,7 @@ export class Player extends Unit {
       equipment: this.equipment,
       bag: this.bag,
       bagSlots: { ...this.bagSlots },
+      stacked: true,
       zone: this.zone,
       potSel: this.potSel,
       lootFilter: this.lootFilter,
@@ -1146,8 +1183,8 @@ export class Player extends Unit {
 
   /** How many more of these potions fit: room left in matching stacks plus empty slots. */
   potionRoom(kind: PotionKind, size: PotionSize): number {
-    let n = this.freeSlots('use') * POTION_STACK;
-    for (const e of this.bag) if (isPotion(e) && !e.bound && e.potion === kind && e.size === size) n += Math.max(0, POTION_STACK - e.count);
+    let n = this.freeSlots('use') * useStack();
+    for (const e of this.bag) if (isPotion(e) && !e.bound && e.potion === kind && e.size === size) n += Math.max(0, useStack() - e.count);
     return n;
   }
 
@@ -1156,8 +1193,8 @@ export class Player extends Unit {
     if (n <= 0 || this.potionRoom(kind, size) < n) return false;
     for (const e of this.bag) {
       if (n <= 0) break;
-      if (isPotion(e) && !e.bound && e.potion === kind && e.size === size && e.count < POTION_STACK) {
-        const add = Math.min(n, POTION_STACK - e.count);
+      if (isPotion(e) && !e.bound && e.potion === kind && e.size === size && e.count < useStack()) {
+        const add = Math.min(n, useStack() - e.count);
         e.count += add;
         n -= add;
       }
@@ -1165,7 +1202,7 @@ export class Player extends Unit {
     const [ua, ub] = tabRange(this.bagSlots, 'use');
     for (let i = ua; i < ub && n > 0; i++) {
       if (this.bag[i]) continue;
-      const add = Math.min(n, POTION_STACK);
+      const add = Math.min(n, useStack());
       this.bag[i] = { potion: kind, size, count: add };
       n -= add;
     }
@@ -1248,7 +1285,20 @@ export class Player extends Unit {
     return true;
   }
 
-  /** The size the quick key drinks: the chosen one, or the smallest left once that runs out. */
+  /** What one bottle restores for this character before card bonuses: class bonus, divine = % of own max HP/MP. */
+  potionHealOf(kind: PotionKind, size: PotionSize): number {
+    return potionHeal(kind, size, this.cls.id, kind === 'hp' ? this.maxHp : this.stats.maxMp);
+  }
+
+  /** Tooltip text for one bottle: "2000", or "20% (1234)" for the divine potion. */
+  potionHealLabel(kind: PotionKind, size: PotionSize): string {
+    return potionHealText(kind, size, this.cls.id, kind === 'hp' ? this.maxHp : this.stats.maxMp);
+  }
+
+  /**
+   * The size the quick key (and Auto) drinks: the chosen one, or the smallest left once that runs out
+   * (divine last, POTION_SIZES order).
+   */
   potionToUse(kind: PotionKind): PotionSize | null {
     if (this.potionCount(kind, this.potSel[kind]) > 0) return this.potSel[kind];
     return POTION_SIZES.find((s) => this.potionCount(kind, s) > 0) ?? null;
@@ -1442,7 +1492,7 @@ export class Player extends Unit {
     if (this.autoOn && this.autoTally) this.autoTally.potUsed++;
     sim.sfx('drink', this.x, this.z, this.id);
     // The cards' "ยาฟื้นเพิ่ม %" on top of the class's potion bonus (card plan 5.1).
-    const amount = Math.round(potionHeal(kind, size, this.cls.id) * (1 + this.cardFx.potion / 100));
+    const amount = Math.round(this.potionHealOf(kind, size) * (1 + this.cardFx.potion / 100));
     this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
     if (kind === 'hp') {
       sim.text(this.x, this.topY, this.z, `+${amount}`, 'heal');

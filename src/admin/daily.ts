@@ -1,9 +1,9 @@
 // The "ล็อกอินรายวัน" tab (owner): the milestone bonuses (7, 15, 30 days) and the reward of each day of the month.
 // Only what differs from the code (src/shared/daily.ts) is stored; a change applies to rewards sent after saving.
-import {
+import { bonusMax,
   DAILY_BONUS_DAYS, DAILY_BONUS_KINDS, DAILY_COUNT_MAX, DAILY_KINDS, type BonusConfig, type DailyOverrides, type DailyReward,
 } from '../shared/daily';
-import { STONE_NAME, stoneStackMax } from '../shared/data/stones';
+import { STONE_NAME } from '../shared/data/stones';
 import type { StoneKind } from '../shared/types';
 
 type Kids = (Node | string | null | undefined | false)[];
@@ -18,7 +18,7 @@ function bonusCard(h: H, api: Api, state: DailyState): HTMLElement {
   const master = check(state.bonus.on);
   const rows = state.bonus.tiers.map((t) => ({
     on: check(t.on),
-    counts: DAILY_BONUS_KINDS.map((k) => h('input', { type: 'number', min: '0', max: String(stoneStackMax(k)), value: String(t[k]), style: 'width:70px' })),
+    counts: DAILY_BONUS_KINDS.map((k) => h('input', { type: 'number', min: '0', max: String(bonusMax(k)), value: String(t[k]), style: 'width:70px' })),
   }));
   const fill = (c: BonusConfig): void => {
     master.checked = c.on;

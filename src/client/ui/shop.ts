@@ -1,7 +1,7 @@
 import type { Game } from '../Game';
 import { sellValue } from '../../shared/data/enhance';
-import { POTION_SIZES, POTION_SIZE_LABEL, POTION_STACK, potionHeal, potionPrice, potionName, potionSellPrice, entryName } from '../../shared/data/potions';
-import { RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, STONE_STACK, stoneSellPrice, stoneStackValue, stoneUnit, PHOENIX_PRICE } from '../../shared/data/stones';
+import { POTION_SIZE_LABEL, potionPrice, SHOP_POTION_SIZES, potionName, potionSellPrice, entryName } from '../../shared/data/potions';
+import { RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, useStack, stoneSellPrice, stoneStackValue, stoneUnit, PHOENIX_PRICE } from '../../shared/data/stones';
 import { buybackPrice } from '../../shared/sim/Player';
 import { isBulkSellable } from '../../shared/sim/Sim';
 import { hasCards, isDrilled } from '../../shared/cardSockets';
@@ -84,7 +84,7 @@ export class ShopWindow {
     });
     // Buy tab: a grid of potion icons. Click buys one, right click (or shift click) buys a stack.
     const buyGrid = $('shop-buy');
-    buyGrid.innerHTML = (['hp', 'mp'] as const).flatMap((k) => POTION_SIZES.map((s) =>
+    buyGrid.innerHTML = (['hp', 'mp'] as const).flatMap((k) => SHOP_POTION_SIZES.map((s) =>
       `<div class="cell pot" data-buy="${k}:${s}" style="--rc:${POTION_COLOR[k]}">${potionIcon(k, s)}` +
       `<span class="psize">${POTION_SIZE_LABEL[s]}</span><span class="cell-price">${potionPrice(k, s)}</span></div>`,
     )).join('') +
@@ -99,20 +99,20 @@ export class ShopWindow {
     };
     const scrollCell = (e: Event): boolean => !!(e.target as HTMLElement).closest('[data-buy-scroll]');
     buyGrid.addEventListener('click', (e) => {
-      if (phoenixCell(e)) return this.g.backend.buyPhoenix(e.shiftKey ? STONE_STACK : 1);
-      if (scrollCell(e)) return this.buyReturnScroll(e.shiftKey ? STONE_STACK : 1);
+      if (phoenixCell(e)) return this.g.backend.buyPhoenix(e.shiftKey ? useStack() : 1);
+      if (scrollCell(e)) return this.buyReturnScroll(e.shiftKey ? useStack() : 1);
       const c = buyCell(e);
-      if (c) this.buyPotion(c[0], c[1], e.shiftKey ? POTION_STACK : 1);
+      if (c) this.buyPotion(c[0], c[1], e.shiftKey ? useStack() : 1);
     });
     buyGrid.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (phoenixCell(e)) return this.g.backend.buyPhoenix(STONE_STACK);
-      if (scrollCell(e)) return this.buyReturnScroll(STONE_STACK);
+      if (phoenixCell(e)) return this.g.backend.buyPhoenix(useStack());
+      if (scrollCell(e)) return this.buyReturnScroll(useStack());
       const c = buyCell(e);
-      if (c) this.buyPotion(c[0], c[1], POTION_STACK);
+      if (c) this.buyPotion(c[0], c[1], useStack());
     });
     buyGrid.addEventListener('mousemove', (e) => {
-      if (phoenixCell(e)) return this.host.showStoneTip({ stone: 'phoenix', count: 1 }, e, `คลิก: ซื้อ 1 · คลิกขวา: ซื้อ ${STONE_STACK} (อันละ ${PHOENIX_PRICE.toLocaleString()} G)`);
+      if (phoenixCell(e)) return this.host.showStoneTip({ stone: 'phoenix', count: 1 }, e, `คลิก: ซื้อ 1 · คลิกขวา: ซื้อ ${useStack()} (อันละ ${PHOENIX_PRICE.toLocaleString()} G)`);
       if (scrollCell(e)) return this.showShopScrollTip(e);
       const c = buyCell(e);
       if (c) this.showShopPotionTip(c[0], c[1], e);
@@ -193,8 +193,8 @@ export class ShopWindow {
     const price = potionPrice(kind, size);
     tip.innerHTML =
       `<div class="tt-name" style="color:${POTION_COLOR[kind]}">${potionName(kind, size)}</div>` +
-      `<div class="tt-stats"><div>ฟื้น ${potionHeal(kind, size, this.g.player.cls.id)} ${kind.toUpperCase()} ต่อขวด</div></div>` +
-      `<div class="tt-hint">คลิก: ซื้อ 1 (${price} G) · คลิกขวา: ซื้อ ${POTION_STACK} (${price * POTION_STACK} G)</div>` +
+      `<div class="tt-stats"><div>ฟื้น ${this.g.player.potionHealLabel(kind, size)} ${kind.toUpperCase()} ต่อขวด</div></div>` +
+      `<div class="tt-hint">คลิก: ซื้อ 1 (${price} G) · คลิกขวา: ซื้อ ${useStack()} (${price * useStack()} G)</div>` +
       `<div class="tt-val">มีอยู่ ${this.g.player.potionCount(kind, size)} ขวด</div>`;
     this.host.placeTip(tip, e);
   }
@@ -206,7 +206,7 @@ export class ShopWindow {
     tip.innerHTML =
       `<div class="tt-name" style="color:${STONE_COLOR[k]}">${STONE_NAME[k]}</div>` +
       `<div class="tt-stats"><div>${STONE_DESC[k]}</div></div>` +
-      `<div class="tt-hint">คลิก: ซื้อ 1 (${RETURN_SCROLL_PRICE} G) · คลิกขวา: ซื้อ ${STONE_STACK} (${(RETURN_SCROLL_PRICE * STONE_STACK).toLocaleString()} G)</div>` +
+      `<div class="tt-hint">คลิก: ซื้อ 1 (${RETURN_SCROLL_PRICE} G) · คลิกขวา: ซื้อ ${useStack()} (${(RETURN_SCROLL_PRICE * useStack()).toLocaleString()} G)</div>` +
       `<div class="tt-val">มีอยู่ ${this.g.player.stoneCount(k)} ม้วน</div>`;
     this.host.placeTip(tip, e);
   }

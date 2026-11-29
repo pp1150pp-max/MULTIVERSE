@@ -35,7 +35,7 @@ import { EQUIP_SLOTS, RARITIES, type Vec2 } from '../src/shared/types';
 import type { SkillSlot } from '../src/shared/data/classes';
 import { cleanStash, type StashData } from '../src/shared/sim/stash';
 import type { AdminDirectWs, AdminOnline, AdminOnlineRow, AdminSnapDelta, SnapDeltaStats } from '../src/shared/admin';
-import { DIRECT_WS_HOST_DEFAULT, DIRECT_WS_IP_MAX_DEFAULT } from '../src/shared/admin';
+import { ADMIN_ITEMS_MAX, DIRECT_WS_HOST_DEFAULT, DIRECT_WS_IP_MAX_DEFAULT } from '../src/shared/admin';
 import type { OrbLook } from '../src/shared/orbLook';
 import type { CosTuning } from '../src/shared/cosTuning';
 import type { AnimTuning } from '../src/shared/animTuning';
@@ -62,7 +62,7 @@ import { BossRooms } from './bossRooms';
 import { Channels, FightClock, type Channel } from './channels';
 import { Perf, PERF_LOG_MS } from './perf';
 import { CH_RECONNECT_MS, CH_RESERVED, hasChannels, type ChannelsView } from '../src/shared/channels';
-import { MEGAPHONE_EVERY_MS, megaphoneText, STONE_NAME, STONE_STACK } from '../src/shared/data/stones';
+import { MEGAPHONE_EVERY_MS, megaphoneText, STONE_NAME, useStack } from '../src/shared/data/stones';
 import { cardName, isCardId, type CardId } from '../src/shared/data/cards';
 import { buildChatLinks, type ChatLink } from '../src/shared/chatLinks';
 import { COS_SLOTS, cosById, cosCodes } from '../src/shared/data/cosmetics';
@@ -1499,7 +1499,7 @@ export class GameWorld {
         break;
       case 'buy':
         if ((m.kind === 'hp' || m.kind === 'mp') && POTION_SIZES.includes(m.size)) {
-          sim.buyPotion(p, m.kind, m.size, Math.max(0, Math.min(99, Math.floor(num(m.n)))));
+          sim.buyPotion(p, m.kind, m.size, Math.max(0, Math.min(Math.max(99, useStack()), Math.floor(num(m.n)))));
         }
         break;
       case 'daily':
@@ -1545,7 +1545,7 @@ export class GameWorld {
         break;
       }
       case 'buyScroll':
-        sim.buyReturnScroll(p, Math.max(0, Math.min(99, Math.floor(num(m.n)))));
+        sim.buyReturnScroll(p, Math.max(0, Math.min(Math.max(99, useStack()), Math.floor(num(m.n)))));
         break;
       case 'auto':
         const blocked = m.on === true ? autoBlocked(s.sim.zone, s.sim.monsters, p) : null;
@@ -1699,7 +1699,7 @@ export class GameWorld {
         break;
       }
       case 'buyPhoenix':
-        sim.buyPhoenix(p, Math.max(0, Math.min(99, Math.floor(num(m.n)))));
+        sim.buyPhoenix(p, Math.max(0, Math.min(Math.max(99, useStack()), Math.floor(num(m.n)))));
         break;
       case 'roomRevive':
         sim.reviveHere(p);
@@ -2811,6 +2811,8 @@ export class GameWorld {
         alive: o.alive, hp: Math.round(o.hp), dash: o.isDashing ? o.dashKind : 0,
         ...buffField(o, sim.time),
         ...(o.alive && o.guardT > 0 ? { gd: 1 as const } : {}),
+        // The pet away fetching a drop: its goal only, the browser walks it there (owner 2026-11-29).
+        ...(o.pet.goal ? { pg: [r2(o.pet.goal[0]), r2(o.pet.goal[1])] as [number, number] } : {}),
         ...withLook<PlayerLook>(s.seenP, nextP, o.id, playerLook(o, looks)),
       })),
       monsters: sim.monsters.filter(near).map((m): MonsterSnap => ({
@@ -2954,7 +2956,7 @@ export class GameWorld {
       target: { kind: 'char', name },
       title: 'คืนกุญแจห้องบอส',
       body: `การตีบอสถูกยกเลิก กระเป๋าเต็มจึงส่ง${STONE_NAME[key]} ×${n} คืนทางจดหมาย`,
-      attach: { gold: 0, items: Array.from({ length: Math.ceil(n / STONE_STACK) }, (_, i) => ({ kind: 'stone', stone: key, count: Math.min(STONE_STACK, n - i * STONE_STACK) })) },
+      attach: { gold: 0, items: Array.from({ length: Math.ceil(n / ADMIN_ITEMS_MAX) }, (_, i) => ({ kind: 'stone', stone: key, count: Math.min(ADMIN_ITEMS_MAX, n - i * ADMIN_ITEMS_MAX) })) },
     });
     if (!name || typeof sent === 'string') console.error(`[rooms] could not give back ${n} ${key} to character ${charId}: ${sent ?? 'no such character'}`);
     else {

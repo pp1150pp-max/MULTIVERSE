@@ -196,7 +196,8 @@ export class CosmeticRig {
   private readonly wingClip = new THREE.Plane();
   private nearAlpha = 1;
   private readonly headClip = new THREE.Plane();
-  private pet: (Piece & { x: number; z: number; fx: number; fz: number }) | null = null;
+  /** `away`: walking back to the player at the pet's own speed after fetching drops (no easing, no teleport). */
+  private pet: (Piece & { x: number; z: number; fx: number; fz: number; away: boolean }) | null = null;
   private aura: { id: string; m: THREE.Mesh; paper: boolean } | null = null;
   private clock = 0;
   private stepT = 0;
@@ -399,7 +400,7 @@ export class CosmeticRig {
     const hadPet = this.pet;
     const pc = this.piece(this.pet, pt, pt ? tuneNum(pt.id, 'h') : 0, 0.25);
     if (!pc) this.pet = null;
-    else if (pc !== hadPet) this.pet = { ...pc, x: p.x - 1, z: p.z, fx: p.faceX, fz: p.faceZ };
+    else if (pc !== hadPet) this.pet = { ...pc, x: p.x - 1, z: p.z, fx: p.faceX, fz: p.faceZ, away: false };
     if (this.pet) {
       const pet = this.pet;
       const fl = Math.hypot(p.faceX, p.faceZ) || 1;
@@ -418,11 +419,37 @@ export class CosmeticRig {
         tx = p.x + (near + across * onRight) * Math.SQRT1_2;
         tz = p.z + (near - across * onRight) * Math.SQRT1_2;
       }
+      // Fetching a drop (owner 2026-11-29, src/shared/sim/petLoot.ts): the server sends only where the pet walks to
+      // (`pg`); it walks there at the server's speed, then back to the player the same way, facing where it goes.
+      const walk = p.pet;
+      if (walk.snap) {
+        pet.x = walk.snap[0];
+        pet.z = walk.snap[1];
+        walk.snap = undefined;
+      }
+      if (walk.goal) {
+        tx = walk.goal[0];
+        tz = walk.goal[1];
+        pet.away = true;
+      }
       const dx = tx - pet.x;
       const dz = tz - pet.z;
       const dist = Math.hypot(dx, dz);
-      const walking = dist > 0.3;
-      if (dist > 12) {
+      let walking = dist > 0.3;
+      if (pet.away && dist <= 0.3 && !walk.goal) pet.away = false;
+      if (pet.away) {
+        walking = dist > 0.05;
+        if (dist > 60) {
+          pet.x = tx;
+          pet.z = tz;
+        } else if (walking) {
+          const k = Math.min(1, (currentBalance().petLoot.speed * dt) / dist);
+          pet.x += dx * k;
+          pet.z += dz * k;
+          pet.fx = dx;
+          pet.fz = dz;
+        }
+      } else if (dist > 12) {
         pet.x = tx;
         pet.z = tz;
       } else if (walking) {
