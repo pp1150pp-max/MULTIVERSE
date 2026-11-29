@@ -45,7 +45,7 @@ const run = (sec: number) => { for (let t = 0; t < sec; t += TICK) sim.step(TICK
 ok(sim.monsters.length === 0 && sim.waveRun?.wave === 0, 'counting down: no monsters yet');
 run(1.2);
 const w1 = sim.monsters.filter((m) => m.alive);
-ok(sim.waveRun?.wave === 1 && w1.length === 2 && w1.every((m) => zone.waves!.spots.some((s) => Math.hypot(m.x - s.x, m.z - s.z) <= s.radius + 0.01)), 'wave 1: 2 monsters on the wave spots');
+ok(sim.waveRun?.wave === 1 && w1.length === 2 && w1.every((m) => zone.waves!.spots.some((s) => Math.hypot(m.x - s.x, m.z - s.z) <= s.radius + 1)), 'wave 1: 2 monsters on the wave spots (+1 m: they have walked a moment, some sideways round the player)');
 const lootBefore = sim.loots.length;
 for (const m of w1) (sim as unknown as { killMonster(m: unknown): void }).killMonster(m);
 ok(sim.loots.length === lootBefore, 'wave monsters drop nothing');
