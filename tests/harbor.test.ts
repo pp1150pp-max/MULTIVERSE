@@ -125,14 +125,28 @@ const run = (sim: Sim, secs: number) => {
 {
   const b = { floorGateOpen: true, floorGateQuest: true, floorGate: codeFloorGate() };
   const who = (level: number, kills: string[], unlocks: string[] = []) => ({ level, bossKills: kills, unlocks });
-  ok(navState(who(39, ['volcano_heart']), b) === 'locked', 'Lv39: not for them');
-  ok(navState(who(40, []), b) === 'locked', 'Lv40 without the Volcano Heart: not for them');
+  ok(navState(who(34, ['volcano_heart']), b) === 'locked', 'Lv34: not for them');
+  ok(navState(who(35, []), b) === 'locked', 'Lv35 without the Volcano Heart: not for them');
+  ok(navState(who(35, ['volcano_heart']), b) === 'offer', 'Lv35 + the Volcano Heart: the quest');
   ok(navState(who(40, ['volcano_heart']), b) === 'offer', 'Lv40 + the Volcano Heart: the quest');
   ok(navState(who(45, ['volcano_heart'], [FLOOR2_UNLOCK]), b) === 'go', 'quest done: he takes them up');
   ok(navState(who(45, ['volcano_heart'], [FLOOR2_UNLOCK]), { ...b, floorGateOpen: false }) === 'closed', 'way shut: closed');
   ok(navState(who(40, []), { ...b, floorGateQuest: false }) === 'go', 'quest switch off: the level is enough');
   ok(navState(who(30, []), { ...b, floorGateQuest: false }) === 'locked', 'quest switch off: still needs the level');
-  ok(navState(who(35, []), { ...b, floorGate: { ...b.floorGate, minLevel: 35, needBoss: false } }) === 'offer', '/admin level and boss switch count');
+  ok(navState(who(30, []), { ...b, floorGate: { ...b.floorGate, minLevel: 30, needBoss: false } }) === 'offer', '/admin level and boss switch count');
+}
+
+// ---- veterans (owner 2026-11-29): kills are read from the live Player, whose bossKills counts every gate below the
+// level for saves from before kills were kept (#151); a kill with no record is not guessed at
+{
+  const b = { ...currentBalance(), floorGateOpen: true };
+  const sim = new Sim(ZONE_HUB);
+  const old = (level: number) => sim.addPlayer(hero({ level })); // no bossKills field: a save from before 2026-11-10
+  ok(navState(old(41), b) === 'offer' && navState(old(50), b) === 'offer', 'old save, Lv41+: counts as having beaten the Heart');
+  ok(navState(old(40), b) === 'locked' && navState(old(36), b) === 'locked', 'old save, Lv35–40 with no record: beat the Heart again');
+  ok(navState(sim.addPlayer(hero({ level: 36, bossKills: ['volcano_heart'] })), b) === 'offer', 'Lv36 who beat it (in a party): the quest');
+  ok(navState(sim.addPlayer(hero({ level: 40, bossKills: [] })), b) === 'locked', 'Lv40, kept list without the Heart: not for them');
+  ok(sim.addPlayer(hero({ level: 45 })).toData().bossKills?.includes('volcano_heart') === true, 'the counted kill is written into the save');
 }
 
 // ---- shut in the code (owner 2026-11-24): the navigator neither offers the quest nor takes anyone up
@@ -193,7 +207,7 @@ const run = (sim: Sim, secs: number) => {
 
 // ---- /admin: the floor-2 card's values
 {
-  ok(currentBalance().floorGate.minLevel === 40 && currentBalance().floorGate.needBoss, 'code: Lv40 and the Volcano Heart');
+  ok(currentBalance().floorGate.minLevel === 35 && currentBalance().floorGate.needBoss, 'code: Lv35 and the Volcano Heart (owner 2026-11-29)');
   const c = checkBalance({ floorGate: { minLevel: 42, needBoss: true, reward: codeFloorGate().reward } }, true);
   ok(!c.error && c.tuning?.floorGate?.minLevel === 42 && c.tuning.floorGate.needBoss === undefined && !c.tuning.floorGate.reward, 'only what differs is kept');
   ok(!!checkBalance({ floorGate: { minLevel: 0 } }, true).error && !!checkBalance({ floorGate: { reward: { gold: -1, items: [] } } }, true).error, 'bad values refused');
