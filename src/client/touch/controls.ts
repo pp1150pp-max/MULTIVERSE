@@ -10,6 +10,7 @@ import type { SkillDef, SkillSlot } from '../../shared/data/classes';
 import { skillReach } from '../../shared/skillBook';
 import { isTouchMode, onPointerModeChange } from './device';
 import { imgUrl } from '../img';
+import { currentBalance } from '../../shared/balance';
 import type { Vec2 } from '../../shared/types';
 
 /** The virtual key the attack button holds down (read by Game.manualIntent as "basic attack"). */
@@ -52,6 +53,7 @@ const badgeArt = (name: string): string => `<img src="${imgUrl(`assets/sprites/u
 export function touchControlsHtml(skillArt: (slot: SkillSlot) => string): string {
   return `
       <div id="tc-stick">${art('stick_base')}<div id="tc-knob">${art('stick_knob')}</div></div>
+      <button id="tc-chat" class="tc-btn tc-small hidden" aria-label="แชท"><span class="tc-ico">💬</span></button>
       <button id="tc-menu" class="tc-btn tc-small" aria-label="เมนู"><span class="tc-ico">${badgeArt('menu')}</span><i class="badge hidden" data-badge="เมนู"></i></button>
       <div id="tc-pad">
         <button class="tc-btn tc-attack" data-slot="basic"><span class="tc-ico">${skillArt('basic')}<div class="tc-cd"></div></span><span class="tc-num"></span></button>
@@ -84,6 +86,7 @@ export class TouchControls {
   private readonly scrollBtn: HTMLElement;
   private readonly scrollNum: HTMLElement;
   private readonly mountBtn: HTMLElement;
+  private readonly chatBtn: HTMLElement;
   /** The button a finger is dragging off to aim, and the aimed offset from the player (null = back on the button: cancel). */
   private aim: { slot: SkillSlot; spec: AimSpec; offset: Vec2 | null } | null = null;
 
@@ -138,6 +141,20 @@ export class TouchControls {
     this.hold(this.scrollBtn, () => input.tap('KeyG'));
     this.hold(this.mountBtn, () => input.tap('KeyZ'));
     this.hold(q('#tc-menu'), () => g.sysMenu.toggle());
+    // Chat (owner 2026-11-29, Balance.touchChat): a phone has no Enter key. Focus inside the click itself so the phone's
+    // keyboard opens (a focus outside a tap is ignored on iPhone). Open: ➤ sends what is typed, ✕ closes an empty box.
+    this.chatBtn = q('#tc-chat');
+    this.chatBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.chatBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the typed text focused
+    this.chatBtn.addEventListener('click', () => {
+      const box = document.getElementById('chat')!;
+      const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+      if (box.classList.contains('hidden')) {
+        g.hud.openChat();
+        chatInput.focus();
+      } else if (chatInput.value.trim()) chatInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      else g.hud.closeChat();
+    });
 
     // A finger anywhere else closes the potion picker.
     window.addEventListener('pointerdown', (e) => {
@@ -315,6 +332,16 @@ export class TouchControls {
   update(): void {
     if (!isTouchMode()) return;
     const g = this.g;
+    const chatOn = currentBalance().touchChat;
+    document.body.classList.toggle('touch-chat', chatOn);
+    this.chatBtn.classList.toggle('hidden', !chatOn);
+    if (chatOn) {
+      const open = !document.getElementById('chat')!.classList.contains('hidden');
+      const typed = open && !!(document.getElementById('chat-input') as HTMLInputElement).value.trim();
+      const label = !open ? '💬' : typed ? '➤' : '✕';
+      const ico = this.chatBtn.firstElementChild!;
+      if (ico.textContent !== label) ico.textContent = label;
+    }
     const p = g.player;
     for (const s of this.skills) {
       const sk = p.skill(s.slot);

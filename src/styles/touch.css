@@ -167,3 +167,13 @@ body.touch-ui.touch-fit #quest-tracker .qt-list { max-height: max(60px, min(34vh
   /* The blacksmith's bag pane has three tabs plus the sort box: on a narrow pane the sort ran past the window's edge. */
   body.touch-fit #npc-talk .ns-tabs { flex-wrap: wrap; row-gap: 2px; }
 }
+
+/* Chat button (owner 2026-11-29, Balance.touchChat): a small 💬 at the bottom left of the chat log, right of the
+   joystick; the log and the typing box move over to make room. Open: ➤ = send, ✕ = close. */
+#touch-ui #tc-chat {
+  --d: 36px; left: calc(max(16px, env(safe-area-inset-left)) + 112px); bottom: max(8px, env(safe-area-inset-bottom));
+}
+#touch-ui #tc-chat .tc-ico { inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
+body.touch-ui.touch-chat #log, body.touch-ui.touch-chat #chat {
+  left: calc(max(16px, env(safe-area-inset-left)) + 156px); width: min(380px, calc(100vw - 464px));
+}
