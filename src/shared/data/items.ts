@@ -673,13 +673,38 @@ export function makeItem(baseId: string, rarity: Rarity, level: number, cls: Cla
  */
 export type RowKind = 'main' | 'locked' | 'extra';
 function rowRange(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind): [number, number] {
+  return rangeAround(stat, level, rowMean(base, rarity, level, stat, kind));
+}
+/** The average roll of one stat row (what rowRange is built around). */
+function rowMean(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind): number {
   // The item stat multiplier scales the whole range, so every tier moves with it.
   const rm = RARITY_MULT[rarity] * itemStatMult(stat);
-  if (kind === 'main') return rangeAround(stat, level, (base.main[stat] ?? 0) * (1 + (level - 1) * mainGrowth(stat)) * rm);
+  if (kind === 'main') return (base.main[stat] ?? 0) * (1 + (level - 1) * mainGrowth(stat)) * rm;
   // Extras average the middle of their table min–max, raised with item level.
   const a = AFFIXES.find((x) => x.stat === stat)!;
   const scale = kind === 'extra' ? EXTRA_SCALE[stat] ?? 1 : 1;
-  return rangeAround(stat, level, ((a.min + a.max) / 2 + a.per * (level - 1)) * rm * scale);
+  return ((a.min + a.max) / 2 + a.per * (level - 1)) * rm * scale;
+}
+
+/**
+ * The average stats of a fresh drop of this kind, rarity and level (not rounded, no enhancement): every main and
+ * locked row at its average, plus each extra stat at its average times its chance of being picked (affixWeight).
+ * The Power system's reference character wears these (src/shared/power.ts). Null for an unknown kind.
+ */
+export function expectedItemStats(baseId: string, rarity: Rarity, level: number): Partial<Stats> | null {
+  const base = BASES.find((b) => b.id === baseId);
+  if (!base) return null;
+  const out: Partial<Stats> = {};
+  const add = (k: StatKey, v: number) => { out[k] = (out[k] ?? 0) + v; };
+  for (const k of Object.keys(base.main) as StatKey[]) add(k, rowMean(base, rarity, level, k, 'main'));
+  const locked = LOCKED_LINE[base.slot];
+  if (locked) add(locked, rowMean(base, rarity, level, locked, 'locked'));
+  const n = AFFIX_COUNT[rarity] + (base.slot === 'ring' ? 1 : 0);
+  if (n > 0) {
+    const chance = affixChances(AFFIXES);
+    AFFIXES.forEach((a, i) => add(a.stat, Math.min(1, n * chance[i]) * rowMean(base, rarity, level, a.stat, 'extra')));
+  }
+  return out;
 }
 
 /**

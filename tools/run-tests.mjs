@@ -30,6 +30,7 @@ const TESTS = [
   'tests/market-throttle.test.ts',
   'tests/item-tiers.test.ts',
   'tests/item-tip.test.ts',
+  'tests/power.test.ts',
   'tests/zone-drops.test.ts',
   'tests/auto-camp.test.ts',
   'tests/auto-home.test.ts',

@@ -22,6 +22,7 @@ import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
 import { albumBonus } from '../cardAlbum';
+import { characterPower, type PowerParts } from '../power';
 import { cleanGearDone, cleanGearQuests } from '../gearQuests';
 import type { TutorialData } from '../tutorial';
 import {
@@ -680,6 +681,8 @@ export class Player extends Unit {
   statBuffs: { id: string; until: number; mods: Partial<Stats> }[] = [];
   /** What skill and shrine buffs add to `stats` right now (the bag shows it in green, owner 2026-11-28). */
   buffBonus: Partial<Stats> = {};
+  /** Power (src/shared/power.ts, owner 2026-11-30) and where it comes from: worked out by recompute, buffs left out. */
+  power: PowerParts = { total: 0, base: 0, gear: 0, cards: 0, sets: 0, album: 0 };
   /** Gunslinger Rapid Fire line: what the basic shot does while its buffs run. Never saved. */
   gun: GunBuffs = emptyGunBuffs();
   // Timed statuses from skills (shared by every class; not saved, death ends them). Each lasts until its sim time;
@@ -1013,6 +1016,7 @@ export class Player extends Unit {
     // Crit rate tops out at the cap (owner 2026-11-25, /admin "อัตราคริสูงสุด %").
     s.crit = Math.min(s.crit, currentBalance().critCap);
     this.stats = s;
+    this.power = characterPower({ cls: this.cls.id, level: this.level, equipment: this.equipment, album: this.album });
     this.hp = Math.min(this.hp, s.maxHp);
     this.mp = Math.min(this.mp, s.maxMp);
   }

@@ -7,6 +7,8 @@ import { drawMapIcon, facingAngle } from './mapIcons';
 import type { MapView } from './fullmap';
 import { FLOOR_SPOTS, floorHome, floorWalkLock, type FloorSpot } from '../shared/floorMap';
 import { ZONES } from '../shared/data/zones';
+import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recommendedFor } from '../shared/power';
+import { myPower } from './ui/powerHtml';
 
 const pictures = new Map<number, HTMLImageElement>();
 
@@ -88,6 +90,9 @@ export class FloorMapView {
       const name = z ? `${z.nameTh} Lv.${z.levels[0]}-${z.levels[1]}` : s.zone;
       pill(ctx, sx, sy - half * 0.72 - 6 * px, name, lock ? '#b9b2a6' : '#fff0c0', 13 * px);
       if (lock) pill(ctx, sx, sy + 4 * px, `🔒 ${lock}`, '#ff9a8a', 12 * px);
+      // Power (owner 2026-11-30): the map's recommended Power, coloured against the player's.
+      const rec = powerOn() ? recommendedFor(s.zone) : null;
+      if (rec && !lock) pill(ctx, sx, s.zone === home ? sy + 44 * px : sy + 4 * px, `${POWER_ICON} ${fmtPower(rec.power)}`, POWER_CSS[powerColor(myPower(g.player).total, rec.power)], 12 * px);
       if (s.zone === target) drawMapIcon(ctx, 'flag', sx + 22 * px, sy - 8 * px, 30 * px);
       if (s.zone === home) {
         drawMapIcon(ctx, 'player', sx, sy, 34 * px, facingAngle(g.player.faceX, g.player.faceZ));

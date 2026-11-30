@@ -6,6 +6,7 @@ import { keyHint } from '../keybinds';
 import { currentBalance } from '../../shared/balance';
 import { floorOf, ZONES } from '../../shared/data/zones';
 import { floorWalkLock, floorWalkSpot, MAP_FLOORS } from '../../shared/floorMap';
+import { zoneRecText } from './powerHtml';
 
 /** A press that moved more than this (CSS px) is a pan, not a click. */
 const DRAG_PX = 6;
@@ -131,7 +132,8 @@ export class MapWindow {
     const z = this.g.backend.zone;
     const zoomHint = b.mapZoom ? ' · ล้อเมาส์/ปุ่ม +− ซูม ลากเพื่อเลื่อน' : '';
     if (tab === 'zone') {
-      $('fullmap-title').textContent = `แผนที่ — ${z.nameTh} (Lv.${z.levels[0]}-${z.levels[1]})`;
+      const pw = zoneRecText(z.id);
+      $('fullmap-title').textContent = `แผนที่ — ${z.nameTh} (Lv.${z.levels[0]}-${z.levels[1]})${pw ? ` · Power แนะนำ ${pw}` : ''}`;
       $('fullmap-hint').textContent = this.g.backend.online
         ? `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว`
         : `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;

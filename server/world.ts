@@ -1998,7 +1998,7 @@ export class GameWorld {
         return {
           charId: m.charId, name: m.name, cls: m.cls, lv: p?.level ?? m.level,
           hp: p ? Math.round(Math.max(0, p.hp)) : 0, maxHp: Math.round(p?.maxHp ?? m.maxHp),
-          mp: p ? Math.round(Math.max(0, p.mp)) : 0, maxMp: Math.round(p?.stats.maxMp ?? m.maxMp),
+          mp: p ? Math.round(Math.max(0, p.mp)) : 0, maxMp: Math.round(p?.stats.maxMp ?? m.maxMp), ...(p ? { pw: p.power.total } : {}),
           leader: i === 0, online: !!o, ...(o?.awayAt != null ? { away: true } : {}), zone: o?.sim.zone.id ?? m.zone, ch: o ? this.chOf(o) : (m.ch ?? 1), pid: p?.id ?? -1,
           x: p ? r2(p.x) : 0, z: p ? r2(p.z) : 0,
         };

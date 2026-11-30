@@ -13,6 +13,8 @@ import { floorOf, FLOOR_HUBS } from '../shared/data/zones';
 import { currentBalance } from '../shared/balance';
 import { questOffers, tutSpot } from './questOffers';
 import type { QuestSpot } from '../shared/questWalk';
+import { powerOn } from '../shared/power';
+import { myPower, zoneRecHtml } from './ui/powerHtml';
 
 /** Who takes a hunt back: floor 1 The Seeker, floor 2 the harbour's navigator. */
 const giverOf = (map: Parameters<typeof floorOf>[0]): string => npcLook('seeker', floorOf(map) === 2 ? 'harbor' : undefined).name;
@@ -94,7 +96,9 @@ export class QuestTracker {
     // A quest that just became ready to hand in (not the ones already ready when the game loaded).
     if (this.lastStates && rows.some((r) => r.state === 'ready' && this.lastStates!.get(r.id) === 'going')) playSound('quest_done');
     this.lastStates = new Map(rows.map((r) => [r.id, r.state]));
-    const sig = JSON.stringify([this.folded, walk, rows.map((r) => [r.id, r.state, r.kills, r.goal, r.spot])]);
+    // Power (owner 2026-11-30): the hunt map's recommended Power under its row, so the colour follows the player's Power.
+    const have = powerOn() ? myPower(this.g.player).total : -1;
+    const sig = JSON.stringify([this.folded, walk, have, rows.map((r) => [r.id, r.state, r.kills, r.goal, r.spot])]);
     if (sig === this.drawn) return;
     this.drawn = sig;
     this.box.classList.toggle('hidden', !rows.length);
@@ -135,6 +139,13 @@ export class QuestTracker {
         name.prepend(pin);
       }
       row.append(name, goal);
+      const pw = r.spot && have >= 0 ? zoneRecHtml(r.spot.zone, have) : '';
+      if (pw) {
+        const tag = document.createElement('div');
+        tag.className = 'qt-power';
+        tag.innerHTML = pw;
+        row.append(tag);
+      }
       if (r.max > 0) row.append(bar);
       this.list.append(row);
     }
