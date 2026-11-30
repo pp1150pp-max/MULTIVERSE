@@ -5,7 +5,7 @@
 // results lean pessimistic next to a real player.
 import { Sim } from '../src/shared/sim/Sim';
 import { newCharacterData, type Player } from '../src/shared/sim/Player';
-import { BOSS_ROOMS } from '../src/shared/data/zones';
+import { BOSS_ROOMS, DEFAULT_ARENA } from '../src/shared/data/zones';
 import { ITEM_BASES, makeItem } from '../src/shared/data/items';
 import { mulberry32 } from '../src/shared/rng';
 import { characterPower, recommendedFor, withKeys } from '../src/shared/power';
@@ -21,6 +21,8 @@ const KEYS = Number(process.argv[4] ?? 1);
 const LEVEL = Number(process.argv[6] ?? 10);
 const LIMIT = 300; // seconds before a fight counts as a timeout
 const DT = 1 / 30;
+/** Ranged classes walk away when the boss is closer than this. */
+const KITE = 4.5;
 const REACH: Record<ClassId, number> = { sword: 1.6, mage: 8, gunslinger: 8.5 };
 
 /** One full set of the newest kinds at LEVEL, real drop rolls (makeItem = the drop roll) with `seed`. */
@@ -49,12 +51,29 @@ function fight(gear: Partial<Record<EquipSlot, Item>>): { win: boolean; sec: num
   const boss = sim.monsters.find((m) => m.isBoss)!;
   p.x = boss.x + 6;
   p.z = boss.z;
+  // Ranged classes kite (owner 2026-11-30): boss closer than KITE = walk away (sideways when the arena wall is behind),
+  // shooting only once it is far enough again; the gunslinger's passive lets it shoot while walking.
+  const ranged = cls !== 'sword';
+  const centre = { x: boss.x, z: boss.z };
+  const arena = (BOSS_ROOMS[FIELD].arenaRadius ?? DEFAULT_ARENA) - 1.5;
   const drive = (): Intent => {
-    const d = Math.hypot(boss.x - p.x, boss.z - p.z);
+    const dx = p.x - boss.x, dz = p.z - boss.z;
+    const d = Math.hypot(dx, dz) || 1e-6;
     const aim = { x: boss.x, z: boss.z };
+    const potion = p.hp < p.stats.maxHp * 0.4 ? 'hp' : null;
+    if (ranged && d < KITE) {
+      let ax = dx / d, az = dz / d;
+      // Wall behind: turn the escape 90° (towards the side nearer the centre).
+      if (Math.hypot(p.x + ax * 3 - centre.x, p.z + az * 3 - centre.z) > arena) {
+        const l = { x: -az, z: ax }, r = { x: az, z: -ax };
+        const dl = Math.hypot(p.x + l.x * 3 - centre.x, p.z + l.z * 3 - centre.z);
+        const dr = Math.hypot(p.x + r.x * 3 - centre.x, p.z + r.z * 3 - centre.z);
+        ({ x: ax, z: az } = dl < dr ? l : r);
+      }
+      return { move: null, moveTo: { x: p.x + ax * 3, z: p.z + az * 3 }, aim, basic: cls === 'gunslinger', skills: [], dash: d < 2 && p.skillReady(p.skill('dash')!), potion };
+    }
     const near = d <= REACH[cls];
     const skills = near ? LOADOUT_SLOTS.filter((s) => { const sk = p.skill(s); return !!sk && p.skillReady(sk) && p.mp >= p.skillMp(sk); }) : [];
-    const potion = p.hp < p.stats.maxHp * 0.4 ? 'hp' : null;
     return { move: null, moveTo: near ? null : aim, aim, basic: near, skills, dash: false, potion };
   };
   while (sim.time < LIMIT) {
