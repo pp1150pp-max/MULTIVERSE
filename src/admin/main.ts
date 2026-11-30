@@ -201,7 +201,7 @@ function tabAllowed(t: Tab): boolean {
     // The map tab: the editor (mapEdit) and the switch "ใช้แมพจาก DB" (balance).
     case 'maps': return f.includes('mapEdit') || f.includes('balance');
     case 'daily': return f.includes('daily');
-    case 'leaderboard': return f.includes('leaderboard');
+    case 'leaderboard': return f.includes('leaderboard') || f.includes('leaderboardClean');
     case 'mysteryBox': return f.includes('mysteryBox');
     case 'cashShop': return f.includes('cashShop');
     case 'topup': return f.includes('topup');
@@ -280,7 +280,9 @@ const SEARCH_INDEX: { tab: Tab; title: string; words?: string }[] = [
   { tab: 'daily', title: 'ของรางวัลล็อกอินรายวัน' },
   { tab: 'leaderboard', title: 'อันดับ: ตั้งค่า', words: 'อันดับ leaderboard กระดาน เลเวล ทอง การ์ด บอส รีเฟรช ซ่อนแอดมิน' },
   { tab: 'leaderboard', title: 'รางวัลบอสรายสัปดาห์' },
-  { tab: 'leaderboard', title: 'สถิติเวลาฆ่าบอส', words: 'ลบ โกง' },
+  { tab: 'leaderboard', title: 'สถิติเวลาฆ่าบอส', words: 'ลบ โกง ทดสอบ รีเซ็ต ประวัติ อันดับ' },
+  { tab: 'leaderboard', title: 'ถังขยะสถิติบอส', words: 'กู้คืน ลบ อันดับ' },
+  { tab: 'leaderboard', title: 'บัญชีทดสอบ', words: 'ซ่อน อันดับ ทดสอบ gm แอดมิน เลเวล การ์ด ทอง' },
   { tab: 'mysteryBox', title: 'กล่องปริศนา', words: 'กล่อง สุ่ม โอกาส ดรอป ลูกแก้ว ประกาศ' },
   { tab: 'cashShop', title: 'แคชช็อป', words: 'คริสตัลมิติ เปิดขาย แพ็กเกจ' },
   { tab: 'topup', title: 'เติมเงิน', words: 'พร้อมเพย์ QR ยืนยัน โอน คืนเพชร close beta' },
@@ -440,7 +442,7 @@ function setTab(t: Tab): void {
   else if (t === 'balance') void renderBalance(view, h, api, (tuning) => applyBalance(tuning), can('itemStatMult'));
   else if (t === 'skills') void renderSkills(view, h, api, (tuning) => applyBalance(tuning));
   else if (t === 'daily') void renderDaily(view, h, api);
-  else if (t === 'leaderboard') void renderLeaderboard(view, h, api);
+  else if (t === 'leaderboard') void renderLeaderboard(view, h, api, { settings: can('leaderboard'), clean: can('leaderboardClean') });
   else if (t === 'mysteryBox') void renderMysteryBox(view, h, api);
   else if (t === 'cashShop') void renderCashShop(view, h, api);
   else if (t === 'topup') void renderTopup(view, h, api);
