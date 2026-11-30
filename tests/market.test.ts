@@ -122,6 +122,7 @@ const id = call(buyer, { a: 'mktSearch', q: {} }).page!.rows[0].id;
   const before = seller.player.gold;
   const r = call(seller, { a: 'mktClaim', id: -1 });
   ok(r.ok && seller.player.gold === before + sellerGets(1000), `collected the gold minus 5% tax (${r.msg})`);
+  ok(r.got?.gold === sellerGets(1000) && r.got.entries.length === 0, 'the reply lists the gold collected');
   ok(saved(seller).gold === seller.player.gold, 'the collected gold was saved');
   ok(!call(seller, { a: 'mktClaim', id: -1 }).ok && seller.player.gold === before + 950, 'cannot collect twice');
   ok(market.boxCount(seller.accountId) === 0, 'the box is empty');
@@ -139,7 +140,9 @@ const id = call(buyer, { a: 'mktSearch', q: {} }).page!.rows[0].id;
   seller.player.bag.fill(item('ring_jade', 'common', 1));
   ok(!call(seller, { a: 'mktClaim', id: rid }).ok && market.boxCount(seller.accountId) === 1, 'bag full: it stays in the box');
   seller.player.bag.splice(0, seller.player.bag.length, ...keep);
-  ok(call(seller, { a: 'mktClaim', id: rid }).ok && bagHas(seller.player, ring.uid), 'collected back into the bag');
+  const back = call(seller, { a: 'mktClaim', id: rid });
+  ok(back.ok && bagHas(seller.player, ring.uid), 'collected back into the bag');
+  ok(back.got?.gold === 0 && back.got.entries.length === 1 && (back.got.entries[0] as Item).uid === ring.uid, 'the reply lists the item that came back');
 
   seller.player.bag[4] = item('belt_3', 'rare', 30);
   ok(call(seller, { a: 'mktList', i: 4, price: 50 }).ok, 'list a belt');

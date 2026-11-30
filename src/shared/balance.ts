@@ -32,6 +32,7 @@ import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
+import { checkClaimWin, claimWinChanges, codeClaimWin, mergeClaimWin, type ClaimWinConfig, type ClaimWinTuning } from './claimWinTuning';
 import { boundItemChanges, checkBoundItems, codeBoundItems, mergeBoundItems, type BoundConfig, type BoundTuning } from './boundTuning';
 import { checkPowerTuning, codePower, mergePower, powerChanges, type PowerConfig, type PowerTuning } from './powerTuning';
 import { checkCritRangeTuning, codeCritRange, critRangeChanges, mergeCritRange, type CritRangeConfig, type CritRangeTuning } from './critRangeTuning';
@@ -421,6 +422,8 @@ export interface Balance {
   moves: MoveConfig;
   /** Pets pick up loot (petLootTuning.ts, owner 2026-11-27). */
   petLoot: PetLootConfig;
+  /** The "what you got" window, per place (claimWinTuning.ts, owner 2026-12-01). */
+  claimWin: ClaimWinConfig;
   /** Crit lines on items: a fixed T1 top (critRangeTuning.ts, owner 2026-11-30). */
   critRange: CritRangeConfig;
   /** Every stat line on items: the owner's T1 top table (statT1Tuning.ts, owner 2026-11-30). Saved only by its own endpoint. */
@@ -597,6 +600,7 @@ export interface BalanceTuning {
   moves?: MoveTuning;
   /** Pet loot settings that differ from the code. */
   petLoot?: PetLootTuning;
+  claimWin?: ClaimWinTuning;
   /** Crit T1 top settings that differ from the code. */
   critRange?: CritRangeTuning;
   /** T1 table changes (only the T1 save endpoint changes them; the balance save keeps the ones in use). */
@@ -759,6 +763,7 @@ export function codeBalance(): Balance {
     skills: codeSkills(),
     moves: codeMoves(),
     petLoot: codePetLoot(),
+    claimWin: codeClaimWin(),
     critRange: codeCritRange(),
     statT1: codeStatT1(),
     simPerf: codeSimPerf(),
@@ -879,6 +884,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
   b.petLoot = mergePetLoot(t.petLoot);
+  b.claimWin = mergeClaimWin(t.claimWin);
   b.critRange = mergeCritRange(t.critRange);
   b.statT1 = mergeStatT1(t.statT1);
   b.simPerf = mergeSimPerf(t.simPerf);
@@ -1027,7 +1033,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1773,6 +1779,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.petLoot = c.tuning;
     return null;
   };
+  const claimWin = (): string | null => {
+    const c = checkClaimWin(o.claimWin, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.claimWin = c.tuning;
+    return null;
+  };
   const simPerf = (): string | null => {
     const c = checkSimPerfTuning(o.simPerf, strict);
     if ('error' in c) return c.error;
@@ -1911,6 +1923,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     sets() ??
     moves() ??
     petLoot() ??
+    claimWin() ??
     critRange() ??
     statT1() ??
     simPerf() ??
@@ -2102,6 +2115,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...setChanges(a.sets, b.sets));
   out.push(...moveChanges(a.moves, b.moves));
   out.push(...petLootChanges(a.petLoot, b.petLoot));
+  out.push(...claimWinChanges(a.claimWin, b.claimWin));
   out.push(...critRangeChanges(a.critRange, b.critRange));
   out.push(...statT1Changes(a.statT1, b.statT1));
   out.push(...simPerfChanges(a.simPerf, b.simPerf));

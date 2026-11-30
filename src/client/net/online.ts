@@ -86,7 +86,7 @@ const PING_KEEP = 8;
  * Events still applied while the tab is hidden (the server keeps playing Auto). Everything else is a
  * notification nobody saw — dropped so it doesn't all pop at once when the player comes back.
  */
-const HIDDEN_KEEP = new Set<SimEvent['t']>(['inventory', 'stash', 'died', 'revived', 'save', 'travel', 'autoOff']);
+const HIDDEN_KEEP = new Set<SimEvent['t']>(['inventory', 'stash', 'died', 'revived', 'save', 'travel', 'autoOff', 'got']);
 
 /** Smooth shots: most a snapshot's spot is pushed ahead (s), a gap that snaps at once (m), share of a smaller gap closed per snapshot. */
 const SHOT_LEAD_MAX = 0.25;
@@ -827,6 +827,9 @@ export class OnlineBackend implements Backend {
         break;
       case 'news':
         this.onNews?.(m.v);
+        break;
+      case 'chestGot':
+        this.events.push({ t: 'got', to: this.me.id, from: 'dquest', got: m.got, points: m.points });
         break;
       case 'mailNote':
         if (m.fresh > 0) playSound('notify_mail');

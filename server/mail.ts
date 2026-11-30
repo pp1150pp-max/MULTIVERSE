@@ -16,6 +16,7 @@ import {
   MAIL_BODY_MAX, MAIL_MS, MAIL_TITLE_MAX,
   type MailAttach, type MailCall, type MailFull, type MailHead, type MailReply, type MailSendRow, type MailTargetReq,
 } from '../src/shared/mail';
+import { addGotEntry, emptyGot, mergeGot, type Got } from '../src/shared/claimGot';
 
 const CLASS_COUNT = Object.keys(CLASSES).length;
 
@@ -203,8 +204,8 @@ export class Mail {
     this.db.writeCharacterAndStash(a.charId, a.player.toData(), a.accountId, a.player.stash);
   }
 
-  /** Gives one mail's attachments, all or nothing. Returns null on success, else why not. */
-  private claimOne(a: MailActor, r: MailDbRow): string | null {
+  /** Gives one mail's attachments, all or nothing, and adds them to `got`. Returns null on success, else why not. */
+  private claimOne(a: MailActor, r: MailDbRow, got: Got): string | null {
     const p = a.player;
     if (r.claimed_at !== null) return 'รับของจากจดหมายฉบับนี้ไปแล้ว';
     const att = parseAttach(r.attach);
@@ -213,6 +214,9 @@ export class Mail {
     if (!putAll(structuredClone(p.bag), entries, p.bagSlots)) {
       return `กระเป๋าไม่พอ — ต้องมีช่องว่าง ${roomShortText(p.bag, entries, p.bagSlots)}`;
     }
+    // Noted before the bag takes them.
+    const given: Got = { gold: att.gold, entries: [] };
+    for (const e of entries) addGotEntry(given, e);
     const before = structuredClone(p.bag);
     const goldBefore = p.gold;
     putAll(p.bag, entries, p.bagSlots);
@@ -230,6 +234,7 @@ export class Mail {
       return 'รับของไม่สำเร็จ ลองใหม่อีกครั้ง';
     }
     a.sim.inventoryChanged(p);
+    mergeGot(got, given);
     return null;
   }
 
@@ -243,8 +248,9 @@ export class Mail {
     let done = 0;
     let why: string | null = null;
     let skipped = 0;
+    const got = emptyGot();
     for (const r of rows) {
-      const err = this.claimOne(a, r);
+      const err = this.claimOne(a, r, got);
       if (err === null) done++;
       else {
         skipped++;
@@ -254,6 +260,10 @@ export class Mail {
     const reply: MailReply = { ok: done > 0 };
     if (id === -1) reply.msg = done ? `รับของจาก ${done} ฉบับแล้ว${skipped ? ` · ${skipped} ฉบับรับไม่ได้ (${why})` : ''}` : (why ?? '');
     else reply.msg = done ? 'รับของแล้ว' : (why ?? '');
+    if (done) {
+      if (skipped) got.left = true;
+      reply.got = got;
+    }
     reply.list = this.list(a);
     reply.unread = this.unread(a);
     if (id !== -1) {

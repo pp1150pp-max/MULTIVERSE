@@ -115,6 +115,7 @@ export class MailUI {
 
   private async claim(id: number): Promise<void> {
     const r = await this.call({ a: 'mailClaim', id });
+    if (r?.got) this.g.hud.claimWin.show({ from: 'mail', got: r.got });
     if (r && id === -1) this.reading = null;
     this.render();
   }

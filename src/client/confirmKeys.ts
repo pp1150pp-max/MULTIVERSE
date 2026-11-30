@@ -1,6 +1,7 @@
 // Enter / Esc for the game's confirm boxes (owner 2026-11-28): Enter presses the gold confirm button, Esc presses cancel.
 // Covers the shared confirm box (#confirm: throwing away, unsocketing a card, skill refunds, bag expansion...), the amount
-// box (#amount), the merchant's prompts in the talk window (.ns-modal) and the cash shop purchase box (.cash-modal).
+// box (#amount), the merchant's prompts in the talk window (.ns-modal), the cash shop purchase box (.cash-modal) and
+// the "what you got" window (#claim-win: both keys close it).
 // While one is open the keys are swallowed here (capture phase), so Enter never opens the chat and Esc never closes
 // another window or opens the menu. Switch: Balance.confirmKeys (off = keys behave as before, buttons only).
 import { currentBalance } from '../shared/balance';
@@ -16,6 +17,9 @@ const byId = (id: string): HTMLElement | null => document.getElementById(id);
 /** The topmost open confirm-style box, if any. */
 function openDialog(): Dialog | null {
   const open = (root: HTMLElement | null) => (root && !root.classList.contains('hidden') ? root : null);
+  // The "what you got" window sits above every other box (claimWin.ts); not while the Auto summary covers it.
+  const claim = document.querySelector('.auto-sum-back:not(.hidden)') ? null : open(byId('claim-win'));
+  if (claim) return { root: claim, yes: claim.querySelector<HTMLElement>('.cw-ok'), no: claim.querySelector<HTMLElement>('.cw-x') };
   const amount = open(byId('amount'));
   if (amount) return { root: amount, yes: byId('amount-ok'), no: byId('amount-cancel') };
   const confirm = open(byId('confirm'));

@@ -92,10 +92,15 @@ data.bag = [{ stone: 'mystery_box', count: 3 }];
 const p = sim.addPlayer(data);
 /** First slot of the usable tab, where the boxes are (src/shared/bagTabs.ts). */
 const U = p.bagSlots.gear;
+/** The last "what you got" list the Sim sent for a box opening. */
+const gotEvent = () => sim.drainEvents().flatMap((e) => (e.t === 'got' && e.from === 'box' ? [e] : [])).pop();
 setBoxConfig({ enabled: false });
 ok(sim.openBox(p, U, false).length === 0 && (p.bag[U] as StoneStack).count === 3, 'box switched off: nothing opens');
 setBoxConfig({ enabled: true, rows: { orb: { pct: 100 } } });
+sim.drainEvents();
 const ann = sim.openBox(p, U, false, mulberry32(1));
+const one = gotEvent();
+ok(one?.opened === 1 && !one.got.left && one.got.gold === 0 && JSON.stringify(one.got.entries) === JSON.stringify([{ stone: 'orb_1', count: 1 }]), 'the "what you got" list: the one orb');
 ok((p.bag[U] as StoneStack).count === 2, 'opening one uses one box');
 const orbItem = p.bag.find((e) => isStone(e) && e.stone === 'orb_1') as StoneStack | undefined;
 ok(!!orbItem && ann.length === 1 && ann[0] === STONE_NAME.orb_1 && STONE_NAME.orb_1 === 'ลูกแก้ว Prism Star', 'an orb prize: the orb item in the bag, announced');
@@ -103,6 +108,8 @@ ok(marketSellable(orbItem) && marketKind(orbItem!) === 'cosmetic', 'orb items go
 setBoxConfig({ enabled: true, rows: Object.fromEntries(BOX_ROWS.map((x) => [x.id, { on: x.id === 'gear_legendary' }])) });
 sim.time += 1; // past the opening cooldown
 sim.openBox(p, U, true, mulberry32(2));
+const stack = gotEvent();
+ok(stack?.opened === 2 && stack.got.entries.length === 2 && stack.got.entries.every((e) => isItem(e) && e.rarity === 'legendary'), 'the whole stack: one list, each piece of gear on its own');
 ok(!p.bag.some((e) => isStone(e) && e.stone === 'mystery_box') && p.bag.filter((e) => isItem(e) && e.rarity === 'legendary' && e.level === 20).length === 2, 'right click: the whole stack opens, gear at the opener\'s level');
 p.bag.fill(null);
 p.bag[U] = { stone: 'mystery_box', count: 2 };
@@ -110,6 +117,7 @@ for (let i = 0; i < p.bag.length; i++) if (i !== U) p.bag[i] = { potion: 'hp', s
 sim.time += 1;
 sim.openBox(p, U, true);
 ok((p.bag[U] as StoneStack).count === 2, 'full bag: nothing opens, boxes kept');
+ok(!gotEvent(), 'nothing opened: no list');
 
 // Owner 2026-11-23: one opening per 0.2 s (server-side, in the Sim), boxes stack to 100.
 ok(BOX_OPEN_COOLDOWN === 0.2 && MYSTERY_BOX_STACK === 100, 'box constants: 0.2 s, 100 per slot');
@@ -134,6 +142,24 @@ ok(p.stoneRoom('mystery_box') === 100 * (p.bagSlots.use - 3) + 50, 'box room cou
 p.bag.fill(null);
 p.addStones('reroll_stat', 25);
 ok((p.bag[U] as StoneStack).count === useStack(), 'other stones stack to the usable-tab size');
+
+// Stacks are summed in the list; a bag that fills mid-stack says something stayed behind.
+setBoxConfig({ enabled: true, rows: Object.fromEntries(BOX_ROWS.map((x) => [x.id, { on: x.id === 'gold_small' }])) });
+p.bag.fill(null);
+p.bag[U] = { stone: 'mystery_box', count: 3 };
+sim.time += 1;
+sim.drainEvents();
+sim.openBox(p, U, true, mulberry32(4));
+const golds = gotEvent();
+ok(golds?.opened === 3 && golds.got.gold === 30_000 && golds.got.entries.length === 0, 'gold from three boxes is summed');
+setBoxConfig({ enabled: true, rows: Object.fromEntries(BOX_ROWS.map((x) => [x.id, { on: x.id === 'gear_legendary' }])) });
+p.bag.fill(null);
+for (let i = 1; i < U; i++) p.bag[i] = { potion: 'hp', size: 's', count: 1 };
+p.bag[U] = { stone: 'mystery_box', count: 3 };
+sim.time += 1;
+sim.openBox(p, U, true, mulberry32(5));
+const part = gotEvent();
+ok(part?.opened === 1 && part.got.left === true && part.got.entries.length === 1, 'the gear tab fills: one opened, the list says boxes are left');
 
 // Orb item to the account.
 p.bag.fill(null);

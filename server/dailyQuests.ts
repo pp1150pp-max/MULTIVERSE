@@ -9,6 +9,7 @@ import {
   questKeys, questName, questView, rollQuestData, type QuestData, type QuestKeys, type QuestKind, type QuestView,
 } from '../src/shared/dailyQuests';
 import { describeAttach, hasAttach, MAIL_MS, type MailAttach } from '../src/shared/mail';
+import { attachGot, emptyGot, mergeGot, type Got } from '../src/shared/claimGot';
 
 /** Who the reward mail says it is from. */
 export const QUEST_SENDER = 'เควสรายวัน';
@@ -26,6 +27,8 @@ interface Entry {
 
 export class DailyQuests {
   private readonly cache = new Map<number, Entry>();
+  /** Point chests paid and not yet shown to the account's browsers (takeChests); memory only. */
+  private readonly opened = new Map<number, { points: number; reward: MailAttach }[]>();
 
   constructor(private readonly db: Db, private readonly now: () => number = Date.now) {}
 
@@ -91,9 +94,21 @@ export class DailyQuests {
     cfg.chests.forEach((chest, i) => {
       if (e.points < chest.points || e.claimed.has(claimKey(week, chestId(i)))) return;
       const title = `หีบคะแนนเควสรายสัปดาห์ ${chest.points} คะแนน`;
-      if (this.pay(accountId, e, week, chestId(i), k.week, 0, chest.reward, title)) notes.push(title);
+      if (!this.pay(accountId, e, week, chestId(i), k.week, 0, chest.reward, title)) return;
+      notes.push(title);
+      if (hasAttach(chest.reward)) this.opened.set(accountId, [...(this.opened.get(accountId) ?? []), structuredClone(chest)]);
     });
     return notes;
+  }
+
+  /** The point chests paid since the last call, all together (null = none): for the "what you got" window. */
+  takeChests(accountId: number): { points: number[]; got: Got } | null {
+    const list = this.opened.get(accountId);
+    if (!list) return null;
+    this.opened.delete(accountId);
+    const got = emptyGot();
+    for (const c of list) mergeGot(got, attachGot(c.reward));
+    return { points: list.map((c) => c.points), got };
   }
 
   /** True = paid just now. A failure leaves it unpaid, to be tried again at the next settle. */

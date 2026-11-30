@@ -2421,6 +2421,17 @@ export class GameWorld {
     }
   }
 
+  /**
+   * Point chests paid and not yet shown (the "what you got" window): sent once a connected character of the account has
+   * its game screen up (a message that early in the join would be lost), else kept for the next time.
+   */
+  private questChests(accountId: number): void {
+    const ready = [...this.sessions].filter((s) => s.accountId === accountId && this.questSession(s) && s.questSig !== null && s.awayAt === null);
+    if (!ready.length) return;
+    const chests = this.quests.takeChests(accountId);
+    if (chests) for (const s of ready) this.send(s.ws, { t: 'chestGot', ...chests });
+  }
+
   /** Sends the account's quests to its characters whose copy is out of date. */
   private questSend(accountId: number): void {
     const view = this.quests.view(accountId);
@@ -2455,6 +2466,7 @@ export class GameWorld {
       try {
         this.questPaid(id, this.quests.settle(id));
         this.questSend(id);
+        this.questChests(id);
       } catch (e) {
         console.error('[quests] update failed', e);
       }

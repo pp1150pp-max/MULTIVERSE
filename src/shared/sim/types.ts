@@ -3,6 +3,7 @@ import type { SkillDef, SkillSlot } from '../data/classes';
 import type { Item, Vec2 } from '../types';
 import type { CardId } from '../data/cards';
 import type { QuestKind } from '../dailyQuests';
+import type { Got } from '../claimGot';
 
 /** What a player wants to do this frame. Built from keyboard/mouse or by Auto Play. */
 export interface Intent {
@@ -191,6 +192,13 @@ export type SimEvent =
    * The server counts it for the account; never sent to browsers.
    */
   | { t: 'quest'; to: number; kind: QuestKind; of?: number }
+  /**
+   * What the player just got, for the "what you got" window (claimGot.ts). `box`: the mystery boxes just opened
+   * (`opened` of them; `got.left` = the bag filled before the stack ran out). `dquest`: weekly point chests that just paid
+   * themselves into the mailbox (the browser makes this one from the `chestGot` message).
+   */
+  | { t: 'got'; to: number; from: 'box'; got: Got; opened: number }
+  | { t: 'got'; to: number; from: 'dquest'; got: Got; points: number[] }
   /** The player's stash changed (save it, and refresh the stash window). */
   | { t: 'stash'; to: number }
   /** A system line for every player on the server, in every zone (a +10 or higher enhancement). */
