@@ -13,7 +13,9 @@ import type { Db } from './db';
 import { Sim, type SellPick } from '../src/shared/sim/Sim';
 import type { MapData, ShrineBuff } from '../src/shared/mapSchema';
 import type { ShrineSnap } from '../src/shared/treasure';
-import { HUB_ID, hubOf, lairExitSpot, ZONES, zoneWithLayout, type ZoneDef } from '../src/shared/data/zones';
+import { BOSS_ROOMS, HUB_ID, hubOf, lairExitSpot, ZONES, zoneWithLayout, type ZoneDef } from '../src/shared/data/zones';
+import { recommendedFor, withKeys } from '../src/shared/power';
+import { powerBand, type FightMember } from '../src/shared/powerStats';
 import { loginHub } from '../src/shared/floors';
 import { applyMaps, previewLayout } from './maps-live';
 import { WaveRooms, type WaveExit } from './waveRooms';
@@ -577,6 +579,10 @@ export class GameWorld {
     });
     setInterval(() => this.friendsTick(), 1000);
     setInterval(() => this.sweepAway(), 1000);
+    // Power data (src/shared/powerStats.ts): a minute on a farm map for everyone on one, by Power band.
+    setInterval(() => {
+      for (const s of this.sessions) if (!s.preview) this.powerFarm(s, 1, 0);
+    }, 60_000);
     this.rooms = new BossRooms({
       actor: (charId) => {
         const s = this.sessionOfChar(charId);
@@ -635,6 +641,7 @@ export class GameWorld {
           console.error('[leaderboard] recording a boss run failed', e);
         }
       },
+      fightEnd: (f) => this.powerFight(f),
     });
     // A week that ended while the server was off.
     this.leaderboardRollover();
@@ -1013,6 +1020,35 @@ export class GameWorld {
    * drop: the party place and the spot are kept CH_RECONNECT_MS more) once Auto stopped (an Auto option,
    * walking into town, a scroll: after its cast), it died, the time is up or the /admin switch went off.
    */
+  // ------------------------------------------------------------ Power data from real play (owner 2026-11-30)
+
+  /** Adds minutes / deaths to the player's Power band on the farm map they are on (nothing elsewhere). */
+  private powerFarm(s: Session, minutes: number, deaths: number): void {
+    const zone = s.sim.zone;
+    const rec = recommendedFor(zone.id);
+    if (!rec || rec.kind !== 'farm') return;
+    try {
+      this.db.powerFarmAdd(zone.id, s.player.cls.id, powerBand(s.player.power.total, rec.power), minutes, deaths);
+    } catch (e) {
+      console.error('[power] farm data', e);
+    }
+  }
+
+  /** A boss-room end: each fighter's class, level, Power, band (against the boss's recommended Power × √keys) and deaths. */
+  private powerFight(f: { boss: string; keys: number; result: 'win' | 'lose'; sec: number; fighters: { player: Player; deaths: number }[] }): void {
+    const room = Object.values(BOSS_ROOMS).find((r) => r.boss?.monster === f.boss);
+    const rec = room ? recommendedFor(room.id) : null;
+    if (!rec) return;
+    const need = withKeys(rec.power, f.keys);
+    const members: FightMember[] = f.fighters.map(({ player: p, deaths }) =>
+      ({ cls: p.cls.id, lv: p.level, pw: p.power.total, band: powerBand(p.power.total, need), deaths }));
+    try {
+      this.db.powerFightAdd({ at: Date.now(), boss: f.boss, keys: f.keys, result: f.result, sec: Math.round(f.sec * 10) / 10, members: JSON.stringify(members) });
+    } catch (e) {
+      console.error('[power] fight data', e);
+    }
+  }
+
   private sweepAway(): void {
     const now = Date.now();
     const cfg = currentBalance().auto;
@@ -1998,7 +2034,7 @@ export class GameWorld {
         return {
           charId: m.charId, name: m.name, cls: m.cls, lv: p?.level ?? m.level,
           hp: p ? Math.round(Math.max(0, p.hp)) : 0, maxHp: Math.round(p?.maxHp ?? m.maxHp),
-          mp: p ? Math.round(Math.max(0, p.mp)) : 0, maxMp: Math.round(p?.stats.maxMp ?? m.maxMp),
+          mp: p ? Math.round(Math.max(0, p.mp)) : 0, maxMp: Math.round(p?.stats.maxMp ?? m.maxMp), ...(p ? { pw: p.power.total } : {}),
           leader: i === 0, online: !!o, ...(o?.awayAt != null ? { away: true } : {}), zone: o?.sim.zone.id ?? m.zone, ch: o ? this.chOf(o) : (m.ch ?? 1), pid: p?.id ?? -1,
           x: p ? r2(p.x) : 0, z: p ? r2(p.z) : 0,
         };
@@ -2656,6 +2692,11 @@ export class GameWorld {
         if (ev.t === 'revived' || ev.t === 'warped') {
           const s = this.sessionById(sim, ev.id);
           if (s) s.epoch++;
+        }
+        // Power data (src/shared/powerStats.ts): a death on a farm map, by the player's Power band there. Still sent on below.
+        if (ev.t === 'died') {
+          const s = this.sessionById(sim, ev.id);
+          if (s && !s.preview) this.powerFarm(s, 0, 1);
         }
         const at = eventPos(ev, sim);
         const to = 'to' in ev ? ev.to : undefined;

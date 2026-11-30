@@ -47,6 +47,8 @@ import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
 import { itemTipHintOn, itemTipOn } from './itemTipPrefs';
 import { showTierPanel, tierContextHtml, tierLinesHtml } from './ui/itemTipHtml';
+import { charPowerHtml, itemPowerHtml, myPower } from './ui/powerHtml';
+import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recShown, recommendedFor } from '../shared/power';
 import { $, chkRow, entryColor, lineHtml, POTION_COLOR, potionTotals, potToggles, readPots, syncPots } from './ui/hudShared';
 import { ForgeWindow } from './ui/forge';
 import { ShopWindow } from './ui/shop';
@@ -583,6 +585,31 @@ export class Hud {
     $('hud-zone').textContent = `${z.name} · ${z.nameTh}  (Lv.${z.levels[0]}–${z.levels[1]})`;
   }
 
+  /** Last HUD Power badge drawn ("" = hidden), so the per-frame update only touches the page when it changes. */
+  private hudPowerWas = '';
+  /**
+   * The HUD's Power badge under the level (owner 2026-11-30): the player's Power, coloured against this map's recommended
+   * Power (a boss room: the boss's, × √keys is shown at the altar only). Towns: plain. Hidden while /admin has Power off.
+   */
+  private drawHudPower(): void {
+    const el = $('hud-power');
+    let html = '';
+    let title = '';
+    if (powerOn()) {
+      const have = myPower(this.g.player).total;
+      const rec = recShown() ? recommendedFor(this.g.zone.id) : null;
+      const c = rec ? powerColor(have, rec.power) : null;
+      html = `${POWER_ICON} ${fmtPower(have)}` + (rec ? ` <small>/ ${fmtPower(rec.power)}</small>` : '');
+      if (c) html = `<span style="color:${POWER_CSS[c]}">${html}</span>`;
+      title = rec ? `Power ของคุณ ${fmtPower(have)} · ${rec.kind === 'boss' ? 'บอสนี้' : 'แมพนี้'}แนะนำ ${fmtPower(rec.power)}` : `Power ของคุณ ${fmtPower(have)}`;
+    }
+    if (html === this.hudPowerWas) return;
+    this.hudPowerWas = html;
+    el.classList.toggle('hidden', !html);
+    el.innerHTML = html;
+    el.title = title;
+  }
+
   /** Called after walking through a portal. */
   onZoneChanged(): void {
     const z = this.g.zone;
@@ -591,6 +618,14 @@ export class Hud {
     this.markInventory();
     this.log(`เดินทางสู่ ${z.name} · ${placeLabel(z, this.g.backend.channel)} (Lv.${z.levels[0]}–${z.levels[1]})`, '#9fffd8');
     this.log(z.subtitle, '#b9c9c0');
+    // Power (owner 2026-11-30): what this map wants, and a warning when the player is short of it.
+    const rec = recShown() ? recommendedFor(z.id) : null;
+    if (rec) {
+      const have = myPower(this.g.player).total;
+      const c = powerColor(have, rec.power);
+      this.log(`${POWER_ICON} Power แนะนำ ${fmtPower(rec.power)} · ของคุณ ${fmtPower(have)}` +
+        (c === 'green' ? '' : c === 'yellow' ? ' — ต่ำกว่าที่แนะนำเล็กน้อย ระวังตัว' : ' — ต่ำกว่าที่แนะนำมาก อันตราย!'), POWER_CSS[c]);
+    }
   }
 
   /** The bag or stash slot list a drag started from. */
@@ -938,6 +973,7 @@ export class Hud {
     $('exp-text').textContent = gate ? `EXP เต็ม — ต้องลงบอส ${gate.nameTh}` : `EXP ${((p.exp / need) * 100).toFixed(1)}%`;
     $('expbar').title = gate ? `ต้องลงบอส ${gate.nameTh} ก่อนถึงจะเลเวลเกิน ${gate.level} ได้ (EXP ที่เกินจะหายไป)` : '';
     $('hud-level').textContent = `Lv.${p.level} ${p.cls.name}`;
+    this.drawHudPower();
     $('hud-gold').textContent = `${p.gold.toLocaleString()} G`;
     if (this.g.backend.online) {
       $('hud-online').textContent = `🌐 ในแมพนี้ ${this.g.backend.hereCount} คน${isTouchMode() ? '' : ` · กด ${keyHint('chat')} เพื่อแชท`}`;
@@ -1494,7 +1530,7 @@ export class Hud {
     const moveRaw = itemMoveSpeed(p.equipment, p.cls.id);
     const moveNote = moveRaw > cappedItemMove(moveRaw)
       ? ` <span class="stat-cap">${t('(เต็มเพดาน, ของ {0})', [Math.round(moveRaw)])}</span>` : '';
-    $('stat-list').innerHTML = STAT_KEYS.map((k) => {
+    $('stat-list').innerHTML = charPowerHtml(p) + STAT_KEYS.map((k) => {
       // A buff on now: its share in green after the number (owner 2026-11-28).
       const add = p.buffBonus[k] ?? 0;
       const shown = fmt(k, add);
@@ -1669,6 +1705,7 @@ export class Hud {
     tip.innerHTML =
       `<div class="tt-name" style="color:${RARITY_COLOR[item.rarity]}">${itemName(item)}</div>` +
       `<div class="tt-sub">${RARITY_LABEL[item.rarity]} · ${SLOT_LABEL[item.slot]} · iLv.${item.level}${plusOf(item) ? ` · ตีบวก +${plusOf(item)}` : ''}</div>` +
+      itemPowerHtml(item, eq && eq !== item ? eq : null) +
       (tipTiered ? tierContextHtml(item) : '') +
       `<div class="tt-stats">${lines || '<div>—</div>'}</div>` +
       setHtml(item, p.equipment) +

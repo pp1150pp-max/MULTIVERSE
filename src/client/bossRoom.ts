@@ -10,6 +10,9 @@ import { potionIcon, stoneIcon } from './icons';
 import { bossBoardOn } from './leaderboard';
 import { imgUrl } from './img';
 import { playSound } from './audio/sfx';
+import { currentBalance } from '../shared/balance';
+import { POWER_CSS, POWER_ICON, bossRecommendedFor, fmtPower, powerColor, recShown, withKeys } from '../shared/power';
+import { myPower } from './ui/powerHtml';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -155,22 +158,34 @@ export class RoomUI {
     const go = el('button', 'primary', party && lead ? 'ใส่กุญแจและเชิญปาร์ตี้' : 'ใส่กุญแจและเข้าห้อง');
     go.id = 'room-go';
     go.disabled = have < 1 || !lead;
-    go.onclick = () => {
+    // Power (owner 2026-11-30): the boss's recommended Power × √keys against yours and the party's on this map; someone in
+    // the red = a question before the keys go in (the /admin bossConfirm switch), never a block.
+    const withParty = lead && !!party;
+    const pw = this.powerBlock(withParty, this.keys);
+    /** Opens the room, first asking when someone is in the red at `keys` keys. */
+    const ask = (keys: number, open: () => void): void => {
+      const chk = keys === this.keys ? pw : this.powerBlock(withParty, keys);
+      if (!chk?.red.length || !currentBalance().power.bossConfirm) return open();
+      this.g.hud.confirm(
+        `Power ต่ำกว่าที่แนะนำมาก (${chk.red.map((n) => n.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)).join(', ')})<br><small>บอสนี้แนะนำ ${POWER_ICON} ${fmtPower(chk.need)} ยังจะเข้าไหม?</small>`,
+        'เข้าเลย', open);
+    };
+    go.onclick = () => ask(this.keys, () => {
       this.g.backend.roomOpen(this.keys);
       this.toggle(false);
-    };
+    });
     if (have < 1) note.textContent = `ยังไม่มี${STONE_NAME[s.key]} — ดรอปจากมอนสเตอร์ในแมพนี้ ซื้อในตลาด หรือรับภารกิจจาก The Seeker`;
-    this.body.append(title, keyLine, pick, note, who, packLine(this.g), go);
+    this.body.append(title, keyLine, pick, note, ...(pw ? [pw.el] : []), who, packLine(this.g), go);
     // The Seeker's key: ×1, not used up.
     const qkey = BOSS_QUEST_KEY[s.boss];
     if (qkey && this.g.player.stoneCount(qkey) > 0) {
       const q = el('button', '', `ใช้${STONE_NAME[qkey]} (×1)`);
       q.id = 'room-quest';
       q.disabled = !lead;
-      q.onclick = () => {
+      q.onclick = () => ask(1, () => {
         this.g.backend.roomOpen(1, true);
         this.toggle(false);
-      };
+      });
       this.body.append(q);
     }
     if (bossBoardOn()) {
@@ -186,6 +201,41 @@ export class RoomUI {
       };
       this.body.append(rank);
     }
+  }
+
+  /**
+   * The altar window's Power lines: the boss's recommended Power at this many keys, yours, and (`withParty`) each party
+   * member's on this map. `red` = who is in the red. Null while Power is off or the map has no boss room.
+   */
+  private powerBlock(withParty: boolean, keys: number): { el: HTMLElement; red: string[]; need: number } | null {
+    if (!recShown()) return null;
+    const rec = bossRecommendedFor(this.g.backend.zone.id);
+    if (!rec) return null;
+    const need = withKeys(rec.power, keys);
+    const box = el('div', 'room-power');
+    const red: string[] = [];
+    const line = (name: string, have: number): void => {
+      const c = powerColor(have, need);
+      if (c === 'red') red.push(name);
+      const row = el('div', 'room-power-row');
+      const n = el('span', '', name);
+      n.translate = false;
+      const v = el('b', '', `${POWER_ICON} ${fmtPower(have)}`);
+      v.style.color = POWER_CSS[c];
+      row.append(n, ' ', v);
+      box.append(row);
+    };
+    const head = el('div', 'room-power-head');
+    head.innerHTML = `${POWER_ICON} Power แนะนำ <b>${fmtPower(need)}</b>` + (keys > 1 ? ` <small>(${fmtPower(rec.power)} × √${keys} กุญแจ)</small>` : '');
+    box.append(head);
+    line('คุณ', myPower(this.g.player).total);
+    if (withParty) {
+      for (const m of this.g.backend.party?.members ?? []) {
+        if (m.pid === this.g.player.id || !m.online || m.zone !== this.g.backend.zone.id || m.pw === undefined) continue;
+        line(m.name, m.pw);
+      }
+    }
+    return { el: box, red, need };
   }
 
   // ------------------------------------------------------------ the leader's lobby

@@ -28,6 +28,8 @@ export interface PartyMemberSnap {
   maxHp: number;
   mp: number;
   maxMp: number;
+  /** Power (src/shared/power.ts) while online; missing offline. */
+  pw?: number;
   leader: boolean;
   online: boolean;
   /** In the world but disconnected, Auto farming on (server/world.ts goAway): EXP and drops shared as usual. */

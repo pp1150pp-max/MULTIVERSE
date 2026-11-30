@@ -50,6 +50,8 @@ export interface RoomHost {
   save(charId: number): void;
   /** A room's boss died: a run for the boss leaderboard, `ms` from the boss appearing to its death. */
   cleared?(run: { boss: string; keys: number; ms: number; entrants: number; players: Player[] }): void;
+  /** A run ended with the boss out (Power data, src/shared/powerStats.ts): won or lost, seconds since the boss came, who fought and how often each went down. */
+  fightEnd?(f: { boss: string; keys: number; result: 'win' | 'lose'; sec: number; fighters: { player: Player; deaths: number }[] }): void;
 }
 
 interface Lobby {
@@ -82,6 +84,11 @@ export interface Run {
   gate: LoadGate | null;
   /** How many were sent in: one = a solo run, more = a party run, whoever is left at the end. */
   entrants: number;
+  /** Power data: everyone seen in the room once the boss came, how often each went down, who was up last tick. */
+  fighters: Map<Player, number>;
+  up: Set<Player>;
+  /** The fight's end was recorded. */
+  logged: boolean;
 }
 
 export class BossRooms {
@@ -272,12 +279,14 @@ export class BossRooms {
       return;
     }
     if (r.gate?.check(t)) r.gate = null;
+    if (sim.bossArrivedAt !== null && !r.logged) this.countFighters(r);
     if (sim.cleared && r.endAt === null) {
       r.endAt = t + ROOM_END_SECONDS * 1000;
       if (sim.bossArrivedAt !== null && sim.clearedAt !== null) {
         const ms = Math.round((sim.clearedAt - sim.bossArrivedAt) * 1000);
         this.host.cleared?.({ boss: r.boss, keys: r.keys, ms, entrants: r.entrants, players: [...sim.players] });
       }
+      this.logFight(r, 'win');
       for (const p of sim.players) {
         sim.log(`ปราบบอสสำเร็จ! เก็บของได้ ${ROOM_END_SECONDS} วินาทีก่อนออกไปที่แท่นเรียกบอส — คลิกที่ประตูเพื่อออกก่อนได้`, '#ffcf5a', p.id);
       }
@@ -291,13 +300,36 @@ export class BossRooms {
       for (const p of sim.players) sim.log(`ทุกคนล้มหมด! ใช้ขนนกฟีนิกซ์ภายใน ${wipeSec} วินาที ไม่อย่างนั้นทีมจะแพ้`, '#ff6a5a', p.id);
     }
     const lost = down && r.wipeAt !== null && t >= r.wipeAt;
-    if (lost) for (const p of sim.players) sim.log('ทีมพ่ายแพ้ — ออกไปที่แท่นเรียกบอส', '#ff6a5a', p.id);
+    if (lost) {
+      for (const p of sim.players) sim.log('ทีมพ่ายแพ้ — ออกไปที่แท่นเรียกบอส', '#ff6a5a', p.id);
+      this.logFight(r, 'lose');
+    }
     if (lost || (r.endAt !== null && t >= r.endAt)) {
       for (const p of [...sim.players]) this.host.toLair(sim, p);
     }
   }
 
   // ------------------------------------------------------------ helpers
+
+  /** Power data: notes everyone fighting and counts each time one goes down. */
+  private countFighters(r: Run): void {
+    for (const p of r.sim.players) {
+      if (!r.fighters.has(p)) r.fighters.set(p, 0);
+      if (p.alive) r.up.add(p);
+      else if (r.up.delete(p)) r.fighters.set(p, r.fighters.get(p)! + 1);
+    }
+  }
+
+  /** Power data: the fight's end, once (the boss came; a group that leaves before it ends is not recorded). */
+  private logFight(r: Run, result: 'win' | 'lose'): void {
+    const sim = r.sim;
+    if (r.logged || sim.bossArrivedAt === null) return;
+    r.logged = true;
+    this.countFighters(r);
+    const sec = (result === 'win' && sim.clearedAt !== null ? sim.clearedAt : sim.time) - sim.bossArrivedAt;
+    const fighters = [...r.fighters].map(([player, deaths]) => ({ player, deaths }));
+    if (fighters.length) this.host.fightEnd?.({ boss: r.boss, keys: r.keys, result, sec, fighters });
+  }
 
   private startRun(field: string, boss: string, keys: number, charIds: number[]): void {
     const room = BOSS_ROOMS[field];
@@ -307,7 +339,7 @@ export class BossRooms {
     while (used.has(channel)) channel++;
     const bal = currentBalance();
     const sim = new Sim(room, { keys, bossDelay: bal.roomBossDelay, hold: true });
-    const run: Run = { sim, boss, keys, channel, endAt: null, wipeAt: null, gate: null, entrants: charIds.length };
+    const run: Run = { sim, boss, keys, channel, endAt: null, wipeAt: null, gate: null, entrants: charIds.length, fighters: new Map(), up: new Set(), logged: false };
     this.runs.set(sim, run);
     this.host.enter(charIds, sim);
     // The countdown waits for those actually sent in (one away from the keyboard is not moved) to load the map.

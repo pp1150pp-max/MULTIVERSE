@@ -26,7 +26,7 @@ import {
   AUTO_ALLOW_NAME, AUTO_ALLOWS, AUTO_HOME_WAIT_NAME, AUTO_OFFLINE_NAME, AUTO_PRIORITY_LOOT_NAME, AUTO_SUMMARY_NAME, AUTO_AOE_GUARD_NAME, AUTO_DEFAULT_NAME, AUTO_LOOT_ORDERS, AUTO_NUM_NAME, AUTO_OUT_ACTIONS, AUTO_RANGE, AUTO_TARGET_MODES, autoDefaultValueName,
   type AutoAllow, type AutoDefaults,
 } from '../shared/autoTuning';
-import { FARM_IDS, GENERATED_ZONES, NO_BOOST, ZONES, type MonsterBoost } from '../shared/data/zones';
+import { BOSS_ROOMS, FARM_IDS, GENERATED_ZONES, NO_BOOST, ZONES, type MonsterBoost } from '../shared/data/zones';
 import { codeSceneGrade, sceneGradeOf, SCENE_GRADE_NAME, SCENE_GRADE_RANGE, type SceneGrade, type SceneGradeKey } from '../shared/sceneGrade';
 import { customDefs } from '../shared/customZones';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
@@ -46,6 +46,11 @@ import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPi
 import { MOVE_GROUPS } from '../shared/moveTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
 import { SIM_PERF_FLAG_NAME, SIM_PERF_NUM_NAME, SIM_PERF_RANGE } from '../shared/simPerfTuning';
+import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
+import { fmtPower, recommendedFor, recommendedTable, withKeys } from '../shared/power';
+import type { FarmGroup, FightGroup } from '../shared/powerStats';
+import { MONSTERS } from '../shared/data/monsters';
+import { CARD_FX, CARD_FX_NAME, type CardFx } from '../shared/data/cards';
 import { COSMETICS } from '../shared/data/cosmetics';
 import { BAG_EXPAND_FLAG_NAME, BAG_EXPAND_NUMS, BAG_TAB_START } from '../shared/bagTabs';
 
@@ -1424,6 +1429,108 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- Power (src/shared/powerTuning.ts, docs/systems/power.md)
+  const powerCard = h('div', { class: 'card' });
+  const drawPower = (): void => {
+    const pw = draft.power;
+    const cp = code.power;
+    const tableBox = h('div', {});
+    const drawTable = (): void => {
+      const rows = recommendedTable(draft);
+      tableBox.replaceChildren(h('table', { class: 'bal-table' },
+        h('tr', {}, h('th', {}, 'แมพ / บอส'), h('th', {}, 'Lv.'), h('th', {}, 'ชนิด'), h('th', {}, 'Power แนะนำ'), h('th', {}, '×4 กุญแจ'), h('th', {}, '×10 กุญแจ')),
+        ...rows.map((r) => h('tr', {},
+          h('td', {}, r.name), h('td', {}, `${r.levels[0]}–${r.levels[1]}`), h('td', {}, r.rec.kind === 'boss' ? 'บอส' : 'ฟาร์ม'),
+          h('td', {}, fmtPower(r.rec.power)),
+          h('td', {}, r.rec.kind === 'boss' ? fmtPower(withKeys(r.rec.power, 4)) : ''),
+          h('td', {}, r.rec.kind === 'boss' ? fmtPower(withKeys(r.rec.power, 10)) : ''))),
+      ));
+    };
+    const refresh = (): void => { updateSummary(); drawTable(); };
+    const flag = (k: keyof typeof POWER_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cp[k] ? 'เปิด' : 'ปิด'}` },
+        h('input', { type: 'checkbox', checked: pw[k], onchange: (e: Event) => { pw[k] = (e.target as HTMLInputElement).checked; refresh(); } }),
+        ` ${POWER_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof POWER_NUM_NAME, step: number) =>
+      h('label', {}, `${POWER_NUM_NAME[k]} `, numBox(() => pw[k], (n) => { pw[k] = n; }, cp[k], POWER_RANGE[k][0], POWER_RANGE[k][1], step, refresh),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cp[k]}`));
+    const rarity = (k: keyof typeof POWER_RARITY_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${RARITY_LABEL[cp[k]]}` }, `${POWER_RARITY_NAME[k]} `,
+        h('select', { onchange: (e: Event) => { pw[k] = (e.target as HTMLSelectElement).value as Rarity; refresh(); } },
+          ...RARITIES.map((r) => h('option', { value: r, selected: r === pw[k] }, RARITY_LABEL[r]))));
+    const weight = (k: StatKey) =>
+      h('label', {}, `${STAT_LABEL[k]} `, numBox(() => pw.w[k], (n) => { pw.w[k] = n; }, cp.w[k], POWER_RANGE.w[0], POWER_RANGE.w[1], 0.1, refresh));
+    const cardW = (f: CardFx) =>
+      h('label', {}, `${CARD_FX_NAME[f]} `, numBox(() => pw.card[f], (n) => { pw.card[f] = n; }, cp.card[f], POWER_RANGE.card[0], POWER_RANGE.card[1], 1, refresh));
+    powerCard.replaceChildren(
+      h('h2', {}, 'Power (พลังอุปกรณ์ ตัวละคร และค่าแนะนำแมพ/บอส)'),
+      h('div', { class: 'muted' },
+        'Power ของอุปกรณ์ = Σ น้ำหนัก × สเตตัส (รวมตีบวก) + น้ำหนักการ์ด × ผลการ์ดที่เสียบ · ' +
+        'Power ตัวละคร = น้ำหนักเดียวกันกับสเตตัสก่อนตัวคูณอาชีพ (อาชีพ+เลเวล+อุปกรณ์+% การ์ด+เซ็ต+อัลบั้ม) + ผลการ์ดอื่น ๆ ไม่นับบัฟชั่วคราว · ' +
+        'Power แนะนำ = ค่าเฉลี่ย 3 อาชีพของตัวอ้างอิงที่ใส่ของเฉลี่ยทุกช่อง (ชนิดใหม่สุดที่ถึงเลเวล): แมพฟาร์ม = เลเวลแรกของแมพ ใส่ของแมพก่อนหน้า · บอส = เลเวลบอส ใส่ของแมพนั้น · ห้องบอส × √จำนวนกุญแจ · ' +
+        'มอนแรงขึ้น/อ่อนลง (ตัวคูณมอนธรรมดา การ์ดบอสชั้น 2 หรือแก้ในโค้ด) = ค่าแนะนำ × ⁴√(HP×ATK ตอนนี้ ÷ ตอนตั้งค่า 2026-11-30) กฎเดียวกับกุญแจ (HP+ATK ×2 = ×1.41) · ' +
+        'สีเทียบกับค่าแนะนำ: เขียว/เหลือง/แดง ตามเกณฑ์ % · ปิดระบบ = ไม่แสดง Power ที่ไหนเลย · มีผลทันที · ตารางด้านล่างตามค่าในการ์ดนี้ แต่ตัวคูณสเตตัสไอเทม/น้ำหนักสุ่มสเตตัสที่ยังไม่บันทึกจะเห็นผลหลังบันทึก'),
+      h('div', { class: 'row bal-line' }, flag('on'), flag('showRec'), flag('bossConfirm')),
+      h('div', { class: 'row bal-line' }, num('green', 1), num('yellow', 1)),
+      h('div', { class: 'row bal-line' }, rarity('farmRarity'), num('farmPlus', 1)),
+      h('div', { class: 'row bal-line' }, rarity('bossRarity'), num('bossPlus', 1)),
+      h('h3', {}, 'น้ำหนักต่อ 1 หน่วยสเตตัส'),
+      h('div', { class: 'row bal-line' }, ...STAT_KEYS.map(weight)),
+      h('h3', {}, 'น้ำหนักต่อ 1% ผลการ์ด'),
+      h('div', { class: 'row bal-line' }, ...CARD_FX.map(cardW)),
+      h('h3', {}, 'Power แนะนำที่ได้ (ตามค่าในหน้านี้)'),
+      tableBox,
+      h('h3', {}, 'ข้อมูลจากผู้เล่นจริง'),
+      h('div', { class: 'muted' },
+        'server เก็บเองทุกครั้ง (เปิด/ปิดค่าแนะนำก็เก็บ): ห้องบอสที่จบหลังบอสโผล่ (ชนะ/แพ้ อาชีพ เลเวล Power ตายกี่ครั้ง) และเวลา/การตายในแมพฟาร์ม · ' +
+        'ช่วง = Power ของผู้เล่น ÷ ค่าแนะนำตอนนั้น (บอส × √กุญแจ) ทีละ 10% · "ชนะ ≥50% ตั้งแต่" = ช่วงต่ำสุดที่มีอย่างน้อย 5 คน-ไฟต์และชนะครึ่งหนึ่งขึ้นไป · ' +
+        'ห้องที่ออกกันหมดก่อนจบไม่นับ · ลบข้อมูล = เจ้าของเท่านั้น'),
+      statsBox,
+    );
+    drawTable();
+  };
+  // Power data from real play (server/admin-power.ts): loaded on demand, not on every redraw.
+  const statsBox = h('div', {});
+  const winPct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '-');
+  const loadStats = async (): Promise<void> => {
+    statsBox.replaceChildren(h('div', { class: 'muted' }, 'กำลังโหลด…'));
+    try {
+      const d = await api<{ fights: FightGroup[]; farm: FarmGroup[] }>('GET', '/admin/power-stats');
+      const bossName = (id: string) => MONSTERS[id]?.nameTh ?? id;
+      const fights = d.fights.map((g) => {
+        const room = Object.values(BOSS_ROOMS).find((r) => r.boss?.monster === g.boss);
+        const rec = room ? recommendedFor(room.id) : null;
+        const need = rec ? withKeys(rec.power, g.keys) : 0;
+        const half = g.half === null ? 'ยังไม่พอ' : `ช่วง ${g.half}% (≈ ${fmtPower((need * g.half) / 100)})`;
+        const classes = Object.keys(g.byCls) as (keyof typeof g.byCls)[];
+        return h('div', { class: 'bal-line' },
+          h('b', {}, `${bossName(g.boss)} ×${g.keys} กุญแจ`), ` · ${g.fights} ไฟต์ · ค่าแนะนำตอนนี้ ${fmtPower(need)} · ชนะ ≥50% ตั้งแต่ ${half}`,
+          h('table', { class: 'bal-table' },
+            h('tr', {}, h('th', {}, 'ช่วง Power'), h('th', {}, 'ทุกอาชีพ'), ...classes.map((c) => h('th', {}, CLASSES[c!]?.nameTh ?? String(c)))),
+            ...g.all.map((b) => h('tr', {}, h('td', {}, `${b.band}%`), h('td', {}, `${b.wins}/${b.n} (${winPct(b.wins, b.n)})`),
+              ...classes.map((c) => { const x = g.byCls[c!]?.find((y) => y.band === b.band); return h('td', {}, x ? `${x.wins}/${x.n}` : ''); })))));
+      });
+      const farm = d.farm.map((g) => h('div', { class: 'bal-line' },
+        h('b', {}, ZONES[g.zone]?.nameTh ?? g.zone), ` · ${Math.round(g.minutes / 60)} ชม. · ตาย ${g.deaths} ครั้ง`,
+        h('table', { class: 'bal-table' },
+          h('tr', {}, h('th', {}, 'ช่วง Power'), h('th', {}, 'ชั่วโมง'), h('th', {}, 'ตาย'), h('th', {}, 'ตาย/ชม.')),
+          ...g.bands.map((b) => h('tr', {}, h('td', {}, `${b.band}%`), h('td', {}, (b.minutes / 60).toFixed(1)), h('td', {}, String(b.deaths)), h('td', {}, String(b.perHour)))))));
+      statsBox.replaceChildren(
+        h('div', { class: 'row' },
+          h('button', { onclick: () => void loadStats() }, '↻ โหลดใหม่'),
+          h('button', { onclick: async () => {
+            if (!confirm('ลบข้อมูลการสู้บอสและการฟาร์มที่เก็บไว้ทั้งหมด? (กู้คืนไม่ได้)')) return;
+            try { await api('POST', '/admin/power-stats/reset'); await loadStats(); } catch (e) { alert((e as Error).message); }
+          } }, '🗑 ลบข้อมูลทั้งหมด (เจ้าของ)')),
+        h('h4', {}, 'ห้องบอส'), ...(fights.length ? fights : [h('div', { class: 'muted' }, 'ยังไม่มีข้อมูล')]),
+        h('h4', {}, 'แมพฟาร์ม'), ...(farm.length ? farm : [h('div', { class: 'muted' }, 'ยังไม่มีข้อมูล')]),
+      );
+    } catch (e) {
+      statsBox.replaceChildren(h('div', { class: 'msg bad' }, `โหลดไม่สำเร็จ: ${(e as Error).message}`), h('button', { onclick: () => void loadStats() }, 'ลองใหม่'));
+    }
+  };
+  statsBox.append(h('button', { onclick: () => void loadStats() }, '📊 ดูข้อมูลจากผู้เล่น'));
+
   // ---------------------------------------------------------- server load (src/shared/simPerfTuning.ts, owner 2026-11-28)
   const perfCard = h('div', { class: 'card' });
   const drawPerf = (): void => {
@@ -2038,6 +2145,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawLang();
     drawAuto();
     drawPet();
+    drawPower();
     drawPerf();
     drawTut();
     questCard.draw();
@@ -2102,7 +2210,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
     { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard, perfCard] },
-    { name: 'ไอเทม-ตีบวก', cards: [affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard] },
+    { name: 'ไอเทม-ตีบวก', cards: [affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, questCard.card, tutCard, talkCard, langCard] },

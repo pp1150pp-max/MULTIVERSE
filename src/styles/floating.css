@@ -127,3 +127,5 @@ body.touch-ui #bar-buffs { bottom: auto; top: 100%; margin: 4px 0 0; }
 
 /* Element mark over a monster's HP bar (sim/elements.ts), before the debuff icons. */
 .plate .pdebuffs img.pelem { width: 16px; height: 16px; filter: drop-shadow(0 0 1px #000); }
+/* Over portals near the player: where it goes and the Power that map wants (owner 2026-11-30). */
+.portal-badge .npc-role { box-shadow: 0 0 8px #b89cff; }

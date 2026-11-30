@@ -8,7 +8,12 @@ const fmtSecs = (sec: number): string => {
   return t >= 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} นาที` : `${t} วิ`;
 };
 import { HazardViews } from './hazards';
-import { floorOf, inBossArena, islandAt, WARP_RANGE, warpPadNear } from '../shared/data/zones';
+import { floorOf, inBossArena, islandAt, WARP_RANGE, warpPadNear, zoneById } from '../shared/data/zones';
+import { POWER_CSS, POWER_ICON, fmtPower, powerColor, recShown, recommendedFor } from '../shared/power';
+import { myPower } from './ui/powerHtml';
+
+/** How near (world units) a portal must be for its Power badge to show. */
+const PORTAL_BADGE_RANGE = 16;
 import { autoBlocked } from '../shared/sim/autoplay';
 import type { Vec2 } from '../shared/types';
 import type { ZoneDef } from '../shared/data/zones';
@@ -899,6 +904,23 @@ export class Game {
     return t?.kind === 'chest' ? t.id : '';
   }
 
+  /** The portals near the player that lead to a farm map, with that map's recommended Power (owner 2026-11-30). */
+  private portalPowerRows(): { x: number; z: number; name: string; power: string; color: string }[] {
+    if (!recShown()) return [];
+    const have = myPower(this.player).total;
+    const out: { x: number; z: number; name: string; power: string; color: string }[] = [];
+    for (const pt of this.zone.portals) {
+      if (pt.soonName || Math.hypot(pt.x - this.player.x, pt.z - this.player.z) > PORTAL_BADGE_RANGE) continue;
+      const rec = recommendedFor(pt.to);
+      if (!rec) continue;
+      out.push({
+        x: pt.x, z: pt.z, name: `🌀 ${zoneById(pt.to).nameTh}`,
+        power: `${POWER_ICON} Power แนะนำ ${fmtPower(rec.power)}`, color: POWER_CSS[powerColor(have, rec.power)],
+      });
+    }
+    return out;
+  }
+
   /** The line over a chest or shrine within reach. */
   private treasurePrompt(tr: { kind: 'chest' | 'shrine'; id: string; buff?: ShrineKind }, key: string): string {
     const p = this.player;
@@ -1056,6 +1078,7 @@ export class Game {
     this.talkReady = !!near && !this.hud.dialogOpen && !this.npcDialog.open;
     this.floating.npcBadges(this, shown);
     this.floating.restBadges(this, spots, restIn);
+    this.floating.portalBadges(this, this.portalPowerRows());
     if (near) this.floating.npcPrompt(this, near.x, 3.7, near.z, prompt);
     else if (summ) this.floating.npcPrompt(this, summ.x, SUMMONER_HEIGHT + 0.6, summ.z, prompt);
     else if (pad) this.floating.npcPrompt(this, pad.x, 1.4, pad.z, prompt);

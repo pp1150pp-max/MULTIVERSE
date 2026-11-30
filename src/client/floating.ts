@@ -328,6 +328,33 @@ export class Floating {
     });
   }
 
+  private portalEls: HTMLDivElement[] = [];
+  /**
+   * Power (owner 2026-11-30): over each portal near the player that leads to a farm map, where it goes and the Power
+   * that map wants, coloured against the player's. `rows` is already filtered (Power on, a map with a recommended Power).
+   */
+  portalBadges(g: Game, rows: readonly { x: number; z: number; name: string; power: string; color: string }[]): void {
+    while (this.portalEls.length < rows.length) {
+      const el = document.createElement('div');
+      el.className = 'npc-badge portal-badge';
+      el.innerHTML = '<div class="npc-bob"><div class="npc-role"></div><div class="npc-name"></div></div>';
+      this.root.append(el);
+      this.portalEls.push(el);
+    }
+    while (this.portalEls.length > rows.length) this.portalEls.pop()!.remove();
+    rows.forEach((r, i) => {
+      const el = this.portalEls[i];
+      const roleEl = el.querySelector<HTMLElement>('.npc-role')!;
+      const nameEl = el.querySelector<HTMLElement>('.npc-name')!;
+      if (roleEl.textContent !== r.name) roleEl.textContent = r.name;
+      if (nameEl.textContent !== r.power) nameEl.textContent = r.power;
+      if (nameEl.style.color !== r.color) nameEl.style.color = r.color;
+      const s = g.toScreen(r.x, 3.2, r.z);
+      el.classList.toggle('hidden', !s.on);
+      el.style.transform = `translate(${s.sx}px, ${s.sy}px) translate(-50%, -100%)`;
+    });
+  }
+
   /** E (owner 2026-11-26): per NPC, when its line goes away and when it may speak again. */
   private says = new Map<string, { until: number; next: number }>();
 
