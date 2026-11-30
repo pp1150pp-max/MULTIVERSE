@@ -120,6 +120,12 @@ export interface LbCharRow {
 }
 /** A lb_boss row. */
 export interface LbBossRow { id: number; boss: string; mode: string; week: string; team: string; ms: number; members: string; at: number }
+/** A lb_trash row. */
+export interface LbTrashRow extends LbBossRow { deletedAt: number; deletedBy: string }
+/** An account marked as a test account. */
+export interface LbTestRow { accountId: number; username: string; at: number; by: string }
+/** Which lb_boss rows (server/leaderboard.ts turns the admin page's filter into this): `from` <= at < `to`. */
+export interface LbBossFind { boss?: string; mode?: string; q?: string; account?: number; char?: number; from?: number; to?: number }
 /** How many published revisions of one map are kept (older ones are deleted when a new one is published). */
 export const MAP_KEEP_REVS = 20;
 
@@ -482,6 +488,25 @@ export class Db {
         week TEXT PRIMARY KEY,
         at INTEGER NOT NULL,
         mails INTEGER NOT NULL
+      );
+      -- Boss records removed on the admin page: lb_boss rows that can be put back for LB_TRASH_DAYS.
+      CREATE TABLE IF NOT EXISTS lb_trash (
+        id INTEGER PRIMARY KEY,
+        boss TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        week TEXT NOT NULL,
+        team TEXT NOT NULL,
+        ms INTEGER NOT NULL,
+        members TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        deleted_at INTEGER NOT NULL,
+        deleted_by TEXT NOT NULL
+      );
+      -- Accounts the staff marked as test accounts: on no leaderboard and paid no leaderboard reward.
+      CREATE TABLE IF NOT EXISTS lb_test (
+        account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        by_name TEXT NOT NULL
       );
     `);
     // Columns added after the first release: add them to databases made before that.
@@ -1074,6 +1099,11 @@ export class Db {
    * and returns the new JSON, or null when nothing changed; `stats` gives a listing entry's searchable stats.
    * Returns how many rows changed.
    */
+  /** Whether any character, stash or market listing is saved (the T1 start-up pass skips its backup on an empty database). */
+  hasSavedItems(): boolean {
+    return !!(this.db.prepare('SELECT 1 FROM characters LIMIT 1').get() ?? this.db.prepare('SELECT 1 FROM stashes LIMIT 1').get() ?? this.db.prepare('SELECT 1 FROM market_listings LIMIT 1').get());
+  }
+
   rewriteSavedItems(fix: (json: string) => string | null, stats: (entry: string) => Record<string, number>): { characters: number; stashes: number; listings: number } {
     return this.transaction(() => {
       const out = { characters: 0, stashes: 0, listings: 0 };
@@ -1937,14 +1967,108 @@ export class Db {
     return this.db.prepare('SELECT * FROM lb_boss WHERE id = ?').get(id) as unknown as LbBossRow | undefined;
   }
 
-  lbBossDelete(id: number): void {
+  /** The records matching every part of `f`, newest first (at most `limit`; -1 = all), and how many match in all. */
+  lbBossFind(f: LbBossFind, limit: number): { rows: LbBossRow[]; total: number } {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    const add = (sql: string, ...v: (string | number)[]): void => {
+      where.push(sql);
+      args.push(...v);
+    };
+    if (f.boss !== undefined) add('r.boss = ?', f.boss);
+    if (f.mode !== undefined) add('r.mode = ?', f.mode);
+    if (f.from !== undefined) add('r.at >= ?', f.from);
+    if (f.to !== undefined) add('r.at < ?', f.to);
+    const member = (sql: string): string => `EXISTS (SELECT 1 FROM json_each(r.members) m WHERE ${sql})`;
+    if (f.account !== undefined) add(member("json_extract(m.value, '$.a') = ?"), f.account);
+    if (f.char !== undefined) add(member("json_extract(m.value, '$.c') = ?"), f.char);
+    if (f.q !== undefined) {
+      // The name stored with the run, the character's name now (not a younger one that got its id), or the account.
+      // `!` escapes LIKE's wildcards, so a typed % or _ matches itself.
+      const like = `%${f.q.replace(/[!%_]/g, (c) => '!' + c)}%`;
+      add(member(`json_extract(m.value, '$.n') LIKE ? ESCAPE '!'
+        OR EXISTS (SELECT 1 FROM accounts a WHERE a.id = json_extract(m.value, '$.a') AND a.username LIKE ? ESCAPE '!')
+        OR EXISTS (SELECT 1 FROM characters c WHERE c.id = json_extract(m.value, '$.c')
+          AND c.account_id = json_extract(m.value, '$.a') AND c.created_at <= r.at AND c.name LIKE ? ESCAPE '!')`), like, like, like);
+    }
+    const from = `FROM lb_boss r${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
+    const total = Number((this.db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args) as { n: number }).n);
+    const rows = this.db.prepare(`SELECT r.* ${from} ORDER BY r.at DESC, r.id DESC LIMIT ?`).all(...args, limit) as unknown as LbBossRow[];
+    return { rows, total };
+  }
+
+  /** Moves a record to the trash. */
+  lbBossTrash(id: number, at: number, by: string): void {
+    this.db.prepare(`INSERT INTO lb_trash (boss, mode, week, team, ms, members, at, deleted_at, deleted_by)
+      SELECT boss, mode, week, team, ms, members, at, ?, ? FROM lb_boss WHERE id = ?`).run(at, by, id);
     this.db.prepare('DELETE FROM lb_boss WHERE id = ?').run(id);
   }
 
-  /** Finished weeks (before `current`) with records whose rewards are still to be dealt with, oldest first. */
+  /** A team's record of one week on one board. */
+  lbBossSlot(r: Pick<LbBossRow, 'boss' | 'mode' | 'week' | 'team'>): LbBossRow | undefined {
+    return this.db.prepare('SELECT * FROM lb_boss WHERE boss = ? AND mode = ? AND week = ? AND team = ?')
+      .get(r.boss, r.mode, r.week, r.team) as unknown as LbBossRow | undefined;
+  }
+
+  /** The trash, last deleted first. */
+  lbTrashRows(limit: number): LbTrashRow[] {
+    return this.db.prepare(`SELECT id, boss, mode, week, team, ms, members, at, deleted_at AS deletedAt, deleted_by AS deletedBy
+      FROM lb_trash ORDER BY deleted_at DESC, id DESC LIMIT ?`).all(limit) as unknown as LbTrashRow[];
+  }
+
+  lbTrashCount(): number {
+    return Number((this.db.prepare('SELECT COUNT(*) AS n FROM lb_trash').get() as { n: number }).n);
+  }
+
+  lbTrashGet(id: number): LbTrashRow | undefined {
+    return this.db.prepare(`SELECT id, boss, mode, week, team, ms, members, at, deleted_at AS deletedAt, deleted_by AS deletedBy
+      FROM lb_trash WHERE id = ?`).get(id) as unknown as LbTrashRow | undefined;
+  }
+
+  lbTrashDelete(id: number): void {
+    this.db.prepare('DELETE FROM lb_trash WHERE id = ?').run(id);
+  }
+
+  /** Drops what was deleted at or before `upTo`, for good. */
+  lbTrashPurge(upTo: number): void {
+    this.db.prepare('DELETE FROM lb_trash WHERE deleted_at <= ?').run(upTo);
+  }
+
+  lbIsTest(accountId: number): boolean {
+    return !!this.db.prepare('SELECT 1 FROM lb_test WHERE account_id = ?').get(accountId);
+  }
+
+  /** Marks or unmarks a test account; false when it already was that way. */
+  lbSetTest(accountId: number, on: boolean, at: number, by: string): boolean {
+    const r = on
+      ? this.db.prepare('INSERT OR IGNORE INTO lb_test (account_id, at, by_name) VALUES (?, ?, ?)').run(accountId, at, by)
+      : this.db.prepare('DELETE FROM lb_test WHERE account_id = ?').run(accountId);
+    return Number(r.changes) > 0;
+  }
+
+  lbTestAccounts(): LbTestRow[] {
+    return this.db.prepare(`SELECT t.account_id AS accountId, a.username, t.at, t.by_name AS "by"
+      FROM lb_test t JOIN accounts a ON a.id = t.account_id ORDER BY t.at DESC, t.account_id`).all() as unknown as LbTestRow[];
+  }
+
+  /** Registered accounts whose name, or a character's name, contains `q`. */
+  lbAccountSearch(q: string, limit: number): { accountId: number; username: string; characters: string[] }[] {
+    const like = `%${q.replace(/[!%_]/g, (c) => '!' + c)}%`;
+    const rows = this.db.prepare(`SELECT a.id, a.username,
+        (SELECT json_group_array(c.name) FROM characters c WHERE c.account_id = a.id) AS names
+      FROM accounts a WHERE a.is_guest = 0 AND (a.username LIKE ? ESCAPE '!'
+        OR EXISTS (SELECT 1 FROM characters c WHERE c.account_id = a.id AND c.name LIKE ? ESCAPE '!'))
+      ORDER BY a.username LIMIT ?`).all(like, like, limit) as { id: number; username: string; names: string }[];
+    return rows.map((r) => ({ accountId: r.id, username: r.username, characters: JSON.parse(r.names) as string[] }));
+  }
+
+  /**
+   * Finished weeks (before `current`) with records whose rewards are still to be dealt with, oldest first. A week
+   * whose records are all in the trash counts too, so putting one back later never pays that week.
+   */
   lbPendingWeeks(current: string): string[] {
-    return (this.db.prepare('SELECT DISTINCT week FROM lb_boss WHERE week < ? AND week NOT IN (SELECT week FROM lb_paid) ORDER BY week')
-      .all(current) as { week: string }[]).map((r) => r.week);
+    return (this.db.prepare(`SELECT week FROM (SELECT week FROM lb_boss UNION SELECT week FROM lb_trash)
+      WHERE week < ? AND week NOT IN (SELECT week FROM lb_paid) ORDER BY week`).all(current) as { week: string }[]).map((r) => r.week);
   }
 
   /** Marks a week dealt with; false when it already was (so it can't be paid twice). */

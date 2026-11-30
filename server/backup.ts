@@ -10,9 +10,9 @@ import { basename, dirname, extname, join } from 'node:path';
 import type { Db } from './db';
 import type { BackupRow } from '../src/shared/admin';
 
-export type BackupKind = 'daily' | 'manual' | 'before-delete' | 'before-item-mult';
+export type BackupKind = 'daily' | 'manual' | 'before-delete' | 'before-item-mult' | 'before-stat-table';
 /** How many of each kind are kept; older ones are deleted when a new one is made. */
-export const BACKUP_KEEP: Record<BackupKind, number> = { daily: 28, manual: 10, 'before-delete': 20, 'before-item-mult': 10 };
+export const BACKUP_KEEP: Record<BackupKind, number> = { daily: 28, manual: 10, 'before-delete': 20, 'before-item-mult': 10, 'before-stat-table': 10 };
 /** How often the automatic backup (kind 'daily', the name kept for older files) is made: every 6 hours (owner, 2026-11-13). */
 const AUTO_MS = 6 * 60 * 60 * 1000;
 const CHECK_MS = 10 * 60 * 1000;

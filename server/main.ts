@@ -3,6 +3,7 @@
 // need a browser and this computer's address.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { applyBalance, currentBalance } from '../src/shared/balance';
+import { syncStatT1 } from './itemRewrite';
 import { clientIp } from './clientIp';
 import { readFile, stat } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
@@ -72,6 +73,8 @@ applyMaps(db);
 // Where treasure chests may come up, searched before anyone is in (src/shared/chestSpots.ts).
 warmChestGround(Object.values(ZONES));
 const backups = new Backups(db, DB_FILE);
+// Saved items follow the T1 table in use (owner 2026-11-30): a changed table or switch is brought to every saved item now (backup first).
+syncStatT1(db, backups);
 const limiter = new AttemptLimiter();
 /** Brake on making guests: each new guest counts as one "attempt" for its address. */
 const guestLimiter = new AttemptLimiter(GUEST_PER_IP_HOUR, 60 * 60 * 1000);

@@ -2,7 +2,8 @@
 // (enhance and rerolled lines included) plus item-set bonuses together. The class numbers, the passive, skill buffs and
 // the mount come on top. The item values themselves never change, so old saves are capped the moment they load.
 import { ok, finish } from './check';
-import { applyBalance, balanceChanges, checkBalance, codeBalance, currentBalanceTuning } from '../src/shared/balance';
+import { applyBalance as applyBalanceRaw, balanceChanges, checkBalance, codeBalance, currentBalanceTuning } from '../src/shared/balance';
+import type { BalanceTuning } from '../src/shared/balance';
 import { ZONE_1 } from '../src/shared/data/zones';
 import { CODE_MOVE_GROWTH, makeItem, rowRanges, upgradeItem } from '../src/shared/data/items';
 import type { Item } from '../src/shared/types';
@@ -11,6 +12,10 @@ import { BASE_MOVE_SPEED } from '../src/shared/formulas';
 import { MOUNT_SPEED } from '../src/shared/data/cosmetics';
 import { Sim } from '../src/shared/sim/Sim';
 import { itemMoveSpeed, newCharacterData } from '../src/shared/sim/Player';
+
+// These test the old formula's rules, which apply only with the T1 table of item stats switched off (stat-t1.test.ts).
+const applyBalance = (t: BalanceTuning): void => applyBalanceRaw({ statT1: { on: false }, ...t });
+applyBalance({});
 
 ok(codeBalance().moveCap === 50, 'item move speed cap 50% in code');
 ok(JSON.stringify(checkBalance({ moveCap: 30 }, true).tuning) === '{"moveCap":30}', '/admin can set it');

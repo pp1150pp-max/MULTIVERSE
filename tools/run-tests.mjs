@@ -201,6 +201,8 @@ const TESTS = [
   'tests/leaderboard.test.ts',
   'tests/navigator-visible.test.ts',
   'tests/crit-range.test.ts',
+  'tests/stat-t1.test.ts',
+  'tests/stat-t1-server.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

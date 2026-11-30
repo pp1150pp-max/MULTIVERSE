@@ -1,22 +1,29 @@
-// The "อันดับ" tab (owner, docs/systems/leaderboard.md): switches, how many places, refresh time, the weekly reward
-// tables (places, gold, items; solo and party apart), and the boss records with a delete button for cheated ones. The server checks every value again (server/admin-leaderboard.ts).
+// The "อันดับ" tab (docs/systems/leaderboard.md): the settings (switches, how many places, refresh time, the weekly
+// reward tables: places, gold, items; solo and party apart) and, from leaderboardClean.ts, the boss records and test
+// accounts. Each part shows to whoever has its tool. The server checks every value again (server/admin-leaderboard.ts).
 import {
-  lbBosses, lbTime, LB_BOARDS, LB_BOARD_NAME, LB_MINUTES_MAX, LB_MINUTES_MIN, LB_MODES, LB_MODE_NAME, LB_RANK_MAX,
+  LB_BOARDS, LB_BOARD_NAME, LB_MINUTES_MAX, LB_MINUTES_MIN, LB_MODES, LB_MODE_NAME, LB_RANK_MAX,
   LB_TIERS_MAX, LB_TOP_MAX, LB_TOP_MIN, type LbConfig, type LbMode, type LbTier,
 } from '../shared/leaderboard';
 import { describeAttach, type MailAttachItem } from '../shared/mail';
 import { ADMIN_GOLD_MAX, ADMIN_ITEMS_MAX } from '../shared/admin';
 import { ItemPicker } from './itemPicker';
-import { MONSTERS } from '../shared/data/monsters';
-import { bossShortName } from '../shared/bossRoom';
+import { renderLeaderboardClean } from './leaderboardClean';
 
 type Kids = (Node | string | null | undefined | false)[];
 type H = <K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, unknown>, ...kids: Kids) => HTMLElementTagNameMap[K];
 type Api = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
-interface Record_ { id: number; week: string; ms: number; at: number; names: string[]; hidden: boolean }
+/** The tab: the settings for whoever has `leaderboard`, the cleaning cards for `leaderboardClean`. */
+export async function renderLeaderboard(view: HTMLElement, h: H, api: Api, can: { settings: boolean; clean: boolean }): Promise<void> {
+  const top = h('div');
+  const rest = h('div');
+  view.append(top, rest);
+  if (can.clean) renderLeaderboardClean(rest, h, api);
+  if (can.settings) await renderSettings(top, h, api);
+}
 
-export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Promise<void> {
+async function renderSettings(view: HTMLElement, h: H, api: Api): Promise<void> {
   const box = h('div', {}, h('div', { class: 'muted' }, 'กำลังโหลด…'));
   view.append(box);
   let config: LbConfig;
@@ -46,6 +53,7 @@ export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Prom
     const top = number(config.top, LB_TOP_MIN, LB_TOP_MAX);
     const minutes = number(config.minutes, LB_MINUTES_MIN, LB_MINUTES_MAX);
     const [hide, hideRow] = check('ซ่อนบัญชีแอดมินทุกตำแหน่ง (ไม่ขึ้นอันดับและไม่ได้รางวัล)', config.hideAdmins);
+    const [skip, skipRow] = check('ไม่บันทึกสถิติบอสของแอดมินและบัญชีทดสอบ (ปาร์ตี้ที่มีคนกลุ่มนี้อยู่ จะไม่บันทึกทั้งรอบ)', config.skipStaffRuns);
     const [weekly, weeklyRow] = check('แจกรางวัลบอสรายสัปดาห์ทางจดหมาย', config.weekly);
     // The tables being edited; nothing is sent until "บันทึก".
     const rewards = structuredClone(config.rewards);
@@ -60,7 +68,7 @@ export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Prom
     };
     const saveAll = (): void => void save({
       on: on.checked, boards: Object.fromEntries(boards.map(([id, input]) => [id, input.checked])),
-      top: Number(top.value), minutes: Number(minutes.value), hideAdmins: hide.checked, weekly: weekly.checked,
+      top: Number(top.value), minutes: Number(minutes.value), hideAdmins: hide.checked, skipStaffRuns: skip.checked, weekly: weekly.checked,
       rewards,
     });
 
@@ -134,7 +142,8 @@ export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Prom
           h('label', {}, `จำนวนอันดับที่แสดง (${LB_TOP_MIN}–${LB_TOP_MAX}) `, top),
           h('label', {}, 'คำนวณอันดับใหม่ทุกกี่นาที (เฉพาะเมื่อมีคนเปิดดู สถิติบอสใหม่ขึ้นทันที) ', minutes),
           hideRow,
-          h('div', { class: 'muted' }, 'Guest และบัญชีที่ถูกแบนไม่ขึ้นอันดับเสมอ'))),
+          skipRow,
+          h('div', { class: 'muted' }, 'Guest บัญชีที่ถูกแบน และบัญชีทดสอบไม่ขึ้นอันดับเสมอ'))),
       h('div', { class: 'card' },
         h('h2', {}, 'รางวัลบอสรายสัปดาห์'),
         h('div', { class: 'muted' }, `ตัดรอบจันทร์ 00:00 เวลาไทย · ตารางเดี่ยวใช้กับกระดานเดี่ยวของบอสทุกตัว ตารางปาร์ตี้ใช้กับกระดานปาร์ตี้ (สมาชิกได้ครบทุกคน) · แต่ละช่วงใส่ทองและไอเทมได้ (รวมไม่เกิน ${ADMIN_ITEMS_MAX} ชิ้น) แจกได้ถึงอันดับ ${LB_RANK_MAX} · ค่าในโค้ด: 50,000 / 30,000 / 15,000 และอันดับ 4–10 ได้ 5,000 · สัปดาห์ที่จบตอนปิดสวิตช์ไม่แจกย้อนหลัง`),
@@ -146,49 +155,5 @@ export async function renderLeaderboard(view: HTMLElement, h: H, api: Api): Prom
         msg));
   };
   draw();
-
-  // ------------------------------------------------------------ boss records
-
-  const boss = h('select', {}, ...lbBosses().map((id) => h('option', { value: id }, bossShortName(MONSTERS[id].nameTh))));
-  const mode = h('select', {}, ...LB_MODES.map((m) => h('option', { value: m }, LB_MODE_NAME[m])));
-  const recMsg = h('div', { class: 'msg' });
-  const records = h('div');
-  const load = async (): Promise<void> => {
-    try {
-      const { rows } = await api<{ rows: Record_[] }>('GET', `/admin/leaderboard/records?boss=${boss.value}&mode=${mode.value}`);
-      if (!rows.length) return records.replaceChildren(h('div', { class: 'muted' }, 'ยังไม่มีสถิติ'));
-      records.replaceChildren(h('table', {},
-        h('tr', {}, h('th', {}, 'เวลา'), h('th', {}, 'ผู้เล่น'), h('th', {}, 'สัปดาห์'), h('th', {}, 'ทำเมื่อ'), h('th', {}, '')),
-        ...rows.map((r) => h('tr', {},
-          h('td', {}, lbTime(r.ms)),
-          h('td', {}, r.names.join(', '), r.hidden ? h('span', { class: 'muted' }, ' (ผู้เล่นไม่เห็น)') : null),
-          h('td', {}, r.week),
-          h('td', { class: 'muted' }, new Date(r.at).toLocaleString('th-TH')),
-          h('td', {}, h('button', { class: 'danger', onclick: () => void remove(r) }, 'ลบ'))))));
-    } catch (e) {
-      recMsg.className = 'msg bad';
-      recMsg.textContent = (e as Error).message;
-    }
-  };
-  const remove = async (r: Record_): Promise<void> => {
-    if (!confirm(`ลบสถิติ ${lbTime(r.ms)} ของ ${r.names.join(', ')}? ลบแล้วกู้ไม่ได้`)) return;
-    try {
-      await api('POST', `/admin/leaderboard/records/${r.id}/delete`);
-      recMsg.className = 'msg ok';
-      recMsg.textContent = 'ลบสถิติแล้ว';
-    } catch (e) {
-      recMsg.className = 'msg bad';
-      recMsg.textContent = (e as Error).message;
-    }
-    await load();
-  };
-  boss.onchange = mode.onchange = () => {
-    recMsg.textContent = '';
-    void load();
-  };
-  box.replaceChildren(settings, h('div', { class: 'card' },
-    h('h2', {}, 'สถิติเวลาฆ่าบอส'),
-    h('div', { class: 'muted' }, 'สถิติที่ดีที่สุดของแต่ละทีมต่อสัปดาห์ (200 แถวแรก) ลบแถวที่โกงได้ การลบไม่ดึงรางวัลที่ส่งไปแล้วกลับ (ดึงได้ในแท็บ "จดหมาย")'),
-    h('div', { style: 'display:flex;gap:8px;margin:8px 0' }, boss, mode), records, recMsg));
-  await load();
+  box.replaceChildren(settings);
 }

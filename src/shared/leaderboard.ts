@@ -31,6 +31,12 @@ export const LB_TOP_MIN = 10;
 export const LB_TOP_MAX = 100;
 export const LB_MINUTES_MIN = 1;
 export const LB_MINUTES_MAX = 1440;
+/** How long a boss record removed on the admin page can be put back. */
+export const LB_TRASH_DAYS = 7;
+/** Most boss records the admin page lists at once (deleting by filter covers all of them). */
+export const LB_ADMIN_ROWS = 500;
+/** Longest name the admin page searches for. */
+export const LB_QUERY_MAX = 40;
 /** The server setting holding the owner's changes (only what differs from LB_DEFAULT). */
 export const LB_SETTING = 'leaderboard';
 /** Who the weekly reward mail says it is from. */
@@ -54,6 +60,8 @@ export interface LbConfig {
   minutes: number;
   /** Accounts with an admin role are neither listed nor rewarded. */
   hideAdmins: boolean;
+  /** A boss run with an admin or a test account in the room is not stored at all. */
+  skipStaffRuns: boolean;
   weekly: boolean;
   rewards: LbRewards;
 }
@@ -67,6 +75,7 @@ export const LB_DEFAULT: LbConfig = {
   top: 10,
   minutes: 30,
   hideAdmins: true,
+  skipStaffRuns: true,
   weekly: true,
   rewards: { solo: codeTiers(), party: codeTiers() },
 };
@@ -101,7 +110,7 @@ export function cleanLbOverrides(raw: unknown): LbOverrides | string {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'ค่าอันดับไม่ถูกต้อง';
   const r = raw as Record<string, unknown>;
   const out: LbOverrides = {};
-  for (const k of ['on', 'hideAdmins', 'weekly'] as const) {
+  for (const k of ['on', 'hideAdmins', 'skipStaffRuns', 'weekly'] as const) {
     if (r[k] === undefined) continue;
     if (typeof r[k] !== 'boolean') return 'ค่าสวิตช์ไม่ถูกต้อง';
     if (r[k] !== LB_DEFAULT[k]) out[k] = r[k] as boolean;
@@ -206,3 +215,48 @@ export interface LbView {
 
 /** What every browser is told, so it can show or hide the button and the tabs. */
 export interface LbPublic { on: boolean; boards: Record<LbBoard, boolean> }
+
+/**
+ * Which boss records the admin page lists or deletes: every part narrows it, none = all of them. `q` = part of a
+ * member's character name or account name; `account` / `char` = exactly that one; `from` / `to` = the Thai days
+ * (YYYY-MM-DD, both included) the run was made.
+ */
+export interface LbRecordFilter { boss?: string; mode?: LbMode; q?: string; account?: number; char?: number; from?: string; to?: string }
+
+/** The start of a Thai day as epoch ms, or null when it isn't a real date. */
+export function lbDayStart(day: string): number | null {
+  const utc = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  return Number.isFinite(utc) && new Date(utc).toISOString().startsWith(day) ? utc - DAILY_TZ_OFFSET_MS : null;
+}
+
+/**
+ * A filter from the admin page, or a Thai error. Anything unknown or unreadable is refused, never dropped: a delete
+ * with a part left out would take more than was asked. Empty strings mean "not set".
+ */
+export function cleanLbFilter(raw: unknown): LbRecordFilter | string {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'ตัวกรองไม่ถูกต้อง';
+  const out: LbRecordFilter = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === undefined || v === '') continue;
+    if (k === 'boss') {
+      if (typeof v !== 'string' || !lbBosses().includes(v)) return 'ไม่รู้จักบอสนี้';
+      out.boss = v;
+    } else if (k === 'mode') {
+      const mode = LB_MODES.find((m) => m === v);
+      if (!mode) return 'เลือกเดี่ยวหรือปาร์ตี้';
+      out.mode = mode;
+    } else if (k === 'q') {
+      if (typeof v !== 'string' || v.trim().length > LB_QUERY_MAX) return `คำค้นยาวได้ไม่เกิน ${LB_QUERY_MAX} ตัวอักษร`;
+      if (v.trim()) out.q = v.trim();
+    } else if (k === 'account' || k === 'char') {
+      const n = typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : v;
+      if (!intIn(n, 1, Number.MAX_SAFE_INTEGER)) return 'รหัสบัญชีหรือตัวละครไม่ถูกต้อง';
+      out[k] = n;
+    } else if (k === 'from' || k === 'to') {
+      if (typeof v !== 'string' || lbDayStart(v) === null) return 'วันที่ไม่ถูกต้อง';
+      out[k] = v;
+    } else return 'ตัวกรองไม่ถูกต้อง';
+  }
+  if (out.from && out.to && out.from > out.to) return 'วันเริ่มต้องไม่หลังวันสิ้นสุด';
+  return out;
+}
