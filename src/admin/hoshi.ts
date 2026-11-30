@@ -7,12 +7,13 @@
 import { mergeBalance, type BalanceTuning } from '../shared/balance';
 import {
   checkHoshiTuning, codeHoshi, HOSHI_ANNOUNCE, HOSHI_EVENTS, HOSHI_NUMS, HOSHI_PAGE_LEN, HOSHI_PAGES, HOSHI_PARTS, HOSHI_SAMPLE_VARS,
-  HOSHI_LEAVE, HOSHI_LEAVE_BUTTONS, HOSHI_TIPS, HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TRY_KEY, HOSHI_TOUR, hoshiFigurePic, hoshiFill, hoshiPages, hoshiPeekPic, hoshiPicsFor, isTourRow,
+  HOSHI_LEAVE, HOSHI_LEAVE_BUTTONS, HOSHI_TIPS, HOSHI_SLOT_FIG, HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TRY_KEY, HOSHI_TOUR, hoshiFigurePic, hoshiFill, hoshiPages, hoshiPeekPic, hoshiPicsFor, isTourRow,
   type HoshiConfig, type HoshiNum, type HoshiRowDef, type HoshiTry,
 } from '../shared/hoshi';
 import { imgUrl } from '../client/img';
 import { me } from './core';
-import { hoshiScreen, type HoshiScreenLine } from './hoshiScreen';
+import { HOSHI_FRAME_PARTS, HUD_DEVICES, hudPart, type HudLayoutConfig, type HudPos } from '../shared/hudLayout';
+import { hoshiScreen, type HoshiDrag, type HoshiScreenLine } from './hoshiScreen';
 
 type Kids = (Node | string | null | undefined | false)[];
 type H = <K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, unknown>, ...kids: Kids) => HTMLElementTagNameMap[K];
@@ -32,7 +33,20 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
   }
   const code = codeHoshi();
   const published = mergeBalance(saved);
-  const layout = published.hudLayout;
+  // Her frames' places ("จัดหน้าจอเกม"): dragged on the example screen here, saved with บันทึก (her frames only, live at once).
+  const layout: HudLayoutConfig = structuredClone(published.hudLayout);
+  const frames = (c: HudLayoutConfig): string => JSON.stringify(HUD_DEVICES.map((d) => HOSHI_FRAME_PARTS.map((id) => c[d]?.[id] ?? null)));
+  const framesBase = frames(published.hudLayout);
+  const canLayout = !!me?.features.includes('hudLayoutEdit');
+  const slotOf = (id: string): 'event' | 'announce' | 'topic' => (id === HOSHI_ANNOUNCE.id ? 'announce' : isTourRow(id) || id.startsWith('topic.') ? 'topic' : 'event');
+  const tidyPos = (q: HudPos): HudPos | undefined => {
+    const o: HudPos = {};
+    if (q.x) o.x = Math.round(q.x * 10) / 10;
+    if (q.y) o.y = Math.round(q.y * 10) / 10;
+    if (q.s && Math.abs(q.s - 1) > 0.001) o.s = Math.round(q.s * 100) / 100;
+    if (q.hide) o.hide = true;
+    return Object.keys(o).length ? o : undefined;
+  };
   const draft: HoshiConfig = structuredClone(published.hoshi);
   const msg = h('div', { class: 'msg' });
   const from = me ? `${me.roleName} ${me.username}` : 'แอดมิน';
@@ -43,6 +57,10 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
   let page = 0;
   const lineName = h('b', {});
   const lineNote = h('div', { class: 'muted' });
+  const placeLbl = h('span', { class: 'muted' });
+  const figHide = h('input', { type: 'checkbox' });
+  const figHideLbl = h('label', { title: 'กรอบนี้บนจอนี้ไม่มีโฮชิโผล่' }, figHide, ' ไม่มีโฮชิบนกรอบนี้');
+  const placeReset = h('button', { title: 'ตำแหน่ง/ขนาดของกรอบนี้บนจอนี้ กลับเป็นค่าในโค้ด' }, '↺ ตำแหน่งกรอบนี้');
   const pageLbl = h('span', { class: 'muted' });
   const prevBtn = h('button', { title: 'หน้าก่อน' }, '‹');
   const nextBtn = h('button', { title: 'หน้าถัดไป' }, '›');
@@ -65,6 +83,7 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
     return {
       kind, pages, page: Math.min(page, Math.max(0, pages.length - 1)), head: ann ? `ประกาศจาก ${from}` : undefined, tips,
       buttons: id === HOSHI_LEAVE.id ? HOSHI_LEAVE_BUTTONS : undefined,
+      tipRow: HOSHI_TIPS.filter((t) => draft.rows[t.id]?.on).map((t) => t.id),
       pic: tour ? hoshiFigurePic(r, tour.pose) : hoshiPeekPic(tip && id !== 'ev.die' ? die : r),
       nums: { width: draft.nums.width, annWidth: draft.nums.annWidth, fontPx: draft.nums.fontPx, size: draft.nums.size / 100 },
       win: topic?.win, target: tour?.target, pose: tour?.pose, layout,
@@ -76,6 +95,26 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
     const d = defOf(cur);
     const r = draft.rows[cur];
     screen.show(l);
+    const partId = HOSHI_SLOT_PART[slotOf(cur)];
+    const figId = HOSHI_SLOT_FIG[slotOf(cur)];
+    const drag = (id: string, rectId: string, label: string): HoshiDrag => ({
+      rectId, label,
+      pos: () => layout[screen.device()]?.[id] ?? {},
+      origin: hudPart(id)?.origin ?? 'top left',
+      set: (q) => {
+        const dev = layout[screen.device()];
+        const t = tidyPos({ ...q, hide: dev[id]?.hide });
+        if (t) dev[id] = t;
+        else delete dev[id];
+        refresh();
+      },
+    });
+    figHide.checked = !!layout[screen.device()]?.[figId]?.hide;
+    figHideLbl.style.display = isTourRow(cur) ? 'none' : '';
+    // The tour's frame has no Hoshi peeking (she floats beside it).
+    screen.editable(canLayout ? [drag(partId, 'hoshi-line', 'กรอบ'), ...(isTourRow(cur) ? [] : [drag(figId, 'hoshi-line-fig', 'โฮชิ')])] : []);
+    const show = (id: string): string => { const q = layout[screen.device()]?.[id]; return q ? `${q.hide ? 'ซ่อน ' : ''}เลื่อน ${q.x ?? 0}%,${q.y ?? 0}% ขนาด ${Math.round((q.s ?? 1) * 100)}%` : 'ค่าในโค้ด'; };
+    placeLbl.textContent = `บน${screen.device() === 'touch' ? 'จอสัมผัส' : 'จอคอม'} · ${hudPart(partId)?.label ?? ''}: ${show(partId)}${isTourRow(cur) ? '' : ` · ตัวโฮชิ: ${show(figId)}`}${frames(layout) !== framesBase ? ' · ยังไม่บันทึก' : ''}`;
     const n = l?.pages.length ?? 0;
     page = l?.page ?? 0;
     lineName.textContent = d ? `${isTourRow(cur) ? 'สอนตอนเริ่ม' : cur.startsWith('topic.') ? 'อธิบาย' : cur === HOSHI_ANNOUNCE.id || cur === HOSHI_LEAVE.id ? '' : cur.startsWith('tip.') ? 'คำแนะนำตอนตาย' : 'เหตุการณ์'} ${d.label}`.trim() : '';
@@ -93,7 +132,8 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
     const topic = HOSHI_TOPICS.find((t) => t.id === cur);
     if (topic && !TOPIC_WINS.has(topic.win)) why.push('หน้าต่างนี้ต้องมีเกมรันจึงไม่แสดงในตัวอย่าง (ในเกมกรอบอยู่ข้างหน้าต่าง)');
     lineNote.textContent = [
-      'ตำแหน่งและขนาดกรอบตามที่เผยแพร่ใน "จัดหน้าจอเกม" · {ตัวแปร} แสดงค่าตัวอย่าง',
+      canLayout ? 'ลากกรอบบนจอเพื่อย้าย · ลากจุดทองที่มุมเพื่อย่อ/ขยาย (จอคอมกับจอสัมผัสแยกกัน) · กดบันทึกแล้วผู้เล่นเห็นทันที · {ตัวแปร} แสดงค่าตัวอย่าง'
+        : 'ตำแหน่งและขนาดกรอบตามที่เผยแพร่ใน "จัดหน้าจอเกม" (บัญชีนี้ไม่มีสิทธิ์ "แก้จัดหน้าจอเกม" จึงลากไม่ได้) · {ตัวแปร} แสดงค่าตัวอย่าง',
       why.length ? `⚠ ผู้เล่นยังไม่เห็น: ${why.join(' · ')}` : '',
     ].filter(Boolean).join('\n');
   };
@@ -104,6 +144,15 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
     refresh();
   };
   screen.onDevice = refresh;
+  figHide.onchange = () => {
+    const dev = layout[screen.device()];
+    const id = HOSHI_SLOT_FIG[slotOf(cur)];
+    const t = tidyPos({ ...(dev[id] ?? {}), hide: figHide.checked ? true : undefined });
+    if (t) dev[id] = t;
+    else delete dev[id];
+    refresh();
+  };
+  placeReset.onclick = () => { delete layout[screen.device()][HOSHI_SLOT_PART[slotOf(cur)]]; delete layout[screen.device()][HOSHI_SLOT_FIG[slotOf(cur)]]; refresh(); };
   prevBtn.onclick = () => { page = Math.max(0, page - 1); refresh(); };
   nextBtn.onclick = () => { page++; refresh(); };
   const tryLine = (id: string): void => {
@@ -114,7 +163,8 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
   tryBtn.onclick = () => tryLine(cur);
   const pvCardBox = h('div', { class: 'card', style: 'position:sticky;top:0;z-index:5;max-width:820px' },
     h('div', { class: 'row', style: 'align-items:center;gap:6px;margin-bottom:4px' }, h('span', {}, 'ตัวอย่างจอผู้เล่น: '), lineName, h('span', { style: 'flex:1' }), prevBtn, pageLbl, nextBtn, tryBtn),
-    screen.el, h('div', { style: 'white-space:pre-line;margin-top:4px' }, lineNote),
+    screen.el, h('div', { class: 'row', style: 'align-items:center;gap:6px;margin-top:4px' }, placeLbl, canLayout ? figHideLbl : null, canLayout ? placeReset : null),
+    h('div', { style: 'white-space:pre-line;margin-top:4px' }, lineNote),
     h('div', { class: 'muted' }, '🎮 ลองในเกม: เปิดเกมแท็บใหม่ เลือกตัวละครเข้าเกม แล้วโฮชิพูดบรรทัดนั้นทันที (ใช้ค่าที่ยังไม่บันทึก เห็นเฉพาะคุณ)'));
 
   // ---------------------------------------------------------------- switches and numbers
@@ -209,10 +259,15 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
       tuning = { ...tuning, ...(c.tuning ? { hoshi: c.tuning } : {}) };
       if (!c.tuning) delete tuning.hoshi;
     }
-    if (!confirm(reset ? 'คืนค่าโฮชิทั้งหมดเป็นค่าในโค้ด (ทั้งเซิร์ฟ)?' : 'บันทึกการตั้งค่าโฮชิทั้งเซิร์ฟ? มีผลกับผู้เล่นทันที')) return;
+    const moved = !reset && canLayout && frames(layout) !== framesBase;
+    if (!confirm(reset ? 'คืนค่าโฮชิทั้งหมดเป็นค่าในโค้ด (ทั้งเซิร์ฟ)? (ตำแหน่งกรอบไม่เปลี่ยน ใช้ ↺ ตำแหน่งกรอบนี้)' : `บันทึกการตั้งค่าโฮชิทั้งเซิร์ฟ${moved ? ' และตำแหน่ง/ขนาดกรอบ' : ''}? มีผลกับผู้เล่นทันที`)) return;
     msg.className = 'msg';
     msg.textContent = 'กำลังบันทึก…';
     try {
+      if (moved) {
+        const hoshi = Object.fromEntries(HUD_DEVICES.map((d) => [d, Object.fromEntries(HOSHI_FRAME_PARTS.filter((id) => layout[d]?.[id]).map((id) => [id, layout[d][id]]))]));
+        await api('POST', '/admin/hud-layout', { hoshi });
+      }
       saved = (await api<{ tuning: BalanceTuning }>('POST', '/admin/balance', { tuning, part: 'rest' })).tuning;
       onSaved(saved);
       await renderHoshi(view, h, api, onSaved);

@@ -10,7 +10,7 @@ import { codeMenuLayout, type MenuLayoutConfig } from '../shared/menuLayout';
 import { codeHudLayout, hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
 import { hoshiFit, hoshiHome, type HoshiSlot, type HoshiTourDef } from '../shared/hoshi';
 import { imgUrl } from './img';
-import { hoshiApply, hoshiFramePlace, hoshiPos, hoshiRoom, hoshiSampleFrame, hoshiText, hoshiTourPlace } from './hoshi';
+import { hoshiApply, hoshiFigApply, hoshiFigPos, hoshiFramePlace, hoshiPos, hoshiRoom, hoshiSampleFrame, hoshiText, hoshiTipRow, hoshiTourPlace } from './hoshi';
 import { BUFF_LABEL } from '../shared/data/stones';
 import { BUFF_SCROLLS } from '../shared/types';
 import { potionIcon, skillIcon, stoneIcon } from './icons';
@@ -39,6 +39,8 @@ export interface HoshiMockLine {
   layout: HudLayoutConfig;
   /** Per page: a death tip's id (its icon goes before the text). */
   tips?: (string | null)[];
+  /** The tips whose icons line up under a tip (the ones switched on). */
+  tipRow?: string[];
   /** The buttons on the last page instead of ปิด (the leave question). */
   buttons?: readonly string[];
 }
@@ -190,7 +192,8 @@ export function runHudMock(): void {
     for (const [slot, t] of samples) {
       const pos = hoshiPos(hoshiCfg, slot, touch);
       const w = t.offsetWidth, h = t.querySelector<HTMLElement>('.hs-card')!.offsetHeight;
-      const moved = slot !== 'topic' && !!(pos?.x || pos?.y);
+      const moved = !!(pos?.x || pos?.y);
+      hoshiFigApply(t, hoshiFigPos(hoshiCfg, slot, touch), pos?.s ?? 1);
       hoshiApply(t, hoshiFit(slot, hoshiHome(slot, w, h, vw, vh), w, h, vw, vh, pos, hoshiRoom(t), moved ? 0 : 100));
       t.style.opacity = pos?.hide ? '0.3' : '';
     }
@@ -218,7 +221,7 @@ export function runHudMock(): void {
       return;
     }
     const win = line.win ? document.getElementById(line.win) : null;
-    hoshiFramePlace(live, line.kind, win && !win.classList.contains('hidden') ? win : null, pos);
+    hoshiFramePlace(live, line.kind, win && !win.classList.contains('hidden') ? win : null, pos, hoshiFigPos(line.layout, line.kind, touch));
   };
   const showLine = (l: HoshiMockLine | null): void => {
     line = l;
@@ -234,7 +237,9 @@ export function runHudMock(): void {
     const tour = l.kind === 'tour';
     live = hoshiSampleFrame('hoshi-line', text, tour ? 'peek_happy' : l.pic, l.kind === 'announce' ? l.nums.annWidth : l.nums.width, l.nums.fontPx, l.nums.size);
     if (tour) live.querySelector<HTMLElement>('.hs-clip-top')!.style.display = 'none';
-    hoshiText(live.querySelector<HTMLElement>('.hs-txt')!, text, l.tips?.[l.page]);
+    const tip = l.tips?.[l.page];
+    hoshiText(live.querySelector<HTMLElement>('.hs-txt')!, text, tip);
+    if (tip && l.tipRow) live.querySelector<HTMLElement>('.hs-txt')!.append(hoshiTipRow(l.tipRow, tip, () => undefined));
     // The buttons the player gets on this page.
     const btns = live.querySelector<HTMLElement>('.hs-btns')!;
     const btn = (label: string, hi = false): HTMLButtonElement => {

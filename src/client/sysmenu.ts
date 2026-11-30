@@ -22,6 +22,7 @@ import { newsButtonOn } from './news';
 import { contactAnchor, contactButtonOn, contactLinks, contactUrlOf } from './contact';
 import { leaderboardOn } from './leaderboard';
 import { albumOn } from '../shared/cardAlbum';
+import { hoshiUserOff, setHoshiUserOff } from './hoshi';
 import { hasChannels } from '../shared/channels';
 import { buttonAct, buttonIcon, buttonLabel, codeMenuLayout, freeBtnDomId, menuEntry, type MenuIcon, type MenuLayoutConfig } from '../shared/menuLayout';
 
@@ -391,6 +392,8 @@ export class SystemMenu {
       setRow('HP / MP', setSelect([['orbs', 'ลูกแก้ว'], ['bars', 'แถบ']], g.hud.hpStyle, (v) => { g.hud.setHudStyle(v); redraw(); })),
       setRow('รับคำชวนปาร์ตี้', setSwitch(!g.party.block, (on) => { g.party.setBlock(!on); redraw(); })),
     );
+    // Hoshi the mascot, the player's own switch (owner 2026-12-01), while /admin has her on.
+    if (currentBalance().hoshi.on) rows.append(setRow('โฮชิ (มาสคอตสอนเล่น)', setSwitch(!hoshiUserOff(), (on) => { setHoshiUserOff(!on); redraw(); }), 'ปิด = ไม่มีโฮชิสอน อธิบาย หรือพูดตอบสนอง (ประกาศขึ้นเป็นป้ายกลางจอแทน)'));
     if (!g.backend.guest) rows.append(setRow('รับคำขอเทรด', setSwitch(!g.trade.block, (on) => { g.trade.setBlock(!on); redraw(); })));
     // Item tooltip choices (owner 2026-11-30, docs/systems/items-and-forge.md), while /admin has the new tooltip on.
     if (itemTipOn()) {

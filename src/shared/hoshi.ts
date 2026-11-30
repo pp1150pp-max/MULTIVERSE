@@ -58,7 +58,7 @@ export const HOSHI_EVENTS: HoshiRowDef[] = [
   { id: 'ev.forgeDown', label: 'ตีบวกระดับลด', emo: 'cry', text: 'ฮือออ… ระดับลดเหลือ +{n} แล้ว', cd: 0 },
   { id: 'ev.rare', label: 'ได้ของระดับตำนาน', emo: 'starry', text: 'ว้าว! {item}! ของดีมาก เก็บดี ๆ นะ', cd: 10 },
   { id: 'ev.hpLow', label: 'HP ต่ำ', emo: 'worried', text: 'เลือดเหลือน้อยแล้ว! กินยาเร็ว!', cd: 60 },
-  { id: 'ev.bagFull', label: 'กระเป๋าเต็ม', emo: 'pout', text: 'ชิ! กระเป๋าเต็มแล้ว ของตกพื้นหมดเลย', cd: 300 },
+  { id: 'ev.bagFull', label: 'กระเป๋าเต็ม', emo: 'pout', text: 'ชิ! กระเป๋าเต็มแล้ว ไปขายหรือฝากคลังกันเถอะ', cd: 300 },
   { id: 'ev.autoOff', label: 'Auto หยุดเอง', emo: 'think', text: 'Auto หยุดแล้วนะ {why}', cd: 30 },
   { id: 'ev.bossSpawn', label: 'บอสโผล่', emo: 'worried', text: '{boss} มาแล้ว! ระวังท่าของมันนะ', cd: 30 },
   { id: 'ev.newMap', label: 'เข้าแมพใหม่ครั้งแรก', emo: 'starry', text: 'ที่นี่คือ {map}! ระวังตัวด้วยนะนักเดินทาง', cd: 0 },
@@ -73,7 +73,7 @@ export const HOSHI_TOUR: HoshiTourDef[] = [
   { id: 'tour.attack', label: 'โจมตี', emo: 'cheer', pose: 'talk', target: [], text: 'เห็นมอนไหม คลิกที่มันเพื่อโจมตี หรือกดปุ่มโจมตีก็ได้' },
   { id: 'tour.skills', label: 'แถบสกิล', emo: 'think', pose: 'down', target: ['#skillbar'], text: 'สกิลอยู่ตรงนี้ กด Q E R หรือแตะปุ่ม' },
   { id: 'tour.hp', label: 'เลือดและมานา', emo: 'worried', pose: 'down', target: ['#orb-hp'], text: 'ลูกแก้วแดงคือเลือด ลูกแก้วฟ้าคือมานา ใกล้หมดเมื่อไหร่ใช้ยานะ' },
-  { id: 'tour.auto', label: 'ปุ่ม AUTO', emo: 'happy', pose: 'right', target: ['.top-icon[data-entry="auto"]', '#btn-auto'], text: 'กด AUTO แล้วตัวละครจะฟาร์มเอง (ได้ EXP ครึ่งเดียวนะ)' },
+  { id: 'tour.auto', label: 'ปุ่ม AUTO', emo: 'happy', pose: 'right', target: ['.top-icon[data-entry="auto"]', '#btn-auto'], text: 'กด AUTO แล้วตัวละครจะฟาร์มให้เองเลย สบายมาก!' },
   { id: 'tour.menu', label: 'ปุ่มเมนู', emo: 'cheer', pose: 'right', target: ['.top-icon[data-entry="menu"]'], text: 'ระบบอื่น ๆ อยู่ในเมนู สงสัยอะไรกดรูปโฮชิที่หัวหน้าต่างได้เลย ไปผจญภัยกัน!' },
 ];
 
@@ -89,7 +89,7 @@ export const HOSHI_TIPS: HoshiTipDef[] = [
   { id: 'tip.skills', key: 'skills', when: 'skills', label: 'มีแต้มสกิลเหลือ', emo: 'think', ico: 'paper/ui/ico_skills', emoji: '✨', text: 'ยังมีแต้มสกิลเหลือ {pts} แต้มนะ! เปิดหน้าต่างสกิลแล้วเรียนหรืออัปแรงก์สกิลก่อน' },
   { id: 'tip.gear', key: 'gear', when: 'gear', label: 'อุปกรณ์เก่า/ช่องว่าง', emo: 'think', ico: 'paper/ui/ico_bag', emoji: '🛡️', text: 'อุปกรณ์บางชิ้นเก่าไปแล้ว หรือยังว่างอยู่ ลองฟาร์มหาของใหม่ หรือหาซื้อในตลาดดูนะ' },
   { id: 'tip.forge', key: 'forge', when: 'forge', label: 'อาวุธยังตีบวกน้อย', emo: 'think', emoji: '🔨', text: 'ลองเอาอาวุธไปตีบวกที่ช่างตีเหล็กดูสิ ยิ่งบวกสูงยิ่งแรงขึ้นเยอะเลย' },
-  { id: 'tip.party', key: 'party', when: 'party', label: 'ยังไม่มีปาร์ตี้', emo: 'cheer', ico: 'paper/ui/ico_party', emoji: '🤝', text: 'ไปกันหลายคนสบายกว่านะ! ตั้งปาร์ตี้ได้ที่หน้าต่างปาร์ตี้ ของดรอปแชร์กันด้วย' },
+  { id: 'tip.party', key: 'party', when: 'party', label: 'ยังไม่มีปาร์ตี้', emo: 'cheer', ico: 'paper/ui/ico_party', emoji: '🤝', text: 'ไปกันหลายคนสบายกว่านะ! ตั้งปาร์ตี้ได้ที่หน้าต่างปาร์ตี้เลย' },
   { id: 'tip.potion', key: 'potion', when: 'potion', label: 'ยาเลือดหมด', emo: 'worried', emoji: '🧪', text: 'ยาเลือดหมดแล้ว! ซื้อยาที่ร้านพ่อค้าติดตัวไว้เยอะ ๆ นะ' },
   { id: 'tip.sets', key: 'sets', when: 'sets', label: 'เซ็ตไอเทม (Lv41+)', emo: 'starry', emoji: '👑', text: 'ชั้น 2 มีเซ็ตไอเทม ใส่ชิ้นในเซ็ตเดียวกันครบ 3 / 6 / 9 ชิ้นได้โบนัสเพิ่มนะ' },
   { id: 'tip.dodge', key: 'dodge', when: 'always', label: 'แดชหลบท่า', emo: 'think', emoji: '💨', text: 'เห็นวงเตือนบนพื้นเมื่อไหร่ กดแดชหลบออกมาก่อนนะ หลบได้จังหวะพอดีแรงขึ้นด้วย' },
@@ -99,20 +99,21 @@ export const HOSHI_TIPS: HoshiTipDef[] = [
 ];
 
 /** One topic per window: explained the first time it opens, and again from the Hoshi button on its head. */
-export interface HoshiTopicDef extends HoshiRowDef { win: string }
+/** alt = the same window as drawn inside the NPC talk window (src/client/npcDialog.ts), when it has its own element. */
+export interface HoshiTopicDef extends HoshiRowDef { win: string; alt?: string }
 export const HOSHI_TOPICS: HoshiTopicDef[] = [
   { id: 'topic.bag', label: 'กระเป๋า', win: 'inventory', emo: 'happy', text: 'นี่คือกระเป๋า! แท็บแรกเก็บของสวมใส่ แท็บที่สองเก็บของใช้ เช่น ยา หิน กุญแจ\nคลิกของเพื่อสวม ช่องรอบตัวละครคือของที่สวมอยู่\nชี้ที่ของค้างไว้ดูค่าได้ กดปุ่มเรียงให้ของเป็นระเบียบนะ' },
-  { id: 'topic.skills', label: 'สกิล', win: 'skills-win', emo: 'think', text: 'เลเวลอัปแล้วได้แต้มสกิล กดดาวเพื่อเรียนสกิล\nใส่สกิลในช่อง Q E R ส่วนพาสซีฟใส่ช่องพาสซีฟ\nเปลี่ยนสกิลได้ตอนไม่ได้สู้ คืนแต้มฟรีจนถึง Lv31 นะ' },
-  { id: 'topic.auto', label: 'ตั้งค่า Auto', win: 'auto-settings', emo: 'happy', text: 'Auto ฟาร์มให้เองแต่ได้ EXP ครึ่งเดียว\nตั้งได้ว่าจะเก็บอะไรก่อน ยาหมดหรือกระเป๋าเต็มแล้วทำอะไร' },
-  { id: 'topic.shop', label: 'ร้านพ่อค้า', win: 'shop', emo: 'happy', text: 'ร้านพ่อค้าขายยาและม้วนกลับเมือง\nของที่ไม่ใช้ขายคืนพ่อค้าได้นะ' },
+  { id: 'topic.skills', label: 'สกิล', win: 'skills-win', emo: 'think', text: 'เลเวลอัปแล้วได้แต้มสกิล กดดาวเพื่อเรียนสกิล\nใส่สกิลในช่อง Q E R ส่วนพาสซีฟใส่ช่องพาสซีฟ\nเปลี่ยนสกิลได้ตอนไม่ได้สู้ และคืนแต้มมาลงใหม่ได้ด้วยนะ' },
+  { id: 'topic.auto', label: 'ตั้งค่า Auto', win: 'auto-settings', emo: 'happy', text: 'Auto ฟาร์มให้เองเลย\nตั้งได้ว่าจะเก็บอะไรก่อน ยาหมดหรือกระเป๋าเต็มแล้วทำอะไร' },
+  { id: 'topic.shop', label: 'ร้านพ่อค้า', win: 'shop', alt: 'npc-shop-pane', emo: 'happy', text: 'ร้านพ่อค้าขายยาและม้วนกลับเมือง\nของที่ไม่ใช้ขายคืนพ่อค้าได้นะ' },
   { id: 'topic.stash', label: 'คลัง', win: 'stash', emo: 'happy', text: 'คลังใช้ร่วมกันทุกตัวละครในบัญชี ฝากของกับทองไว้ได้' },
-  { id: 'topic.forge', label: 'ช่างตีเหล็ก', win: 'forge', emo: 'think', text: 'ช่างตีเหล็กตีบวก สุ่มค่า และสุ่มสเตตัสให้ของได้\nตีบวกสูง ๆ อาจไม่ติดหรือระดับลด หินกันระดับลดช่วยได้นะ' },
+  { id: 'topic.forge', label: 'ช่างตีเหล็ก', win: 'forge', emo: 'think', text: 'ช่างตีเหล็กตีบวก สุ่มค่า และสุ่มสเตตัสให้ของได้\nยิ่งตีบวกสูงยิ่งแรง มีหินช่วยตีบวกด้วยนะ' },
   { id: 'topic.market', label: 'ตลาด', win: 'market', emo: 'happy', text: 'ตลาดให้ซื้อขายของกับผู้เล่นคนอื่น\nของที่ขายได้ เงินรอรับที่นายหน้าตลาดนะ' },
   { id: 'topic.map', label: 'แผนที่', win: 'fullmap', emo: 'starry', text: 'แผนที่ใหญ่! กดแมพที่อยากไป ตัวละครจะเดินไปเอง\nแมพที่ยังไปไม่ได้จะเป็นสีเทา' },
-  { id: 'topic.party', label: 'ปาร์ตี้', win: 'party-win', emo: 'cheer', text: 'ปาร์ตี้ได้ 3 คน ของดรอปแชร์กัน\nEXP แบ่งให้เพื่อนในแมพเดียวกันด้วย' },
+  { id: 'topic.party', label: 'ปาร์ตี้', win: 'party-win', emo: 'cheer', text: 'ปาร์ตี้ได้ 3 คน ไปลุยด้วยกันสนุกกว่าเยอะ\nชวนเพื่อนจากหน้าต่างเพื่อนได้เลยนะ' },
   { id: 'topic.friends', label: 'เพื่อน', win: 'friends-win', emo: 'happy', text: 'เพิ่มเพื่อนได้ 50 คน บล็อกคนที่ไม่อยากคุยได้\nกระซิบหาใครก็ได้ที่ออนไลน์' },
-  { id: 'topic.trade', label: 'เทรด', win: 'trade-win', emo: 'think', text: 'ใส่ของกับทองแล้วกดยืนยันทั้งคู่\nถ้าแก้ข้อเสนอต้องยืนยันใหม่ ทองโดนภาษี 3% นะ' },
-  { id: 'topic.mail', label: 'จดหมาย', win: 'mail-win', emo: 'happy', text: 'รางวัลส่วนใหญ่มาทางจดหมาย กดรับของแนบได้เลย\nจดหมายหมดอายุใน 30 วันนะ' },
+  { id: 'topic.trade', label: 'เทรด', win: 'trade-win', emo: 'think', text: 'ใส่ของกับทองแล้วกดยืนยันทั้งคู่\nแก้ข้อเสนอเมื่อไหร่ กดยืนยันใหม่อีกทีนะ' },
+  { id: 'topic.mail', label: 'จดหมาย', win: 'mail-win', emo: 'happy', text: 'รางวัลส่วนใหญ่มาทางจดหมาย กดรับของแนบได้เลย\nรีบเปิดรับของดี ๆ กันนะ' },
   { id: 'topic.daily', label: 'ล็อกอินรายวัน', win: 'daily-win', emo: 'happy', text: 'เข้าเกมทุกวันได้ของทุกวัน ส่งทางจดหมายเอง\nพลาดวันไหน ชดเชยฟรีได้เดือนละ 3 วัน' },
   { id: 'topic.dquests', label: 'เควสรายวัน', win: 'dquest-win', emo: 'happy', text: 'เควสรายวันนับเอง ไม่ต้องกดรับ ครบแล้วได้รางวัลทางจดหมาย' },
   { id: 'topic.cash', label: 'แคชช็อป', win: 'cash-win', emo: 'starry', text: 'ร้านคริสตัลมิติ มีของแต่งตัว ใบคูณ และอื่น ๆ' },
@@ -307,6 +308,12 @@ export function hoshiFill(text: string, vars: Record<string, string | number>): 
 /** Her three frames as layout parts: reactions, announcements (both move, resize, hide) and window topics / the tour (size only). */
 export type HoshiSlot = 'event' | 'announce' | 'topic';
 export const HOSHI_SLOT_PART: Record<HoshiSlot, string> = { event: 'hoshi-event', announce: 'hoshi-announce', topic: 'hoshi-topic' };
+/**
+ * Hoshi peeking out of each frame, placed on her own (owner 2026-12-01: "ขยับโฮชิได้ แยกกับกล่องข้อความ"): x / y move her from
+ * her spot on the frame (% of the screen, anywhere round it; once moved she is drawn whole, not cut by the frame's edge),
+ * s = her size, hide = no Hoshi on that frame.
+ */
+export const HOSHI_SLOT_FIG: Record<HoshiSlot, string> = { event: 'hoshi-event-fig', announce: 'hoshi-announce-fig', topic: 'hoshi-topic-fig' };
 
 /** A frame's spot in the code (top left, px, at size 100%): reactions above the skill bar, announcements at the top. */
 export function hoshiHome(slot: HoshiSlot, w: number, h: number, vw: number, vh: number): { x: number; y: number } {
@@ -319,7 +326,8 @@ export function hoshiHome(slot: HoshiSlot, w: number, h: number, vw: number, vh:
 export interface HoshiFit { x: number; y: number; s: number; origin: string }
 
 /**
- * Where a frame goes: `spot` (its top left at size 100%) moved by the layout's x% / y% of the screen (not for topics), drawn at
+ * Where a frame goes: `spot` (its top left at size 100%) moved by the layout's x% / y% of the screen (a topic's spot is beside
+ * its window or the tour's Hoshi, so its move is from there), drawn at
  * the layout's size around the part's corner (CSS `scale` + transform-origin), then kept on screen: 8 px from each edge plus
  * `room` (how far her peeking figure / name plate stick out above and left of the frame) and never above `minTop`.
  * w / h = the frame's size at 100%. Returns the unscaled box's top left, the scale and the transform-origin.
@@ -330,8 +338,8 @@ export function hoshiFit(slot: HoshiSlot, spot: { x: number; y: number }, w: num
   const origin = slot === 'event' ? 'bottom center' : slot === 'announce' ? 'top center' : 'top left';
   const ox = slot === 'topic' ? 0 : 0.5;
   const oy = slot === 'event' ? 1 : 0;
-  const moveX = slot === 'topic' ? 0 : ((pos?.x ?? 0) * vw) / 100;
-  const moveY = slot === 'topic' ? 0 : ((pos?.y ?? 0) * vh) / 100;
+  const moveX = ((pos?.x ?? 0) * vw) / 100;
+  const moveY = ((pos?.y ?? 0) * vh) / 100;
   // The box as drawn (scaled around the origin).
   const dx = w * (1 - s) * ox, dy = h * (1 - s) * oy;
   let left = spot.x + moveX + dx, top = spot.y + moveY + dy;

@@ -93,6 +93,13 @@ function columns(data, w, h, n) {
   return cuts.slice(0, -1).map((c, i) => ({ left: c, top: 0, width: cuts[i + 1] - c, height: h }));
 }
 
+/** Sheets laid out as an even grid (columns × rows) whose pieces sit too close for blobs: the death tip icons (TIPS_ICONS.md). */
+const GRID = { hoshi_tips: [5, 2] };
+const grid = (w, h, [cols, rows]) => Array.from({ length: cols * rows }, (_, i) => {
+  const c = i % cols, r = Math.floor(i / cols), x = Math.round((c * w) / cols), y = Math.round((r * h) / rows);
+  return { left: x, top: y, width: Math.round(((c + 1) * w) / cols) - x, height: Math.round(((r + 1) * h) / rows) - y };
+});
+
 if (process.argv[2] !== 'game') (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   for (const f of fs.readdirSync(RAW).filter((f) => /^hoshi_.*\.png$/.test(f))) {
@@ -100,7 +107,7 @@ if (process.argv[2] !== 'game') (async () => {
     key(data);
     // hoshi_expressions_2.png (the second expression sheet) would clash with the first sheet's 2nd pose.
     const name = f.replace(/\.png$/, '').replace(/^hoshi_expressions_2$/, 'hoshi_expressions2');
-    const parts = ROW[name] ? columns(data, info.width, info.height, ROW[name]) : blobs(data, info.width, info.height);
+    const parts = GRID[name] ? grid(info.width, info.height, GRID[name]) : ROW[name] ? columns(data, info.width, info.height, ROW[name]) : blobs(data, info.width, info.height);
     for (const [i, r] of parts.entries()) {
       const out = path.join(OUT, parts.length === 1 ? `${name}.png` : `${name}_${i + 1}.png`);
       const piece = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).extract(r).png().toBuffer();

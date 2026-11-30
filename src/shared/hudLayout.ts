@@ -63,10 +63,14 @@ export const HUD_PARTS: readonly HudPartDef[] = [
   { id: 'hoshi-event', label: 'กรอบโฮชิ: เหตุการณ์', kind: 'hud', origin: 'bottom center', js: true, box: { desktop: [33.6, 50, 32.8, 26], touch: [25.1, 25.6, 49.8, 45] } },
   { id: 'hoshi-announce', label: 'กรอบโฮชิ: ประกาศ', kind: 'hud', origin: 'top center', js: true, box: { desktop: [28.1, 15.3, 43.8, 26], touch: [16.8, 25.6, 66.4, 45] } },
   {
-    id: 'hoshi-topic', label: 'กรอบโฮชิ: อธิบายหน้าต่าง/สอนตอนเริ่ม (ขนาดเท่านั้น)', kind: 'hud', origin: 'top left', js: true, scaleOnly: true,
+    id: 'hoshi-topic', label: 'กรอบโฮชิ: อธิบายหน้าต่าง/สอนตอนเริ่ม (ย้ายเทียบกับหน้าต่าง)', kind: 'hud', origin: 'top left', js: true,
     box: { desktop: [2, 40, 32.8, 26], touch: [2, 30, 49.8, 45] }, keep: ['desktop', 'touch'],
-    why: 'อยู่ข้างหน้าต่างหรือข้างตัวโฮชิเสมอ จึงย้ายและซ่อนไม่ได้ ปรับได้แค่ขนาด (ปิดได้ที่แท็บ "โฮชิ")',
+    why: 'ตามหน้าต่างหรือตัวโฮชิไปเสมอ (ที่ลาก = เลื่อนห่างจากจุดนั้น) จึงซ่อนไม่ได้ (ปิดได้ที่แท็บ "โฮชิ")',
   },
+  // Hoshi herself on each frame, moved apart from it (x / y from her spot on the frame); hidden = that frame has no Hoshi.
+  { id: 'hoshi-event-fig', label: 'ตัวโฮชิ: กรอบเหตุการณ์', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [38, 40, 10, 12], touch: [32, 15, 15, 25] } },
+  { id: 'hoshi-announce-fig', label: 'ตัวโฮชิ: กรอบประกาศ', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [32, 5, 10, 12], touch: [22, 15, 15, 25] } },
+  { id: 'hoshi-topic-fig', label: 'ตัวโฮชิ: กรอบอธิบาย', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [6, 30, 10, 12], touch: [6, 20, 15, 25] } },
   // Windows: opened by the player; the layout moves their default spot and their size. Dragging still works.
   { id: 'inventory', label: 'หน้าต่าง: กระเป๋า', kind: 'window', origin: 'top right', box: { desktop: [40.3, 0.6, 59.4, 98.9], touch: [38.8, 1, 60.7, 97.9] } },
   { id: 'skills-win', label: 'หน้าต่าง: สกิล', kind: 'window', origin: 'top left', box: { desktop: [14.1, 1.1, 71.9, 96.7], touch: [1.9, 2.1, 96.2, 93.8] } },
@@ -116,6 +120,23 @@ const freePart = (id: string): HudPartDef | undefined => {
   return { id, label: `ปุ่มลัด ${m[1]}`, kind: 'hud', origin: 'top left', box: { desktop: [0, 0, 4.5, 8], touch: [0, 0, 7, 13] } };
 };
 export const hudPart = (id: string): HudPartDef | undefined => DEF.get(id) ?? freePart(id);
+/** Hoshi's frames (placed by her code). */
+export const HOSHI_FRAME_PARTS: readonly string[] = HUD_PARTS.filter((p) => p.js).map((p) => p.id);
+
+/**
+ * A layout with Hoshi's frames replaced by `hoshi` (the /admin tab "โฮชิ" saves them on their own, without touching the other
+ * parts or a draft someone is working on). Returns the new layout (undefined = nothing differs from the code).
+ */
+export function withHoshiFrames(t: HudLayoutTuning | undefined, hoshi: Partial<Record<HudDevice, Record<string, HudPos>>>): HudLayoutTuning | undefined {
+  const out: HudLayoutTuning = {};
+  for (const d of HUD_DEVICES) {
+    const dev: Record<string, HudPos> = {};
+    for (const [id, v] of Object.entries(t?.[d] ?? {})) if (!HOSHI_FRAME_PARTS.includes(id)) dev[id] = v;
+    for (const [id, v] of Object.entries(hoshi[d] ?? {})) if (HOSHI_FRAME_PARTS.includes(id)) dev[id] = v;
+    if (Object.keys(dev).length) out[d] = dev;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 /** The floating-button part ids found in one device's layout, sorted (c2 before c10). */
 const freeIds = (...devs: (Record<string, unknown> | undefined)[]): string[] =>
   [...new Set(devs.flatMap((d) => Object.keys(d ?? {}).filter(isFreeBtnPart)))].sort((a, b) => Number(a.slice(9)) - Number(b.slice(9)));

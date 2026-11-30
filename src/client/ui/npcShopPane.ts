@@ -66,6 +66,8 @@ export class NpcShopPane {
     this.bubble = el('div', 'ns-bubble');
 
     const mer = el('section', 'ns-pnl ns-mer');
+    // Hoshi's shop topic and help button (src/client/hoshi.ts) find the shop here when it opens inside the NPC talk window.
+    mer.id = 'npc-shop-pane';
     mer.append(el('div', 'ns-title', 'สินค้าของพ่อค้า'));
     this.merTabs = el('div', 'ns-tabs');
     for (const [t, label] of [['buy', 'ซื้อ'], ['bb', 'ซื้อคืน'], ['sell', 'ขาย']] as const) {

@@ -35,3 +35,17 @@
 /* A death tip's icon before its text. */
 .hs-tipico { float: left; width: 52px; height: 52px; margin: 2px 10px 2px 0; object-fit: contain; }
 .hs-tipemoji { display: grid; place-items: center; font-size: 36px; line-height: 1; }
+/* Every tip's icon under a death tip: click one to read it. */
+.hs-tiprow { clear: both; display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; white-space: normal; }
+.hs-tipbtn { width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0.75; border-radius: 50%; }
+.hs-tipbtn:hover { opacity: 1; transform: scale(1.1); }
+.hs-tipbtn.on { opacity: 1; box-shadow: 0 0 0 2px #ffd96a, 0 0 8px #ffd96a; }
+.hs-tipbtn .hs-tipico { float: none; width: 34px; height: 34px; margin: 0; }
+.hs-tipbtn .hs-tipemoji { font-size: 22px; }
+/* Hoshi moved off her spot on the frame (/admin): drawn whole, in front, growing from her bottom left; or none. */
+.hs-clip-top.free { overflow: visible; height: auto !important; z-index: 3; }
+.hs-clip-top.free img { transform: none !important; }
+.hs-clip-top { transform-origin: bottom left; }
+.hs-clip-top.gone, .hs-clip-side.gone { display: none !important; }
+/* The help button where a window has no head showing (inside the NPC talk window): its top right corner. */
+.hs-help.hs-corner { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; margin: 0; z-index: 6; }

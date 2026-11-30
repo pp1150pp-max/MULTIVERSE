@@ -9,7 +9,7 @@ import type { Game } from './Game';
 import { imgUrl } from './img';
 import { currentBalance } from '../shared/balance';
 import {
-  checkHoshiTuning, HOSHI_ANNOUNCE, HOSHI_TRY_KEY, HOSHI_SAMPLE_VARS, HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TOUR, hoshiFigurePic, hoshiFill, hoshiFit,
+  checkHoshiTuning, HOSHI_SLOT_FIG, HOSHI_ANNOUNCE, HOSHI_TRY_KEY, HOSHI_SAMPLE_VARS, HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TOUR, hoshiFigurePic, hoshiFill, hoshiFit,
   hoshiHome, hoshiPages, hoshiPeekPic, mergeHoshi, type HoshiConfig, type HoshiEmo, type HoshiFit, type HoshiPart, type HoshiSlot,
   type HoshiTourDef, type HoshiTry, HOSHI_TIPS, hoshiTipsFor, type HoshiTipFacts, HOSHI_LEAVE, HOSHI_LEAVE_BUTTONS,
 } from '../shared/hoshi';
@@ -20,6 +20,15 @@ import { hudLayoutInUse, hudPreviewParam } from './hudLayout';
 
 const SPR = (name: string): string => imgUrl(`/assets/sprites/paper/mascot/${name}.png`);
 const SEEN_KEY = 'mv_hoshi_v1';
+/** The player's own switch (เมนู → ตั้งค่า → ทั่วไป, owner 2026-12-01): off = no Hoshi at all in this browser. */
+const OFF_KEY = 'mv_hoshi_off';
+export function hoshiUserOff(): boolean {
+  try { return localStorage.getItem(OFF_KEY) === '1'; } catch { return false; }
+}
+export function setHoshiUserOff(off: boolean): void {
+  try { if (off) localStorage.setItem(OFF_KEY, '1'); else localStorage.removeItem(OFF_KEY); } catch { /* private mode */ }
+}
+
 function readTry(): HoshiTry | null {
   try {
     if (new URLSearchParams(location.search).get('hoshiTry') !== '1') return null;
@@ -53,6 +62,21 @@ export function hoshiRoom(talk: HTMLElement): { top: number; left: number } {
   return { top: Math.max(50, up), left: Math.max(0, left) };
 }
 
+/** Whether the admin moved Hoshi off her spot on the frame (then she is drawn whole). */
+export const hoshiFigFree = (fig: HudPos | undefined): boolean => !!(fig && (fig.x || fig.y));
+
+/** Hoshi on a frame, moved / sized / hidden apart from it (HOSHI_SLOT_FIG). `frameScale` = the frame's own size. */
+export function hoshiFigApply(talk: HTMLElement, fig: HudPos | undefined, frameScale: number): void {
+  const clip = talk.querySelector<HTMLElement>('.hs-clip-top');
+  if (!clip) return;
+  const free = hoshiFigFree(fig);
+  clip.classList.toggle('free', free);
+  clip.classList.toggle('gone', !!fig?.hide);
+  // The frame's scale applies to her too, so her move (in % of the screen) is divided by it.
+  clip.style.translate = free ? `${((fig?.x ?? 0) * window.innerWidth) / 100 / frameScale}px ${((fig?.y ?? 0) * window.innerHeight) / 100 / frameScale}px` : '';
+  clip.style.setProperty('scale', fig?.s && fig.s !== 1 ? String(fig.s) : '');
+}
+
 /** Puts a frame where hoshiFit says. */
 export function hoshiApply(talk: HTMLElement, f: HoshiFit): void {
   talk.style.left = `${f.x}px`;
@@ -65,6 +89,10 @@ export function hoshiApply(talk: HTMLElement, f: HoshiFit): void {
 export function hoshiPos(cfg: HudLayoutConfig, slot: HoshiSlot, touch = document.body.classList.contains('touch-ui')): HudPos | undefined {
   return cfg[touch ? 'touch' : 'desktop']?.[HOSHI_SLOT_PART[slot]];
 }
+/** Hoshi's own place on that frame on this screen. */
+export function hoshiFigPos(cfg: HudLayoutConfig, slot: HoshiSlot, touch = document.body.classList.contains('touch-ui')): HudPos | undefined {
+  return cfg[touch ? 'touch' : 'desktop']?.[HOSHI_SLOT_FIG[slot]];
+}
 
 /**
  * A still frame with Hoshi peeking out, for the /admin "จัดหน้าจอเกม" example (src/client/hudMock.ts): the same markup and
@@ -75,6 +103,7 @@ export function hoshiSampleFrame(id: string, text: string, pic: string, width: n
   talk.id = id;
   talk.style.width = `${width}px`;
   const clip = el('div', 'hs-clip-top');
+  clip.id = `${id}-fig`;
   const img = el('img', 'out');
   img.alt = '';
   clip.append(img);
@@ -139,8 +168,9 @@ export function hoshiTourPlace(full: HTMLElement, ring: HTMLElement, talk: HTMLE
  * Where a speech frame goes: reactions above the skill bar, announcements at the top, topics beside their window (left of it
  * when it fits, else right), moved / sized by the layout ("จัดหน้าจอเกม") and kept on screen. Also used by the /admin example.
  */
-export function hoshiFramePlace(talk: HTMLElement, slot: HoshiSlot, near: HTMLElement | null | undefined, pos: HudPos | undefined): void {
+export function hoshiFramePlace(talk: HTMLElement, slot: HoshiSlot, near: HTMLElement | null | undefined, pos: HudPos | undefined, fig?: HudPos): void {
   const sc = pos?.s ?? 1;
+  hoshiFigApply(talk, fig, sc);
   const card = talk.querySelector<HTMLElement>('.hs-card');
   const w = talk.offsetWidth, h = card?.offsetHeight ?? talk.offsetHeight;
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -151,7 +181,7 @@ export function hoshiFramePlace(talk: HTMLElement, slot: HoshiSlot, near: HTMLEl
     spot = { x: r.left - sw - 24 >= 8 ? r.left - sw - 24 : Math.min(r.right + 24, vw - sw - 8), y: r.top + 70 };
   }
   // The code's 100 px top margin stays until the admin moves the frame.
-  const moved = slot !== 'topic' && !!(pos?.x || pos?.y);
+  const moved = !!(pos?.x || pos?.y);
   hoshiApply(talk, hoshiFit(slot, spot, w, h, vw, vh, pos, hoshiRoom(talk), moved ? 0 : 100));
 }
 
@@ -173,6 +203,23 @@ export function hoshiTipIcon(tipId: string): HTMLElement | null {
   };
   img.src = SPR(`tip_${t.key}`);
   return img;
+}
+
+/**
+ * Under a death tip: every tip's icon (owner 2026-12-01: ให้ผู้เล่นกดดูเองได้ว่าทำอะไรได้บ้าง), the one shown marked; a click shows
+ * that tip instead. Also drawn (not clickable) in the /admin example.
+ */
+export function hoshiTipRow(ids: readonly string[], cur: string, pick: (id: string) => void): HTMLElement {
+  const row = el('div', 'hs-tiprow');
+  for (const id of ids) {
+    const b = el('button', id === cur ? 'hs-tipbtn on' : 'hs-tipbtn');
+    b.title = HOSHI_TIPS.find((t) => t.id === id)?.label ?? '';
+    const ico = hoshiTipIcon(id);
+    if (ico) b.append(ico);
+    b.onclick = (e) => { e.stopPropagation(); pick(id); };
+    row.append(b);
+  }
+  return row;
 }
 
 /** Puts a page's text (and a tip's icon before it) in the frame's text box. */
@@ -251,7 +298,9 @@ export class Hoshi {
   }
 
   private get cfg(): HoshiConfig { return this.tryIt?.cfg ?? currentBalance().hoshi; }
-  private part(p: HoshiPart): boolean { return this.cfg.on && this.cfg.parts[p]; }
+  /** On for this player: on in /admin and not switched off by the player (a "ลองในเกม" tab always shows her). */
+  private get live(): boolean { return this.cfg.on && (!!this.tryIt || !hoshiUserOff()); }
+  private part(p: HoshiPart): boolean { return this.live && this.cfg.parts[p]; }
 
   // ------------------------------------------------------------------ what the game tells her
 
@@ -275,7 +324,7 @@ export class Hoshi {
    */
   askLeave(go: () => void): boolean {
     const r = this.cfg.rows[HOSHI_LEAVE.id];
-    if (!this.cfg.on || !r?.on || this.tourStep >= 0) return false;
+    if (!this.live || !r?.on || this.tourStep >= 0) return false;
     this.queue = [];
     this.cur = null;
     this.show({ pages: hoshiPages(r.text), emo: r.emo, pic: hoshiPeekPic(r), kind: 'event', leave: go });
@@ -300,9 +349,12 @@ export class Hoshi {
     const pool = tipId ? HOSHI_TIPS.filter((t) => t.id === tipId) : hoshiTipsFor(this.cfg, this.facts());
     const t = pool[Math.floor(Math.random() * pool.length)];
     if (!t) return { pages, tips: [] };
-    const f = this.facts();
-    const text = hoshiPages(hoshiFill(this.cfg.rows[t.id].text, { pts: f.skillPoints })).join(' ');
-    return { pages: [...pages, text], tips: [...pages.map(() => null), t.id] };
+    return { pages: [...pages, this.tipText(t.id)], tips: [...pages.map(() => null), t.id] };
+  }
+
+  /** A tip's words ({pts} = the player's skill points left). */
+  private tipText(id: string): string {
+    return hoshiPages(hoshiFill(this.cfg.rows[id]?.text ?? '', { pts: this.facts().skillPoints })).join(' ');
   }
 
   /** The owner's announcement read by Hoshi. False = she is off for announcements (show the old banner). */
@@ -316,7 +368,7 @@ export class Hoshi {
 
   /** Each frame: low HP, a new map, the tour's start. */
   tick(): void {
-    if (!this.cfg.on && !this.tryIt) {
+    if (!this.live && !this.tryIt) {
       if (this.cur || this.tourStep >= 0) this.stopAll();
       return;
     }
@@ -442,7 +494,8 @@ export class Hoshi {
     this.draw();
     // From the side when the frame's straight side (between the star corners) can hide her cut edge; else from the top.
     const straight = this.card.offsetHeight - 2 * 40;
-    const side = s.kind === 'topic' && s.pic === 'peek_happy' && straight >= 80;
+    const fig = hoshiFigPos(hudLayoutInUse(), SLOT[s.kind]);
+    const side = s.kind === 'topic' && s.pic === 'peek_happy' && straight >= 80 && !hoshiFigFree(fig) && !fig?.hide;
     if (side) {
       const h = Math.min(140 * scale, straight);
       this.clipSide.style.height = `${h}px`;
@@ -462,6 +515,16 @@ export class Hoshi {
     if (!s) return;
     const last = this.page >= s.pages.length - 1;
     hoshiText(this.txt, (this.page === 0 && s.head ? `${s.head}\n` : '') + (s.pages[this.page] ?? ''), s.tips?.[this.page]);
+    const tip = s.tips?.[this.page];
+    if (tip && s.tips) {
+      const tips = s.tips;
+      const ids = HOSHI_TIPS.filter((t) => this.cfg.rows[t.id]?.on).map((t) => t.id);
+      this.txt.append(hoshiTipRow(ids, tip, (id) => {
+        s.pages[this.page] = this.tipText(id);
+        tips[this.page] = id;
+        this.draw();
+      }));
+    }
     this.txt.translate = s.kind !== 'announce'; // the owner's own words stay as typed (src/client/i18n.ts)
     const btn = (label: string, fn: () => void, hi = false): HTMLButtonElement => {
       const b = el('button');
@@ -484,7 +547,7 @@ export class Hoshi {
     this.place();
     window.clearTimeout(this.hideTimer);
     // Reactions go by themselves; explanations and announcements stay until closed.
-    if (s.kind === 'event' && last && !s.leave) this.hideTimer = window.setTimeout(() => this.next(false), this.cfg.nums.showSec * 1000);
+    if (s.kind === 'event' && last && !s.leave && !s.tips?.some(Boolean)) this.hideTimer = window.setTimeout(() => this.next(false), this.cfg.nums.showSec * 1000);
   }
 
   /** Where the frame sits: reactions above the skill bar, topics beside their window, announcements at the top. */
@@ -494,7 +557,8 @@ export class Hoshi {
     const s = this.cur;
     if (!s) return;
     const near = s.kind === 'topic' && s.near?.isConnected && s.near.offsetParent ? s.near : null;
-    hoshiFramePlace(this.talk, SLOT[s.kind], near, hoshiPos(hudLayoutInUse(), SLOT[s.kind]));
+    const lay = hudLayoutInUse();
+    hoshiFramePlace(this.talk, SLOT[s.kind], near, hoshiPos(lay, SLOT[s.kind]), s.kind === 'preview' ? undefined : hoshiFigPos(lay, SLOT[s.kind]));
   }
 
   /** The current speech is done: the next one in the queue, or hide. */
@@ -580,12 +644,13 @@ export class Hoshi {
   // ------------------------------------------------------------------ windows
 
   private watchWindows(): void {
-    for (const t of HOSHI_TOPICS) {
-      const win = document.getElementById(t.win);
-      const open = !!win && !win.classList.contains('hidden') && !!win.offsetParent;
-      if (!open) { this.winShown.delete(t.win); continue; }
-      if (this.winShown.has(t.win)) continue;
-      this.winShown.add(t.win);
+    for (const t of HOSHI_TOPICS) for (const wid of t.alt ? [t.win, t.alt] : [t.win]) {
+      const win = document.getElementById(wid);
+      // The shop inside the NPC talk window is always on the page, faded out unless the talk window is on its shop.
+      const open = !!win && !win.classList.contains('hidden') && !!win.offsetParent && (wid !== 'npc-shop-pane' || !!win.closest('#npc-talk.shop'));
+      if (!open) { this.winShown.delete(wid); continue; }
+      if (this.winShown.has(wid)) continue;
+      this.winShown.add(wid);
       this.addHelp(win, t.id);
       const seen = new Set(this.seen.topics ?? []);
       if (!seen.has(t.id) && this.part('topics') && this.tourStep < 0) {
@@ -608,17 +673,33 @@ export class Hoshi {
 
   /** The small Hoshi button on a window's head (before its close button). */
   private addHelp(win: HTMLElement, id: string): void {
-    const old = win.querySelector<HTMLElement>('.hs-help');
-    if (!this.part('help') || !this.cfg.rows[id]?.on) { old?.remove(); return; }
-    if (old) return;
+    // Placed again each time the window opens: the same window can be on its own or inside the NPC talk window.
+    win.querySelector<HTMLElement>('.hs-help')?.remove();
+    if (!this.part('help') || !this.cfg.rows[id]?.on) return;
     const b = el('button', 'hs-help');
     b.title = 'ถามโฮชิ';
     b.style.backgroundImage = `url(${SPR('help')})`;
     b.onclick = (e) => { e.stopPropagation(); this.topic(id, win); };
     const head = win.querySelector<HTMLElement>(':scope > .panel-head');
     const invClose = win.querySelector<HTMLElement>('#inv-close');
-    if (head) head.insertBefore(b, head.querySelector('button'));
+    // Inside the NPC talk window the window's head is hidden: the button goes in the window's top right corner instead.
+    const headShown = !!head && getComputedStyle(head).display !== 'none';
+    if (head && headShown) head.insertBefore(b, head.querySelector('button'));
     else if (invClose) invClose.before(b);
-    else win.prepend(b);
+    else {
+      b.classList.add('hs-corner');
+      if (getComputedStyle(win).position === 'static') win.style.position = 'relative';
+      win.prepend(b);
+    }
+    // Never on top of the window's close button (some windows place it over the head's corner).
+    requestAnimationFrame(() => {
+      const close = head?.querySelector<HTMLElement>(':scope > button:not(.hs-help)') ?? invClose;
+      if (!close || !b.isConnected) return;
+      const r = b.getBoundingClientRect(), c = close.getBoundingClientRect();
+      if (r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom) {
+        if (b.classList.contains('hs-corner')) b.style.right = `${c.width + 14}px`;
+        else b.style.marginRight = `${parseFloat(getComputedStyle(b).marginRight) + (r.right - c.left) + 6}px`;
+      }
+    });
   }
 }
