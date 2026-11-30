@@ -3,7 +3,8 @@
 // cooldown cap on /admin, that they work on a real Sim (cooldowns shorter, buffs longer, more damage through
 // DEF, enhancement adds to them), and that items saved before them do not change. No server.
 import { ok, finish } from './check';
-import { applyBalance, checkBalance, codeBalance, currentBalanceTuning } from '../src/shared/balance';
+import { applyBalance as applyBalanceRaw, checkBalance, codeBalance, currentBalanceTuning } from '../src/shared/balance';
+import type { BalanceTuning } from '../src/shared/balance';
 import { CLASSES, isLearnable, type SkillDef } from '../src/shared/data/classes';
 import { makeItem, rollItem, rowRanges, statRerollOdds, tierRanges, upgradeItem } from '../src/shared/data/items';
 import { effectiveStats } from '../src/shared/data/enhance';
@@ -13,6 +14,10 @@ import { Sim } from '../src/shared/sim/Sim';
 import { newCharacterData, type Player } from '../src/shared/sim/Player';
 import { castSkill } from '../src/shared/sim/skills';
 import { ITEM_ONLY_STATS, STAT_KEYS, STAT_LABEL, type ClassId, type Item, type Stats } from '../src/shared/types';
+
+// These test the old formula's rules, which apply only with the T1 table of item stats switched off (stat-t1.test.ts).
+const applyBalance = (t: BalanceTuning): void => applyBalanceRaw({ statT1: { on: false }, ...t });
+applyBalance({});
 
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter(isLearnable).find((s) => s.id === id)!;

@@ -107,6 +107,13 @@ export interface Item {
    */
   mvG?: number;
   /**
+   * The /admin T1 table its lines were converted to or rolled with (data/items.ts itemT1Key, owner 2026-11-30): '1' = the
+   * code's table, plus `;group.row.band=value` / `;r=%` for each number it uses that the owner changed. Missing = the old
+   * formula (the table switched off). When it differs from today's, each line keeps its tier and its place in that tier's
+   * range, moved to today's range, on load (and for every saved item when the table is saved / the server starts).
+   */
+  t1K?: string;
+  /**
    * Card sockets from drilling at the blacksmith (card plan PR 2, src/shared/cardSockets.ts): missing = not drilled,
    * 0 = drilled without a socket (can't be drilled again), 1–2 = sockets.
    */

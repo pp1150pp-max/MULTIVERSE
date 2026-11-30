@@ -4,11 +4,16 @@ import { ok, finish } from './check';
 import {
   lineRanges, makeItem, rerollStat, rerollValues, rollItem, rowRanges, tierRanges, upgradeItem,
 } from '../src/shared/data/items';
-import { applyBalance, checkBalance } from '../src/shared/balance';
+import { applyBalance as applyBalanceRaw, checkBalance } from '../src/shared/balance';
+import type { BalanceTuning } from '../src/shared/balance';
 import { customItem } from '../src/shared/admin';
 import { lineTierInfo } from '../src/shared/itemTip';
 import { CLASS_IDS } from '../src/shared/data/classes';
 import { RARITIES, type Item, type StatKey } from '../src/shared/types';
+
+// These test the old formula's rules, which apply only with the T1 table of item stats switched off (stat-t1.test.ts).
+const applyBalance = (t: BalanceTuning): void => applyBalanceRaw({ statT1: { on: false }, ...t });
+applyBalance({});
 
 applyBalance({});
 

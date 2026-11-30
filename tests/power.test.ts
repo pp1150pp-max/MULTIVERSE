@@ -44,10 +44,11 @@ ok(withCard.cards > 0 && withCard.total > sw.total, 'cards on worn gear count');
 
 // ---- recommended Power: every farm map and every boss, the code defaults
 const EXPECTED: Record<string, number> = {
-  emerald_forest: 410, misty_marsh: 1070, frost_reach: 2030, ashen_isle: 3300,
-  shipwreck_beach: 4880, smugglers_cove: 6610, ghost_ship_graveyard: 8770, kraken_maelstrom: 11250,
-  emerald_forest_room: 1340, misty_marsh_room: 2540, frost_reach_room: 4130, ashen_isle_room: 6110,
-  shipwreck_beach_room: 8260, smugglers_cove_room: 10970, ghost_ship_graveyard_room: 14050, kraken_maelstrom_room: 17520,
+  // With the T1 table of item stats (2026-11-30): a band's first level gets the band's numbers, so the reference gear is stronger.
+  emerald_forest: 740, misty_marsh: 1140, frost_reach: 2170, ashen_isle: 3560,
+  shipwreck_beach: 5290, smugglers_cove: 7180, ghost_ship_graveyard: 9560, kraken_maelstrom: 12280,
+  emerald_forest_room: 1410, misty_marsh_room: 2680, frost_reach_room: 4390, ashen_isle_room: 6510,
+  shipwreck_beach_room: 8820, smugglers_cove_room: 11720, ghost_ship_graveyard_room: 15040, kraken_maelstrom_room: 18770,
 };
 let lastFarm = 0;
 for (const id of FARM_IDS) {

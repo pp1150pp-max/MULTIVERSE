@@ -32,12 +32,10 @@ import { checkCosTuning, cosTuningChanges, pasteCosTuning, sameCosTuning } from 
 import { checkCosShop, cosHiddenIds, cosShopChanges, sameCosShop } from '../src/shared/cosShop';
 import { checkOrbItems, checkOrbName, orbItemId, orbItemsChanges, ORB_ITEM_MAX, type OrbItems } from '../src/shared/orbItems';
 import { COS_SLOT_NAME, cosById } from '../src/shared/data/cosmetics';
-import { balanceChanges, checkBalance, currentBalance, currentBalanceTuning, sameBalance, withHudLayout, withItemStatMult, withMenuLayout, type BalanceTuning } from '../src/shared/balance';
+import { balanceChanges, checkBalance, currentBalance, currentBalanceTuning, sameBalance, withHudLayout, withItemStatMult, withMenuLayout, withStatT1, type BalanceTuning } from '../src/shared/balance';
+import { STAT_T1_SETTING, statT1Key, upgradeSavedItems } from './itemRewrite';
 import { checkMenuLayoutTuning, freeBtnDomId } from '../src/shared/menuLayout';
 import { checkHudLayoutTuning, HUD_DEVICES, hudLayoutChanges, isFreeBtnPart, mergeHudLayout, type HudLayoutTuning } from '../src/shared/hudLayout';
-import { upgradeItem } from '../src/shared/data/items';
-import { searchStats } from '../src/shared/sim/market';
-import type { Item, StoneStack } from '../src/shared/types';
 import type { AdminBalance, AdminHudLayout, AdminMenuLayout } from '../src/shared/admin';
 import { BONUS_DEFAULT, bonusItems, DAILY_BONUS_DAYS, DAILY_DEFAULT } from '../src/shared/daily';
 import { STONE_NAME } from '../src/shared/data/stones';
@@ -716,7 +714,8 @@ export async function ownerToolsApi(
       : c.tuning;
     // The item stat multipliers are never changed here (not even by the reset): only the owner's confirm below does.
     // The menu layout and the HUD layout have their own saves below (their own switches), so this one never changes them either.
-    const next = withHudLayout(withMenuLayout(withItemStatMult(merged, before.itemStatMult), before.menuLayout), before.hudLayout);
+    // Nor the T1 table (owner 2026-11-30): its own save below backs up and rewrites every saved item.
+    const next = withStatT1(withHudLayout(withMenuLayout(withItemStatMult(merged, before.itemStatMult), before.menuLayout), before.hudLayout), before.statT1);
     if (!sameBalance(before, next)) {
       db.setBalance(next);
       const changes = balanceChanges(before, next);
@@ -852,27 +851,37 @@ export async function ownerToolsApi(
     const backup = backups.make('before-item-mult');
     db.setBalance(next);
     world.balanceChanged(next);
-    const scale = (json: string): string | null => {
-      try {
-        const v: unknown = JSON.parse(json);
-        const walk = (x: unknown): void => {
-          if (Array.isArray(x)) x.forEach(walk);
-          else if (x && typeof x === 'object') {
-            if ('baseId' in x) upgradeItem(x);
-            else Object.values(x).forEach(walk);
-          }
-        };
-        walk(v);
-        const out = JSON.stringify(v);
-        return out === json ? null : out;
-      } catch {
-        return null;
-      }
-    };
-    const n = db.rewriteSavedItems(scale, (entry) => searchStats(JSON.parse(entry) as Item | StoneStack) as Record<string, number>);
+    const n = upgradeSavedItems(db);
     const ms = Date.now() - t0;
     log(db, a, 'balance', 'ตัวคูณสเตตัสบนไอเทม ทั้งเซิร์ฟ',
       `${balanceChanges(before, next)} · คูณของที่บันทึกไว้: ตัวละคร ${n.characters} คลัง ${n.stashes} ตลาด ${n.listings} · ใช้เวลา ${ms} ms · สำรองไว้ที่ ${backup.name}`);
+    send(res, 200, { tuning: currentBalanceTuning(), scaled: n, backup: backup.name, ms } satisfies AdminBalance);
+    return true;
+  }
+
+  // The T1 table of item stats (owner 2026-11-30, anyone with "ปรับสมดุล"): like the multipliers above, backs the database
+  // up, then brings every item to it at once, in play and saved (each line keeps its tier and its place in it; `t1K`
+  // keeps anything from being moved twice). `reset: true` = the code's table.
+  if (method === 'POST' && path === '/api/admin/balance/stat-t1') {
+    const a = requireFeature(req, db, 'balance');
+    const body = await readJson(req);
+    const c = body.reset === true ? { tuning: {} as BalanceTuning } : checkBalance({ statT1: body.t1 ?? {} }, true);
+    if (!c.tuning) throw new HttpError(400, c.error);
+    const before = currentBalanceTuning();
+    const next = withStatT1(before, c.tuning.statT1);
+    if (sameBalance(before, next)) {
+      send(res, 200, { tuning: before } satisfies AdminBalance);
+      return true;
+    }
+    const t0 = Date.now();
+    const backup = backups.make('before-stat-table');
+    db.setBalance(next);
+    world.balanceChanged(next);
+    const n = upgradeSavedItems(db);
+    db.setSetting(STAT_T1_SETTING, statT1Key());
+    const ms = Date.now() - t0;
+    log(db, a, 'balance', 'ตาราง T1 สเตตัสไอเทม ทั้งเซิร์ฟ',
+      clip(`${body.reset === true ? 'คืนค่าในโค้ด: ' : ''}${balanceChanges(before, next)} · ปรับของที่บันทึกไว้: ตัวละคร ${n.characters} คลัง ${n.stashes} ตลาด ${n.listings} · ใช้เวลา ${ms} ms · สำรองไว้ที่ ${backup.name}`));
     send(res, 200, { tuning: currentBalanceTuning(), scaled: n, backup: backup.name, ms } satisfies AdminBalance);
     return true;
   }

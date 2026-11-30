@@ -61,7 +61,7 @@ export function parseLinkRefs(raw: unknown): ChatLinkRef[] {
 export function linkSnapshot(e: BagEntry): BagEntry {
   if (isPotion(e)) return { potion: e.potion, size: e.size, count: e.count };
   if (isStone(e)) return { stone: e.stone, count: e.count };
-  const { uid: _uid, pity: _pity, tierK: _tierK, mulK: _mulK, ...rest } = structuredClone(e);
+  const { uid: _uid, pity: _pity, tierK: _tierK, mulK: _mulK, t1K: _t1K, ...rest } = structuredClone(e);
   return { ...rest, uid: '' };
 }
 

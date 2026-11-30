@@ -12,7 +12,7 @@ import type { CardTuning } from './cardTuning';
 import type { BalanceTuning } from './balance';
 import type { MenuIcon, MenuLayoutConfig } from './menuLayout';
 import type { HudLayoutConfig } from './hudLayout';
-import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, tierOf, tierRanges } from './data/items';
+import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, statT1On, tierOf, tierRanges } from './data/items';
 import { CLASS_IDS } from './data/classes';
 import { MAX_LEVEL } from './formulas';
 import { PLUS_CAP } from './data/enhance';
@@ -634,7 +634,7 @@ export function customItem(baseId: string, rarity: Rarity, level: number, cls: C
     const top = roundStat(stat, r.hi * ADMIN_STAT_MULT);
     if (value < statStep(stat) || roundStat(stat, value) !== value || value > top) return `${STAT_LABEL[stat]} ต้องอยู่ระหว่าง ${statStep(stat)}–${top}`;
     const t = tierOf(stat, level, value, r.lo, r.hi);
-    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max, ...(stat === 'crit' && capped[i] ? { cv: 1 as const } : {}) });
+    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max, ...(stat === 'crit' && capped[i] && !statT1On() ? { cv: 1 as const } : {}) });
   }
   item.name = name;
   item.lines = lines;

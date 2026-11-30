@@ -8,7 +8,7 @@ export function backupCard(): HTMLElement {
   const list = h('div');
   const msg = h('div', { class: 'msg' });
   const btn = h('button', { class: 'primary' }, 'สำรองตอนนี้');
-  const KIND: Record<string, string> = { daily: 'อัตโนมัติ (ทุก 6 ชม.)', manual: 'กดเอง', 'before-delete': 'ก่อนลบ', 'before-item-mult': 'ก่อนคูณสเตตัสไอเทม' };
+  const KIND: Record<string, string> = { daily: 'อัตโนมัติ (ทุก 6 ชม.)', manual: 'กดเอง', 'before-delete': 'ก่อนลบ', 'before-item-mult': 'ก่อนคูณสเตตัสไอเทม', 'before-stat-table': 'ก่อนปรับของตามตาราง T1' };
   let showAll = false;
   let last: BackupRow[] = [];
   const draw = (rows: BackupRow[]) => {

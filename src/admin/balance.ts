@@ -11,13 +11,15 @@ import { skillExtras } from '../client/skillExtras';
 import { ATTACK_ROOT_RANGE, NO_ATTACK_ROOT } from '../shared/attackRootTuning';
 import { DODGE_NAME, DODGE_RANGE } from '../shared/dodgeTuning';
 import { CRIT_RANGE_RANGE, CRIT_RARITY_NAME, critLevelPct } from '../shared/critRangeTuning';
+import { statT1Tuning } from '../shared/statT1Tuning';
+import { statT1Card } from './statT1';
 import { AUDIO_GAIN_RANGE, BOSS_SONG_NAME, BOSS_SONGS, ROOM_BOSS_NAME, ROOM_BOSSES, SFX_GROUP_NAME, SFX_GROUPS, type RoomSong } from '../shared/audioTuning';
 import { FORGE_RANGE, PLUS_CAP, PLUS_NEVER } from '../shared/forgeTuning';
 import { RIG_ARMOR_ITEMS, RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_ITEMS, RIG_WEAPON_NAME, RIG_WEAPONS } from '../shared/rigLookTuning';
 import {
   applyBalance, BALANCE_RANGE, expTuneOf, PACK_ZONES, packCount, balanceChanges, checkBalance, classStatsAt, skillMpCost, codeBalance, currentBalanceTuning, hasParts, mergeBalance, MONSTER_STAT_NAME,
   MONSTER_STATS, monsterBandOf, monsterMults, NO_MONSTER_MULT, STAT_MAX, STAT_PART_NAME, STAT_PARTS, STAT_TIER_PARTS, statTierTable, tierLabelsChange,
-  tierSourceName, TUNABLE_MONSTERS, withItemStatMult, POTION_KINDS, POTION_RANGE,
+  tierSourceName, TUNABLE_MONSTERS, withItemStatMult, withStatT1, POTION_KINDS, POTION_RANGE,
   type Balance, type BalanceTuning, type MonsterMults, type MonsterStat, type StatPart, type TierParts,
 } from '../shared/balance';
 import { DROP_GOLD_MULT, type MonsterDef } from '../shared/data/monsters';
@@ -205,7 +207,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'row bal-line' },
         h('label', { title: 'ค่าในโค้ด 50 · นับรวมความเร็วจากของทุกชิ้น (ค่าหลัก บรรทัดเสริม ตีบวก) + โบนัสเซ็ต ไม่แตะค่าบนไอเทม มีผลทันที · ค่าอาชีพ พาสซีฟ บัฟสกิล และสัตว์ขี่ บวกเพิ่มนอกเพดาน' }, 'ความเร็วเคลื่อนที่จากไอเทมสูงสุด %', numBox(() => draft.moveCap, (n) => { draft.moveCap = n; }, code.moveCap, ...BALANCE_RANGE.moveCap, 1, refresh))),
       h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด 0.003 (ค่าหลักอื่นทุกตัว 0.12) · ค่าหลักความเร็วของรองเท้า = ค่าฐาน × (1 + (เลเวลไอเทม − 1) × ค่านี้) × ความหายาก · รองเท้าตำนาน T1 ราว 10 ที่ Lv1, 30 ที่ Lv40, 50 ที่ Lv80 · บันทึกแล้วรองเท้าที่มีอยู่ทุกคู่ปรับบรรทัดหลักตามสัดส่วนเอง (ออนไลน์ทันที ออฟไลน์ตอนโหลด) บรรทัดเสริมไม่เปลี่ยน' }, 'ค่าหลักความเร็วเคลื่อนที่ (รองเท้า) โตต่อเลเวล', numBox(() => draft.moveGrowth, (n) => { draft.moveGrowth = n; }, code.moveGrowth, ...BALANCE_RANGE.moveGrowth, 0.001, refresh))),
+        h('label', { title: 'ค่าในโค้ด 0.003 (ค่าหลักอื่นทุกตัว 0.12) · ค่าหลักความเร็วของรองเท้า = ค่าฐาน × (1 + (เลเวลไอเทม − 1) × ค่านี้) × ความหายาก · รองเท้าตำนาน T1 ราว 10 ที่ Lv1, 30 ที่ Lv40, 50 ที่ Lv80 · บันทึกแล้วรองเท้าที่มีอยู่ทุกคู่ปรับบรรทัดหลักตามสัดส่วนเอง (ออนไลน์ทันที ออฟไลน์ตอนโหลด) บรรทัดเสริมไม่เปลี่ยน' }, 'ค่าหลักความเร็วเคลื่อนที่ (รองเท้า) โตต่อเลเวล (ใช้เฉพาะตอนปิดตาราง T1)', numBox(() => draft.moveGrowth, (n) => { draft.moveGrowth = n; }, code.moveGrowth, ...BALANCE_RANGE.moveGrowth, 0.001, refresh))),
       h('div', { class: 'muted' }, 'ดูช่วงค่าจริงของรองเท้าแต่ละเลเวลได้ที่การ์ด "ตัวอย่างค่าจริงที่สุ่มได้" (ช่อง รองเท้า) คิดจากค่าที่กำลังแก้'),
       h('div', { class: 'row bal-line' },
         h('label', { title: 'ค่าในโค้ด: เปิด' },
@@ -215,6 +217,17 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
     showChances();
   };
+
+  // ---------------------------------------------------------- the T1 table of every item stat (src/admin/statT1.ts)
+  // Its own save (backup + every item brought to it); the "ตัวอย่างค่าจริง" card below follows its draft.
+  const t1 = statT1Card(h, api, () => saved, (t) => {
+    saved = t;
+    draft.statT1 = mergeBalance(saved).statT1;
+    onSaved(saved);
+    drawCrit();
+    drawAffix();
+    updateSummary();
+  }, () => drawPreview());
 
   // ---------------------------------------------------------- crit lines: T1 top (src/shared/critRangeTuning.ts)
   const critCard = h('div', { class: 'card' });
@@ -239,6 +252,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const lvName = (i: number) => (i === 0 ? `Lv1–${d.lv[0]}` : i < d.lv.length ? `Lv${d.lv[i - 1] + 1}–${d.lv[i]}` : `Lv${d.lv[d.lv.length - 1] + 1}+`);
     critCard.replaceChildren(
       h('h2', {}, 'ช่วงคริบนไอเทม (เพดาน T1)'),
+      h('div', { class: draft.statT1.on ? 'msg bad' : 'muted' }, draft.statT1.on ? 'ตอนนี้การ์ดนี้ไม่มีผล: ตาราง T1 สเตตัสไอเทมเปิดอยู่ (คริใช้แถวในตารางนั้น) · ใช้เฉพาะตอนปิดตาราง T1' : 'ใช้อยู่เพราะตาราง T1 สเตตัสไอเทมปิดอยู่'),
       h('div', { class: 'muted' }, 'เจ้าของ 2026-11-30: บรรทัดคริบนไอเทมมีเพดาน T1 แทนสูตรเดิมที่โตตามเลเวล · T1 สูงสุด = เพดาน (ค่าหลัก = คริของชนิดเช่นสร้อย + คริประจำช่องอาวุธ / ค่าเสริม) × % ความหายาก × % ขั้นเลเวลไอเทม × ตัวคูณคริบนไอเทม · ต่ำสุด = T1 สูงสุด × "ค่าต่ำสุดของช่วง" ในตาราง tier · เทียร์แบ่งตามความกว้าง tier เดิม โอกาส T เดิม · เลยขั้นสุดท้ายไม่โตต่อ (Lv80 = Lv31)'),
       h('div', { class: 'muted' }, 'สวิตช์ = วิธีสุ่มบรรทัดคริใหม่ (ดรอป ร้าน หีบ รางวัล สุ่มค่า สุ่มสเตตัส แอดมินสร้าง) · ปิด = สูตรเดิม · บรรทัดคริเก่า (ก่อนมีระบบนี้) คงค่า+ป้ายตามสูตรเดิมตลอด จนกว่าจะถูกสุ่มค่า/สุ่มสเตตัสใหม่ · บรรทัดที่สุ่มด้วยเพดานแล้ว ป้าย T/ช่วงคิดตามตัวเลขข้างล่างล่าสุดเสมอ (ค่าไม่เปลี่ยน) แม้ปิดสวิตช์'),
       h('div', { class: 'row bal-line' },
@@ -556,7 +570,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       const keep = currentBalanceTuning();
       const rows = itemRowKinds(pvBase) ?? [];
       const rangesWith = (mult: Record<StatKey, number>) => {
-        applyBalance(withItemStatMult(c.tuning!, nonOne(mult)));
+        applyBalance(withItemStatMult(withStatT1(c.tuning!, statT1Tuning(t1.draft())), nonOne(mult)));
         const ranges = rowRanges(pvBase, pvRarity, pvLevel, rows.map((r) => r.stat)) ?? [];
         return rows.map((row, i) => tierRanges(row.stat, pvLevel, ranges[i].lo, ranges[i].hi));
       };
@@ -2130,6 +2144,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawClass();
     drawRegen();
     drawAffix();
+    t1.draw();
     drawCrit();
     drawTiers();
     drawMonsters();
@@ -2201,7 +2216,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         void save({ tuning: c.tuning, part: 'rest' }, `ใช้ค่าใหม่กับทั้งเซิร์ฟทันทีไหม?\n\n${changes.slice(0, 1200)}`);
       } }, '💾 บันทึกทั้งเซิร์ฟ'),
       h('button', { onclick: () => { draft = mergeBalance(saved); redraw(); fold.clearDirty(); msg.textContent = ''; } }, 'ยกเลิกที่ยังไม่บันทึก'),
-      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณมอน ห้องบอส เมืองกลาง ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ เควสรายวัน หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
+      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณมอน ห้องบอส เมืองกลาง ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ เควสรายวัน หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง · ตาราง T1 สเตตัสไอเทมไม่เปลี่ยน มีปุ่มของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
     ),
     msg,
   );
@@ -2210,7 +2225,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
     { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard, perfCard] },
-    { name: 'ไอเทม-ตีบวก', cards: [affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
+    { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
