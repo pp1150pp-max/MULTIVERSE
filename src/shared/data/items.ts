@@ -5,6 +5,7 @@ import { mulberry32, pick, type Rng } from '../rng';
 import type { SetId } from './sets';
 import { cleanSockets } from '../cardSockets';
 import { codeCritRange, critLevelPct, critRangeKey, type CritRangeConfig } from '../critRangeTuning';
+import { codeStatT1, statT1Tuning, T1_BANDS, type StatT1Config, type T1Group, type T1Row } from '../statT1Tuning';
 
 interface BaseItem {
   id: string;
@@ -395,6 +396,9 @@ export function stampTier(item: Item): void {
   else delete item.tierK;
   stampMult(item);
   stampMoveGrowth(item);
+  const t1 = itemT1Key(item);
+  if (t1) item.t1K = t1;
+  else delete item.t1K;
 }
 
 // ------------------------------------------------------------ move speed main line: its own growth per level
@@ -416,14 +420,17 @@ export function setMoveGrowth(g: number): void {
   MOVE_GROWTH = g;
 }
 
-/** Marks a boots item as rolled with the current move speed growth (`mvG`); other kinds carry none. */
+/**
+ * Marks a boots item as rolled with the current move speed growth (`mvG`); other kinds carry none, and neither do items
+ * under the T1 table (it has its own move speed numbers; switching it off again stamps `mvG` as the item converts back).
+ */
 function stampMoveGrowth(item: Item): void {
-  if (MOVE_BASES.has(item.baseId)) item.mvG = MOVE_GROWTH;
+  if (MOVE_BASES.has(item.baseId) && !T1.on) item.mvG = MOVE_GROWTH;
   else delete item.mvG;
 }
 
-/** Whether a boots item's move speed main line was made with another growth than today's (missing `mvG` = 0.12). */
-const moveStale = (it: Item): boolean => MOVE_BASES.has(it.baseId) && (it.mvG ?? MAIN_GROWTH) !== MOVE_GROWTH;
+/** Whether a boots item's move speed main line was made with another growth than today's (missing `mvG` = 0.12). Never under the T1 table. */
+const moveStale = (it: Item): boolean => !T1.on && MOVE_BASES.has(it.baseId) && (it.mvG ?? MAIN_GROWTH) !== MOVE_GROWTH;
 
 /**
  * Brings a boots item's move speed main line (the first moveSpeed line, see rowKinds) from the growth it was made with
@@ -517,8 +524,113 @@ export function setCritRange(c: CritRangeConfig): void {
   CRIT_KEY = critRangeKey(CRIT);
 }
 
-/** Whether new crit lines roll with the T1 top (the switch). */
-export const critCapOn = (): boolean => CRIT.on;
+/** Whether new crit lines roll with the crit T1 top (its switch, and only while the whole T1 table is off: it has crit rows of its own). */
+export const critCapOn = (): boolean => CRIT.on && !T1.on;
+
+// ------------------------------------------------------------ the T1 table of every stat (owner 2026-11-30)
+
+/** The T1 table in use (statT1Tuning.ts). Set by src/shared/balance.ts. */
+let T1: StatT1Config = codeStatT1();
+/** Whether every number of T1 is the code's (the item key is then just '1'). */
+let T1_CODE = true;
+
+/** Uses this T1 table from now on (already checked by src/shared/balance.ts). */
+export function setStatT1(c: StatT1Config): void {
+  T1 = structuredClone(c);
+  const t = statT1Tuning(T1);
+  T1_CODE = !t || (t.rarity === undefined && t.cells === undefined);
+}
+
+/** Whether item lines follow the T1 table (its switch). */
+export const statT1On = (): boolean => T1.on;
+
+/** The T1 table an item kind's own lines use: its slot, the off-hand by class (scabbard / orb / ammo pouch). */
+function t1GroupOf(base: BaseItem): Exclude<T1Group, 'extra'> {
+  if (base.slot !== 'offhand') return base.slot;
+  return base.names.sword ? 'scabbard' : base.names.mage ? 'orb' : 'pouch';
+}
+
+/** The table and row of a line of this kind ('extra' for extras; a stat the slot's table lacks uses the extra row). */
+function t1Cell(base: BaseItem, stat: StatKey, kind: RowKind): { g: T1Group; row: T1Row } {
+  if (kind === 'extra') return { g: 'extra', row: stat };
+  const g = t1GroupOf(base);
+  const row: T1Row = kind === 'locked' && stat === 'crit' ? 'lockedCrit' : stat;
+  return T1.table[g][row] ? { g, row } : { g: 'extra', row: stat };
+}
+
+/** A line's whole-range top under the T1 table: the cell of its level band × the rarity's %, before the item stat multiplier. */
+function t1Top(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind): number {
+  const { g, row } = t1Cell(base, stat, kind);
+  const band = Math.min(T1_BANDS - 1, tierBandOf(level));
+  return T1.table[g][row]![band] * (T1.rarity[RARITIES.indexOf(rarity)] / 100);
+}
+
+/**
+ * The T1 table an item's lines follow (`t1K`): '' while it is off (or the item has no lines / unknown kind), else '1'
+ * plus each number its own lines use that differs from the code (`;r=%` for its rarity, `;group.row.band=value`), so
+ * changing one cell only touches the items that use it.
+ */
+function itemT1Key(item: Item): string {
+  if (!T1.on || !item.lines?.length) return '';
+  if (T1_CODE) return '1';
+  const base = BASES.find((b) => b.id === item.baseId);
+  if (!base) return '';
+  const fresh = codeStatT1();
+  const ri = RARITIES.indexOf(item.rarity);
+  let key = '1';
+  if (T1.rarity[ri] !== fresh.rarity[ri]) key += `;r=${T1.rarity[ri]}`;
+  const band = Math.min(T1_BANDS - 1, tierBandOf(item.level));
+  const kinds = rowKinds(base, item.lines.map((l) => l.stat));
+  const seen = new Set<string>();
+  item.lines.forEach((l, i) => {
+    const { g, row } = t1Cell(base, l.stat, kinds[i]);
+    const id = `${g}.${row}.${band}`;
+    const v = T1.table[g][row]![band];
+    if (!seen.has(id) && v !== fresh.table[g][row]![band]) key += `;${id}=${v}`;
+    seen.add(id);
+  });
+  return key;
+}
+
+/**
+ * A line's value moved from its tier's old range (`from`, as the line stored it) to the same tier's new range `to`:
+ * the same place in the range (0 = its lowest, 1 = its highest; a one-value range counts as the middle), rounded and
+ * kept inside. Values above or below the old range (admin-made) are scaled by the change of that end instead.
+ */
+function moveInRange(stat: StatKey, v: number, from: { min: number; max: number }, to: TierRange): number {
+  if (v > from.max + 1e-9 && from.max > 0) return fmt(stat, v * (to.max / from.max));
+  if (v < from.min - 1e-9 && from.min > 0) return fmt(stat, v * (to.min / from.min));
+  const pos = from.max > from.min ? (v - from.min) / (from.max - from.min) : 0.5;
+  const step = statStep(stat);
+  const at = Math.round((to.min + pos * (to.max - to.min)) / step) * step;
+  return fmt(stat, Math.min(to.max, Math.max(to.min, at)));
+}
+
+/**
+ * Brings an item's lines to the T1 table in use (or back to the old formula when it is off), in place: each line keeps
+ * its tier and its place in that tier's range (owner 2026-11-30), so no roll gets better or worse than it was. Lines
+ * whose tier range did not change keep their value exactly. Covers the item stat multipliers and the boots' move speed
+ * growth too (the new ranges already use today's), then stamps the item.
+ */
+function convertT1(it: Item): void {
+  const lines = it.lines!;
+  const cap = critCapOn();
+  const ranges = rowRanges(it.baseId, it.rarity, it.level, lines.map((l) => l.stat), lines.map(() => cap));
+  if (!ranges) return;
+  it.lines = lines.map((l, i) => {
+    const r = ranges[i];
+    const known = Number.isFinite(l.min) && Number.isFinite(l.max) && l.tier >= 1 && l.tier <= 5;
+    if (!known) {
+      const t = tierOf(l.stat, it.level, l.value, r.lo, r.hi);
+      return marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, cap);
+    }
+    const to = tierRanges(l.stat, it.level, r.lo, r.hi)[l.tier - 1];
+    const value = to.min === l.min && to.max === l.max ? l.value : moveInRange(l.stat, l.value, l, to);
+    return marked({ stat: l.stat, value, tier: l.tier, min: to.min, max: to.max }, cap);
+  });
+  it.stats = sumLines(it.lines);
+  stampTier(it);
+}
 
 /** Each line of an item: rolled with the crit T1 top (`cv`). */
 export const lineCapped = (item: Item): boolean[] => (item.lines ?? []).map((l) => !!l.cv);
@@ -649,7 +761,7 @@ export function rollRarity(r: Rng, boost = 0): Rarity {
 function build(base: BaseItem, rarity: Rarity, level: number, cls: ClassId, r: Rng, boost = 0): Item {
   // `boost` is the rarity boost (bosses 1.5); boosted drops roll their tiers with each stat's tuned boss tier boost.
   const tierBoost = boost > 0;
-  const cap = CRIT.on;
+  const cap = critCapOn();
   const lines: StatLine[] = [];
   // Main stats first (the kind's own stats), then the extras, each picked once.
   for (const k of Object.keys(base.main) as StatKey[]) lines.push(marked(rollLine(k, level, ...rowRange(base, rarity, level, k, 'main', cap), r, tierBoost), cap));
@@ -711,6 +823,12 @@ export function makeItem(baseId: string, rarity: Rarity, level: number, cls: Cla
  */
 export type RowKind = 'main' | 'locked' | 'extra';
 function rowRange(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind, capped: boolean): [number, number] {
+  // The T1 table (owner 2026-11-30): the top is the band's cell × rarity % × the item stat multiplier, the bottom the
+  // tier table's floor of it. Every kind of a slot shares its numbers; `capped` (the old crit rules) doesn't apply.
+  if (T1.on) {
+    const hi = t1Top(base, rarity, level, stat, kind) * itemStatMult(stat);
+    return [tableFor(stat, level).floor * hi, hi];
+  }
   // Crit with the T1 top (owner 2026-11-30): the top is fixed per kind/rarity/level step, the bottom the table's floor
   // of it; the item stat multiplier still scales it (like every stat, see `mulK`). Rarity and EXTRA_SCALE are in the top.
   if (stat === 'crit' && capped) {
@@ -721,6 +839,10 @@ function rowRange(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, 
 }
 /** The average roll of one stat row (what rowRange is built around; capped crit: the average of its T1-top range). */
 function rowMean(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind, capped: boolean): number {
+  if (T1.on) {
+    const t = tableFor(stat, level);
+    return t1Top(base, rarity, level, stat, kind) * itemStatMult(stat) * (t.floor + t.meanPos * (1 - t.floor));
+  }
   if (stat === 'crit' && capped) {
     const t = tableFor(stat, level);
     return critTop(kind === 'extra', rarity, level) * itemStatMult(stat) * (t.floor + t.meanPos * (1 - t.floor));
@@ -744,13 +866,13 @@ export function expectedItemStats(baseId: string, rarity: Rarity, level: number)
   if (!base) return null;
   const out: Partial<Stats> = {};
   const add = (k: StatKey, v: number) => { out[k] = (out[k] ?? 0) + v; };
-  for (const k of Object.keys(base.main) as StatKey[]) add(k, rowMean(base, rarity, level, k, 'main', CRIT.on));
+  for (const k of Object.keys(base.main) as StatKey[]) add(k, rowMean(base, rarity, level, k, 'main', critCapOn()));
   const locked = LOCKED_LINE[base.slot];
-  if (locked) add(locked, rowMean(base, rarity, level, locked, 'locked', CRIT.on));
+  if (locked) add(locked, rowMean(base, rarity, level, locked, 'locked', critCapOn()));
   const n = AFFIX_COUNT[rarity] + (base.slot === 'ring' ? 1 : 0);
   if (n > 0) {
     const chance = affixChances(AFFIXES);
-    AFFIXES.forEach((a, i) => add(a.stat, Math.min(1, n * chance[i]) * rowMean(base, rarity, level, a.stat, 'extra', CRIT.on)));
+    AFFIXES.forEach((a, i) => add(a.stat, Math.min(1, n * chance[i]) * rowMean(base, rarity, level, a.stat, 'extra', critCapOn())));
   }
   return out;
 }
@@ -804,7 +926,7 @@ export interface RowRange { stat: StatKey; main: boolean; level: number; lo: num
  * stone never changes them. Null for an unknown kind. `capped`: crit rows measured with the crit T1 top, one for
  * all or per row (an item's own lines: lineCapped); default = how a crit line rolls now (the switch).
  */
-export function rowRanges(baseId: string, rarity: Rarity, level: number, stats: StatKey[], capped: boolean | readonly boolean[] = CRIT.on): RowRange[] | null {
+export function rowRanges(baseId: string, rarity: Rarity, level: number, stats: StatKey[], capped: boolean | readonly boolean[] = critCapOn()): RowRange[] | null {
   const base = BASES.find((b) => b.id === baseId);
   if (!base) return null;
   const kinds = rowKinds(base, stats);
@@ -855,9 +977,15 @@ export function upgradeItem<T>(item: T): T {
   if (!it || typeof it !== 'object' || !('baseId' in it)) return item;
   // Card sockets (cardSockets.ts): a bad count or unknown card ids from an old or edited save are cleaned every load.
   cleanSockets(it);
-  if (it.tierV === TIER_VERSION && (it.tierK ?? '') === itemTierKey(it) && (it.mulK ?? '') === MUL_KEY && !moveStale(it)) return item;
+  const t1Stale = (it.t1K ?? '') !== itemT1Key(it);
+  if (it.tierV === TIER_VERSION && (it.tierK ?? '') === itemTierKey(it) && (it.mulK ?? '') === MUL_KEY && !moveStale(it) && !t1Stale) return item;
   const base = BASES.find((b) => b.id === it.baseId);
   if (!base) return item;
+  // The T1 table switched on, off or edited (owner 2026-11-30): tiers and places in them kept, values to the new ranges.
+  if (t1Stale && it.tierV === TIER_VERSION && it.lines?.length) {
+    convertT1(it);
+    return item;
+  }
   // Values first: from the multipliers the item was made under to today's (before the v3 locked line,
   // which is rolled with today's).
   scaleToMult(it);
@@ -907,7 +1035,7 @@ function relines(item: Item, lines: StatLine[]): void {
  */
 export function rerollValues(item: Item, r: Rng = Math.random): boolean {
   // Every line is a new roll, so crit lines follow today's rules, old ones too (owner 2026-11-30).
-  const cap = CRIT.on;
+  const cap = critCapOn();
   const ranges = item.lines?.length ? rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), cap) : null;
   if (!ranges || !item.lines) return false;
   relines(item, item.lines.map((l, i) => marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap)));
@@ -933,13 +1061,13 @@ export function rerollStat(item: Item, r: Rng = Math.random): number {
     const pool = AFFIXES.filter((a) => !taken.has(a.stat));
     const stat = pool[pickAffix(pool, r)].stat;
     // The new line follows today's crit rules; the other lines keep theirs (owner 2026-11-30).
-    lines[at] = marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra', CRIT.on), r), CRIT.on);
+    lines[at] = marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra', critCapOn()), r), critCapOn());
   } else {
     at = Math.floor(r() * lines.length);
     const own = lineCapped(item);
-    own[at] = CRIT.on;
+    own[at] = critCapOn();
     const nr = rowRanges(item.baseId, item.rarity, item.level, lines.map((l) => l.stat), own)![at];
-    lines[at] = marked(rollLine(lines[at].stat, item.level, nr.lo, nr.hi, r), CRIT.on);
+    lines[at] = marked(rollLine(lines[at].stat, item.level, nr.lo, nr.hi, r), critCapOn());
   }
   relines(item, lines);
   return at;

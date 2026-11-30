@@ -13,6 +13,10 @@ import { Sim } from '../src/shared/sim/Sim';
 import { ZONE_HUB } from '../src/shared/data/zones';
 import { CLASS_IDS } from '../src/shared/data/classes';
 import { RARITIES, STAT_KEYS, type Item, type StatKey } from '../src/shared/types';
+import { applyBalance } from '../src/shared/balance';
+
+// These are the rules of the old formula (base × level growth × rarity): the T1 table (stat-t1.test.ts) switched off.
+applyBalance({ statT1: { on: false } });
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const decimals = (v: number) => near(v * 10, Math.round(v * 10));

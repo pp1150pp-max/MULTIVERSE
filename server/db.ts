@@ -1074,6 +1074,11 @@ export class Db {
    * and returns the new JSON, or null when nothing changed; `stats` gives a listing entry's searchable stats.
    * Returns how many rows changed.
    */
+  /** Whether any character, stash or market listing is saved (the T1 start-up pass skips its backup on an empty database). */
+  hasSavedItems(): boolean {
+    return !!(this.db.prepare('SELECT 1 FROM characters LIMIT 1').get() ?? this.db.prepare('SELECT 1 FROM stashes LIMIT 1').get() ?? this.db.prepare('SELECT 1 FROM market_listings LIMIT 1').get());
+  }
+
   rewriteSavedItems(fix: (json: string) => string | null, stats: (entry: string) => Record<string, number>): { characters: number; stashes: number; listings: number } {
     return this.transaction(() => {
       const out = { characters: 0, stashes: 0, listings: 0 };
