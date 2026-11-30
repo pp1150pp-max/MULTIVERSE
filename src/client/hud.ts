@@ -45,7 +45,7 @@ import { FashionBag } from './fashionBag';
 import { nextExpand, TAB_NAME, tabAt, tabOf, tabRange, type BagPay, type BagTab } from '../shared/bagTabs';
 import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
-import { itemTipOn } from './itemTipPrefs';
+import { itemTipHintOn, itemTipOn } from './itemTipPrefs';
 import { showTierPanel, tierContextHtml, tierLinesHtml } from './ui/itemTipHtml';
 import { $, chkRow, entryColor, lineHtml, POTION_COLOR, potionTotals, potToggles, readPots, syncPots } from './ui/hudShared';
 import { ForgeWindow } from './ui/forge';
@@ -1674,7 +1674,7 @@ export class Hud {
       setHtml(item, p.equipment) +
       socketTipHtml(item) +
       (p.equipBlock(item) ? `<div class="tt-req">${p.equipBlock(item)}</div>` : '') +
-      `<div class="tt-hint">${hint}</div><div class="tt-val">ขายให้พ่อค้าได้ ${sellValue(item)} G</div>`;
+      `<div class="tt-hint">${hint}${tipTiered && itemTipHintOn() ? this.tierHint(hint) : ''}</div><div class="tt-val">ขายให้พ่อค้าได้ ${sellValue(item)} G</div>`;
     this.tipItem = tipTiered ? item : null;
     tip.classList.toggle('tt-new', tipTiered);
     this.placeTip(tip, e);
@@ -1683,6 +1683,15 @@ export class Hud {
   }
 
   // ------------------------------------------------------------ tooltip: Shift panel (owner 2026-11-30)
+
+  /**
+   * The tail of the hint line that tells where the tier details are (owner 2026-11-30). No hint of its own = the touch sheet or
+   * the chat link window, where a tap on a line opens them; otherwise the mouse way (Shift), or the tap on a touch screen.
+   */
+  private tierHint(hint: string): string {
+    if (!hint) return 'แตะบรรทัด ดูช่วงเทียร์';
+    return isTouchMode() ? ' · แตะบรรทัด ดูช่วงเทียร์' : ' · ชี้บรรทัด + Shift ดูช่วงเทียร์';
+  }
 
   /** The item whose tier-aware tooltip is up (null: any other tooltip). */
   private tipItem: Item | null = null;
