@@ -2,7 +2,7 @@
 // badge and a quality bar each, and the panel that holding Shift (or tapping a line on a touch screen) opens under them.
 // Display only: every number comes from shared/itemTip.ts, which reads the existing tier tables.
 import { lineTierInfo, tierPos, type LineTierInfo } from '../../shared/itemTip';
-import { rowRanges, statStep } from '../../shared/data/items';
+import { lineCapped, rowRanges, statStep } from '../../shared/data/items';
 import { RARITY_COLOR, type StatLine, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, type Item } from '../../shared/types';
 import { itemTipOn, tipBarOn, tipShiftMode } from '../itemTipPrefs';
 import { fmtNum } from './hudShared';
@@ -10,7 +10,7 @@ import { fmtNum } from './hudShared';
 /** Item lines whose kinds are known (so the two sections can be drawn); null = draw the old tooltip. */
 function mainFlags(item: Item): boolean[] | null {
   if (!itemTipOn() || !item.lines?.length) return null;
-  const r = rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat));
+  const r = rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), lineCapped(item));
   return r ? r.map((x) => x.main) : null;
 }
 

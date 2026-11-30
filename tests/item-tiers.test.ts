@@ -82,8 +82,8 @@ function linesValid(it: Item, label: string): boolean {
     for (let i = 0; i < 20; i++) if ((rerollStat(it) === 1 && rar !== 'common') || it.lines![1].stat !== 'crit') weapons = false;
   }
   ok(weapons, 'weapons: locked crit line at every rarity, legendary has 6 lines, the stat stone never changes it');
-  // The locked crit uses the full crit range; a crit extra on the same weapon gets half.
-  const wr = rowRanges('weapon_9', 'legendary', 45, ['atk', 'crit', 'crit', 'critDmg', 'def'])!;
+  // Old formula (crit lines made before 2026-11-30): the locked crit uses the full crit range; a crit extra on the same weapon gets half.
+  const wr = rowRanges('weapon_9', 'legendary', 45, ['atk', 'crit', 'crit', 'critDmg', 'def'], false)!;
   ok(near(wr[2].hi * 2, wr[1].hi) && wr[4].hi > 0, 'extras: crit extra is half the locked crit line');
   const off = rowRanges('pouch_4', 'legendary', 45, ['atk', 'critDmg', 'critDmg', 'atk', 'atkSpeed', 'maxHp'])!;
   const full = rowRanges('ring_copper', 'legendary', 45, ['critDmg', 'atk', 'atkSpeed', 'maxHp'])!;
@@ -175,7 +175,7 @@ function oldItem(): Item {
   const stats = it.lines!.map((l) => l.stat);
   ok(it.tierV === TIER_VERSION && stats.join() === 'atk,crit,crit' && it.lines![0].value === 80 && it.lines![2].value === 2.5,
     'old weapon: main ATK kept, crit extra halved, locked crit line added after the main stats');
-  const r = rowRanges('weapon_5', 'rare', 20, stats)!;
+  const r = rowRanges('weapon_5', 'rare', 20, stats, false)!;
   ok(r[1].main && !r[2].main, 'old weapon: the added crit line is locked, the old crit stays an extra');
   ok(linesValid(it, 'old weapon'), 'old weapon: every line in its tier, stats are the lines\' total');
   ok(it.lines!.every((l, i) => {

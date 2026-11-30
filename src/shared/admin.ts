@@ -12,7 +12,7 @@ import type { CardTuning } from './cardTuning';
 import type { BalanceTuning } from './balance';
 import type { MenuIcon, MenuLayoutConfig } from './menuLayout';
 import type { HudLayoutConfig } from './hudLayout';
-import { ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, tierOf, tierRanges } from './data/items';
+import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, tierOf, tierRanges } from './data/items';
 import { CLASS_IDS } from './data/classes';
 import { MAX_LEVEL } from './formulas';
 import { PLUS_CAP } from './data/enhance';
@@ -593,7 +593,18 @@ export interface AdminStats {
 // ------------------------------------------------------------ items with chosen stats
 
 /** One stat row the admin asks for. */
-export interface AdminItemRow { stat: StatKey; value: number }
+export interface AdminItemRow {
+  stat: StatKey;
+  value: number;
+  /**
+   * Crit rows: measured with the crit T1 top (true, StatLine.cv) or the old formula (false), so editing an old item
+   * keeps its old crit line as it was. Missing = how a crit line rolls now (the switch), for new rows and new items.
+   */
+  cv?: boolean;
+}
+
+/** Per row: measured with the crit T1 top (a row's own `cv`, else the switch). */
+const rowsCapped = (rows: readonly Partial<AdminItemRow>[]): boolean[] => rows.map((r) => (typeof r.cv === 'boolean' ? r.cv : critCapOn()));
 
 /**
  * An item of this kind, rarity and level with exactly these stat rows (admin spawn with chosen stats).
@@ -608,9 +619,11 @@ export function customItem(baseId: string, rarity: Rarity, level: number, cls: C
     const row = r as Partial<AdminItemRow> | null;
     if (!row || typeof row !== 'object' || !STAT_KEYS.includes(row.stat as StatKey)) return 'ชนิดสเตตัสไม่ถูกต้อง';
     if (typeof row.value !== 'number' || !Number.isFinite(row.value)) return 'ค่าสเตตัสต้องเป็นตัวเลข';
-    asked.push({ stat: row.stat as StatKey, value: row.value });
+    if (row.cv !== undefined && typeof row.cv !== 'boolean') return 'ค่าสูตรคริไม่ถูกต้อง';
+    asked.push({ stat: row.stat as StatKey, value: row.value, ...(row.cv !== undefined ? { cv: row.cv } : {}) });
   }
-  const ranges = rowRanges(baseId, rarity, level, asked.map((r) => r.stat));
+  const capped = rowsCapped(asked);
+  const ranges = rowRanges(baseId, rarity, level, asked.map((r) => r.stat), capped);
   const item = makeItem(baseId, rarity, level, cls);
   if (!ranges || !item) return 'ไม่มีไอเทมชนิดนี้';
   if (typeof name !== 'string' || !itemNames(baseId, rarity, cls).includes(name)) return 'ชื่อไอเทมไม่ถูกต้อง';
@@ -621,7 +634,7 @@ export function customItem(baseId: string, rarity: Rarity, level: number, cls: C
     const top = roundStat(stat, r.hi * ADMIN_STAT_MULT);
     if (value < statStep(stat) || roundStat(stat, value) !== value || value > top) return `${STAT_LABEL[stat]} ต้องอยู่ระหว่าง ${statStep(stat)}–${top}`;
     const t = tierOf(stat, level, value, r.lo, r.hi);
-    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max });
+    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max, ...(stat === 'crit' && capped[i] ? { cv: 1 as const } : {}) });
   }
   item.name = name;
   item.lines = lines;
@@ -674,9 +687,9 @@ export function buildGearSet(body: Record<string, unknown>, cls: ClassId): { ite
 }
 
 /** What the editor shows for row `i` of these stats at this value: its normal range, cap and tier. */
-export function adminRowInfo(baseId: string, rarity: Rarity, level: number, stats: StatKey[], i: number, value: number):
+export function adminRowInfo(baseId: string, rarity: Rarity, level: number, stats: StatKey[], i: number, value: number, capped?: readonly boolean[]):
   { min: number; max: number; lo: number; hi: number; main: boolean; step: number; top: number; tier: number; tmin: number; tmax: number } | null {
-  const r = rowRanges(baseId, rarity, level, stats)?.[i];
+  const r = rowRanges(baseId, rarity, level, stats, capped ?? critCapOn())?.[i];
   if (!r) return null;
   const stat = stats[i];
   const t = tierOf(stat, level, value, r.lo, r.hi);

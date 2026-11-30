@@ -62,6 +62,7 @@ export const EN_SHOPS: Record<string, string> = {
   'ไม่มี{0}': 'No {0}',
   'ค่าบริการ {0} G + {1} 1 ก้อน · ค่าเดิมจะหายไป ย้อนคืนไม่ได้': 'Fee {0} G + 1 {1} · the old values are lost and cannot be restored',
   '⚠ มีสเตตัสที่เกินช่วงปกติ จะกลับเข้าช่วงปกติ': '⚠ Some stats are above the normal range and will return to it',
+  '⚠ คริรุ่นเก่าจะสุ่มในช่วงคริแบบใหม่ (เพดาน T1) ค่ามักลดลงมาก': '⚠ Old crit lines will roll in the new crit range (T1 cap), usually much lower',
   'สุ่มไม่สำเร็จ': 'Reroll failed',
   '{0}แล้ว': '{0} done',
   'สำเร็จ! ระดับขึ้นเป็น +{0}': 'Success! Now +{0}',
