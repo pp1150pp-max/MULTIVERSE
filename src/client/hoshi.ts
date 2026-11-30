@@ -9,14 +9,29 @@ import type { Game } from './Game';
 import { imgUrl } from './img';
 import { currentBalance } from '../shared/balance';
 import {
-  HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TOUR, hoshiFill, hoshiFit, hoshiHome, hoshiPages,
-  type HoshiConfig, type HoshiEmo, type HoshiFit, type HoshiPart, type HoshiSlot,
+  checkHoshiTuning, HOSHI_ANNOUNCE, HOSHI_TRY_KEY, HOSHI_SAMPLE_VARS, HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TOUR, hoshiFigurePic, hoshiFill, hoshiFit,
+  hoshiHome, hoshiPages, hoshiPeekPic, mergeHoshi, type HoshiConfig, type HoshiEmo, type HoshiFit, type HoshiPart, type HoshiSlot,
+  type HoshiTourDef, type HoshiTry, HOSHI_TIPS, hoshiTipsFor, type HoshiTipFacts, HOSHI_LEAVE, HOSHI_LEAVE_BUTTONS,
 } from '../shared/hoshi';
+import { EQUIP_SLOTS } from '../shared/types';
+import { pointsLeft } from '../shared/skillBook';
 import type { HudLayoutConfig, HudPos } from '../shared/hudLayout';
 import { hudLayoutInUse, hudPreviewParam } from './hudLayout';
 
 const SPR = (name: string): string => imgUrl(`/assets/sprites/paper/mascot/${name}.png`);
 const SEEN_KEY = 'mv_hoshi_v1';
+function readTry(): HoshiTry | null {
+  try {
+    if (new URLSearchParams(location.search).get('hoshiTry') !== '1') return null;
+    const t = JSON.parse(localStorage.getItem(HOSHI_TRY_KEY) ?? 'null') as HoshiTry | null;
+    if (!t || typeof t.row !== 'string') return null;
+    // Through the server's own check, so a stale or edited copy can't break her.
+    const c = checkHoshiTuning(t.cfg, false);
+    return { cfg: mergeHoshi('tuning' in c ? c.tuning : undefined), row: t.row };
+  } catch {
+    return null;
+  }
+}
 
 interface Seen { tour?: boolean; topics?: string[]; maps?: string[] }
 function readSeen(): Seen {
@@ -55,16 +70,15 @@ export function hoshiPos(cfg: HudLayoutConfig, slot: HoshiSlot, touch = document
  * A still frame with Hoshi peeking out, for the /admin "จัดหน้าจอเกม" example (src/client/hudMock.ts): the same markup and
  * pictures as the real one. The caller places it (hoshiFit / hoshiApply).
  */
-export function hoshiSampleFrame(id: string, text: string, emo: 'happy' | 'think', width: number, fontPx: number, size: number): HTMLElement {
+export function hoshiSampleFrame(id: string, text: string, pic: string, width: number, fontPx: number, size: number): HTMLElement {
   const talk = el('div', 'hs-talk show');
   talk.id = id;
   talk.style.width = `${width}px`;
   const clip = el('div', 'hs-clip-top');
   const img = el('img', 'out');
   img.alt = '';
-  img.src = SPR(`peek_${emo}`);
-  img.style.width = `${130 * size}px`;
   clip.append(img);
+  hoshiPeek(clip, img, pic, size);
   const card = el('div', 'hs-card');
   card.style.borderImageSource = `url(${SPR('frame')})`;
   const plate = el('div', 'hs-plate');
@@ -82,7 +96,93 @@ export function hoshiSampleFrame(id: string, text: string, emo: 'happy' | 'think
   talk.append(clip, card);
   return talk;
 }
-interface Say { pages: string[]; emo: HoshiEmo; kind: Kind; near?: HTMLElement; head?: string }
+/** The picture peeking out of a frame: a peeking pose whole, any other picture's top (cut by the clip). */
+export function hoshiPeek(clip: HTMLElement, img: HTMLImageElement, pic: string, size: number): void {
+  const peek = pic.startsWith('peek_');
+  img.src = SPR(pic);
+  img.style.width = `${(peek ? 130 : 120) * size}px`;
+  clip.style.height = peek ? '' : `${96 * size}px`;
+}
+
+/**
+ * One tour step's look: the whole Hoshi (`full`, picture already set) floating by what she points at, the glowing ring round
+ * it, and the frame (`talk`) beside her at the layout's size for the topic frame. Also used by the /admin example.
+ */
+export function hoshiTourPlace(full: HTMLElement, ring: HTMLElement, talk: HTMLElement, target: HTMLElement | null, pose: HoshiTourDef['pose'], fw: number, pos: HudPos | undefined): void {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  full.style.width = `${fw}px`;
+  let fx = vw / 2 - fw - 160, fy = vh / 2 - 60;
+  if (target) {
+    const t = target.getBoundingClientRect();
+    ring.style.left = `${t.left - 8}px`;
+    ring.style.top = `${t.top - 8}px`;
+    ring.style.width = `${t.width + 16}px`;
+    ring.style.height = `${t.height + 16}px`;
+    ring.classList.add('show');
+    if (pose === 'right') { fx = t.left - fw - 10; fy = t.top; }
+    else if (pose === 'down') { fx = t.left + t.width / 2 - fw / 2; fy = t.top - fw * 1.45 - 10; }
+    else { fx = t.left + t.width / 2 - fw / 2; fy = t.bottom + 10; }
+  } else ring.classList.remove('show');
+  fx = Math.max(8, Math.min(fx, vw - fw - 8));
+  fy = Math.max(90, Math.min(fy, vh - fw * 1.5));
+  full.style.left = `${fx}px`;
+  full.style.top = `${fy}px`;
+  const sc = pos?.s ?? 1;
+  const card = talk.querySelector<HTMLElement>('.hs-card');
+  const w = talk.offsetWidth, h = card?.offsetHeight ?? talk.offsetHeight;
+  let tx = fx + fw + 12;
+  if (tx + w * sc > vw - 8) tx = fx - w * sc - 12;
+  hoshiApply(talk, hoshiFit('topic', { x: tx, y: fy }, w, h, vw, vh, pos, hoshiRoom(talk), 90));
+}
+
+/**
+ * Where a speech frame goes: reactions above the skill bar, announcements at the top, topics beside their window (left of it
+ * when it fits, else right), moved / sized by the layout ("จัดหน้าจอเกม") and kept on screen. Also used by the /admin example.
+ */
+export function hoshiFramePlace(talk: HTMLElement, slot: HoshiSlot, near: HTMLElement | null | undefined, pos: HudPos | undefined): void {
+  const sc = pos?.s ?? 1;
+  const card = talk.querySelector<HTMLElement>('.hs-card');
+  const w = talk.offsetWidth, h = card?.offsetHeight ?? talk.offsetHeight;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let spot = hoshiHome(slot === 'topic' ? 'event' : slot, w, h, vw, vh);
+  if (slot === 'topic' && near) {
+    const r = near.getBoundingClientRect();
+    const sw = w * sc;
+    spot = { x: r.left - sw - 24 >= 8 ? r.left - sw - 24 : Math.min(r.right + 24, vw - sw - 8), y: r.top + 70 };
+  }
+  // The code's 100 px top margin stays until the admin moves the frame.
+  const moved = slot !== 'topic' && !!(pos?.x || pos?.y);
+  hoshiApply(talk, hoshiFit(slot, spot, w, h, vw, vh, pos, hoshiRoom(talk), moved ? 0 : 100));
+}
+
+/**
+ * A death tip's icon (src/shared/hoshi.ts HOSHI_TIPS): its own picture tip_<key>.png once it is made, until then a picture
+ * already in the game or its emoji.
+ */
+export function hoshiTipIcon(tipId: string): HTMLElement | null {
+  const t = HOSHI_TIPS.find((x) => x.id === tipId);
+  if (!t) return null;
+  const emoji = (): HTMLElement => { const e = el('span', 'hs-tipico hs-tipemoji'); e.textContent = t.emoji; return e; };
+  const img = el('img', 'hs-tipico');
+  img.alt = '';
+  let step = 0;
+  img.onerror = () => {
+    step++;
+    if (step === 1 && t.ico) img.src = imgUrl(`/assets/sprites/${t.ico}.png`);
+    else img.replaceWith(emoji());
+  };
+  img.src = SPR(`tip_${t.key}`);
+  return img;
+}
+
+/** Puts a page's text (and a tip's icon before it) in the frame's text box. */
+export function hoshiText(box: HTMLElement, text: string, tipId: string | null | undefined): void {
+  box.textContent = text;
+  const ico = tipId ? hoshiTipIcon(tipId) : null;
+  if (ico) box.prepend(ico);
+}
+
+interface Say { pages: string[]; emo: HoshiEmo; pic: string; kind: Kind; near?: HTMLElement; head?: string; tips?: (string | null)[]; leave?: () => void }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -116,6 +216,13 @@ export class Hoshi {
   /** The layout her frames were last placed with (a newly published one moves an open frame). */
   private placedWith: HudLayoutConfig | null = null;
   private sampled = false;
+  /** ?hoshiTry=1: the admin's unsaved settings in this tab, and the line to say once the player is in. */
+  private readonly tryIt = readTry();
+  private tryRow: string | null = this.tryIt?.row ?? null;
+  /** A tour of one step only ("ลองในเกม"): not remembered as seen. */
+  private tourOnly: string | null = null;
+  private tourTarget: HTMLElement | null = null;
+  private tourPose: HoshiTourDef['pose'] = 'talk';
 
   constructor(private readonly g: Game) {
     this.root.id = 'hoshi';
@@ -143,7 +250,7 @@ export class Hoshi {
     return !!hoshiPos(hudLayoutInUse(), slot)?.hide;
   }
 
-  private get cfg(): HoshiConfig { return currentBalance().hoshi; }
+  private get cfg(): HoshiConfig { return this.tryIt?.cfg ?? currentBalance().hoshi; }
   private part(p: HoshiPart): boolean { return this.cfg.on && this.cfg.parts[p]; }
 
   // ------------------------------------------------------------------ what the game tells her
@@ -158,20 +265,58 @@ export class Hoshi {
     this.lastAt.set(id, now);
     // A newer reaction replaces one still waiting (no pile of old news).
     this.queue = this.queue.filter((q) => q.kind !== 'event');
-    this.push({ pages: hoshiPages(hoshiFill(r.text, vars)), emo: r.emo, kind: 'event' });
+    const pages = hoshiPages(hoshiFill(r.text, vars));
+    this.push({ pages, emo: r.emo, pic: hoshiPeekPic(r), kind: 'event', ...(id === 'die' ? this.withTip(pages) : {}) });
+  }
+
+  /**
+   * "ออกจากระบบ": she asks with a sad face whether the player really goes (อยู่ต่อ / ไปจริง ๆ). False = she is off for it,
+   * go straight out. `go` runs on ไปจริง ๆ.
+   */
+  askLeave(go: () => void): boolean {
+    const r = this.cfg.rows[HOSHI_LEAVE.id];
+    if (!this.cfg.on || !r?.on || this.tourStep >= 0) return false;
+    this.queue = [];
+    this.cur = null;
+    this.show({ pages: hoshiPages(r.text), emo: r.emo, pic: hoshiPeekPic(r), kind: 'event', leave: go });
+    return true;
+  }
+
+  /** What she knows about the player for a death tip. */
+  private facts(): HoshiTipFacts {
+    const p = this.g.player;
+    const gear = EQUIP_SLOTS.map((s) => p.equipment[s]).filter((x) => !!x);
+    let hp = 0;
+    for (const e of p.bag) if (e && 'potion' in e && e.potion === 'hp') hp += e.count;
+    return {
+      level: p.level, skillPoints: pointsLeft(p.level, p.skillBook), emptySlots: EQUIP_SLOTS.length - gear.length,
+      oldestGear: gear.length ? Math.min(...gear.map((g) => g.level)) : Infinity, weaponPlus: p.equipment.weapon?.plus ?? 0,
+      inParty: !!this.g.party.party, hpPotions: hp,
+    };
+  }
+
+  /** A death line's last page: one tip that fits the player (or the given one). */
+  private withTip(pages: string[], tipId?: string): { pages: string[]; tips: (string | null)[] } {
+    const pool = tipId ? HOSHI_TIPS.filter((t) => t.id === tipId) : hoshiTipsFor(this.cfg, this.facts());
+    const t = pool[Math.floor(Math.random() * pool.length)];
+    if (!t) return { pages, tips: [] };
+    const f = this.facts();
+    const text = hoshiPages(hoshiFill(this.cfg.rows[t.id].text, { pts: f.skillPoints })).join(' ');
+    return { pages: [...pages, text], tips: [...pages.map(() => null), t.id] };
   }
 
   /** The owner's announcement read by Hoshi. False = she is off for announcements (show the old banner). */
   announce(text: string, from: string, direct: boolean): boolean {
-    if (!this.part('announce') || this.hidden('announce')) return false;
+    const r = this.cfg.rows[HOSHI_ANNOUNCE.id];
+    if (!this.part('announce') || !r?.on || this.hidden('announce')) return false;
     const head = direct ? `ข้อความจาก ${from} ถึงนักเดินทาง` : `ประกาศจาก ${from}`;
-    this.push({ pages: [text], emo: 'happy', kind: 'announce', head });
+    this.push({ pages: [text], emo: r.emo, pic: hoshiPeekPic(r), kind: 'announce', head });
     return true;
   }
 
   /** Each frame: low HP, a new map, the tour's start. */
   tick(): void {
-    if (!this.cfg.on) {
+    if (!this.cfg.on && !this.tryIt) {
       if (this.cur || this.tourStep >= 0) this.stopAll();
       return;
     }
@@ -185,8 +330,13 @@ export class Hoshi {
     // "ดูในเกม" from /admin "จัดหน้าจอเกม": a sample announcement, then a sample reaction, once.
     if (!this.sampled && hudPreviewParam()) {
       this.sampled = true;
-      if (!this.hidden('announce')) this.push({ pages: ['ตัวอย่างกรอบประกาศของโฮชิ (เห็นเฉพาะคุณ ตอนดูร่างจัดหน้าจอเกม) กดปิดแล้วจะเห็นกรอบเหตุการณ์'], emo: 'happy', kind: 'announce', head: 'ประกาศจาก แอดมิน' });
-      if (!this.hidden('event')) this.push({ pages: ['ตัวอย่างกรอบเหตุการณ์ของโฮชิ หายเองในไม่กี่วินาที'], emo: 'cheer', kind: 'event' });
+      if (!this.hidden('announce')) this.push({ pages: ['ตัวอย่างกรอบประกาศของโฮชิ (เห็นเฉพาะคุณ ตอนดูร่างจัดหน้าจอเกม) กดปิดแล้วจะเห็นกรอบเหตุการณ์'], emo: 'happy', pic: 'peek_happy', kind: 'announce', head: 'ประกาศจาก แอดมิน' });
+      if (!this.hidden('event')) this.push({ pages: ['ตัวอย่างกรอบเหตุการณ์ของโฮชิ หายเองในไม่กี่วินาที'], emo: 'cheer', pic: 'exp_cheer', kind: 'event' });
+    }
+    if (this.tryRow) {
+      const id = this.tryRow;
+      this.tryRow = null;
+      this.play(id);
     }
     const low = p.hp > 0 && p.hp / p.maxHp * 100 < this.cfg.nums.hpLowPct;
     if (low && !this.hpWasLow) this.event('hpLow');
@@ -204,7 +354,44 @@ export class Hoshi {
         if (!first) this.event(z.id === 'harbor_town' ? 'floor2' : 'newMap', { map: z.nameTh });
       }
     }
-    if (!this.seen.tour && this.tourStep < 0 && this.part('tour') && p.level <= 3) this.startTour();
+    if (!this.seen.tour && !this.tryIt && this.tourStep < 0 && this.part('tour') && p.level <= 3) this.startTour();
+  }
+
+  /**
+   * "🎮 ลองในเกม": says one line now, whatever the switches, cooldowns and layout's hiding say ({placeholders} get sample
+   * values). A tour step floats and points for real, one step only.
+   */
+  play(id: string): void {
+    const r = this.cfg.rows[id];
+    if (!r) return;
+    const tour = HOSHI_TOUR.find((t) => t.id === id);
+    if (tour) {
+      this.queue = [];
+      this.cur = null;
+      this.tourOnly = id;
+      this.tourStep = -1;
+      this.tourNext(false);
+      return;
+    }
+    const pages = hoshiPages(hoshiFill(r.text, HOSHI_SAMPLE_VARS));
+    const pic = hoshiPeekPic(r);
+    this.cur = null;
+    if (id === HOSHI_LEAVE.id) return this.show({ pages, emo: r.emo, pic, kind: 'event', leave: () => undefined });
+    if (id === HOSHI_ANNOUNCE.id) return this.show({ pages, emo: r.emo, pic, kind: 'announce', head: 'ประกาศจาก แอดมิน' });
+    const topic = HOSHI_TOPICS.find((t) => t.id === id);
+    if (topic) {
+      const win = document.getElementById(topic.win);
+      const open = win && !win.classList.contains('hidden') && win.offsetParent ? win : undefined;
+      return this.show({ pages, emo: r.emo, pic, kind: 'topic', near: open });
+    }
+    // A tip: after the death line, as in the game.
+    if (HOSHI_TIPS.some((t) => t.id === id)) {
+      const die = this.cfg.rows['ev.die'];
+      const base = hoshiPages(hoshiFill(die.text, HOSHI_SAMPLE_VARS));
+      return this.show({ ...this.withTip(base, id), emo: die.emo, pic: hoshiPeekPic(die), kind: 'event' });
+    }
+    if (id === 'ev.die') return this.show({ emo: r.emo, pic, kind: 'event', ...this.withTip(pages) });
+    this.show({ pages, emo: r.emo, pic, kind: 'event' });
   }
 
   /** A line from the game's log, for the reactions the log already tells (level up, forge). */
@@ -247,18 +434,15 @@ export class Hoshi {
     const scale = c.size / 100;
     this.txt.style.fontSize = `${c.fontPx}px`;
     this.talk.style.width = `${s.kind === 'announce' ? c.annWidth : c.width}px`;
-    // Who peeks: her own peeking poses for happy / thinking, otherwise the top of that expression's figure.
-    const peek = s.emo === 'happy' || s.emo === 'think';
-    this.topImg.src = SPR(peek ? `peek_${s.emo}` : `exp_${s.emo}`);
-    this.topImg.style.width = peek ? `${130 * scale}px` : `${120 * scale}px`;
-    this.clipTop.style.height = peek ? '' : `${96 * scale}px`;
+    // Who peeks: the line's picture (src/shared/hoshi.ts hoshiPeekPic).
+    hoshiPeek(this.clipTop, this.topImg, s.pic, scale);
     this.topImg.classList.remove('out');
     this.sideImg.classList.remove('out');
     this.talk.classList.add('show');
     this.draw();
     // From the side when the frame's straight side (between the star corners) can hide her cut edge; else from the top.
     const straight = this.card.offsetHeight - 2 * 40;
-    const side = s.kind === 'topic' && s.emo === 'happy' && straight >= 80;
+    const side = s.kind === 'topic' && s.pic === 'peek_happy' && straight >= 80;
     if (side) {
       const h = Math.min(140 * scale, straight);
       this.clipSide.style.height = `${h}px`;
@@ -277,7 +461,7 @@ export class Hoshi {
     const s = this.cur;
     if (!s) return;
     const last = this.page >= s.pages.length - 1;
-    this.txt.textContent = (this.page === 0 && s.head ? `${s.head}\n` : '') + (s.pages[this.page] ?? '');
+    hoshiText(this.txt, (this.page === 0 && s.head ? `${s.head}\n` : '') + (s.pages[this.page] ?? ''), s.tips?.[this.page]);
     this.txt.translate = s.kind !== 'announce'; // the owner's own words stay as typed (src/client/i18n.ts)
     const btn = (label: string, fn: () => void, hi = false): HTMLButtonElement => {
       const b = el('button');
@@ -289,7 +473,9 @@ export class Hoshi {
       return b;
     };
     const row: HTMLElement[] = [];
-    if (!last) {
+    const go = s.leave;
+    if (go && last) row.push(btn(HOSHI_LEAVE_BUTTONS[0], () => this.next(true), true), btn(HOSHI_LEAVE_BUTTONS[1], () => { this.next(true); go(); }));
+    else if (!last) {
       const a = el('span', 'hs-arrow');
       a.style.backgroundImage = `url(${SPR('arrow')})`;
       row.push(a, btn('ข้าม', () => this.next(true)), btn('ต่อไป', () => { this.page++; this.draw(); }, true));
@@ -298,7 +484,7 @@ export class Hoshi {
     this.place();
     window.clearTimeout(this.hideTimer);
     // Reactions go by themselves; explanations and announcements stay until closed.
-    if (s.kind === 'event' && last) this.hideTimer = window.setTimeout(() => this.next(false), this.cfg.nums.showSec * 1000);
+    if (s.kind === 'event' && last && !s.leave) this.hideTimer = window.setTimeout(() => this.next(false), this.cfg.nums.showSec * 1000);
   }
 
   /** Where the frame sits: reactions above the skill bar, topics beside their window, announcements at the top. */
@@ -307,21 +493,8 @@ export class Hoshi {
     if (this.tourStep >= 0) return this.placeTour();
     const s = this.cur;
     if (!s) return;
-    const slot = SLOT[s.kind];
-    const pos = hoshiPos(hudLayoutInUse(), slot);
-    const sc = pos?.s ?? 1;
-    const w = this.talk.offsetWidth, h = this.card.offsetHeight;
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let spot = hoshiHome(slot === 'topic' ? 'event' : slot, w, h, vw, vh);
-    if (s.kind === 'topic' && s.near?.isConnected && s.near.offsetParent) {
-      // Beside the window (left of it when it fits, else right), at the frame's drawn size.
-      const r = s.near.getBoundingClientRect();
-      const sw = w * sc;
-      spot = { x: r.left - sw - 24 >= 8 ? r.left - sw - 24 : Math.min(r.right + 24, vw - sw - 8), y: r.top + 70 };
-    }
-    // The code's 100 px top margin stays until the admin moves the frame.
-    const moved = !!(pos?.x || pos?.y);
-    hoshiApply(this.talk, hoshiFit(slot, spot, w, h, vw, vh, pos, hoshiRoom(this.talk), moved ? 0 : 100));
+    const near = s.kind === 'topic' && s.near?.isConnected && s.near.offsetParent ? s.near : null;
+    hoshiFramePlace(this.talk, SLOT[s.kind], near, hoshiPos(hudLayoutInUse(), SLOT[s.kind]));
   }
 
   /** The current speech is done: the next one in the queue, or hide. */
@@ -353,12 +526,15 @@ export class Hoshi {
 
   /** The next step; `skip` = the player pressed ข้าม on a step (the whole tour ends). */
   private tourNext(skip: boolean): void {
-    const steps = HOSHI_TOUR.filter((t) => this.cfg.rows[t.id]?.on);
+    const steps = this.tourOnly ? HOSHI_TOUR.filter((t) => t.id === this.tourOnly) : HOSHI_TOUR.filter((t) => this.cfg.rows[t.id]?.on);
     this.tourStep = skip ? steps.length : this.tourStep + 1;
     const step = steps[this.tourStep];
     if (!step) {
-      this.seen.tour = true;
-      writeSeen(this.seen);
+      if (this.tourOnly) this.tourOnly = null;
+      else {
+        this.seen.tour = true;
+        writeSeen(this.seen);
+      }
       this.tourStep = -1;
       this.full.classList.remove('show');
       this.ring.classList.remove('show');
@@ -370,30 +546,12 @@ export class Hoshi {
     }
     const r = this.cfg.rows[step.id];
     const target = step.target.map((sel) => document.querySelector<HTMLElement>(sel)).find((e) => e?.offsetParent);
-    const scale = this.cfg.nums.size / 100;
-    const fw = 110 * scale;
-    this.full.src = SPR(`point_${step.pose}`);
-    this.full.style.width = `${fw}px`;
+    this.full.src = SPR(hoshiFigurePic(r, step.pose));
     this.full.classList.add('show');
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let fx = vw / 2 - fw - 160, fy = vh / 2 - 60;
-    if (target) {
-      const t = target.getBoundingClientRect();
-      this.ring.style.left = `${t.left - 8}px`;
-      this.ring.style.top = `${t.top - 8}px`;
-      this.ring.style.width = `${t.width + 16}px`;
-      this.ring.style.height = `${t.height + 16}px`;
-      this.ring.classList.add('show');
-      if (step.pose === 'right') { fx = t.left - fw - 10; fy = t.top; }
-      else if (step.pose === 'down') { fx = t.left + t.width / 2 - fw / 2; fy = t.top - fw * 1.45 - 10; }
-      else { fx = t.left + t.width / 2 - fw / 2; fy = t.bottom + 10; }
-    } else this.ring.classList.remove('show');
-    fx = Math.max(8, Math.min(fx, vw - fw - 8));
-    fy = Math.max(90, Math.min(fy, vh - fw * 1.5));
-    this.full.style.left = `${fx}px`;
-    this.full.style.top = `${fy}px`;
+    this.tourTarget = target ?? null;
+    this.tourPose = step.pose;
     // The frame beside her, without a peeking Hoshi (she is right there).
-    this.cur = { pages: hoshiPages(r.text), emo: r.emo, kind: 'preview' };
+    this.cur = { pages: hoshiPages(r.text), emo: r.emo, pic: '', kind: 'preview' };
     this.page = 0;
     this.clipTop.style.display = 'none';
     this.clipSide.style.display = 'none';
@@ -415,15 +573,8 @@ export class Hoshi {
 
   /** The tour's frame beside the floating Hoshi, at the layout's size for topics (moved targets are found where they are). */
   private placeTour(): void {
-    // Her own spot (style, not offsetTop: her bobbing moves the margin).
-    const fx = parseFloat(this.full.style.left) || 0, fy = parseFloat(this.full.style.top) || 0, fw = this.full.offsetWidth;
-    const pos = hoshiPos(hudLayoutInUse(), 'topic');
-    const sc = pos?.s ?? 1;
-    const w = this.talk.offsetWidth, h = this.card.offsetHeight;
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let tx = fx + fw + 12;
-    if (tx + w * sc > vw - 8) tx = fx - w * sc - 12;
-    hoshiApply(this.talk, hoshiFit('topic', { x: tx, y: fy }, w, h, vw, vh, pos, hoshiRoom(this.talk), 90));
+    const t = this.tourTarget?.isConnected && this.tourTarget.offsetParent ? this.tourTarget : null;
+    hoshiTourPlace(this.full, this.ring, this.talk, t, this.tourPose, 110 * this.cfg.nums.size / 100, hoshiPos(hudLayoutInUse(), 'topic'));
   }
 
   // ------------------------------------------------------------------ windows
@@ -452,7 +603,7 @@ export class Hoshi {
     if (!this.cfg.on || !r?.on) return;
     this.queue = this.queue.filter((q) => q.kind !== 'topic');
     if (this.cur?.kind === 'topic') this.cur = null;
-    this.push({ pages: hoshiPages(r.text), emo: r.emo, kind: 'topic', near: win });
+    this.push({ pages: hoshiPages(r.text), emo: r.emo, pic: hoshiPeekPic(r), kind: 'topic', near: win });
   }
 
   /** The small Hoshi button on a window's head (before its close button). */

@@ -115,6 +115,8 @@ if (process.argv[2] !== 'game') (async () => {
 const GAME = path.join(ROOT, 'public/assets/sprites/paper/mascot');
 const EMO = ['happy', 'think', 'surprised', 'cheer', 'sad'];
 const EMO2 = ['worried', 'starry', 'proud', 'cry', 'pout'];
+/** The tip icons' keys in sheet order (src/shared/hoshi.ts HOSHI_TIPS `key`). */
+const TIP_ORDER = ['skills', 'gear', 'forge', 'party', 'potion', 'sets', 'dodge', 'cards', 'daily', 'auto'];
 const PICK = {
   ...Object.fromEntries(EMO.map((e, i) => [`exp_${e}`, [`hoshi_expressions_${i + 1}`, { height: 320 }]])),
   ...Object.fromEntries(EMO2.map((e, i) => [`exp_${e}`, [`hoshi_expressions2_${i + 1}`, { height: 320 }]])),
@@ -132,6 +134,8 @@ const PICK = {
   btn: ['hoshi_speech_ui_3', { width: 160 }],
   btn_hi: ['hoshi_speech_ui_4', { width: 160 }],
   arrow: ['hoshi_speech_ui_5', { width: 48 }],
+  // Death tip icons (art_templates/mascot/TIPS_ICONS.md): one sheet, 5 × 2, in this order.
+  ...Object.fromEntries(TIP_ORDER.map((k, i) => [`tip_${k}`, [`hoshi_tips_${i + 1}`, { width: 128 }]])),
 };
 if (process.argv[2] === 'game') (async () => {
   fs.mkdirSync(GAME, { recursive: true });

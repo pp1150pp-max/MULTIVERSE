@@ -583,6 +583,8 @@ export class SystemMenu {
         return this.requestExit('characters');
       case 'logout':
         this.toGoogle = false;
+        // Hoshi asks first whether the player really goes (src/client/hoshi.ts askLeave; off in /admin = straight out).
+        if (this.g.hoshi.askLeave(() => this.requestExit('title'))) return this.toggle(false);
         return this.requestExit('title');
     }
   }

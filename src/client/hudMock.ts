@@ -8,8 +8,9 @@ import { currentBalance } from '../shared/balance';
 import { CLASSES } from '../shared/data/classes';
 import { codeMenuLayout, type MenuLayoutConfig } from '../shared/menuLayout';
 import { codeHudLayout, hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
-import { hoshiFit, hoshiHome, type HoshiSlot } from '../shared/hoshi';
-import { hoshiApply, hoshiPos, hoshiRoom, hoshiSampleFrame } from './hoshi';
+import { hoshiFit, hoshiHome, type HoshiSlot, type HoshiTourDef } from '../shared/hoshi';
+import { imgUrl } from './img';
+import { hoshiApply, hoshiFramePlace, hoshiPos, hoshiRoom, hoshiSampleFrame, hoshiText, hoshiTourPlace } from './hoshi';
 import { BUFF_LABEL } from '../shared/data/stones';
 import { BUFF_SCROLLS } from '../shared/types';
 import { potionIcon, skillIcon, stoneIcon } from './icons';
@@ -21,7 +22,32 @@ import { touchControlsHtml } from './touch/controls';
 /** Windows that are plain markup in index.html, shown on the "หน้าต่าง" layer (the others need a running game). */
 const STATIC_WINDOWS = ['inventory', 'shop', 'stash', 'forge', 'help'];
 
+/** One Hoshi line as the player would see it (the /admin "โฮชิ" tab's example screen). */
+export interface HoshiMockLine {
+  kind: 'event' | 'announce' | 'topic' | 'tour';
+  pages: string[];
+  page: number;
+  head?: string;
+  /** The picture: peeking out of the frame, or the tour's whole figure. */
+  pic: string;
+  nums: { width: number; annWidth: number; fontPx: number; size: number };
+  /** A topic's window (opened beside the frame when it is one the example can show). */
+  win?: string;
+  /** A tour step: what she points at and how. */
+  target?: string[];
+  pose?: HoshiTourDef['pose'];
+  layout: HudLayoutConfig;
+  /** Per page: a death tip's id (its icon goes before the text). */
+  tips?: (string | null)[];
+  /** The buttons on the last page instead of ปิด (the leave question). */
+  buttons?: readonly string[];
+}
+
 export interface HudMockApi {
+  /** Shows one Hoshi line instead of the three layout examples (null = back to the examples). */
+  hoshi(line: HoshiMockLine | null): void;
+  /** The old announcement banner (what players see when Hoshi doesn't read announcements); null = none. */
+  banner(b: { text: string; from: string } | null): void;
   /** Shows a layout (hidden parts faint, so they can still be seen and grabbed). */
   setLayout(cfg: HudLayoutConfig): void;
   /** The HUD alone, or with the windows that can be shown open. */
@@ -153,9 +179,9 @@ export function runHudMock(): void {
   document.body.append(hoshiRoot);
   const hs = hc.size / 100;
   const samples: [HoshiSlot, HTMLElement][] = [
-    ['event', hoshiSampleFrame('hoshi-event', 'เลเวล 36 แล้ว! (ตัวอย่างกรอบเหตุการณ์)', 'happy', hc.width, hc.fontPx, hs)],
-    ['announce', hoshiSampleFrame('hoshi-announce', 'ประกาศจาก แอดมิน\nตัวอย่างกรอบประกาศของโฮชิ', 'happy', hc.annWidth, hc.fontPx, hs)],
-    ['topic', hoshiSampleFrame('hoshi-topic', 'ตัวอย่างกรอบอธิบายหน้าต่าง/สอนตอนเริ่ม (อยู่ข้างหน้าต่างเสมอ ปรับได้แค่ขนาด)', 'think', hc.width, hc.fontPx, hs)],
+    ['event', hoshiSampleFrame('hoshi-event', 'เลเวล 36 แล้ว! (ตัวอย่างกรอบเหตุการณ์)', 'peek_happy', hc.width, hc.fontPx, hs)],
+    ['announce', hoshiSampleFrame('hoshi-announce', 'ประกาศจาก แอดมิน\nตัวอย่างกรอบประกาศของโฮชิ', 'peek_happy', hc.annWidth, hc.fontPx, hs)],
+    ['topic', hoshiSampleFrame('hoshi-topic', 'ตัวอย่างกรอบอธิบายหน้าต่าง/สอนตอนเริ่ม (อยู่ข้างหน้าต่างเสมอ ปรับได้แค่ขนาด)', 'peek_think', hc.width, hc.fontPx, hs)],
   ];
   hoshiRoot.append(...samples.map(([, t]) => t));
   let hoshiCfg: HudLayoutConfig = codeHudLayout();
@@ -174,6 +200,69 @@ export function runHudMock(): void {
   window.addEventListener('resize', placeHoshi);
   placeHoshi();
 
+  // One line as the player sees it (the "โฮชิ" tab).
+  let line: HoshiMockLine | null = null;
+  let live: HTMLElement | null = null;
+  const figure = document.createElement('img');
+  figure.className = 'hs-full';
+  figure.alt = '';
+  const ring = document.createElement('div');
+  ring.className = 'hs-ring';
+  hoshiRoot.prepend(ring, figure);
+  const placeLine = (): void => {
+    if (!line || !live) return;
+    const pos = hoshiPos(line.layout, line.kind === 'tour' ? 'topic' : line.kind, touch);
+    if (line.kind === 'tour') {
+      const target = (line.target ?? []).map((sel) => document.querySelector<HTMLElement>(sel)).find((e) => e?.offsetParent) ?? null;
+      hoshiTourPlace(figure, ring, live, target, line.pose ?? 'talk', 110 * line.nums.size, pos);
+      return;
+    }
+    const win = line.win ? document.getElementById(line.win) : null;
+    hoshiFramePlace(live, line.kind, win && !win.classList.contains('hidden') ? win : null, pos);
+  };
+  const showLine = (l: HoshiMockLine | null): void => {
+    line = l;
+    live?.remove();
+    live = null;
+    figure.classList.remove('show');
+    ring.classList.remove('show');
+    for (const [, t] of samples) t.style.display = l ? 'none' : '';
+    for (const id of STATIC_WINDOWS) document.getElementById(id)?.classList.add('hidden');
+    if (!l) return placeHoshi();
+    const last = l.page >= l.pages.length - 1;
+    const text = (l.page === 0 && l.head ? `${l.head}\n` : '') + (l.pages[l.page] ?? '');
+    const tour = l.kind === 'tour';
+    live = hoshiSampleFrame('hoshi-line', text, tour ? 'peek_happy' : l.pic, l.kind === 'announce' ? l.nums.annWidth : l.nums.width, l.nums.fontPx, l.nums.size);
+    if (tour) live.querySelector<HTMLElement>('.hs-clip-top')!.style.display = 'none';
+    hoshiText(live.querySelector<HTMLElement>('.hs-txt')!, text, l.tips?.[l.page]);
+    // The buttons the player gets on this page.
+    const btns = live.querySelector<HTMLElement>('.hs-btns')!;
+    const btn = (label: string, hi = false): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.backgroundImage = `url(${imgUrl(`/assets/sprites/paper/mascot/${hi ? 'btn_hi' : 'btn'}.png`)})`;
+      return b;
+    };
+    if (last && l.buttons) btns.replaceChildren(...l.buttons.map((b, i) => btn(b, i === 0)));
+    else if (tour) btns.replaceChildren(...(last ? [btn('เริ่มเลย!', true)] : [btn('ข้าม'), btn('ต่อไป', true)]));
+    else if (!last) {
+      const a = document.createElement('span');
+      a.className = 'hs-arrow';
+      a.style.backgroundImage = `url(${imgUrl('/assets/sprites/paper/mascot/arrow.png')})`;
+      btns.replaceChildren(a, btn('ข้าม'), btn('ต่อไป', true));
+    }
+    hoshiRoot.append(live);
+    if (l.win && STATIC_WINDOWS.includes(l.win)) document.getElementById(l.win)?.classList.remove('hidden');
+    if (tour) {
+      figure.src = imgUrl(`/assets/sprites/paper/mascot/${l.pic}.png`);
+      figure.classList.add('show');
+    }
+    hoshiRoot.style.display = '';
+    placeLine();
+    for (const img of live.querySelectorAll('img')) img.addEventListener('load', placeLine);
+  };
+  window.addEventListener('resize', placeLine);
+
   // Nothing in the mock is clicked or typed into: the admin page drags boxes laid over it.
   const block = document.createElement('style');
   block.textContent = 'body.hud-mock, body.hud-mock * { pointer-events: none !important; } body.hud-mock #rotate-hint { display: none !important; }';
@@ -183,6 +272,24 @@ export function runHudMock(): void {
   document.head.append(style);
 
   const api: HudMockApi = {
+    hoshi: showLine,
+    banner(b) {
+      // The same markup as Hud.announce (src/client/hud.ts), so the game's stylesheet draws it the same.
+      document.getElementById('announce-banner')?.remove();
+      if (!b) return;
+      const el = document.createElement('div');
+      el.id = 'announce-banner';
+      const head = document.createElement('div');
+      head.className = 'announce-head';
+      head.textContent = '📢 ประกาศ';
+      const body = document.createElement('div');
+      body.textContent = b.text;
+      const sign = document.createElement('div');
+      sign.className = 'announce-from';
+      sign.textContent = `— ${b.from}`;
+      el.append(head, body, sign);
+      hud.append(el);
+    },
     setLayout(cfg) {
       // Hidden parts stay on the page, faint, so the admin still sees and grabs them.
       style.textContent = hudLayoutCss(cfg).replace(/display: none !important/g, 'opacity: 0.3');

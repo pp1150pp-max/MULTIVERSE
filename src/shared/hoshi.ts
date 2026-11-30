@@ -38,6 +38,8 @@ export const HOSHI_NUMS = {
   size: [100, 50, 200, 'ขนาดตัวโฮชิ (%)'],
   forgeFrom: [7, 1, 20, 'ตีบวกเริ่มพูดตั้งแต่ +'],
   hpLowPct: [25, 5, 80, 'HP ต่ำกว่ากี่ % ถึงเตือน'],
+  tipGearGap: [5, 1, 30, 'คำแนะนำตอนตาย: อุปกรณ์เลเวลต่ำกว่าตัวละครกี่เลเวลถึงแนะนำหาของใหม่'],
+  tipForgeBelow: [5, 1, 20, 'คำแนะนำตอนตาย: อาวุธตีบวกต่ำกว่า + เท่าไหร่ถึงแนะนำตีบวก'],
 } as const;
 export type HoshiNum = keyof typeof HOSHI_NUMS;
 
@@ -75,6 +77,27 @@ export const HOSHI_TOUR: HoshiTourDef[] = [
   { id: 'tour.menu', label: 'ปุ่มเมนู', emo: 'cheer', pose: 'right', target: ['.top-icon[data-entry="menu"]'], text: 'ระบบอื่น ๆ อยู่ในเมนู สงสัยอะไรกดรูปโฮชิที่หัวหน้าต่างได้เลย ไปผจญภัยกัน!' },
 ];
 
+/**
+ * Tips after dying (owner 2026-12-01: "ถ้าตัวละครตาย ให้แนะนำด้วยว่า ต้องทำอะไรเพิ่มให้เก่งขึ้น"): one comes as the death line's
+ * last page, chosen from the player's character: a random one of those whose `when` is true, else a random `always` one.
+ * Each has its own icon: sprites/paper/mascot/tip_<key>.png (art brief art_templates/mascot/TIPS_ICONS.md); until that file
+ * exists the game shows `ico` (a picture already in the game) or the emoji.
+ */
+export type HoshiTipWhen = 'skills' | 'gear' | 'forge' | 'party' | 'potion' | 'sets' | 'always';
+export interface HoshiTipDef extends HoshiRowDef { when: HoshiTipWhen; key: string; ico?: string; emoji: string }
+export const HOSHI_TIPS: HoshiTipDef[] = [
+  { id: 'tip.skills', key: 'skills', when: 'skills', label: 'มีแต้มสกิลเหลือ', emo: 'think', ico: 'paper/ui/ico_skills', emoji: '✨', text: 'ยังมีแต้มสกิลเหลือ {pts} แต้มนะ! เปิดหน้าต่างสกิลแล้วเรียนหรืออัปแรงก์สกิลก่อน' },
+  { id: 'tip.gear', key: 'gear', when: 'gear', label: 'อุปกรณ์เก่า/ช่องว่าง', emo: 'think', ico: 'paper/ui/ico_bag', emoji: '🛡️', text: 'อุปกรณ์บางชิ้นเก่าไปแล้ว หรือยังว่างอยู่ ลองฟาร์มหาของใหม่ หรือหาซื้อในตลาดดูนะ' },
+  { id: 'tip.forge', key: 'forge', when: 'forge', label: 'อาวุธยังตีบวกน้อย', emo: 'think', emoji: '🔨', text: 'ลองเอาอาวุธไปตีบวกที่ช่างตีเหล็กดูสิ ยิ่งบวกสูงยิ่งแรงขึ้นเยอะเลย' },
+  { id: 'tip.party', key: 'party', when: 'party', label: 'ยังไม่มีปาร์ตี้', emo: 'cheer', ico: 'paper/ui/ico_party', emoji: '🤝', text: 'ไปกันหลายคนสบายกว่านะ! ตั้งปาร์ตี้ได้ที่หน้าต่างปาร์ตี้ ของดรอปแชร์กันด้วย' },
+  { id: 'tip.potion', key: 'potion', when: 'potion', label: 'ยาเลือดหมด', emo: 'worried', emoji: '🧪', text: 'ยาเลือดหมดแล้ว! ซื้อยาที่ร้านพ่อค้าติดตัวไว้เยอะ ๆ นะ' },
+  { id: 'tip.sets', key: 'sets', when: 'sets', label: 'เซ็ตไอเทม (Lv41+)', emo: 'starry', emoji: '👑', text: 'ชั้น 2 มีเซ็ตไอเทม ใส่ชิ้นในเซ็ตเดียวกันครบ 3 / 6 / 9 ชิ้นได้โบนัสเพิ่มนะ' },
+  { id: 'tip.dodge', key: 'dodge', when: 'always', label: 'แดชหลบท่า', emo: 'think', emoji: '💨', text: 'เห็นวงเตือนบนพื้นเมื่อไหร่ กดแดชหลบออกมาก่อนนะ หลบได้จังหวะพอดีแรงขึ้นด้วย' },
+  { id: 'tip.cards', key: 'cards', when: 'always', label: 'เสียบการ์ด', emo: 'starry', emoji: '🃏', text: 'เจาะรูอุปกรณ์ที่ช่างตีเหล็ก แล้วเสียบการ์ดจากมอนสเตอร์ ช่วยให้แรงขึ้นนะ' },
+  { id: 'tip.daily', key: 'daily', when: 'always', label: 'เควสรายวัน', emo: 'happy', ico: 'paper/ui/ico_daily', emoji: '📜', text: 'ทำเควสรายวันกับรายสัปดาห์ ได้ทองกับหินตีบวกทุกวันเลยนะ' },
+  { id: 'tip.auto', key: 'auto', when: 'always', label: 'ตั้งค่า Auto', emo: 'happy', ico: 'paper/ui/ico_autoset', emoji: '⚙️', text: 'ตั้งค่า Auto ได้ว่ายาหมดแล้วให้ทำอะไร จะได้ไม่ล้มตอนฟาร์มนะ' },
+];
+
 /** One topic per window: explained the first time it opens, and again from the Hoshi button on its head. */
 export interface HoshiTopicDef extends HoshiRowDef { win: string }
 export const HOSHI_TOPICS: HoshiTopicDef[] = [
@@ -96,20 +119,73 @@ export const HOSHI_TOPICS: HoshiTopicDef[] = [
   { id: 'topic.room', label: 'ห้องบอส', win: 'room-win', emo: 'worried', text: 'นี่คือแท่นเรียกบอส ใส่กุญแจแล้วบอสจะออกมา\nใส่กุญแจหลายอัน บอสแรงขึ้นแต่รางวัลมากขึ้น\nขนนกฟีนิกซ์ช่วยชุบในห้องบอสได้ ซื้อติดตัวไว้นะ' },
 ];
 
-export const HOSHI_ROWS: HoshiRowDef[] = [...HOSHI_EVENTS, ...HOSHI_TOUR, ...HOSHI_TOPICS];
+/** How she reads the owner's announcements: the picture and on/off (the text is the announcement; this one is only a sample for /admin). */
+export const HOSHI_ANNOUNCE: HoshiRowDef = { id: 'ann.read', label: 'ประกาศจากแอดมิน', emo: 'happy', text: 'เซิร์ฟเวอร์จะปิดปรับปรุงคืนนี้ 23:00–01:00 น. ระหว่างนั้นเข้าเกมไม่ได้นะ' };
+
+/** Pressing "ออกจากระบบ" (owner 2026-12-01: โฮชิทำหน้าสงสาร ถามว่าจะไปแล้วจริง ๆ หรอ): buttons อยู่ต่อ / ไปจริง ๆ. Off = straight out. */
+export const HOSHI_LEAVE: HoshiRowDef = { id: 'leave.ask', label: 'กดออกจากระบบ', emo: 'cry', text: 'จะไปแล้วจริง ๆ หรอ… อยู่เล่นกับโฮชิอีกนิดนะ นะ นะ' };
+export const HOSHI_LEAVE_BUTTONS = ['อยู่ต่อ', 'ไปจริง ๆ'] as const;
+
+export const HOSHI_ROWS: HoshiRowDef[] = [...HOSHI_EVENTS, ...HOSHI_TIPS, ...HOSHI_TOUR, ...HOSHI_TOPICS, HOSHI_ANNOUNCE, HOSHI_LEAVE];
+
+/** What the browser knows about the player for choosing a tip. */
+export interface HoshiTipFacts { level: number; skillPoints: number; emptySlots: number; oldestGear: number; weaponPlus: number; inParty: boolean; hpPotions: number }
+/** The tips that fit this player (on, and their `when` true), else the `always` ones that are on. */
+export function hoshiTipsFor(cfg: HoshiConfig, f: HoshiTipFacts): HoshiTipDef[] {
+  const on = HOSHI_TIPS.filter((t) => cfg.rows[t.id]?.on);
+  const fits = (w: HoshiTipWhen): boolean => {
+    switch (w) {
+      case 'skills': return f.skillPoints > 0;
+      case 'gear': return f.emptySlots > 0 || f.oldestGear <= f.level - cfg.nums.tipGearGap;
+      case 'forge': return f.weaponPlus < cfg.nums.tipForgeBelow;
+      case 'party': return !f.inParty;
+      case 'potion': return f.hpPotions <= 0;
+      case 'sets': return f.level >= 41;
+      default: return false;
+    }
+  };
+  const mine = on.filter((t) => t.when !== 'always' && fits(t.when));
+  return mine.length ? mine : on.filter((t) => t.when === 'always');
+}
+
+// ------------------------------------------------------------------ her pictures (owner 2026-11-30: "ให้เลือกได้ด้วยว่าจะเอารูปไหน")
+
+/** Every picture of her (sprites/paper/mascot/<id>.png) a line can use. */
+export const HOSHI_PICS = [
+  { id: 'peek_happy', label: 'เกาะขอบ ดีใจ' },
+  { id: 'peek_think', label: 'เกาะขอบ คิด' },
+  ...HOSHI_EMOS.map((e) => ({ id: `exp_${e.id}`, label: e.label })),
+  { id: 'point_talk', label: 'ท่าพูด' },
+  { id: 'point_right', label: 'ชี้ขวา' },
+  { id: 'point_up', label: 'ชี้ขึ้น' },
+  { id: 'point_down', label: 'ชี้ลง' },
+] as const;
+/** The tour's whole floating figure: not the peeking poses (they are cut at the frame's edge). */
+export const isTourRow = (id: string): boolean => id.startsWith('tour.');
+export const hoshiPicsFor = (id: string): (typeof HOSHI_PICS)[number][] => HOSHI_PICS.filter((p) => !isTourRow(id) || !p.id.startsWith('peek_'));
+/** The picture peeking out of the frame: the chosen one, else her peeking pose for happy / thinking, else that expression. */
+export const hoshiPeekPic = (r: { emo: HoshiEmo; pic: string }): string => r.pic || (r.emo === 'happy' || r.emo === 'think' ? `peek_${r.emo}` : `exp_${r.emo}`);
+/** The tour's floating figure: the chosen one, else her pointing pose for that step. */
+export const hoshiFigurePic = (r: { pic: string }, pose: HoshiTourDef['pose']): string => r.pic || `point_${pose}`;
+/** "🎮 ลองในเกม" on /admin tab "โฮชิ": the unsaved settings and the line to say, for the game tab it opens (?hoshiTry=1, localStorage). */
+export const HOSHI_TRY_KEY = 'mv_hoshi_try';
+export interface HoshiTry { cfg: HoshiConfig; row: string }
+/** Sample values for the {placeholders} in /admin previews and "ลองในเกม". */
+export const HOSHI_SAMPLE_VARS: Record<string, string | number> = { pts: 3, lv: 36, n: 8, item: 'ดาบเพลิงตำนาน', boss: 'ปูยักษ์กระดองปืนใหญ่', map: 'ป่ามรกต', why: 'ยาหมดแล้ว' };
 const ROW = new Map(HOSHI_ROWS.map((r) => [r.id, r]));
 /** The longest page /admin takes, and pages per row. */
 export const HOSHI_PAGE_LEN = 200;
 export const HOSHI_PAGES = 6;
 
-export interface HoshiRow { on: boolean; emo: HoshiEmo; text: string; cd: number }
+/** pic = a HOSHI_PICS id, '' = from the expression (the code's look). */
+export interface HoshiRow { on: boolean; emo: HoshiEmo; text: string; cd: number; pic: string }
 export interface HoshiConfig {
   on: boolean;
   parts: Record<HoshiPart, boolean>;
   nums: Record<HoshiNum, number>;
   rows: Record<string, HoshiRow>;
 }
-export interface HoshiRowTuning { on?: boolean; emo?: HoshiEmo; text?: string; cd?: number }
+export interface HoshiRowTuning { on?: boolean; emo?: HoshiEmo; text?: string; cd?: number; pic?: string }
 export interface HoshiTuning {
   on?: boolean;
   parts?: Partial<Record<HoshiPart, boolean>>;
@@ -122,7 +198,7 @@ export function codeHoshi(): HoshiConfig {
     on: true,
     parts: Object.fromEntries(HOSHI_PARTS.map((p) => [p.id, true])) as Record<HoshiPart, boolean>,
     nums: Object.fromEntries(Object.entries(HOSHI_NUMS).map(([k, v]) => [k, v[0]])) as Record<HoshiNum, number>,
-    rows: Object.fromEntries(HOSHI_ROWS.map((r) => [r.id, { on: true, emo: r.emo, text: r.text, cd: r.cd ?? 0 }])),
+    rows: Object.fromEntries(HOSHI_ROWS.map((r) => [r.id, { on: true, emo: r.emo, text: r.text, cd: r.cd ?? 0, pic: '' }])),
   };
 }
 
@@ -187,6 +263,10 @@ export function checkHoshiTuning(x: unknown, strict: boolean): { tuning: HoshiTu
             if (strict) return fail(`${def.label}: ข้อความต้องมี 1–${HOSHI_PAGES} หน้า หน้าละไม่เกิน ${HOSHI_PAGE_LEN} ตัวอักษร`);
           } else if (pages.join('\n') !== def.text) r.text = pages.join('\n');
         }
+        if (raw.pic !== undefined && raw.pic !== '') {
+          if (typeof raw.pic !== 'string' || !hoshiPicsFor(id).some((p) => p.id === raw.pic)) { if (strict) return fail(`${def.label}: รูปไม่ถูกต้อง`); }
+          else r.pic = raw.pic;
+        }
         if (raw.cd !== undefined) {
           if (typeof raw.cd !== 'number' || !Number.isInteger(raw.cd) || raw.cd < 0 || raw.cd > 3600) { if (strict) return fail(`${def.label}: คูลดาวน์ต้องเป็น 0–3600 วินาที`); }
           else if (raw.cd !== (def.cd ?? 0)) r.cd = raw.cd;
@@ -210,6 +290,7 @@ export function hoshiChanges(a: HoshiConfig, b: HoshiConfig): string[] {
     const x = a.rows[r.id], y = b.rows[r.id];
     if (x.on !== y.on) out.push(`โฮชิ "${r.label}" ${onOff(x.on)} → ${onOff(y.on)}`);
     if (x.emo !== y.emo) out.push(`โฮชิ "${r.label}" อารมณ์ ${x.emo} → ${y.emo}`);
+    if (x.pic !== y.pic) out.push(`โฮชิ "${r.label}" รูป ${x.pic || 'ตามอารมณ์'} → ${y.pic || 'ตามอารมณ์'}`);
     if (x.cd !== y.cd) out.push(`โฮชิ "${r.label}" คูลดาวน์ ${x.cd} → ${y.cd} วิ`);
     if (x.text !== y.text) out.push(`โฮชิ "${r.label}": "${x.text.replace(/\n/g, ' / ')}" → "${y.text.replace(/\n/g, ' / ')}"`);
   }

@@ -160,6 +160,7 @@ const TESTS = [
   'tests/boss-loot-spread.test.ts',
   'tests/heart-blast-spots.test.ts',
   'tests/hud-layout.test.ts',
+  'tests/hoshi-pics.test.ts',
   'tests/i18n.test.ts',
   'tests/chat-links.test.ts',
   'tests/bag-tabs.test.ts',
