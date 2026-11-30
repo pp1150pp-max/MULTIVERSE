@@ -66,6 +66,7 @@ const TESTS = [
   'tests/witch-skills.test.ts',
   'tests/return-scroll.test.ts',
   'tests/buff-scrolls.test.ts',
+  'tests/bound-items.test.ts',
   'tests/megaphone-server.test.ts',
   'tests/daily-login.test.ts',
   'tests/daily-quests.test.ts',

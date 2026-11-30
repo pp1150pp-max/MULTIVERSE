@@ -12,7 +12,8 @@ import { buybackPrice } from '../../shared/sim/Player';
 import { isBulkSellable, sellPickKey, sellPickOf, type SellPick } from '../../shared/sim/Sim';
 import { hasCards, isDrilled } from '../../shared/cardSockets';
 import { tabRange, type BagTab } from '../../shared/bagTabs';
-import { isBound, isItem, isOrbStone, isPotion, isStack, isStone, RARITIES, RARITY_COLOR, RARITY_LABEL, type BagEntry, type PotionKind, type PotionSize, type Rarity } from '../../shared/types';
+import { lockedFor } from '../../shared/boundRules';
+import { isItem, isOrbStone, isPotion, isStack, isStone, RARITIES, RARITY_COLOR, RARITY_LABEL, type BagEntry, type PotionKind, type PotionSize, type Rarity } from '../../shared/types';
 import { COIN_ICON, potionIcon, stoneIcon } from '../icons';
 import { entryColor, POTION_COLOR, potionTotals } from './hudShared';
 import { isTouchMode } from '../touch/device';
@@ -35,7 +36,7 @@ const gold = (n: number): string => `${COIN_ICON} ${fmt(n)}`;
 /** What a whole bag slot sells for. */
 const slotValue = (e: BagEntry): number => (isStack(e) ? anyStackValue(e) : sellValue(e));
 /** The merchant takes it (bound things and orb items he does not). */
-const sellable = (e: BagEntry | null | undefined): boolean => !!e && !isBound(e) && !(isStone(e) && isOrbStone(e.stone));
+const sellable = (e: BagEntry | null | undefined): boolean => !!e && !lockedFor(e, 'sell') && !(isStone(e) && isOrbStone(e.stone));
 const nameHtml = (e: BagEntry): string => `<b style="color:${entryColor(e)}">${entryName(e)}</b>`;
 
 export class NpcShopPane {

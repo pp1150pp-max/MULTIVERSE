@@ -3,12 +3,13 @@
 // the server's database; what sold, expired or was cancelled waits in the seller's claim box at the
 // broker. Shared so the browser shows the same fees and limits the server checks.
 import { CLASS_IDS } from '../data/classes';
+import { lockedFor } from '../boundRules';
 import { CARD_GROUPS, CARD_IDS, type CardGroup, type CardId } from '../data/cards';
 import { cardDef } from '../cardTuning';
 import { effectiveStats } from '../data/enhance';
 import { itemClass } from '../data/items';
 import {
-  isBossKey, isBound, isCardStone, isConsumable, isOrbStone, isItem, isStone, RARITIES, SLOTS, STAT_KEYS,
+  isBossKey, isCardStone, isConsumable, isOrbStone, isItem, isStone, RARITIES, SLOTS, STAT_KEYS,
   type BagEntry, type ClassId, type Item, type Rarity, type SlotId, type StatKey, type StoneStack,
 } from '../types';
 
@@ -69,10 +70,17 @@ export function marketCardIds(rarities?: readonly Rarity[], groups?: readonly Ca
   });
 }
 
-/** Gear, stones and boss keys can be listed; potions can't (the merchant sells them), nor quest keys (bound). */
+/** Something a listing can hold: gear or a stone stack. Phoenix feathers are the merchant's, like potions. */
+export function marketListable(e: BagEntry | null | undefined): e is Item | StoneStack {
+  return isItem(e) || (isStone(e) && e.stone !== 'phoenix');
+}
+
+/**
+ * May be listed now: not potions (the merchant sells them), nor a bound item /admin keeps off the market. A listing
+ * already up stays readable (marketListable) when the owner locks its kind later.
+ */
 export function marketSellable(e: BagEntry | null | undefined): e is Item | StoneStack {
-  // Phoenix feathers are the merchant's, like potions.
-  return isItem(e) || (isStone(e) && !isBound(e) && e.stone !== 'phoenix');
+  return marketListable(e) && !lockedFor(e, 'market');
 }
 
 export function marketKind(e: Item | StoneStack): MarketKind {
