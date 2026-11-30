@@ -254,7 +254,6 @@ export const EN_PANELS: Record<string, string> = {
   'ไปมิติอื่น': "Other dimensions",
   'เหนือเกาะแห่งนี้ยังมีมิติอื่นอีก… เลือกได้เลยว่าจะไปที่ไหน': "Above this island lie other dimensions… choose where to go",
   'ชั้น {0} — {1}': "Floor {0} — {1}",
-  'Lv.{0}+': "Lv.{0}+",
   'ปิดอยู่': "Closed",
   'กลับ': "Back",
   'ทางไปมิตินั้นยังไม่เปิด': "The way to that dimension is not open yet",
