@@ -4,7 +4,7 @@
 import { lineTierInfo, tierPos, type LineTierInfo } from '../../shared/itemTip';
 import { rowRanges, statStep } from '../../shared/data/items';
 import { RARITY_COLOR, type StatLine, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, type Item } from '../../shared/types';
-import { itemTipOn, tipBarOn, tipShiftMode } from '../itemTipPrefs';
+import { itemTipHintOn, itemTipOn, tipBarOn, tipShiftMode } from '../itemTipPrefs';
 import { fmtNum } from './hudShared';
 
 /** Item lines whose kinds are known (so the two sections can be drawn); null = draw the old tooltip. */
@@ -19,6 +19,7 @@ export function tierLinesHtml(item: Item): string | null {
   const mains = mainFlags(item);
   if (!mains) return null;
   const bar = tipBarOn();
+  const mark = itemTipHintOn() ? '<span class="tt-shift" title="Shift">⇧</span>' : '';
   const lines = item.lines!;
   const row = (i: number, big: boolean): string => {
     const l = lines[i];
@@ -27,7 +28,7 @@ export function tierLinesHtml(item: Item): string | null {
       `<span class="tt-ltxt">+${fmtNum(l.value)} ${STAT_LABEL[l.stat]}</span>` +
       `<span class="tier t${l.tier}">T${l.tier}</span>` +
       (bar ? `<span class="tt-bar t${l.tier}" title="${Math.round(pos * 100)}%"><i style="width:${Math.round(pos * 100)}%"></i></span>` : '') +
-      `</div>`;
+      mark + `</div>`;
   };
   const idx = lines.map((_, i) => i);
   const mainIdx = idx.filter((i) => mains[i]);
