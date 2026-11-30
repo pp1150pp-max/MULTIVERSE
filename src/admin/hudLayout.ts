@@ -26,6 +26,9 @@ function tidy(p: HudPos, keep = false): HudPos | undefined {
   if (p.y) o.y = r1(p.y);
   if (p.s && Math.abs(p.s - 1) > 0.001) o.s = Math.round(p.s * 100) / 100;
   if (p.hide) o.hide = true;
+  // Hoshi's picture: crop and front / behind are set in the tab "โฮชิ" and kept here.
+  if (p.cut?.some((n) => n > 0)) o.cut = p.cut;
+  if (p.lay) o.lay = p.lay;
   return Object.keys(o).length || keep ? o : undefined;
 }
 

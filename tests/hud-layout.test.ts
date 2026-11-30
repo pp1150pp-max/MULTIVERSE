@@ -37,6 +37,11 @@ ok(HUD_PARTS.every((p) => p.box.desktop || p.box.touch), 'every part is on some 
   const js = HUD_PARTS.filter((p) => p.js).map((p) => p.id).sort();
   ok(JSON.stringify(js) === JSON.stringify([...Object.values(HOSHI_SLOT_PART), ...Object.values(HOSHI_SLOT_FIG)].sort()), "the layout's Hoshi parts are her three frames and Hoshi on each");
   ok('tuning' in checkHudLayoutTuning({ touch: { 'hoshi-event-fig': { x: -4, y: 2, s: 1.3, hide: true } } }, true), 'Hoshi on a frame can be moved, sized and hidden');
+  const cropped = checkHudLayoutTuning({ desktop: { 'hoshi-event-fig': { cut: [10, 0, 40.4, 5], lay: 'back' } } }, true);
+  ok('tuning' in cropped && JSON.stringify(cropped.tuning) === JSON.stringify({ desktop: { 'hoshi-event-fig': { cut: [10, 0, 40, 5], lay: 'back' } } }), 'her picture can be cropped and put behind the frame');
+  ok('error' in checkHudLayoutTuning({ desktop: { 'hoshi-event-fig': { cut: [50, 0, 50, 0] } } }, true), 'cropping all of her away is refused');
+  ok('error' in checkHudLayoutTuning({ desktop: { 'hoshi-event': { cut: [10, 0, 0, 0] } } }, true), 'only her picture takes a crop, not a frame');
+  ok('error' in checkHudLayoutTuning({ desktop: { 'hoshi-event-fig': { lay: 'side' } } }, true), 'front / behind only');
   const lay = { desktop: { 'hoshi-event': { x: 10, y: -20, s: 1.5, hide: true as const }, 'hoshi-announce': { s: 0.8 }, 'hoshi-topic': { s: 1.2 } }, touch: { 'hoshi-event': { y: -5 } } };
   const c = checkHudLayoutTuning(lay, true);
   ok('tuning' in c && JSON.stringify(c.tuning) === JSON.stringify(lay), 'Hoshi frames can be moved, resized and hidden');

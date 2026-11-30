@@ -33,6 +33,8 @@ export interface HudPartDef {
   why?: string;
   /** Placed by its own code (Hoshi's frames: src/client/hoshi.ts reads the layout itself), so hudLayoutCss writes no CSS for it. */
   js?: true;
+  /** Hoshi's picture on a frame: may also be cropped and put in front of / behind the frame (HudPos cut / lay). */
+  fig?: true;
   /** Only its size can change (it always sits beside something else). */
   scaleOnly?: true;
 }
@@ -68,9 +70,9 @@ export const HUD_PARTS: readonly HudPartDef[] = [
     why: 'ตามหน้าต่างหรือตัวโฮชิไปเสมอ (ที่ลาก = เลื่อนห่างจากจุดนั้น) จึงซ่อนไม่ได้ (ปิดได้ที่แท็บ "โฮชิ")',
   },
   // Hoshi herself on each frame, moved apart from it (x / y from her spot on the frame); hidden = that frame has no Hoshi.
-  { id: 'hoshi-event-fig', label: 'ตัวโฮชิ: กรอบเหตุการณ์', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [38, 40, 10, 12], touch: [32, 15, 15, 25] } },
-  { id: 'hoshi-announce-fig', label: 'ตัวโฮชิ: กรอบประกาศ', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [32, 5, 10, 12], touch: [22, 15, 15, 25] } },
-  { id: 'hoshi-topic-fig', label: 'ตัวโฮชิ: กรอบอธิบาย', kind: 'hud', origin: 'bottom left', js: true, box: { desktop: [6, 30, 10, 12], touch: [6, 20, 15, 25] } },
+  { id: 'hoshi-event-fig', label: 'ตัวโฮชิ: กรอบเหตุการณ์', kind: 'hud', origin: 'bottom left', js: true, fig: true, box: { desktop: [38, 40, 10, 12], touch: [32, 15, 15, 25] } },
+  { id: 'hoshi-announce-fig', label: 'ตัวโฮชิ: กรอบประกาศ', kind: 'hud', origin: 'bottom left', js: true, fig: true, box: { desktop: [32, 5, 10, 12], touch: [22, 15, 15, 25] } },
+  { id: 'hoshi-topic-fig', label: 'ตัวโฮชิ: กรอบอธิบาย', kind: 'hud', origin: 'bottom left', js: true, fig: true, box: { desktop: [6, 30, 10, 12], touch: [6, 20, 15, 25] } },
   // Windows: opened by the player; the layout moves their default spot and their size. Dragging still works.
   { id: 'inventory', label: 'หน้าต่าง: กระเป๋า', kind: 'window', origin: 'top right', box: { desktop: [40.3, 0.6, 59.4, 98.9], touch: [38.8, 1, 60.7, 97.9] } },
   { id: 'skills-win', label: 'หน้าต่าง: สกิล', kind: 'window', origin: 'top left', box: { desktop: [14.1, 1.1, 71.9, 96.7], touch: [1.9, 2.1, 96.2, 93.8] } },
@@ -147,7 +149,12 @@ export interface HudPos {
   y?: number;
   s?: number;
   hide?: true;
+  /** Hoshi's picture only (fig parts): cropped off top / right / bottom / left, in % of the picture (owner 2026-12-01). */
+  cut?: [number, number, number, number];
+  /** Hoshi's picture only: in front of or behind her speech frame (missing = behind until moved, then in front). */
+  lay?: 'front' | 'back';
 }
+export const HUD_CUT_MAX = 90;
 /** Per device, per part id: only the parts that differ from the code. */
 export type HudLayoutConfig = Record<HudDevice, Record<string, HudPos>>;
 export type HudLayoutTuning = Partial<HudLayoutConfig>;
@@ -175,7 +182,7 @@ function checkPos(d: HudDevice, id: string, v: unknown, strict: boolean): HudPos
   if (!v || typeof v !== 'object' || Array.isArray(v)) return `ค่าของ "${part.label}" ไม่ถูกต้อง`;
   const o = v as Record<string, unknown>;
   if (strict) {
-    const extra = Object.keys(o).find((k) => !['x', 'y', 's', 'hide'].includes(k));
+    const extra = Object.keys(o).find((k) => !['x', 'y', 's', 'hide', ...(part.fig ? ['cut', 'lay'] : [])].includes(k));
     if (extra) return `"${part.label}": ไม่รู้จักค่า "${extra.slice(0, 20)}"`;
   }
   const out: HudPos = {};
@@ -201,6 +208,18 @@ function checkPos(d: HudDevice, id: string, v: unknown, strict: boolean): HudPos
       const r = clean(n, 0.01);
       if (r !== 1) out.s = r;
     }
+  }
+  if (part.fig && o.cut !== undefined) {
+    const c = o.cut;
+    const okCut = Array.isArray(c) && c.length === 4 && c.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= HUD_CUT_MAX)
+      && (c[0] as number) + (c[2] as number) <= HUD_CUT_MAX && (c[1] as number) + (c[3] as number) <= HUD_CUT_MAX;
+    if (!okCut) {
+      if (strict) return `"${part.label}": ครอปต้องเป็น 4 ค่า 0–${HUD_CUT_MAX}% (บน+ล่าง และ ซ้าย+ขวา รวมไม่เกิน ${HUD_CUT_MAX}%)`;
+    } else if ((c as number[]).some((n) => Math.round(n) > 0)) out.cut = (c as number[]).map((n) => Math.round(n)) as HudPos['cut'];
+  }
+  if (part.fig && o.lay !== undefined) {
+    if (o.lay !== 'front' && o.lay !== 'back') { if (strict) return `"${part.label}": หน้า/หลังกรอบไม่ถูกต้อง`; }
+    else out.lay = o.lay;
   }
   if (o.hide !== undefined && o.hide !== false) {
     if (o.hide !== true) {
@@ -266,6 +285,8 @@ const fmt = (p: HudPos | undefined): string => {
   if (p.hide) bits.push('ซ่อน');
   if (p.x || p.y) bits.push(`เลื่อน ${p.x ?? 0}%,${p.y ?? 0}%`);
   if (p.s) bits.push(`ขนาด ${Math.round(p.s * 100)}%`);
+  if (p.cut) bits.push(`ครอป บน${p.cut[0]} ขวา${p.cut[1]} ล่าง${p.cut[2]} ซ้าย${p.cut[3]}%`);
+  if (p.lay) bits.push(p.lay === 'front' ? 'หน้ากรอบ' : 'หลังกรอบ');
   return bits.join(' ') || 'ค่าในโค้ด';
 };
 

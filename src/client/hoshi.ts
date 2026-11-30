@@ -75,6 +75,11 @@ export function hoshiFigApply(talk: HTMLElement, fig: HudPos | undefined, frameS
   // The frame's scale applies to her too, so her move (in % of the screen) is divided by it.
   clip.style.translate = free ? `${((fig?.x ?? 0) * window.innerWidth) / 100 / frameScale}px ${((fig?.y ?? 0) * window.innerHeight) / 100 / frameScale}px` : '';
   clip.style.setProperty('scale', fig?.s && fig.s !== 1 ? String(fig.s) : '');
+  // In front of the frame (over its paper) or behind it; unset = behind on her spot, in front once moved.
+  clip.style.zIndex = fig?.lay === 'front' ? '3' : fig?.lay === 'back' ? '1' : '';
+  const img = clip.querySelector<HTMLElement>('img');
+  const c = fig?.cut;
+  if (img) img.style.clipPath = c ? `inset(${c[0]}% ${c[1]}% ${c[2]}% ${c[3]}%)` : '';
 }
 
 /** Puts a frame where hoshiFit says. */

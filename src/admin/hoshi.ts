@@ -45,6 +45,8 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
     if (q.y) o.y = Math.round(q.y * 10) / 10;
     if (q.s && Math.abs(q.s - 1) > 0.001) o.s = Math.round(q.s * 100) / 100;
     if (q.hide) o.hide = true;
+    if (q.cut?.some((n) => n > 0)) o.cut = q.cut.map((n) => Math.round(n)) as HudPos['cut'];
+    if (q.lay) o.lay = q.lay;
     return Object.keys(o).length ? o : undefined;
   };
   const draft: HoshiConfig = structuredClone(published.hoshi);
@@ -58,6 +60,31 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
   const lineName = h('b', {});
   const lineNote = h('div', { class: 'muted' });
   const placeLbl = h('span', { class: 'muted' });
+  // Hoshi's picture on the frame: crop (top, right, bottom, left %) and in front of / behind the frame.
+  const cutIn = ['บน', 'ขวา', 'ล่าง', 'ซ้าย'].map((n) => {
+    const i = h('input', { type: 'range', min: '0', max: '90', step: '1', value: '0', style: 'width:6em', title: `ครอป${n} (%)` });
+    return { i, lbl: h('label', { style: 'white-space:nowrap' }, `ครอป${n} `, i) };
+  });
+  const laySel = h('select', { title: 'ตัวโฮชิอยู่หน้าหรือหลังกรอบคำพูด' },
+    h('option', { value: '' }, 'อัตโนมัติ (ย้ายแล้ว = หน้ากรอบ)'), h('option', { value: 'front' }, 'หน้ากรอบ'), h('option', { value: 'back' }, 'หลังกรอบ'));
+  const figRow = h('div', { class: 'row', style: 'align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px' }, h('span', { class: 'muted' }, 'ตัวโฮชิ:'), ...cutIn.map((c) => c.lbl), laySel);
+  const setFig = (f: (q: HudPos) => HudPos): void => {
+    const dev = layout[screen.device()];
+    const id = HOSHI_SLOT_FIG[slotOf(cur)];
+    const t = tidyPos(f({ ...(dev[id] ?? {}) }));
+    if (t) dev[id] = t;
+    else delete dev[id];
+    refresh();
+  };
+  for (const [k, c] of cutIn.entries()) c.i.oninput = () => setFig((q) => {
+    const cut = [...(q.cut ?? [0, 0, 0, 0])] as [number, number, number, number];
+    cut[k] = Number(c.i.value);
+    // Top + bottom and left + right leave at least a tenth of her.
+    const o = (k + 2) % 4;
+    if (cut[k] + cut[o] > 90) cut[k] = 90 - cut[o];
+    return { ...q, cut };
+  });
+  laySel.onchange = () => setFig((q) => ({ ...q, lay: (laySel.value || undefined) as HudPos['lay'] }));
   const figHide = h('input', { type: 'checkbox' });
   const figHideLbl = h('label', { title: 'กรอบนี้บนจอนี้ไม่มีโฮชิโผล่' }, figHide, ' ไม่มีโฮชิบนกรอบนี้');
   const placeReset = h('button', { title: 'ตำแหน่ง/ขนาดของกรอบนี้บนจอนี้ กลับเป็นค่าในโค้ด' }, '↺ ตำแหน่งกรอบนี้');
@@ -103,17 +130,21 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
       origin: hudPart(id)?.origin ?? 'top left',
       set: (q) => {
         const dev = layout[screen.device()];
-        const t = tidyPos({ ...q, hide: dev[id]?.hide });
+        const t = tidyPos({ ...q, hide: dev[id]?.hide, cut: dev[id]?.cut, lay: dev[id]?.lay });
         if (t) dev[id] = t;
         else delete dev[id];
         refresh();
       },
     });
     figHide.checked = !!layout[screen.device()]?.[figId]?.hide;
+    const fq = layout[screen.device()]?.[figId];
+    cutIn.forEach((c, k) => { c.i.value = String(fq?.cut?.[k] ?? 0); });
+    laySel.value = fq?.lay ?? '';
+    figRow.style.display = canLayout && !isTourRow(cur) ? '' : 'none';
     figHideLbl.style.display = isTourRow(cur) ? 'none' : '';
     // The tour's frame has no Hoshi peeking (she floats beside it).
     screen.editable(canLayout ? [drag(partId, 'hoshi-line', 'กรอบ'), ...(isTourRow(cur) ? [] : [drag(figId, 'hoshi-line-fig', 'โฮชิ')])] : []);
-    const show = (id: string): string => { const q = layout[screen.device()]?.[id]; return q ? `${q.hide ? 'ซ่อน ' : ''}เลื่อน ${q.x ?? 0}%,${q.y ?? 0}% ขนาด ${Math.round((q.s ?? 1) * 100)}%` : 'ค่าในโค้ด'; };
+    const show = (id: string): string => { const q = layout[screen.device()]?.[id]; return q ? `${q.hide ? 'ซ่อน ' : ''}เลื่อน ${q.x ?? 0}%,${q.y ?? 0}% ขนาด ${Math.round((q.s ?? 1) * 100)}%${q.cut ? ` ครอป ${q.cut.join('/')}%` : ''}${q.lay ? (q.lay === 'front' ? ' หน้ากรอบ' : ' หลังกรอบ') : ''}` : 'ค่าในโค้ด'; };
     placeLbl.textContent = `บน${screen.device() === 'touch' ? 'จอสัมผัส' : 'จอคอม'} · ${hudPart(partId)?.label ?? ''}: ${show(partId)}${isTourRow(cur) ? '' : ` · ตัวโฮชิ: ${show(figId)}`}${frames(layout) !== framesBase ? ' · ยังไม่บันทึก' : ''}`;
     const n = l?.pages.length ?? 0;
     page = l?.page ?? 0;
@@ -164,6 +195,7 @@ export async function renderHoshi(view: HTMLElement, h: H, api: Api, onSaved: (t
   const pvCardBox = h('div', { class: 'card', style: 'position:sticky;top:0;z-index:5;max-width:820px' },
     h('div', { class: 'row', style: 'align-items:center;gap:6px;margin-bottom:4px' }, h('span', {}, 'ตัวอย่างจอผู้เล่น: '), lineName, h('span', { style: 'flex:1' }), prevBtn, pageLbl, nextBtn, tryBtn),
     screen.el, h('div', { class: 'row', style: 'align-items:center;gap:6px;margin-top:4px' }, placeLbl, canLayout ? figHideLbl : null, canLayout ? placeReset : null),
+    figRow,
     h('div', { style: 'white-space:pre-line;margin-top:4px' }, lineNote),
     h('div', { class: 'muted' }, '🎮 ลองในเกม: เปิดเกมแท็บใหม่ เลือกตัวละครเข้าเกม แล้วโฮชิพูดบรรทัดนั้นทันที (ใช้ค่าที่ยังไม่บันทึก เห็นเฉพาะคุณ)'));
 
