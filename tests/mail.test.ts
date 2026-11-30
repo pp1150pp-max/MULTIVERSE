@@ -121,6 +121,9 @@ const guest = actor('Guesty', undefined, true);
   const goldBefore = alice.player.gold;
   const first = call(alice, { a: 'mailClaim', id: head.id });
   ok(first.ok, `claim works (${first.msg})`);
+  const got = first.got!;
+  ok(got.gold === 500 && !got.left && got.entries.length === 4 && got.entries.filter((e) => isItem(e) && e.baseId === 'necklace_3' && e.plus === 2).length === 2
+    && got.entries.some((e) => isPotion(e) && e.count === 3) && got.entries.some((e) => 'stone' in e && e.count === 4), 'the reply lists what was given');
   ok(first.mail !== undefined && first.mail.gifts === undefined && first.mail.lines.length === 0, 'once claimed, no attachments are sent');
   const necks = alice.player.bag.filter((e): e is Item => isItem(e) && e.baseId === 'necklace_3');
   ok(necks.length === 2 && necks.every((n) => n.plus === 2 && n.rarity === 'epic'), 'two +2 epic necklaces arrived');
@@ -130,6 +133,7 @@ const guest = actor('Guesty', undefined, true);
   ok(alice.player.bag.some((e) => e && 'stone' in e && e.stone === 'enhance' && e.count === 4), 'stones arrived');
   ok(saved(alice).gold === goldBefore + 500 && saved(alice).bag.filter((e) => e && isItem(e) && e.baseId === 'necklace_3').length === 2, 'the character was saved with the claim');
   const again = call(alice, { a: 'mailClaim', id: head.id });
+  ok(!again.got, 'a refused claim lists nothing');
   ok(!again.ok && alice.player.gold === goldBefore + 500 && alice.player.bag.filter((e) => isItem(e) && e.baseId === 'necklace_3').length === 2, 'a second claim gives nothing');
   ok(!call(alice, { a: 'mailClaim', id: -1 }).ok, 'claim all has nothing left to claim');
   ok(!list(alice)[0].attach, 'the list shows it as claimed');

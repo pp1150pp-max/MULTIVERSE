@@ -321,6 +321,7 @@ export class MarketWindow {
       if (!r.ok && !r.msg) return false;
       this.say(r.msg ?? '', r.ok ? GOLD : ERR);
       if (r.msg) this.host.log(r.msg, r.ok ? GOLD : ERR);
+      if (r.got) this.g.hud.claimWin.show({ from: 'market', got: r.got });
       if (r.ok) {
         playSound('trade');
         const said = TALK_AFTER[c.a];

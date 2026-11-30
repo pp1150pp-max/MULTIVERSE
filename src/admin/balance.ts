@@ -54,6 +54,7 @@ import type { FarmGroup, FightGroup } from '../shared/powerStats';
 import { MONSTERS } from '../shared/data/monsters';
 import { CARD_FX, CARD_FX_NAME, type CardFx } from '../shared/data/cards';
 import { COSMETICS } from '../shared/data/cosmetics';
+import { CLAIM_PLACES, CLAIM_PLACE_NAME } from '../shared/claimWinTuning';
 import { BAG_EXPAND_FLAG_NAME, BAG_EXPAND_NUMS, BAG_TAB_START } from '../shared/bagTabs';
 
 type Kids = (Node | string | null | undefined | false)[];
@@ -1217,6 +1218,12 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'row bal-line' }, num('goldBase', 1000), num('goldGrow', 0.1)),
       h('div', { class: 'row bal-line' }, num('crystalBase', 10), num('crystalGrow', 0.1)),
       out,
+      // The "what you got" window, one switch per place (owner 2026-12-01, claimWinTuning.ts).
+      h('h3', {}, 'หน้าต่างสรุปของที่ได้'),
+      h('div', { class: 'row bal-line' }, ...CLAIM_PLACES.map((k) => h('label', { title: `ค่าในโค้ด: ${code.claimWin[k] ? 'เปิด' : 'ปิด'}` },
+        h('input', { type: 'checkbox', checked: draft.claimWin[k], onchange: (e: Event) => { draft.claimWin[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${CLAIM_PLACE_NAME[k]}`))),
+      h('div', { class: 'muted' }, 'เปิด = หลังกดรับจดหมาย (รวม "รับทั้งหมด") รับของจากกล่องรับของตลาด หรือเปิดกล่องปริศนา และตอนหีบคะแนนเควสรายสัปดาห์ส่งรางวัลเอง จะเด้งหน้าต่างบอกว่าได้อะไร ผู้เล่นกดปิดเอง · ปิด = ไม่เด้ง มีแค่ข้อความแบบเดิม'),
       // Shop and chat switches (owner 2026-11-24: moved here from the Auto Play card, same save as before).
       h('h3', {}, 'ร้านพ่อค้าและแชท'),
       h('div', { class: 'row bal-line' },

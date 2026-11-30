@@ -54,6 +54,7 @@ import { HARBOR_ID } from '../data/harbor';
 import { GEAR_PART_NAME, gearKills, gearOn, gearReward, gearRow } from '../gearQuests';
 import { TUT_ACCEPT_GOLD, TUT_ACCEPT_STONES, TUT_NPC, TUT_STEPS, TUT_STEP_NAME, TUT_TASKS, TUT_TASK_NAME, tutRows, tutTurnInReward, type TutStep, type TutTask } from '../tutorial';
 import { putAll, type MailAttach } from '../mail';
+import { addGotEntry, emptyGot } from '../claimGot';
 import { freeSlot, nextExpand, TAB_FULL, TAB_NAME, tabOf, type BagSlots, type BagTab } from '../bagTabs';
 import { RARITY_COLOR } from '../types';
 import { passiveOnCrit, passiveDealMult, passiveTakenMult } from '../passives';
@@ -1450,9 +1451,11 @@ export class Sim {
     }
     const announce: string[] = [];
     let opened = 0;
+    const won = emptyGot();
     for (let n = all ? e.count : 1; n > 0; n--) {
       if (!p.hasBagSpace()) {
         // Both tabs need a slot: the prize (gear or a stack) is rolled only once it surely fits.
+        won.left = true;
         this.log(opened ? `กระเป๋าเต็ม — เปิดไปแล้ว ${opened} กล่อง` : 'ต้องมีช่องว่างในกระเป๋าและช่องประเภทใช้งานอย่างละ 1 ช่องถึงจะเปิดกล่องได้', '#ff8a6a', p.id);
         break;
       }
@@ -1463,6 +1466,8 @@ export class Sim {
       if (--cur.count <= 0) p.bag[slot] = null;
       opened++;
       const got = this.giveBoxPrize(p, row, orbs, r);
+      won.gold += got.gold ?? 0;
+      if (got.entry) addGotEntry(won, got.entry);
       this.text(p.x, p.topY, p.z, `🎁 ${got.text}`, 'lvl', 1.2, p.id);
       this.log(`เปิดกล่องปริศนาได้ ${got.text}`, got.color, p.id);
       if (row.announce) announce.push(got.text);
@@ -1470,33 +1475,34 @@ export class Sim {
     if (opened) {
       p.boxReadyAt = this.time + BOX_OPEN_COOLDOWN;
       this.fx('burst', p.x, 1, p.z, STONE_COLOR.mystery_box, 18, 3);
+      this.events.push({ t: 'got', to: p.id, from: 'box', got: won, opened });
       this.afterChange(p);
     }
     return announce;
   }
 
   /** Puts one box prize into the bag (there is an empty slot) and says what it was. */
-  private giveBoxPrize(p: Player, row: BoxRow, orbs: readonly string[], r: Rng): { text: string; color: string } {
+  private giveBoxPrize(p: Player, row: BoxRow, orbs: readonly string[], r: Rng): { text: string; color: string; gold?: number; entry?: BagEntry } {
     const pr = row.prize;
     switch (pr.kind) {
       case 'gear': {
         const item = rollItem(r, p.level, p.cls.id, 0, undefined, pr.rarity);
         p.addToBag(item);
-        return { text: item.name, color: RARITY_COLOR[item.rarity] };
+        return { text: item.name, color: RARITY_COLOR[item.rarity], entry: item };
       }
       case 'potion':
         p.addPotions(pr.potion, pr.size, row.count);
-        return { text: `${potionName(pr.potion, pr.size)} ×${row.count}`, color: '#ff8a8a' };
+        return { text: `${potionName(pr.potion, pr.size)} ×${row.count}`, color: '#ff8a8a', entry: { potion: pr.potion, size: pr.size, count: row.count } };
       case 'gold':
         p.gold += row.count;
-        return { text: `${row.count.toLocaleString()} G`, color: '#f2c230' };
+        return { text: `${row.count.toLocaleString()} G`, color: '#f2c230', gold: row.count };
       case 'stone':
         p.addStones(pr.stone, row.count);
-        return { text: `${STONE_NAME[pr.stone]}${row.count > 1 ? ` ×${row.count}` : ''}`, color: STONE_COLOR[pr.stone] };
+        return { text: `${STONE_NAME[pr.stone]}${row.count > 1 ? ` ×${row.count}` : ''}`, color: STONE_COLOR[pr.stone], entry: { stone: pr.stone, count: row.count } };
       case 'orb': {
         const id = pick(r, orbs) as OrbStoneKind;
         p.addStones(id, 1);
-        return { text: STONE_NAME[id], color: STONE_COLOR[id] };
+        return { text: STONE_NAME[id], color: STONE_COLOR[id], entry: { stone: id, count: 1 } };
       }
     }
   }

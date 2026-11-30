@@ -6,6 +6,7 @@ import { PLUS_CAP } from './data/enhance';
 import { MAX_LEVEL } from './formulas';
 import { RARITIES, RARITY_LABEL, isPotion, type BagEntry, type ClassId, type Item, type PotionSize, type Rarity } from './types';
 import { BAG_TABS, freeCount, freeSlot, TAB_NAME, type BagSlots, type BagTab } from './bagTabs';
+import type { Got } from './claimGot';
 
 /** Mail lives this long after it is sent; unclaimed attachments go with it. */
 export const MAIL_DAYS = 30;
@@ -182,6 +183,8 @@ export interface MailReply {
   mail?: MailFull;
   /** Unread mail count now (the icon's badge). */
   unread?: number;
+  /** What a claim just gave (all the claimed mails together), for the "what you got" window. */
+  got?: Got;
 }
 
 // ------------------------------------------------------------ the admin side

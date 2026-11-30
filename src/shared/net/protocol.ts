@@ -22,6 +22,7 @@ import type { CardTuning } from '../cardTuning';
 import type { BalanceTuning } from '../balance';
 import type { DailyView } from '../daily';
 import type { QuestView } from '../dailyQuests';
+import type { Got } from '../claimGot';
 import type { LbPublic, LbQuery, LbView } from '../leaderboard';
 import type { NewsView } from '../news';
 import type { StashData } from '../sim/stash';
@@ -540,6 +541,8 @@ export type ServerMsg =
   | { t: 'daily'; view: DailyView }
   /** The account's daily and weekly quests, whenever they change (null = the system is off). */
   | { t: 'dquests'; view: QuestView | null }
+  /** Weekly point chests that just paid themselves (their rewards are in the mailbox), for the "what you got" window. */
+  | { t: 'chestGot'; points: number[]; got: Got }
   /** What of the leaderboards is open (on join and whenever the owner changes it). */
   | { t: 'lbConf'; v: LbPublic }
   /** A board the player asked for (`v` null: switched off). */

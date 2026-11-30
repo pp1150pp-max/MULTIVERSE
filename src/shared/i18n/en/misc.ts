@@ -218,4 +218,15 @@ export const EN_MISC: Record<string, string> = {
   'ชั้น 2 อ่าวลักลอบ': "F2 Smugglers' Cove",
   'ชั้น 2 สุสานเรือผี': 'F2 Ghost Ship Graveyard',
   'ชั้น 2 วังวนกลางทะเล': 'F2 Kraken Maelstrom',
+  // The "what you got" window (src/client/claimWin.ts).
+  'ได้รับของจากจดหมาย': 'Collected from mail',
+  'ได้รับของจากกล่องรับของ': 'Collected from the claim box',
+  'ได้หีบคะแนนเควสรายสัปดาห์': 'Weekly point chest earned',
+  'ได้ของจากกล่องปริศนา': 'From your mystery boxes',
+  'รับเรียบร้อยแล้ว': 'Received',
+  'บางฉบับยังรับไม่ได้ ดูข้อความในกล่องจดหมาย': "Some mail couldn't be collected — see the message in the mailbox",
+  'ถึง {0} คะแนน': 'Reached {0} points',
+  'รางวัลส่งไปที่จดหมายแล้ว กดรับของแนบได้ที่จดหมาย': 'The reward was sent to your mailbox — collect the attachment there',
+  'เปิดไป {0} กล่อง': 'Boxes opened: {0}',
+  'กระเป๋าเต็ม กล่องที่เหลือยังไม่ได้เปิด': 'Bag full — the remaining boxes were not opened',
 };

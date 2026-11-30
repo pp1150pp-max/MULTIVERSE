@@ -179,7 +179,10 @@ try {
     const notes = q2.count(a, 'kill', 500); // weekly kill (+30) = 110
     v = q2.view(a)!;
     ok(v.points === 110 && v.chests[0].got && !v.chests[1].got && notes.length === 2, '110 points: the first chest, with the task');
-    ok(q2.settle(a).length === 0, 'a chest once');
+    const shown = q2.takeChests(a);
+    ok(shown?.points.join() === '100' && shown.got.entries.length === 2 && shown.got.entries.some((e) => 'stone' in e && e.stone === 'reroll_values' && e.count === 2), 'the "what you got" list of the first chest');
+    ok(q2.takeChests(a) === null, 'taken once');
+    ok(q2.settle(a).length === 0 && q2.takeChests(a) === null, 'a chest once');
 
     // A new week: points and chests start over.
     now = at('2026-12-06T17:00:10Z');
