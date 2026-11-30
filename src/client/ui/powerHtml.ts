@@ -3,7 +3,7 @@
 // Every number comes from src/shared/power.ts; nothing shows while /admin has Power off.
 import { currentBalance } from '../../shared/balance';
 import {
-  POWER_CSS, POWER_ICON, bossRecommendedFor, characterPower, fmtPower, itemPower, powerColor, powerOn, recommendedFor,
+  POWER_CSS, POWER_ICON, bossRecommendedFor, characterPower, fmtPower, itemPower, powerColor, powerOn, recShown, recommendedFor,
   type PowerParts,
 } from '../../shared/power';
 import type { Player } from '../../shared/sim/Player';
@@ -57,7 +57,7 @@ export function recTagHtml(need: number, have: number, label = 'Power แนะ�
 
 /** A farm map's tag, plus its boss's when `withBoss` (big map, portals, quest targets). Empty for towns or with Power off. */
 export function zoneRecHtml(zoneId: string, have: number, withBoss = false): string {
-  if (!powerOn()) return '';
+  if (!recShown()) return '';
   const rec = recommendedFor(zoneId);
   if (!rec) return '';
   let html = recTagHtml(rec.power, have, rec.kind === 'boss' ? 'Power แนะนำบอส' : 'Power แนะนำ');
@@ -68,7 +68,7 @@ export function zoneRecHtml(zoneId: string, have: number, withBoss = false): str
 
 /** Plain text of the same, for places that take text (portal labels, titles). Empty for towns or with Power off. */
 export function zoneRecText(zoneId: string): string {
-  if (!powerOn()) return '';
+  if (!recShown()) return '';
   const rec = recommendedFor(zoneId);
   return rec ? `${POWER_ICON} ${fmtPower(rec.power)}` : '';
 }

@@ -9,7 +9,7 @@ const fmtSecs = (sec: number): string => {
 };
 import { HazardViews } from './hazards';
 import { floorOf, inBossArena, islandAt, WARP_RANGE, warpPadNear, zoneById } from '../shared/data/zones';
-import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recommendedFor } from '../shared/power';
+import { POWER_CSS, POWER_ICON, fmtPower, powerColor, recShown, recommendedFor } from '../shared/power';
 import { myPower } from './ui/powerHtml';
 
 /** How near (world units) a portal must be for its Power badge to show. */
@@ -899,7 +899,7 @@ export class Game {
 
   /** The portals near the player that lead to a farm map, with that map's recommended Power (owner 2026-11-30). */
   private portalPowerRows(): { x: number; z: number; name: string; power: string; color: string }[] {
-    if (!powerOn()) return [];
+    if (!recShown()) return [];
     const have = myPower(this.player).total;
     const out: { x: number; z: number; name: string; power: string; color: string }[] = [];
     for (const pt of this.zone.portals) {

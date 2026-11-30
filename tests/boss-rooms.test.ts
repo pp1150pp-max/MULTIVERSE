@@ -157,6 +157,8 @@ function move(a: RoomActor, sim: Sim): void {
   a.player = p;
   a.sim = sim;
 }
+// Power data (src/shared/powerStats.ts): every fight that ends after the boss came.
+const fightEnds: { result: string; keys: number; fighters: unknown[] }[] = [];
 const rooms2 = new BossRooms({
   actor: (id) => chars.get(id),
   party: (id) => {
@@ -183,6 +185,7 @@ const rooms2 = new BossRooms({
   },
   refund: (id, key: BossKey, n) => void chars.get(id)!.player.addStones(key, n),
   save: () => {},
+  fightEnd: (e) => fightEnds.push(e),
 }, () => clock);
 const lastSaid = (id: number) => said.filter(([c]) => c === id).at(-1)?.[1] ?? '';
 
@@ -231,6 +234,9 @@ const lastSaid = (id: number) => said.filter(([c]) => c === id).at(-1)?.[1] ?? '
   sim.hitMonster(a.player, boss, 1);
   rooms2.tick();
   ok(rooms2.snap(sim, a.player)?.leaveIn === ROOM_END_SECONDS, `${ROOM_END_SECONDS} s to pick things up`);
+  ok(fightEnds.length === 1 && fightEnds[0].result === 'win' && fightEnds[0].fighters.length === 1, 'Power data: the win is recorded once, with its fighter');
+  rooms2.tick();
+  ok(fightEnds.length === 1, 'Power data: not twice');
   clock += (ROOM_END_SECONDS - 1) * 1000;
   rooms2.tick();
   ok(a.sim === sim, 'still there a second before');
@@ -271,6 +277,7 @@ const lastSaid = (id: number) => said.filter(([c]) => c === id).at(-1)?.[1] ?? '
   rooms2.tick();
   ok(b.sim === field && Math.hypot(b.player.x - lair.x, b.player.z - lair.z) <= LAIR_EXIT_RADIUS + 1e-6 && b.player.alive && b.player.hp === b.player.maxHp,
     'then the group has lost: out by the summoner, up again with full HP');
+  ok(fightEnds.length === 1, 'Power data: lost before the boss came = not recorded');
 }
 
 // A party: invites, answers, the leader starts; only those who said yes go.

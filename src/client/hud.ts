@@ -48,7 +48,7 @@ import { imgUrl } from './img';
 import { itemTipOn } from './itemTipPrefs';
 import { showTierPanel, tierContextHtml, tierLinesHtml } from './ui/itemTipHtml';
 import { charPowerHtml, itemPowerHtml, myPower } from './ui/powerHtml';
-import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recommendedFor } from '../shared/power';
+import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recShown, recommendedFor } from '../shared/power';
 import { $, chkRow, entryColor, lineHtml, POTION_COLOR, potionTotals, potToggles, readPots, syncPots } from './ui/hudShared';
 import { ForgeWindow } from './ui/forge';
 import { ShopWindow } from './ui/shop';
@@ -597,7 +597,7 @@ export class Hud {
     let title = '';
     if (powerOn()) {
       const have = myPower(this.g.player).total;
-      const rec = recommendedFor(this.g.zone.id);
+      const rec = recShown() ? recommendedFor(this.g.zone.id) : null;
       const c = rec ? powerColor(have, rec.power) : null;
       html = `${POWER_ICON} ${fmtPower(have)}` + (rec ? ` <small>/ ${fmtPower(rec.power)}</small>` : '');
       if (c) html = `<span style="color:${POWER_CSS[c]}">${html}</span>`;
@@ -619,7 +619,7 @@ export class Hud {
     this.log(`เดินทางสู่ ${z.name} · ${placeLabel(z, this.g.backend.channel)} (Lv.${z.levels[0]}–${z.levels[1]})`, '#9fffd8');
     this.log(z.subtitle, '#b9c9c0');
     // Power (owner 2026-11-30): what this map wants, and a warning when the player is short of it.
-    const rec = powerOn() ? recommendedFor(z.id) : null;
+    const rec = recShown() ? recommendedFor(z.id) : null;
     if (rec) {
       const have = myPower(this.g.player).total;
       const c = powerColor(have, rec.power);

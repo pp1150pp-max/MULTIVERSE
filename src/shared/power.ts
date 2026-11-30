@@ -28,6 +28,8 @@ import type { PowerConfig } from './powerTuning';
 const cfg = (b: Balance = currentBalance()): PowerConfig => b.power;
 /** Whether Power is shown at all (the /admin switch). */
 export const powerOn = (): boolean => cfg().on;
+/** Whether players see the recommended Power of maps and bosses (the /admin switch, off while fights are collected). */
+export const recShown = (): boolean => cfg().on && cfg().showRec;
 
 /** Σ weight × stat. Not rounded. */
 export function statPower(s: Partial<Stats>, c: PowerConfig = cfg()): number {

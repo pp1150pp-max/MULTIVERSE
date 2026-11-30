@@ -7,6 +7,9 @@ import { RARITIES, STAT_KEYS, STAT_LABEL, type Rarity, type StatKey } from './ty
 export interface PowerConfig {
   /** Server-wide switch: off = no Power shown anywhere (and no boss-room question). */
   on: boolean;
+  /** Players see the recommended Power of maps and bosses (colours, warnings, the boss-room question). Off while real fights
+   * are being collected (owner 2026-11-30); the /admin table always shows it. */
+  showRec: boolean;
   /** Ask before starting a boss room when someone in it is in the red. */
   bossConfirm: boolean;
   /** Power per point of each stat (before the class multipliers). */
@@ -27,6 +30,7 @@ export interface PowerConfig {
 /** What is saved: only what differs from the code. */
 export interface PowerTuning {
   on?: boolean;
+  showRec?: boolean;
   bossConfirm?: boolean;
   w?: Partial<Record<StatKey, number>>;
   card?: Partial<Record<CardFx, number>>;
@@ -65,6 +69,7 @@ export const POWER_NUM_NAME = {
 } as const;
 export const POWER_FLAG_NAME = {
   on: 'ระบบ Power (ทั้งเซิร์ฟ)',
+  showRec: 'ผู้เล่นเห็น Power แนะนำของแมพ/บอส',
   bossConfirm: 'ถามยืนยันก่อนเริ่มห้องบอสเมื่อมีคน Power สีแดง',
 } as const;
 export const POWER_RARITY_NAME = {
@@ -82,7 +87,7 @@ const WHOLE: ReadonlySet<string> = new Set(['farmPlus', 'bossPlus']);
 /** The code's own numbers (a fresh copy). */
 export function codePower(): PowerConfig {
   return {
-    on: true, bossConfirm: true, w: { ...CODE_POWER_W }, card: { ...CODE_POWER_CARD },
+    on: true, showRec: false, bossConfirm: true, w: { ...CODE_POWER_W }, card: { ...CODE_POWER_CARD },
     farmRarity: 'rare', farmPlus: 3, bossRarity: 'epic', bossPlus: 5, green: 100, yellow: 80,
   };
 }

@@ -7,7 +7,7 @@ import { sheets } from './assets';
 import { drawMapIcon, drawPin, facingAngle, partyDot } from './mapIcons';
 import { bossShortName } from '../shared/bossRoom';
 import type { MapIcon } from './mapIconNames';
-import { bossRecommendedFor, powerOn, recommendedFor, fmtPower, POWER_ICON, POWER_CSS, powerColor } from '../shared/power';
+import { bossRecommendedFor, recShown, recommendedFor, fmtPower, POWER_ICON, POWER_CSS, powerColor } from '../shared/power';
 import { myPower } from './ui/powerHtml';
 
 const S = Math.SQRT1_2;
@@ -177,7 +177,7 @@ export class FullMap {
       const name = `${bossShortName(bd.nameTh)} Lv.${bd.levels[0]}`;
       label(bx, by - 30 * px, zone.boss ? name : `แท่นเรียกบอส · ${name}`, '#ff9a8a', { size: 13 });
       // Power (owner 2026-11-30): what the boss wants, coloured against the player's.
-      const brec = !powerOn() ? null : zone.boss ? recommendedFor(zone.id) : bossRecommendedFor(zone.id);
+      const brec = !recShown() ? null : zone.boss ? recommendedFor(zone.id) : bossRecommendedFor(zone.id);
       if (brec) label(bx, by - 50 * px, `${POWER_ICON} Power แนะนำ ${fmtPower(brec.power)}`, POWER_CSS[powerColor(myPower(me).total, brec.power)], { size: 12 });
     }
     if (zone.npcs) {
@@ -194,7 +194,7 @@ export class FullMap {
       const name = pt.soonName ? `${pt.soonName} (ยังไม่เปิด)` : to.nameTh;
       const [sx, sy] = at(pt.x, pt.z);
       icon('portal', pt.x, pt.z, 26);
-      const prec = powerOn() && !pt.soonName ? recommendedFor(to.id) : null;
+      const prec = recShown() && !pt.soonName ? recommendedFor(to.id) : null;
       const lv = (pt.minLevel > 0 ? ` (Lv.${pt.minLevel}+)` : '') + (prec ? ` ${POWER_ICON} ${fmtPower(prec.power)}` : '');
       // Toward the middle of the map, so a portal near the left or right edge keeps its label on screen.
       const side = sx > c + 40 * px ? -1 : sx < c - 40 * px ? 1 : 0;

@@ -31,6 +31,7 @@ const TESTS = [
   'tests/item-tiers.test.ts',
   'tests/item-tip.test.ts',
   'tests/power.test.ts',
+  'tests/power-stats.test.ts',
   'tests/zone-drops.test.ts',
   'tests/auto-camp.test.ts',
   'tests/auto-home.test.ts',

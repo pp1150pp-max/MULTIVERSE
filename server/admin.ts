@@ -15,6 +15,7 @@ import { accountAdminApi } from './account-api';
 import { mailAdminApi } from './admin-mail';
 import { newsAdminApi } from './admin-news';
 import { leaderboardAdminApi } from './admin-leaderboard';
+import { powerAdminApi } from './admin-power';
 import { landingAdminApi } from './landing';
 import { contactAdminApi } from './contact';
 import { cashAdminApi } from './admin-cash';
@@ -141,6 +142,7 @@ export async function adminApi(
   if (await mailAdminApi(req, res, path, method, db, world)) return;
   if (await newsAdminApi(req, res, path, method, db, world)) return;
   if (await leaderboardAdminApi(req, res, path, method, url, db, world)) return;
+  if (await powerAdminApi(req, res, path, method, db)) return;
   if (await landingAdminApi(req, res, path, method, db)) return;
   if (await contactAdminApi(req, res, path, db)) return;
   if (await cashAdminApi(req, res, path, method, db, world)) return;

@@ -609,6 +609,25 @@ export class Db {
         name TEXT NOT NULL DEFAULT '',
         linked_at INTEGER NOT NULL
       );
+      -- Power data from real play (owner 2026-11-30, docs/systems/power.md): every boss-room end, and farm-map minutes and
+      -- deaths by Power band, to set the recommended Power from. Owner can clear both in /admin.
+      CREATE TABLE IF NOT EXISTS power_fights (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        boss TEXT NOT NULL,
+        keys INTEGER NOT NULL,
+        result TEXT NOT NULL,
+        sec REAL NOT NULL,
+        members TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS power_farm (
+        zone TEXT NOT NULL,
+        cls TEXT NOT NULL,
+        band INTEGER NOT NULL,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        deaths INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (zone, cls, band)
+      );
     `);
     // The orb looks made in /admin are cosmetics too: put them in the list before anything reads owned or
     // worn cosmetics, hidden pieces or prices (those drop ids they don't know).
@@ -2594,6 +2613,32 @@ export class Db {
       a: { charId: r.a_char, name: r.a_name, items: lines(r.a_items), gold: r.a_gold, tax: r.a_tax },
       b: { charId: r.b_char, name: r.b_name, items: lines(r.b_items), gold: r.b_gold, tax: r.b_tax },
     }));
+  }
+
+  // ------------------------------------------------------------ Power data from real play (src/shared/powerStats.ts)
+
+  powerFightAdd(f: { at: number; boss: string; keys: number; result: string; sec: number; members: string }): void {
+    this.db.prepare('INSERT INTO power_fights (at, boss, keys, result, sec, members) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(f.at, f.boss, f.keys, f.result, f.sec, f.members);
+  }
+  /** The newest `limit` boss-room ends. */
+  powerFights(limit: number): { at: number; boss: string; keys: number; result: string; sec: number; members: string }[] {
+    return this.db.prepare('SELECT at, boss, keys, result, sec, members FROM power_fights ORDER BY id DESC LIMIT ?').all(limit) as
+      { at: number; boss: string; keys: number; result: string; sec: number; members: string }[];
+  }
+  /** Adds minutes and deaths to a farm map's Power band. */
+  powerFarmAdd(zone: string, cls: string, band: number, minutes: number, deaths: number): void {
+    this.db.prepare(`INSERT INTO power_farm (zone, cls, band, minutes, deaths) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(zone, cls, band) DO UPDATE SET minutes = minutes + excluded.minutes, deaths = deaths + excluded.deaths`)
+      .run(zone, cls, band, minutes, deaths);
+  }
+  powerFarm(): { zone: string; cls: string; band: number; minutes: number; deaths: number }[] {
+    return this.db.prepare('SELECT zone, cls, band, minutes, deaths FROM power_farm').all() as
+      { zone: string; cls: string; band: number; minutes: number; deaths: number }[];
+  }
+  /** Clears both tables (owner, /admin). */
+  powerReset(): void {
+    this.db.exec('DELETE FROM power_fights; DELETE FROM power_farm;');
   }
 
   // ------------------------------------------------------------ bug reports (server/reports.ts)

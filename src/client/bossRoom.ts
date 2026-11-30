@@ -11,7 +11,7 @@ import { bossBoardOn } from './leaderboard';
 import { imgUrl } from './img';
 import { playSound } from './audio/sfx';
 import { currentBalance } from '../shared/balance';
-import { POWER_CSS, POWER_ICON, bossRecommendedFor, fmtPower, powerColor, powerOn, withKeys } from '../shared/power';
+import { POWER_CSS, POWER_ICON, bossRecommendedFor, fmtPower, powerColor, recShown, withKeys } from '../shared/power';
 import { myPower } from './ui/powerHtml';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -208,7 +208,7 @@ export class RoomUI {
    * member's on this map. `red` = who is in the red. Null while Power is off or the map has no boss room.
    */
   private powerBlock(withParty: boolean, keys: number): { el: HTMLElement; red: string[]; need: number } | null {
-    if (!powerOn()) return null;
+    if (!recShown()) return null;
     const rec = bossRecommendedFor(this.g.backend.zone.id);
     if (!rec) return null;
     const need = withKeys(rec.power, keys);
