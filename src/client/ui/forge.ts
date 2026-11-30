@@ -486,7 +486,8 @@ export class ForgeWindow {
     if (!item || !ranges || !item.lines || this.enhancing || this.forgeCooling()) return;
     const over = item.lines.some((l) => l.value > l.max);
     // Old crit lines are rolled with the crit T1 top from now on (owner 2026-11-30): usually far lower.
-    const oldCrit = kind === 'values' && critCapOn() && item.lines.some((l) => l.stat === 'crit' && !l.cv);
+    // "สุ่มสเตตัส" on an item with no extras (commons) rerolls one of its own lines in place, maybe the crit one.
+    const oldCrit = (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && item.lines.some((l) => l.stat === 'crit' && !l.cv);
     this.host.confirm(
       `${REROLL_NAME[kind]} ${itemName(item)}?<br><small>ค่าบริการ ${rerollCost(item, kind).toLocaleString()} G + ${STONE_NAME[REROLL_STONE[kind]]} 1 ก้อน · ค่าเดิมจะหายไป ย้อนคืนไม่ได้` +
       `${over ? '<br>⚠ มีสเตตัสที่เกินช่วงปกติ จะกลับเข้าช่วงปกติ' : ''}` +
