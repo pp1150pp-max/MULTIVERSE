@@ -1281,7 +1281,6 @@ export class Hud {
     this.g.rooms.hideLobby();
     if (this.dialogOpen) this.closeDialog();
     this.g.tutorial.close();
-    this.g.navigator.close();
     this.g.npcDialog.close();
     this.g.tutorial.closeReward();
   }
@@ -1298,7 +1297,6 @@ export class Hud {
   openNpcWindow(id: NpcId): void {
     // His key quests; his story is a button in that window.
     if (id === 'seeker') this.g.quests.toggle(true);
-    else if (id === 'navigator') this.g.navigator.show();
     else if (id === 'merchant') this.openShop();
     else if (id === 'keeper') {
       // The server refuses guests' stash actions too; this just says why up front.

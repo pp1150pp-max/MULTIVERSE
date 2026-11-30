@@ -124,6 +124,34 @@ Background ONE perfectly flat solid magenta (#FF00FF); do not use pink, magenta 
 
 ---
 
+## 4. ไอคอนเพิ่ม "ไปมิติอื่น" + "กลับ" → `answer_icons_2.png` (แผ่นเดียว 2 ไอคอน) · งานสำหรับ Codex
+
+เจ้าของขอ 2026-11-30: ปุ่ม "ไปมิติอื่น" ในหน้าคุย The Seeker (ใต้ "ฟังเรื่องราว") กดแล้วปุ่มคำตอบในหน้าต่างเดิมเปลี่ยนเป็นรายการชั้น
+("ชั้น 2 — ท่าเรือมิติ" ชั้นต่อไปเพิ่มแถวเอง) + ปุ่ม "กลับ" · ตอนนี้เกมใช้ไอคอนชั่วคราว (ไปมิติอื่น/ชั้น = ม้วนกระดาษ `icon_quest`, กลับ = X แดง `icon_leave`)
+พอมีไฟล์จริง เกมใช้เองไม่ต้องแก้โค้ด (`ICON_STANDIN` ใน `src/client/npcDialog.ts` ใช้เฉพาะตอนไฟล์ยังไม่มี)
+
+**Codex ทำ:**
+1. เจนภาพตาม prompt ข้างล่าง แนบเป็นแบบสไตล์ 2 ภาพ: `public/assets/sprites/paper/ui/npc_dialog/icon_story.png` และ `icon_key.png` (ไอคอนปุ่มที่มีอยู่แล้ว ต้องเข้าชุดกัน)
+2. เซฟภาพดิบที่ `art_templates/npc_dialog/raw/answer_icons_2.png`
+3. ตัดเข้าเกม: `node tools/cut_npc_dialog.cjs --icons2` → ได้ `public/assets/sprites/paper/ui/npc_dialog/icon_portal.png` และ `icon_back.png` (96×96 พื้นใส)
+4. เปิดดูทั้งสองไฟล์ว่าพื้นชมพูหายหมด ไม่มีขอบชมพูค้าง ขนาดวัตถุพอ ๆ กับ `icon_story.png` แล้ว commit ภาพที่ตัดแล้ว (ไม่ต้อง commit ภาพดิบถ้าใหญ่)
+
+```
+<ข้อความสไตล์กลาง>
+The two attached icons are from the same set: match EXACTLY their papercraft style, outline weight, colours and how much of the cell the object fills.
+Generate a WIDE image (2:1): exactly 2 small papercraft icons side by side in a strict row of 2 equal cells, each centred in its own cell with clear empty space around it, nothing touching. Each icon is a simple, bold object made of a few layered paper pieces with a thin dark outline, readable when shown very small (32 pixels).
+Left: a round magic portal gate: a ring of layered gold and teal paper with a swirling deep blue and violet paper vortex inside and three tiny paper stars flying out of it.
+Right: a back arrow: a thick curved paper arrow of warm brown card with a gold paper edge, curving from right to left and pointing to the left.
+Background ONE perfectly flat solid magenta (#FF00FF); do not use pink, magenta or purple on the icons (use deep blue and violet-blue only, never pinkish purple). No text, no numbers, no grid lines.
+```
+
+| ไอคอน | ไฟล์ | ปุ่ม |
+|---|---|---|
+| ประตูมิติวงแหวน | `icon_portal.png` | ไปมิติอื่น · ชั้น 2 — ท่าเรือมิติ (และชั้นต่อไป) |
+| ลูกศรโค้งย้อน | `icon_back.png` | กลับ (ออกจากรายการชั้น) |
+
+---
+
 ## สำหรับผม: ใส่เข้าเกม
 
 - ตัดพื้นสีออก ย่อ: ฉากหลัง 1280×720, รูปครึ่งตัวสูง 720, ไอคอน 64×64 ต่อช่อง

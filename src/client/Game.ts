@@ -47,7 +47,6 @@ import { QuestUI } from './quests';
 import { QuestTracker } from './questTracker';
 import { QuestWalker } from './questWalk';
 import { TutorialUI } from './tutorial';
-import { NavigatorUI } from './navigator';
 import { NpcDialog } from './npcDialog';
 import { bossShortName } from '../shared/bossRoom';
 import { MailUI } from './mail';
@@ -128,8 +127,6 @@ export class Game {
   /** The quest tracker's 📍: walking to where a quest is done, map after map. */
   readonly questWalk = new QuestWalker(this);
   readonly tutorial: TutorialUI;
-  /** The navigator's window in nexus_city (the way up to floor 2). */
-  readonly navigator: NavigatorUI;
   readonly npcDialog: NpcDialog;
   readonly mailUI: MailUI;
   readonly report: ReportUI;
@@ -275,7 +272,6 @@ export class Game {
       : id === 'keeper' && this.npcDialog.stashInTalk && !this.backend.guest ? this.npcDialog.openStash(id)
       : id === 'broker' && this.npcDialog.marketInTalk ? this.npcDialog.openMarket(id)
       : this.hud.openNpcWindow(id)));
-    this.navigator = new NavigatorUI(this);
     this.npcDialog = new NpcDialog(this);
     this.mailUI = new MailUI(this);
     this.report = new ReportUI(this);
@@ -1098,7 +1094,6 @@ export class Game {
     this.quests.update();
     this.questTracker.update();
     this.tutorial.update();
-    this.navigator.update();
     this.npcDialog.update();
   }
 
