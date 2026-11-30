@@ -7,7 +7,7 @@ import { BOSS_ROOMS, FARM_IDS, HUB_ID, ZONES } from '../src/shared/data/zones';
 import { HARBOR_ID } from '../src/shared/data/harbor';
 import { CLASS_IDS } from '../src/shared/data/classes';
 import {
-  bossRecommendedFor, characterPower, itemPower, powerColor, recommendedFor, recommendedTable, statPower, withKeys,
+  bossRecommendedFor, characterPower, monsterStrength, STRENGTH_BASELINE, strengthFactor, itemPower, powerColor, recommendedFor, recommendedTable, statPower, withKeys,
 } from '../src/shared/power';
 import { CODE_POWER_W } from '../src/shared/powerTuning';
 import { STAT_KEYS, type EquipSlot, type Item } from '../src/shared/types';
@@ -72,6 +72,23 @@ ok(recommendedFor(HUB_ID) === null && recommendedFor(HARBOR_ID) === null, 'towns
 ok(recommendedFor('no_such_map') === null, 'an unknown id has none');
 ok(recommendedFor(FARM_IDS[0]) === recommendedFor(FARM_IDS[0]), 'the value is cached (same object)');
 ok(Object.keys(ZONES).length > 0, 'zones loaded');
+
+// ---- recommended Power follows the monsters (owner 2026-11-30): ⁴√(HP × ATK now / then), the same rule as keys
+for (const z of [...FARM_IDS.map((id) => ZONES[id]), ...Object.values(BOSS_ROOMS)]) {
+  const now = monsterStrength(z);
+  ok(Math.abs(now / STRENGTH_BASELINE[z.id] - 1) < 1e-4, `${z.id}: baseline matches the code's monsters`);
+  ok(Math.abs(strengthFactor(z) - 1) < 1e-4, `${z.id}: factor 1 at the code's numbers`);
+}
+const crab = recommendedFor('shipwreck_beach_room')!.power;
+applyBalance({ moves: { 'crab.hpMult': 2, 'crab.atkMult': 2 } });
+const crab2 = recommendedFor('shipwreck_beach_room')!.power;
+ok(Math.abs(crab2 - withKeys(crab, 2)) <= 10, `boss HP+ATK ×2 = like 2 keys (${crab} → ${crab2})`);
+ok(recommendedFor('shipwreck_beach')!.power === EXPECTED.shipwreck_beach, 'a boss card leaves its farm map alone');
+applyBalance({ monsters: { bands: { '11-20': { hp: 2, atk: 2 } } } });
+const marsh = recommendedFor('misty_marsh')!.power;
+ok(Math.abs(marsh / EXPECTED.misty_marsh - Math.SQRT2) < 0.02, `farm monsters HP+ATK ×2 → map ×√2 (${marsh})`);
+ok(recommendedFor('emerald_forest')!.power === EXPECTED.emerald_forest, 'other bands unchanged');
+applyBalance({});
 
 // ---- keys and colours
 ok(withKeys(1000, 1) === 1000 && withKeys(1000, 4) === 2000, 'keys: × √keys');

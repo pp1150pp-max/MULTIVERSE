@@ -9,13 +9,14 @@
 // - Recommended Power = a reference character's: the average of the three classes at the map's level, wearing the
 //   average roll of each slot's newest kind at the /admin rarity and +. Farm map: its entry level, the previous map's
 //   gear. Boss: the boss's level, its own map's gear. Times √keys in a boss room. Worked out once per balance version.
-import { currentBalance, classBalance, type Balance } from './balance';
+import { currentBalance, classBalance, monsterMults, type Balance } from './balance';
+import { MONSTERS, type MonsterDef } from './data/monsters';
 import { CARD_FX, type CardFx } from './data/cards';
 import { CLASS_IDS } from './data/classes';
 import { bonusPct, effectiveStats } from './data/enhance';
 import { ITEM_BASES, expectedItemStats } from './data/items';
 import { setBonusStats } from './data/sets';
-import { BOSS_ROOMS, ZONES, isHub, zoneById, type ZoneDef } from './data/zones';
+import { BOSS_ROOMS, NO_BOOST, ZONES, isHub, zoneById, type ZoneDef } from './data/zones';
 import { albumBonus } from './cardAlbum';
 import { cardFxTotal, socketCards } from './cardSockets';
 import { cardDef } from './cardTuning';
@@ -147,6 +148,71 @@ function kindOf(z: ZoneDef): PowerKind | null {
   return 'farm';
 }
 
+/** A boss's own HP / ATK multipliers: floor 2's boss cards (moveTuning.ts, like Monster.bossMults); ×1 for the others. */
+function bossHpAtk(def: MonsterDef, b: Balance): [number, number] {
+  const card = BOSS_CARD[def.brain ?? ''];
+  return card ? [b.moves[`${card}.hpMult`] ?? 1, b.moves[`${card}.atkMult`] ?? 1] : [1, 1];
+}
+const BOSS_CARD: Record<string, string> = { cannon_crab: 'crab', pegleg_captain: 'captain', ghost_captain: 'ghost', kraken: 'kraken' };
+
+/**
+ * How strong a zone's monsters are, as HP × ATK at their top level (zone boost and /admin multipliers in, keys out): the
+ * boss of a boss room; a farm map's kinds averaged (geometric mean). 0 when it has none.
+ */
+export function monsterStrength(z: ZoneDef, b: Balance = currentBalance()): number {
+  const areas = z.boss ? [z.boss] : z.spawns;
+  const seen = new Set<string>();
+  let logSum = 0;
+  let n = 0;
+  for (const a of areas) {
+    const def = MONSTERS[a.monster];
+    if (!def || seen.has(def.id) || def.summonOnly) continue;
+    seen.add(def.id);
+    const boost = a.boost ?? z.monsterBoost ?? NO_BOOST;
+    const boss = def.behavior === 'boss';
+    const tough = def.ignoreTough ? 1 : (boost.tough ?? 1) * (boss ? 1 : boost.mobTough ?? 1);
+    const sc = 1 + 0.18 * (def.levels[1] - def.levels[0]);
+    const [mh, ma] = boss ? bossHpAtk(def, b) : (() => { const m = monsterMults(def, b); return [m.hp, m.atk]; })();
+    const hp = def.hp * sc * boost.stats * tough * mh;
+    const atk = def.atk * sc * boost.stats * ma;
+    if (hp <= 0 || atk <= 0) continue;
+    logSum += Math.log(hp * atk);
+    n++;
+  }
+  return n ? Math.exp(logSum / n) : 0;
+}
+
+/**
+ * Monster strength of each map and boss room the day the recommended Power was set (owner 2026-11-30): when the monsters
+ * get stronger or weaker (code or /admin), the recommended Power follows by ⁴√(now / then), the same rule as keys. A map
+ * not listed (a custom one) doesn't follow. tests/power.test.ts checks these still match the code's monsters.
+ */
+export const STRENGTH_BASELINE: Readonly<Record<string, number>> = {
+  emerald_forest: 901.941,
+  misty_marsh: 24819.5,
+  frost_reach: 773040,
+  ashen_isle: 10416500,
+  shipwreck_beach: 23435300,
+  smugglers_cove: 38536000,
+  ghost_ship_graveyard: 69951900,
+  kraken_maelstrom: 127235000,
+  emerald_forest_room: 99372,
+  misty_marsh_room: 3129140,
+  frost_reach_room: 192780000,
+  ashen_isle_room: 1466330000,
+  shipwreck_beach_room: 3057600000,
+  smugglers_cove_room: 5664400000,
+  ghost_ship_graveyard_room: 10320900000,
+  kraken_maelstrom_room: 18764600000,
+};
+
+/** ⁴√(strength now / strength the day it was set): 1 for a map without a baseline. */
+export function strengthFactor(z: ZoneDef, b: Balance = currentBalance()): number {
+  const base = STRENGTH_BASELINE[z.id];
+  const now = base ? monsterStrength(z, b) : 0;
+  return base && now > 0 ? Math.pow(now / base, 0.25) : 1;
+}
+
 function compute(z: ZoneDef, b: Balance): Recommended | null {
   const kind = kindOf(z);
   if (!kind || !z.levels) return null;
@@ -155,7 +221,7 @@ function compute(z: ZoneDef, b: Balance): Recommended | null {
   const p = kind === 'boss'
     ? referencePower(hi, hi, c.bossRarity, c.bossPlus, b)
     : referencePower(lo, Math.max(1, lo - 1), c.farmRarity, c.farmPlus, b);
-  return { power: round10(p), kind };
+  return { power: round10(p * strengthFactor(z, b)), kind };
 }
 
 // The table, worked out once per balance version (applyBalance makes a new Balance object) and per zone object
