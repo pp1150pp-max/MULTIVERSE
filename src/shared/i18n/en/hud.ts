@@ -245,4 +245,6 @@ export const EN_HUD: Record<string, string> = {
   'แถบเทียบ': 'Rarity bars',
   'ทั้งคู่': 'Both',
   'ค้าง Shift ตอนชี้ไอเทม แล้วเลื่อนเมาส์ไปบรรทัดสเตตัส · จอสัมผัสแตะบรรทัดแทน': 'Hold Shift while pointing at an item, then move the mouse onto a stat line · on touch screens tap the line instead',
+  'ชี้บรรทัด + Shift ดูช่วงเทียร์': 'point at a line + Shift for tier ranges',
+  'แตะบรรทัด ดูช่วงเทียร์': 'tap a line for tier ranges',
 };

@@ -31,6 +31,8 @@ function save(p: Partial<Prefs>): void {
 
 /** The new tooltip is on for everyone (/admin switch). */
 export const itemTipOn = (): boolean => currentBalance().itemTip;
+/** The Shift hint text and the ⇧ marks (/admin switch; only meaningful while the new tooltip is on). */
+export const itemTipHintOn = (): boolean => currentBalance().itemTip && currentBalance().itemTipHint;
 export const tipBarOn = (): boolean => prefs.bar ?? currentBalance().itemTipBar;
 export const setTipBar = (on: boolean): void => save({ bar: on });
 export const tipShiftMode = (): ItemTipShift =>
