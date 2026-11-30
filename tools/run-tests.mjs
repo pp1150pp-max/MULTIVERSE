@@ -196,6 +196,7 @@ const TESTS = [
   'tests/redeem-server.test.ts',
   'tests/wave-ai.test.ts',
   'tests/leaderboard.test.ts',
+  'tests/navigator-visible.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

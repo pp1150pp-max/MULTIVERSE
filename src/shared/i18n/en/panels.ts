@@ -249,6 +249,7 @@ export const EN_PANELS: Record<string, string> = {
   'ทั้งชั้น': "Whole floor",
   'ยังไม่เปิด': "Not open yet",
   'ต้องปราบบอสก่อน': "Beat the boss first",
+  'ทางขึ้นชั้น 2 ปิดอยู่ชั่วคราว': "The way up to floor 2 is closed for now",
   'คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (นักเดินเรือในเมือง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง{0} · กด {1} หรือ Esc เพื่อปิด': "Click a map on the other floor to walk to the way between floors (the navigator in town / the way back) and stop there; talk or step through yourself{0} · {1} or Esc to close",
   '{0} อยู่ชั้นอื่น — เดินไปนักเดินเรือในเมือง คุยเพื่อขึ้นชั้น': "{0} is on another floor — walking to the navigator in town; talk to him to go up",
   '{0} อยู่ชั้นอื่น — เดินไปประตูกลับชั้นล่าง': "{0} is on another floor — walking to the way back down",
