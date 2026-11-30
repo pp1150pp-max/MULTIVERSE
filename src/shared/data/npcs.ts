@@ -7,7 +7,7 @@ export type NpcId = 'seeker' | 'merchant' | 'blacksmith' | 'keeper' | 'broker' |
  * (cash shop) stands in its spot; its id, info and art stay, so putting 'stylist' back here (and its position
  * in src/shared/sim/terrain.ts) returns it.
  */
-export const NPC_IDS: NpcId[] = ['seeker', 'merchant', 'blacksmith', 'keeper', 'broker', 'crystal', 'navigator'];
+export const NPC_IDS: NpcId[] = ['seeker', 'merchant', 'blacksmith', 'keeper', 'broker', 'crystal'];
 
 /** icon + role are the badge floating over each NPC's head, so players can tell them apart. */
 export const NPC_INFO: Record<NpcId, { name: string; action: string; icon: string; role: string }> = {
@@ -20,9 +20,9 @@ export const NPC_INFO: Record<NpcId, { name: string; action: string; icon: strin
   stylist: { name: 'ช่างแต่งตัว', action: 'เปิดร้านแต่งตัว', icon: 'npc_shop', role: 'ร้านแต่งตัว' },
   // Cash shop (src/client/cashShop.ts, owner 2026-11-15). Stands in the stylist's spot; the stylist is out of town for now.
   crystal: { name: 'พ่อค้าคริสตัล', action: 'เปิดแคชช็อป', icon: 'npc_cash', role: 'แคชช็อป' },
-  // Floor 2's guide (owner 2026-11-19): in nexus_city, seen only by whoever has beaten the Volcano Heart; gives the
-  // quest that opens the way up and takes them to the harbour (src/shared/floors.ts). In the harbour the same man is
-  // its quest giver, standing in The Seeker's role (HARBOR_NPC).
+  // Floor 2's guide: stood in nexus_city 2026-11-19 → 11-30, then The Seeker's "ไปมิติอื่น" took his place (owner) and
+  // he left NPC_IDS. The id, info and art stay (a published layout may still have his pin; it is not drawn). In the
+  // harbour the same man is its quest giver, standing in The Seeker's role (HARBOR_NPC).
   navigator: { name: 'นักเดินเรือแห่งมิติ', action: 'คุย', icon: 'npc_talk', role: 'ทางขึ้นชั้น 2' },
 };
 

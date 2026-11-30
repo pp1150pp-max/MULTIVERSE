@@ -139,7 +139,7 @@ export class MapWindow {
       const other = this.floor !== floorOf(z);
       $('fullmap-title').textContent = `แผนที่ — ชั้น ${this.floor}`;
       $('fullmap-hint').textContent = other
-        ? `คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (นักเดินเรือในเมือง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
+        ? `คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (The Seeker ในเมืองกลาง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
         : `คลิกแมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
     }
     this.syncPinUi();
@@ -193,7 +193,7 @@ export class MapWindow {
     }
     // Another floor: the walk ends at the way between floors (owner's pick), the player goes through themselves.
     if (floorOf(ZONES[zone]) !== floorOf(here)) {
-      g.hud.log(floorOf(ZONES[zone]) > floorOf(here) ? `${name} อยู่ชั้นอื่น — เดินไปนักเดินเรือในเมือง คุยเพื่อขึ้นชั้น` : `${name} อยู่ชั้นอื่น — เดินไปประตูกลับชั้นล่าง`, '#9fd8ff');
+      g.hud.log(floorOf(ZONES[zone]) > floorOf(here) ? `${name} อยู่ชั้นอื่น — เดินไป The Seeker ในเมืองกลาง คุยแล้วเลือก "ไปมิติอื่น"` : `${name} อยู่ชั้นอื่น — เดินไปประตูกลับชั้นล่าง`, '#9fd8ff');
     }
     const spot = floorWalkSpot(zone);
     if (!spot) return;

@@ -7,6 +7,8 @@ import type { Game } from './Game';
 import { npcLook, NPC_USE_RANGE, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
 import { tutRows, TUT_STEP_NAME } from '../shared/tutorial';
+import { navState } from '../shared/floorGate';
+import { HUB_ID } from '../shared/data/zones';
 import { imgUrl } from './img';
 import { NpcShopPane } from './ui/npcShopPane';
 import { npcForgePane } from './ui/npcForgePane';
@@ -405,6 +407,10 @@ export class NpcDialog {
         // /admin "เควส The Seeker ในหน้าต่างคุย" off = the old quest window.
         out.push({ icon: 'key', label: 'เควสกุญแจบอส', run: () => (currentBalance().npcTalk.seekerPane ? this.enterSeeker(id) : this.openThen(id)) });
         out.push({ icon: 'story', label: 'ฟังเรื่องราว', run: () => this.tell(g.hud.seekerLines, () => g.hud.seekerStoryDone()) });
+        // The way to the other floors (owner 2026-11-30): floor 1's Seeker, in place of the navigator by the fountain.
+        if (g.backend.zone.id === HUB_ID) {
+          out.push({ icon: 'quest', label: 'ไปมิติอื่น', note: navState(g.player, currentBalance()) === 'offer' ? '!' : undefined, run: () => { this.close(); g.navigator.show(); } });
+        }
         break;
       case 'navigator':
         out.push({ icon: 'quest', label: 'ทางขึ้นชั้น 2', run: () => this.openThen(id) });

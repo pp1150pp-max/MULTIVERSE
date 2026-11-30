@@ -112,13 +112,13 @@ const run = (sim: Sim, secs: number) => {
   run(sim, 0.2);
   evs = sim.drainEvents();
   ok(evs.some((e) => e.t === 'travel' && e.zone === HUB_ID), 'the lighthouse gate leads back to nexus_city');
-  // Arriving: up by the lighthouse gate; back down beside the navigator.
+  // Arriving: up by the lighthouse gate; back down beside The Seeker (owner 2026-11-30).
   const up = sim.addPlayer(hero(), HUB_ID);
   ok(Math.hypot(up.x - home.x, up.z - home.z) < 5 && !sim.terrain.isBlocked(up.x, up.z, 0.3), 'arrives in the harbour beside the gate home');
   const hub = new Sim(ZONE_HUB);
   const down = hub.addPlayer(hero(), HARBOR_ID);
-  const nav = hub.terrain.npcPos.navigator!;
-  ok(Math.hypot(down.x - nav.x, down.z - nav.z) < 3 && !hub.terrain.isBlocked(down.x, down.z, 0.3), 'comes back down beside the navigator');
+  const nav = hub.terrain.npcPos.seeker!;
+  ok(Math.hypot(down.x - nav.x, down.z - nav.z) < 3 && !hub.terrain.isBlocked(down.x, down.z, 0.3), 'comes back down beside The Seeker');
 }
 
 // ---- the navigator's rules
@@ -149,10 +149,10 @@ const run = (sim: Sim, secs: number) => {
   ok(sim.addPlayer(hero({ level: 45 })).toData().bossKills?.includes('volcano_heart') === true, 'the counted kill is written into the save');
 }
 
-// ---- shut in the code (owner 2026-11-24): the navigator neither offers the quest nor takes anyone up
+// ---- shut in the code (owner 2026-11-24): The Seeker neither offers the quest nor takes anyone up
 {
   const sim = new Sim(ZONE_HUB);
-  const nav = sim.terrain.npcPos.navigator!;
+  const nav = sim.terrain.npcPos.seeker!;
   const p = sim.addPlayer(hero({ level: 45, bossKills: ['volcano_heart'], unlocks: [FLOOR2_UNLOCK] }));
   p.x = nav.x + 1;
   p.z = nav.z + 1;
@@ -167,9 +167,8 @@ const run = (sim: Sim, secs: number) => {
 {
   applyBalance({ floorGateOpen: true });
   const sim = new Sim(ZONE_HUB);
-  const nav = sim.terrain.npcPos.navigator!;
-  ok(!!nav && inSafeArea(ZONE_HUB, nav.x, nav.z), 'the navigator stands in nexus_city');
-  ok(!sim.terrain.colliders.some((c) => c.x === nav.x && c.z === nav.z), 'no invisible wall where he stands');
+  const nav = sim.terrain.npcPos.seeker!;
+  ok(!!nav && inSafeArea(ZONE_HUB, nav.x, nav.z) && !sim.terrain.npcPos.navigator, 'The Seeker takes them up; no navigator in nexus_city (owner 2026-11-30)');
   const p = sim.addPlayer(hero({ level: 40, bossKills: ['forest_bear', 'bog_witch', 'yeti', 'volcano_heart'] }));
   p.x = 8;
   p.z = 8;
@@ -186,7 +185,7 @@ const run = (sim: Sim, secs: number) => {
   ok(!p.unlocks.includes(FLOOR2_UNLOCK), 'undo (mail failed) takes it back');
   sim.floorTurnIn(p);
   sim.drainEvents();
-  ok(sim.floorTravel(p), 'then he takes them up');
+  ok(sim.floorTravel(p), 'then The Seeker takes them up');
   ok(sim.drainEvents().some((e) => e.t === 'travel' && e.zone === HARBOR_ID), 'to the harbour');
   ok(loginHub({ zone: HARBOR_ID, unlocks: [FLOOR2_UNLOCK] }).id === HARBOR_ID, 'logging in on floor 2 lands in the harbour');
   const low = sim.addPlayer(hero({ level: 40, bossKills: ['forest_bear'] }));
@@ -214,7 +213,7 @@ const run = (sim: Sim, secs: number) => {
   ok(balanceChanges({}, { floorGate: { minLevel: 42 } }).includes('เลเวลขั้นต่ำเควสขึ้นชั้น 2'), 'audit line');
   applyBalance({ floorGate: { minLevel: 42 } });
   const sim = new Sim(ZONE_HUB);
-  const nav = sim.terrain.npcPos.navigator!;
+  const nav = sim.terrain.npcPos.seeker!;
   const p = sim.addPlayer(hero({ level: 41, bossKills: ['volcano_heart'] }));
   p.x = nav.x + 1;
   p.z = nav.z + 1;

@@ -39,7 +39,7 @@ ok(floorWalkLock(harbor, ZONES.shipwreck_beach.id, up, open) === null, 'harbour 
 // Other floor (owner's pick): walk as far as the way between floors, while it is there for this player.
 ok(floorWalkLock(hub, HARBOR_ID, up, open) === null, 'floor 1 → floor 2, way open: walkable (to the navigator)');
 const upLeg = questLeg(hub, floorWalkSpot(ZONES.shipwreck_beach.id)!, up, open);
-ok(upLeg.t === 'npc' && upLeg.npc === 'navigator', 'floor 1 → floor 2 from town: the leg is the navigator');
+ok(upLeg.t === 'npc' && upLeg.npc === 'seeker', 'floor 1 → floor 2 from town: the leg is The Seeker (his "ไปมิติอื่น")');
 ok(floorWalkLock(hub, HARBOR_ID, ready, open) === null, 'quest not done yet but the navigator offers it: walkable');
 ok(floorWalkLock(hub, HARBOR_ID, low, open) === 'ต้อง Lv.40', 'navigator not there yet (level): needs Lv');
 ok(floorWalkLock(hub, HARBOR_ID, noBoss, open) === 'ต้องปราบบอสก่อน', 'navigator not there yet (boss): beat the boss first');

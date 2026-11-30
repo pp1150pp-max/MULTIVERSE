@@ -384,8 +384,10 @@ export class Floating {
       el.classList.toggle('alert', n.id === 'broker' && g.backend.marketBox > 0);
       // The Seeker's quests, or a tutorial step at the NPC that runs that system (src/shared/tutorial.ts).
       const floor = floorOf(g.backend.zone);
-      const mark = n.id === 'seeker' ? seekerMark([...questRows(g.player), ...gearRows(g.player)].filter((r) => floorOf(r.map) === floor))
-        : n.id === 'navigator' ? (navState(g.player, currentBalance()) === 'offer' ? '!' : '') : tutMark(tutRows(g.player.tut, g.player.name), n.id);
+      // floor 1's Seeker also shows the way up to floor 2 when it is offered (owner 2026-11-30: his "ไปมิติอื่น").
+      const mark = n.id === 'seeker' ? (seekerMark([...questRows(g.player), ...gearRows(g.player)].filter((r) => floorOf(r.map) === floor))
+          || (floor === 1 && navState(g.player, currentBalance()) === 'offer' ? '!' : ''))
+        : tutMark(tutRows(g.player.tut, g.player.name), n.id);
       const markEl = el.querySelector<HTMLElement>('.npc-mark');
       if (markEl) {
         if (markEl.textContent !== mark) markEl.textContent = mark;
