@@ -160,17 +160,20 @@ export class RoomUI {
     go.disabled = have < 1 || !lead;
     // Power (owner 2026-11-30): the boss's recommended Power × √keys against yours and the party's on this map; someone in
     // the red = a question before the keys go in (the /admin bossConfirm switch), never a block.
-    const pw = this.powerBlock(lead && !!party);
-    const open = (): void => {
-      this.g.backend.roomOpen(this.keys);
-      this.toggle(false);
-    };
-    go.onclick = () => {
-      if (!pw?.red.length || !currentBalance().power.bossConfirm) return open();
+    const withParty = lead && !!party;
+    const pw = this.powerBlock(withParty, this.keys);
+    /** Opens the room, first asking when someone is in the red at `keys` keys. */
+    const ask = (keys: number, open: () => void): void => {
+      const chk = keys === this.keys ? pw : this.powerBlock(withParty, keys);
+      if (!chk?.red.length || !currentBalance().power.bossConfirm) return open();
       this.g.hud.confirm(
-        `Power ต่ำกว่าที่แนะนำมาก (${pw.red.map((n) => n.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)).join(', ')})<br><small>บอสนี้แนะนำ ${POWER_ICON} ${fmtPower(pw.need)} ยังจะเข้าไหม?</small>`,
+        `Power ต่ำกว่าที่แนะนำมาก (${chk.red.map((n) => n.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)).join(', ')})<br><small>บอสนี้แนะนำ ${POWER_ICON} ${fmtPower(chk.need)} ยังจะเข้าไหม?</small>`,
         'เข้าเลย', open);
     };
+    go.onclick = () => ask(this.keys, () => {
+      this.g.backend.roomOpen(this.keys);
+      this.toggle(false);
+    });
     if (have < 1) note.textContent = `ยังไม่มี${STONE_NAME[s.key]} — ดรอปจากมอนสเตอร์ในแมพนี้ ซื้อในตลาด หรือรับภารกิจจาก The Seeker`;
     this.body.append(title, keyLine, pick, note, ...(pw ? [pw.el] : []), who, packLine(this.g), go);
     // The Seeker's key: ×1, not used up.
@@ -179,10 +182,10 @@ export class RoomUI {
       const q = el('button', '', `ใช้${STONE_NAME[qkey]} (×1)`);
       q.id = 'room-quest';
       q.disabled = !lead;
-      q.onclick = () => {
+      q.onclick = () => ask(1, () => {
         this.g.backend.roomOpen(1, true);
         this.toggle(false);
-      };
+      });
       this.body.append(q);
     }
     if (bossBoardOn()) {
@@ -204,11 +207,11 @@ export class RoomUI {
    * The altar window's Power lines: the boss's recommended Power at this many keys, yours, and (`withParty`) each party
    * member's on this map. `red` = who is in the red. Null while Power is off or the map has no boss room.
    */
-  private powerBlock(withParty: boolean): { el: HTMLElement; red: string[]; need: number } | null {
+  private powerBlock(withParty: boolean, keys: number): { el: HTMLElement; red: string[]; need: number } | null {
     if (!powerOn()) return null;
     const rec = bossRecommendedFor(this.g.backend.zone.id);
     if (!rec) return null;
-    const need = withKeys(rec.power, this.keys);
+    const need = withKeys(rec.power, keys);
     const box = el('div', 'room-power');
     const red: string[] = [];
     const line = (name: string, have: number): void => {
@@ -223,7 +226,7 @@ export class RoomUI {
       box.append(row);
     };
     const head = el('div', 'room-power-head');
-    head.innerHTML = `${POWER_ICON} Power แนะนำ <b>${fmtPower(need)}</b>` + (this.keys > 1 ? ` <small>(${fmtPower(rec.power)} × √${this.keys} กุญแจ)</small>` : '');
+    head.innerHTML = `${POWER_ICON} Power แนะนำ <b>${fmtPower(need)}</b>` + (keys > 1 ? ` <small>(${fmtPower(rec.power)} × √${keys} กุญแจ)</small>` : '');
     box.append(head);
     line('คุณ', myPower(this.g.player).total);
     if (withParty) {

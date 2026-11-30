@@ -15,7 +15,7 @@ let memo: PowerParts | null = null;
 let memoBal: unknown = null;
 /** The local player's Power (gear, level, cards and album as the browser has them). */
 export function myPower(p: Player): PowerParts {
-  const eq = Object.values(p.equipment).map((it) => (it ? `${it.uid}+${it.plus ?? 0}:${(it.cards ?? []).join('.')}` : '-')).join('|');
+  const eq = Object.values(p.equipment).map((it) => (it ? `${it.uid}+${it.plus ?? 0}:${it.sockets ?? ''}:${(it.cards ?? []).join('.')}:${JSON.stringify(it.stats)}` : '-')).join('|');
   const key = `${p.cls.id}|${p.level}|${p.album.length}|${eq}`;
   const bal = currentBalance();
   if (!memo || key !== memoKey || bal !== memoBal) {
