@@ -28,6 +28,8 @@ ok(tierPos(5, 5, 5) === 1, 'a one-value range counts as full');
 ok(tierPos(5, 0, 10) === 0.5 && tierPos(-1, 0, 10) === 0 && tierPos(11, 0, 10) === 1, 'tierPos is clamped');
 
 const code = codeBalance();
+ok(code.itemTipHint === true, 'code default: Shift hint on');
+ok(checkBalance({ itemTipHint: false }, true).tuning?.itemTipHint === false, 'Shift hint off is saved');
 ok(code.itemTip && code.itemTipBar && code.itemTipShift === 'both', 'code defaults: on, bar on, Shift shows both');
 const a = checkBalance({ itemTip: false, itemTipBar: false, itemTipShift: 'table' }, true);
 ok('tuning' in a && a.tuning?.itemTip === false && a.tuning?.itemTipBar === false && a.tuning?.itemTipShift === 'table', 'non-default values are saved');

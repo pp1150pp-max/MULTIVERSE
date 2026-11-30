@@ -4,6 +4,7 @@ import {
 import { mulberry32, pick, type Rng } from '../rng';
 import type { SetId } from './sets';
 import { cleanSockets } from '../cardSockets';
+import { codeCritRange, critLevelPct, critRangeKey, type CritRangeConfig } from '../critRangeTuning';
 
 interface BaseItem {
   id: string;
@@ -381,6 +382,8 @@ function itemTierKey(item: Item): string {
     const own = TABLE[k][band];
     if (stats.has(k) && own.key !== BAND[band].key) key += `;${k}=${own.key}`;
   }
+  // Lines with the crit T1 top are measured with today's numbers (owner 2026-11-30): name them when tuned.
+  if (CRIT_KEY && item.lines?.some((l) => l.cv)) key += `;cv=${CRIT_KEY}`;
   return key;
 }
 
@@ -501,6 +504,40 @@ function scaleToMult(it: Item): void {
   stampMult(it);
 }
 
+// ------------------------------------------------------------ crit lines: a fixed T1 top (owner 2026-11-30)
+
+/** The crit T1 top rules in use (critRangeTuning.ts). Set by src/shared/balance.ts. */
+let CRIT: CritRangeConfig = codeCritRange();
+/** critRangeKey of CRIT ('' = the code's numbers). */
+let CRIT_KEY = '';
+
+/** Uses these crit rules from now on (already checked by src/shared/balance.ts). */
+export function setCritRange(c: CritRangeConfig): void {
+  CRIT = { ...c, rarity: [...c.rarity], lv: [...c.lv], pct: [...c.pct] };
+  CRIT_KEY = critRangeKey(CRIT);
+}
+
+/** Whether new crit lines roll with the T1 top (the switch). */
+export const critCapOn = (): boolean => CRIT.on;
+
+/** Each line of an item: rolled with the crit T1 top (`cv`). */
+export const lineCapped = (item: Item): boolean[] => (item.lines ?? []).map((l) => !!l.cv);
+
+/**
+ * T1's top of a capped crit line, before the item stat multiplier: the main or extra top × the rarity's % × the level
+ * step's %. It doesn't grow past the last step (Lv31+ in code: Lv80 = Lv31).
+ */
+function critTop(extra: boolean, rarity: Rarity, level: number): number {
+  return (extra ? CRIT.extra : CRIT.main) * (CRIT.rarity[RARITIES.indexOf(rarity)] / 100) * (critLevelPct(CRIT, level) / 100);
+}
+
+/** A line as rolled: crit lines rolled with the T1 top get `cv`. */
+function marked(line: StatLine, capped: boolean): StatLine {
+  if (line.stat === 'crit' && capped) line.cv = 1;
+  else delete line.cv;
+  return line;
+}
+
 /** A line's whole range (lo = lowest roll, hi = highest) whose average roll (the table's meanPos) is `mean`. */
 function rangeAround(stat: StatKey, level: number, mean: number): [number, number] {
   const t = tableFor(stat, level);
@@ -612,16 +649,17 @@ export function rollRarity(r: Rng, boost = 0): Rarity {
 function build(base: BaseItem, rarity: Rarity, level: number, cls: ClassId, r: Rng, boost = 0): Item {
   // `boost` is the rarity boost (bosses 1.5); boosted drops roll their tiers with each stat's tuned boss tier boost.
   const tierBoost = boost > 0;
+  const cap = CRIT.on;
   const lines: StatLine[] = [];
   // Main stats first (the kind's own stats), then the extras, each picked once.
-  for (const k of Object.keys(base.main) as StatKey[]) lines.push(rollLine(k, level, ...rowRange(base, rarity, level, k, 'main'), r, tierBoost));
+  for (const k of Object.keys(base.main) as StatKey[]) lines.push(marked(rollLine(k, level, ...rowRange(base, rarity, level, k, 'main', cap), r, tierBoost), cap));
   const locked = LOCKED_LINE[base.slot];
-  if (locked) lines.push(rollLine(locked, level, ...rowRange(base, rarity, level, locked, 'locked'), r, tierBoost));
+  if (locked) lines.push(marked(rollLine(locked, level, ...rowRange(base, rarity, level, locked, 'locked', cap), r, tierBoost), cap));
   let n = AFFIX_COUNT[rarity] + (base.slot === 'ring' ? 1 : 0);
   const pool = [...AFFIXES];
   while (n-- > 0 && pool.length) {
     const a = pool.splice(pickAffix(pool, r), 1)[0];
-    lines.push(rollLine(a.stat, level, ...rowRange(base, rarity, level, a.stat, 'extra'), r, tierBoost));
+    lines.push(marked(rollLine(a.stat, level, ...rowRange(base, rarity, level, a.stat, 'extra', cap), r, tierBoost), cap));
   }
   const stats = sumLines(lines);
   const owner = ownerClass(base, cls);
@@ -672,11 +710,21 @@ export function makeItem(baseId: string, rarity: Rarity, level: number, cls: Cla
  * `extra`: a stat from rarity.
  */
 export type RowKind = 'main' | 'locked' | 'extra';
-function rowRange(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind): [number, number] {
-  return rangeAround(stat, level, rowMean(base, rarity, level, stat, kind));
+function rowRange(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind, capped: boolean): [number, number] {
+  // Crit with the T1 top (owner 2026-11-30): the top is fixed per kind/rarity/level step, the bottom the table's floor
+  // of it; the item stat multiplier still scales it (like every stat, see `mulK`). Rarity and EXTRA_SCALE are in the top.
+  if (stat === 'crit' && capped) {
+    const hi = critTop(kind === 'extra', rarity, level) * itemStatMult(stat);
+    return [tableFor(stat, level).floor * hi, hi];
+  }
+  return rangeAround(stat, level, rowMean(base, rarity, level, stat, kind, false));
 }
-/** The average roll of one stat row (what rowRange is built around). */
-function rowMean(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind): number {
+/** The average roll of one stat row (what rowRange is built around; capped crit: the average of its T1-top range). */
+function rowMean(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, kind: RowKind, capped: boolean): number {
+  if (stat === 'crit' && capped) {
+    const t = tableFor(stat, level);
+    return critTop(kind === 'extra', rarity, level) * itemStatMult(stat) * (t.floor + t.meanPos * (1 - t.floor));
+  }
   // The item stat multiplier scales the whole range, so every tier moves with it.
   const rm = RARITY_MULT[rarity] * itemStatMult(stat);
   if (kind === 'main') return (base.main[stat] ?? 0) * (1 + (level - 1) * mainGrowth(stat)) * rm;
@@ -696,13 +744,13 @@ export function expectedItemStats(baseId: string, rarity: Rarity, level: number)
   if (!base) return null;
   const out: Partial<Stats> = {};
   const add = (k: StatKey, v: number) => { out[k] = (out[k] ?? 0) + v; };
-  for (const k of Object.keys(base.main) as StatKey[]) add(k, rowMean(base, rarity, level, k, 'main'));
+  for (const k of Object.keys(base.main) as StatKey[]) add(k, rowMean(base, rarity, level, k, 'main', CRIT.on));
   const locked = LOCKED_LINE[base.slot];
-  if (locked) add(locked, rowMean(base, rarity, level, locked, 'locked'));
+  if (locked) add(locked, rowMean(base, rarity, level, locked, 'locked', CRIT.on));
   const n = AFFIX_COUNT[rarity] + (base.slot === 'ring' ? 1 : 0);
   if (n > 0) {
     const chance = affixChances(AFFIXES);
-    AFFIXES.forEach((a, i) => add(a.stat, Math.min(1, n * chance[i]) * rowMean(base, rarity, level, a.stat, 'extra')));
+    AFFIXES.forEach((a, i) => add(a.stat, Math.min(1, n * chance[i]) * rowMean(base, rarity, level, a.stat, 'extra', CRIT.on)));
   }
   return out;
 }
@@ -753,15 +801,16 @@ export interface RowRange { stat: StatKey; main: boolean; level: number; lo: num
 
 /**
  * The normal ranges of a list of rows, in order (see rowKinds). Locked lines count as main: the stat
- * stone never changes them. Null for an unknown kind.
+ * stone never changes them. Null for an unknown kind. `capped`: crit rows measured with the crit T1 top, one for
+ * all or per row (an item's own lines: lineCapped); default = how a crit line rolls now (the switch).
  */
-export function rowRanges(baseId: string, rarity: Rarity, level: number, stats: StatKey[]): RowRange[] | null {
+export function rowRanges(baseId: string, rarity: Rarity, level: number, stats: StatKey[], capped: boolean | readonly boolean[] = CRIT.on): RowRange[] | null {
   const base = BASES.find((b) => b.id === baseId);
   if (!base) return null;
   const kinds = rowKinds(base, stats);
   return stats.map((stat, i) => {
     const main = kinds[i] !== 'extra';
-    const [lo, hi] = rowRange(base, rarity, level, stat, kinds[i]);
+    const [lo, hi] = rowRange(base, rarity, level, stat, kinds[i], typeof capped === 'boolean' ? capped : !!capped[i]);
     const t = tierRanges(stat, level, lo, hi);
     return { stat, main, level, lo, hi, min: t[4].min, max: t[0].max };
   });
@@ -784,7 +833,7 @@ export function itemNames(baseId: string, rarity: Rarity, cls: ClassId): string[
 /** Each line's whole range on this item, in order (null: no lines, or an unknown kind). See rowRanges. */
 export function lineRanges(item: Item): RowRange[] | null {
   if (!item.lines?.length) return null;
-  return rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat));
+  return rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), lineCapped(item));
 }
 
 /** A string's 32-bit hash, to seed rolls that must come out the same every time (FNV-1a). */
@@ -825,7 +874,8 @@ export function upgradeItem<T>(item: T): T {
     if (locked) {
       const at = old.filter((k) => k === 'main').length;
       const r = mulberry32(hash(String(it.uid)));
-      lines.splice(at, 0, rollLine(locked, it.level, ...rowRange(base, it.rarity, it.level, locked, 'locked'), r));
+      // The old formula: items from before 2026-11-08, upgraded the same way on every load.
+      lines.splice(at, 0, rollLine(locked, it.level, ...rowRange(base, it.rarity, it.level, locked, 'locked', false), r));
     }
     it.lines = lines;
     it.stats = sumLines(lines);
@@ -833,7 +883,7 @@ export function upgradeItem<T>(item: T): T {
   const ranges = lineRanges(it)!;
   it.lines = it.lines.map((l, i) => {
     const t = tierOf(l.stat, it.level, l.value, ranges[i].lo, ranges[i].hi);
-    return { stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max };
+    return marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, !!l.cv);
   });
   stampTier(it);
   return item;
@@ -856,9 +906,11 @@ function relines(item: Item, lines: StatLine[]): void {
  * the normal range (admin-made) count as T1 and come back inside it. False if the item can't be rerolled.
  */
 export function rerollValues(item: Item, r: Rng = Math.random): boolean {
-  const ranges = lineRanges(item);
+  // Every line is a new roll, so crit lines follow today's rules, old ones too (owner 2026-11-30).
+  const cap = CRIT.on;
+  const ranges = item.lines?.length ? rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), cap) : null;
   if (!ranges || !item.lines) return false;
-  relines(item, item.lines.map((l, i) => lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r)));
+  relines(item, item.lines.map((l, i) => marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap)));
   return true;
 }
 
@@ -880,10 +932,14 @@ export function rerollStat(item: Item, r: Rng = Math.random): number {
     const taken = new Set(extras.filter((i) => i !== at).map((i) => lines[i].stat));
     const pool = AFFIXES.filter((a) => !taken.has(a.stat));
     const stat = pool[pickAffix(pool, r)].stat;
-    lines[at] = rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra'), r);
+    // The new line follows today's crit rules; the other lines keep theirs (owner 2026-11-30).
+    lines[at] = marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra', CRIT.on), r), CRIT.on);
   } else {
     at = Math.floor(r() * lines.length);
-    lines[at] = rollLine(lines[at].stat, item.level, ranges[at].lo, ranges[at].hi, r);
+    const own = lineCapped(item);
+    own[at] = CRIT.on;
+    const nr = rowRanges(item.baseId, item.rarity, item.level, lines.map((l) => l.stat), own)![at];
+    lines[at] = marked(rollLine(lines[at].stat, item.level, nr.lo, nr.hi, r), CRIT.on);
   }
   relines(item, lines);
   return at;

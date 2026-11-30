@@ -31,6 +31,7 @@ import { renderTrades } from './tabs/trades';
 import { renderReports } from './tabs/reports';
 import { renderAudit } from './tabs/audit';
 import { renderServer } from './tabs/server';
+import { renderHoshi } from './hoshi';
 import { broadcastCard } from './tabs/broadcast';
 import { renderUsers } from './tabs/accounts';
 import { renderStats, renderSessions, renderChat } from './tabs/history';
@@ -169,13 +170,13 @@ const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number]; tabs: Tab[] }[] = [
   { name: 'ผู้เล่น', tabs: ['online', 'users'] },
   { name: 'ประวัติ', tabs: ['stats', 'sessions', 'chat', 'trades', 'audit'] },
   { name: 'สื่อสาร', tabs: ['mail', 'reports', 'broadcast', 'news'] },
-  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'maps', 'leaderboard'] },
+  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'hoshi', 'maps', 'leaderboard'] },
   { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'anim'] },
   { name: 'ระบบ', tabs: ['server', 'roles'] },
 ];
 const TAB_LABEL: Record<Tab, string> = {
   online: 'ออนไลน์', users: 'ผู้ใช้และตัวละคร', stats: 'สถิติ', sessions: 'การเข้าเล่น', chat: 'แชท', trades: 'เทรด',
-  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', maps: 'แมพ',
+  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
   orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
 };
 
@@ -196,7 +197,7 @@ function tabAllowed(t: Tab): boolean {
     case 'broadcast': return f.includes('broadcast');
     case 'news': return f.includes('news');
     // The skill system's page uses the same switch as the balance tab (owner 2026-11-19).
-    case 'balance': case 'skills': return f.includes('balance');
+    case 'balance': case 'skills': case 'hoshi': return f.includes('balance');
     // The map tab: the editor (mapEdit) and the switch "ใช้แมพจาก DB" (balance).
     case 'maps': return f.includes('mapEdit') || f.includes('balance');
     case 'daily': return f.includes('daily');
@@ -223,7 +224,7 @@ const catOf = (t: Tab) => CATEGORIES.find((c) => c.tabs.includes(t))!;
 /** An icon per tab in the side menu (looks only). */
 const TAB_ICON: Record<Tab, string> = {
   online: '🟢', users: '👤', stats: '📈', sessions: '🕒', chat: '💬', trades: '🤝', audit: '📜', mail: '✉️', reports: '🚩',
-  broadcast: '📢', news: '🆕', balance: '⚖️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
+  broadcast: '📢', news: '🆕', balance: '⚖️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
   anim: '🏃', server: '🖥️', roles: '🔑',
 };
 
@@ -273,6 +274,7 @@ const SEARCH_INDEX: { tab: Tab; title: string; words?: string }[] = [
   { tab: 'maps', title: 'แมพ: ใช้แมพจาก DB', words: 'แมพ json ใช้แมพจาก db ฉุกเฉิน' },
   { tab: 'menuLayout', title: 'จัดเมนูเกม', words: 'ปุ่ม ลำดับ ซ่อน ย้าย ไอคอน มุมขวาบน หน้าต่างเมนู ตั้งค่า' },
   { tab: 'hudLayout', title: 'จัดหน้าจอเกม', words: 'hud ui ย้าย ขยับ ตำแหน่ง ขนาด ย่อ ขยาย ซ่อน มินิแมพ แชต แถบสกิล หลอด hp mp ลูกแก้ว หน้าต่าง มือถือ จอสัมผัส ร่าง เผยแพร่' },
+  { tab: 'hoshi', title: 'โฮชิ (มาสคอต)', words: 'มาสคอต โฮชิ ภูติ สอนเล่น บทพูด อารมณ์ ประกาศ ตอบสนอง กรอบคำพูด tutorial mascot' },
   { tab: 'cards', title: 'การ์ด', words: 'เรทดรอป' },
   { tab: 'cards', title: 'ตัวเลขของระบบการ์ด' },
   { tab: 'daily', title: 'ของรางวัลล็อกอินรายวัน' },
@@ -445,6 +447,7 @@ function setTab(t: Tab): void {
   else if (t === 'redeem') void renderRedeem();
   else if (t === 'menuLayout') void renderMenuLayout(view, h, api, () => undefined);
   else if (t === 'hudLayout') void renderHudLayout(view, h, api);
+  else if (t === 'hoshi') void renderHoshi(view, h, api, (tuning) => applyBalance(tuning));
   else if (t === 'maps') void renderMaps(view, h, api, (tuning) => applyBalance(tuning), { balance: can('balance'), mapEdit: can('mapEdit'), mapRollback: can('mapRollback'), mapExport: can('mapExport'), mapCreate: can('mapCreate'), mapDelete: can('mapDelete') });
   else if (t === 'cosManage') void renderCosManage(view, h, api, allowedTabs.has('orbs') ? (id) => { setOrbOpenId(id); setTab('orbs'); } : null);
   else if (t === 'roles') void renderRoles();

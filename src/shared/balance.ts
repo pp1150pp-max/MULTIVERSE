@@ -7,7 +7,7 @@
 import { checkDodgeTuning, codeDodge, dodgeChanges, mergeDodge, type DodgeConfig, type DodgeTuning } from './dodgeTuning';
 import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
-  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
+  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
 import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
@@ -27,11 +27,13 @@ import { checkFloorGateTuning, codeFloorGate, floorGateChanges, mergeFloorGate, 
 import { bagExpandChanges, checkBagExpand, codeBagExpand, mergeBagExpand, type BagExpandCfg, type BagExpandTuning } from './bagTabs';
 import { checkNpcTalkTuning, codeNpcTalk, mergeNpcTalk, npcTalkChanges, type NpcTalkConfig, type NpcTalkTuning } from './npcTalk';
 import { bossShoutChanges, checkBossShoutTuning, codeBossShout, mergeBossShout, type BossShoutConfig, type BossShoutTuning } from './bossShout';
+import { checkHoshiTuning, codeHoshi, hoshiChanges, mergeHoshi, type HoshiConfig, type HoshiTuning } from './hoshi';
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkPowerTuning, codePower, mergePower, powerChanges, type PowerConfig, type PowerTuning } from './powerTuning';
+import { checkCritRangeTuning, codeCritRange, critRangeChanges, mergeCritRange, type CritRangeConfig, type CritRangeTuning } from './critRangeTuning';
 import { checkSimPerfTuning, codeSimPerf, mergeSimPerf, simPerfChanges, type SimPerfConfig, type SimPerfTuning } from './simPerfTuning';
 import { checkWaveTuning, codeWaves, mergeWaves, waveChanges, type WaveConfig, type WaveTuning } from './waveGame';
 import { checkTreasureTuning, codeTreasure, mergeTreasure, treasureChanges, type TreasureConfig, type TreasureTuning } from './treasure';
@@ -118,6 +120,8 @@ export const CODE_TOUCH_CHAT = true;
 export const CODE_ITEM_TIP = true;
 /** The players' starting choice (they can change it in the settings): the small quality bar at the end of each tooltip line. */
 export const CODE_ITEM_TIP_BAR = true;
+/** The hint "point at a line + Shift" at the end of the tooltip's hint line and the small ⇧ on each tier line (owner 2026-11-30). Browser side only. */
+export const CODE_ITEM_TIP_HINT = true;
 /** The players' starting choice: what holding Shift on a tooltip line shows. */
 export type ItemTipShift = 'table' | 'bars' | 'both';
 export const ITEM_TIP_SHIFTS: readonly ItemTipShift[] = ['table', 'bars', 'both'];
@@ -331,6 +335,8 @@ export interface Balance {
   itemTip: boolean;
   /** Starting value of the players' "quality bar" choice. */
   itemTipBar: boolean;
+  /** The Shift hint text and the ⇧ marks on the new item tooltip. */
+  itemTipHint: boolean;
   /** Starting value of the players' "Shift shows" choice. */
   itemTipShift: ItemTipShift;
   /** The title / login screens in the landing page's look; read before login from GET /api/lang. Browser side only. */
@@ -401,6 +407,8 @@ export interface Balance {
   npcTalk: NpcTalkConfig;
   /** What bosses shout over their heads (bossShout.ts). */
   bossShout: BossShoutConfig;
+  /** Hoshi the mascot: switches, numbers and every line she says (hoshi.ts). */
+  hoshi: HoshiConfig;
   /** Item sets: server-wide switch and each set's bonus steps (data/sets.ts). */
   sets: SetConfig;
   /** Skill points, ranks, unlock levels, refunds and every learnable skill's numbers (skillTuning.ts). */
@@ -409,6 +417,8 @@ export interface Balance {
   moves: MoveConfig;
   /** Pets pick up loot (petLootTuning.ts, owner 2026-11-27). */
   petLoot: PetLootConfig;
+  /** Crit lines on items: a fixed T1 top (critRangeTuning.ts, owner 2026-11-30). */
+  critRange: CritRangeConfig;
   /** Server load: collision grid, far idle monsters dozing (simPerfTuning.ts, owner 2026-11-28). */
   simPerf: SimPerfConfig;
   /** Power of items and characters, recommended Power of maps and bosses (powerTuning.ts, owner 2026-11-30). */
@@ -507,6 +517,7 @@ export interface BalanceTuning {
   /** Item tooltip look, when not the code's (on). */
   itemTip?: boolean;
   itemTipBar?: boolean;
+  itemTipHint?: boolean;
   itemTipShift?: ItemTipShift;
   /** New login look, when not the code's (on). */
   loginLook?: boolean;
@@ -569,6 +580,8 @@ export interface BalanceTuning {
   /** NPC talk window settings and lines that differ from the code. */
   npcTalk?: NpcTalkTuning;
   bossShout?: BossShoutTuning;
+  /** Hoshi settings and lines that differ from the code. */
+  hoshi?: HoshiTuning;
   /** Item set settings that differ from the code. */
   sets?: SetTuning;
   /** Skill system settings that differ from the code. */
@@ -577,6 +590,8 @@ export interface BalanceTuning {
   moves?: MoveTuning;
   /** Pet loot settings that differ from the code. */
   petLoot?: PetLootTuning;
+  /** Crit T1 top settings that differ from the code. */
+  critRange?: CritRangeTuning;
   simPerf?: SimPerfTuning;
   power?: PowerTuning;
 }
@@ -690,6 +705,7 @@ export function codeBalance(): Balance {
     touchChat: CODE_TOUCH_CHAT,
     itemTip: CODE_ITEM_TIP,
     itemTipBar: CODE_ITEM_TIP_BAR,
+    itemTipHint: CODE_ITEM_TIP_HINT,
     itemTipShift: CODE_ITEM_TIP_SHIFT,
     loginLook: CODE_LOGIN_LOOK,
     tryOnTownOnly: CODE_TRY_ON_TOWN_ONLY,
@@ -728,10 +744,12 @@ export function codeBalance(): Balance {
     dailyQuests: codeDailyQuests(),
     npcTalk: codeNpcTalk(),
     bossShout: codeBossShout(),
+    hoshi: codeHoshi(),
     sets: codeSets(),
     skills: codeSkills(),
     moves: codeMoves(),
     petLoot: codePetLoot(),
+    critRange: codeCritRange(),
     simPerf: codeSimPerf(),
     power: codePower(),
   };
@@ -822,6 +840,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.touchChat !== undefined) b.touchChat = t.touchChat;
   if (t.itemTip !== undefined) b.itemTip = t.itemTip;
   if (t.itemTipBar !== undefined) b.itemTipBar = t.itemTipBar;
+  if (t.itemTipHint !== undefined) b.itemTipHint = t.itemTipHint;
   if (t.itemTipShift !== undefined) b.itemTipShift = t.itemTipShift;
   if (t.loginLook !== undefined) b.loginLook = t.loginLook;
   if (t.tryOnTownOnly !== undefined) b.tryOnTownOnly = t.tryOnTownOnly;
@@ -843,10 +862,12 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.dailyQuests = mergeDailyQuests(t.dailyQuests);
   b.npcTalk = mergeNpcTalk(t.npcTalk);
   b.bossShout = mergeBossShout(t.bossShout);
+  b.hoshi = mergeHoshi(t.hoshi);
   b.sets = mergeSets(t.sets);
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
   b.petLoot = mergePetLoot(t.petLoot);
+  b.critRange = mergeCritRange(t.critRange);
   b.simPerf = mergeSimPerf(t.simPerf);
   b.power = mergePower(t.power);
   return b;
@@ -864,6 +885,7 @@ export function applyBalance(t: BalanceTuning): void {
   setItemStatMult(b.itemStatMult);
   setAffixWeights(b.affixWeight);
   setMoveGrowth(b.moveGrowth);
+  setCritRange(b.critRange);
   setExpTune(expTuneOf(b));
 }
 
@@ -991,7 +1013,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'itemTipHint', 'hoshi', 'power'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1195,7 +1217,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     return null;
   };
   const itemTip = (): string | null => {
-    for (const k of ['itemTip', 'itemTipBar'] as const) {
+    for (const k of ['itemTip', 'itemTipBar', 'itemTipHint'] as const) {
       const x = o[k];
       if (x === undefined) continue;
       if (typeof x !== 'boolean') return strict ? 'สวิตช์ tooltip ไอเทมต้องเป็นเปิด/ปิด' : null;
@@ -1713,6 +1735,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.power = c.tuning;
     return null;
   };
+  const critRange = (): string | null => {
+    const c = checkCritRangeTuning(o.critRange, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.critRange = c.tuning;
+    return null;
+  };
   const petLoot = (): string | null => {
     const c = checkPetLootTuning(o.petLoot, strict);
     if ('error' in c) return c.error;
@@ -1735,6 +1763,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     const c = checkBossShoutTuning(o.bossShout, strict);
     if ('error' in c) return c.error;
     if (c.tuning) out.bossShout = c.tuning;
+    return null;
+  };
+  const hoshi = (): string | null => {
+    const c = checkHoshiTuning(o.hoshi, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.hoshi = c.tuning;
     return null;
   };
   const menuLayout = (): string | null => {
@@ -1838,6 +1872,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     dailyQuests() ??
     npcTalk() ??
     bossShout() ??
+    hoshi() ??
     skills() ??
     fxLayer() ??
     rigLook() ??
@@ -1849,6 +1884,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     sets() ??
     moves() ??
     petLoot() ??
+    critRange() ??
     simPerf() ??
     power() ??
     sceneGrade();
@@ -1998,6 +2034,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.touchChat !== b.touchChat) out.push(`ปุ่มแชทบนจอสัมผัส ${a.touchChat ? 'เปิด' : 'ปิด'} → ${b.touchChat ? 'เปิด' : 'ปิด'}`);
   if (a.itemTip !== b.itemTip) out.push(`tooltip ไอเทมแบบใหม่ ${a.itemTip ? 'เปิด' : 'ปิด'} → ${b.itemTip ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipBar !== b.itemTipBar) out.push(`tooltip: แถบความดี (ค่าเริ่มต้นผู้เล่น) ${a.itemTipBar ? 'เปิด' : 'ปิด'} → ${b.itemTipBar ? 'เปิด' : 'ปิด'}`);
+  if (a.itemTipHint !== b.itemTipHint) out.push(`tooltip: ข้อความบอกให้กด Shift + ป้าย ⇧ ${a.itemTipHint ? 'เปิด' : 'ปิด'} → ${b.itemTipHint ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipShift !== b.itemTipShift) out.push(`tooltip: กด Shift แสดง (ค่าเริ่มต้นผู้เล่น) ${a.itemTipShift} → ${b.itemTipShift}`);
   if (a.touchFit !== b.touchFit) out.push(`จอสัมผัสพอดีจอ (หน้าจอตาย/แผงเควส) ${a.touchFit ? 'เปิด' : 'ปิด'} → ${b.touchFit ? 'เปิด' : 'ปิด'}`);
   if (a.confirmKeys !== b.confirmKeys) out.push(`Enter/Esc ในหน้าต่างยืนยัน ${a.confirmKeys ? 'เปิด' : 'ปิด'} → ${b.confirmKeys ? 'เปิด' : 'ปิด'}`);
@@ -2025,6 +2062,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...dailyQuestChanges(a.dailyQuests, b.dailyQuests));
   out.push(...npcTalkChanges(a.npcTalk, b.npcTalk));
   out.push(...bossShoutChanges(a.bossShout, b.bossShout));
+  out.push(...hoshiChanges(a.hoshi, b.hoshi));
   out.push(...skillChanges(a.skills, b.skills));
   out.push(...fxLayerChanges(a.fxLayer, b.fxLayer));
   out.push(...rigLookChanges(a.rigLook, b.rigLook));
@@ -2035,6 +2073,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...setChanges(a.sets, b.sets));
   out.push(...moveChanges(a.moves, b.moves));
   out.push(...petLootChanges(a.petLoot, b.petLoot));
+  out.push(...critRangeChanges(a.critRange, b.critRange));
   out.push(...simPerfChanges(a.simPerf, b.simPerf));
   out.push(...powerChanges(a.power, b.power));
   out.push(...hudLayoutChanges(a.hudLayout, b.hudLayout));

@@ -199,6 +199,7 @@ const TESTS = [
   'tests/wave-ai.test.ts',
   'tests/leaderboard.test.ts',
   'tests/navigator-visible.test.ts',
+  'tests/crit-range.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

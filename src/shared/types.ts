@@ -128,6 +128,11 @@ export interface StatLine {
   tier: StatTier;
   min: number;
   max: number;
+  /**
+   * Crit lines only: 1 = rolled with the crit T1 top (owner 2026-11-30, critRangeTuning.ts), measured with the numbers
+   * in use. Missing = the old formula (base × level growth × rarity), kept for good on lines made before.
+   */
+  cv?: 1;
 }
 
 export type PotionKind = 'hp' | 'mp';

@@ -44,10 +44,10 @@ ok(withCard.cards > 0 && withCard.total > sw.total, 'cards on worn gear count');
 
 // ---- recommended Power: every farm map and every boss, the code defaults
 const EXPECTED: Record<string, number> = {
-  emerald_forest: 430, misty_marsh: 1120, frost_reach: 2100, ashen_isle: 3410,
-  shipwreck_beach: 5040, smugglers_cove: 6830, ghost_ship_graveyard: 9080, kraken_maelstrom: 11640,
-  emerald_forest_room: 1410, misty_marsh_room: 2650, frost_reach_room: 4290, ashen_isle_room: 6330,
-  shipwreck_beach_room: 8570, smugglers_cove_room: 11370, ghost_ship_graveyard_room: 14570, kraken_maelstrom_room: 18160,
+  emerald_forest: 410, misty_marsh: 1070, frost_reach: 2030, ashen_isle: 3300,
+  shipwreck_beach: 4880, smugglers_cove: 6610, ghost_ship_graveyard: 8770, kraken_maelstrom: 11250,
+  emerald_forest_room: 1340, misty_marsh_room: 2540, frost_reach_room: 4130, ashen_isle_room: 6110,
+  shipwreck_beach_room: 8260, smugglers_cove_room: 10970, ghost_ship_graveyard_room: 14050, kraken_maelstrom_room: 17520,
 };
 let lastFarm = 0;
 for (const id of FARM_IDS) {

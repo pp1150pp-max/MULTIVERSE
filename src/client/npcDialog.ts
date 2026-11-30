@@ -6,9 +6,9 @@
 import type { Game } from './Game';
 import { npcLook, NPC_USE_RANGE, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
-import { tutRows, TUT_STEP_NAME } from '../shared/tutorial';
+import { tutRewardText, tutRows, TUT_STEP_NAME } from '../shared/tutorial';
 import { navState } from '../shared/floorGate';
-import { HUB_ID } from '../shared/data/zones';
+import { FLOOR_HUBS, HUB_ID, ZONES } from '../shared/data/zones';
 import { imgUrl } from './img';
 import { NpcShopPane } from './ui/npcShopPane';
 import { npcForgePane } from './ui/npcForgePane';
@@ -41,8 +41,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 
 /** The answer icons (tools/cut_npc_dialog.cjs). */
 export type TalkIcon = 'enhance' | 'reroll' | 'restat' | 'card' | 'buy' | 'sell' | 'stash' | 'market' | 'parcel' | 'crystal'
-  | 'quest' | 'turnin' | 'talk' | 'key' | 'story' | 'leave';
+  | 'quest' | 'turnin' | 'talk' | 'key' | 'story' | 'leave' | 'portal' | 'back';
 export const talkIconUrl = (icon: TalkIcon): string => imgUrl(`/assets/sprites/paper/ui/npc_dialog/icon_${icon}.png`);
+/** Icons whose picture may not be in yet (art_templates/npc_dialog/PROMPTS.md section 4): the one shown until it is. */
+const ICON_STANDIN: Partial<Record<TalkIcon, TalkIcon>> = { portal: 'quest', back: 'leave' };
 
 /**
  * Floor 1's NPCs with a painted scene and portrait under their id; others borrow a scene. A look with its own
@@ -89,6 +91,8 @@ export class NpcDialog {
   private readonly hosts: Record<HostKind, NpcHostPane>;
   /** Which of them is open (null = talking). */
   private pane: 'shop' | HostKind | null = null;
+  /** The Seeker's "ไปมิติอื่น" (owner 2026-11-30): the answers are the floors to go to, in this same window. */
+  private dims = false;
 
   constructor(private readonly g: Game) {
     this.win = el('div', 'panel hidden');
@@ -129,6 +133,7 @@ export class NpcDialog {
     this.remote = remote;
     this.zoneSeq = this.g.backend.zoneSeq;
     this.story = null;
+    this.dims = false;
     this.drawn = '';
     const look = npcLook(id, this.g.backend.zone.town);
     const painted = PAINTED.includes(id) ? id : undefined;
@@ -180,6 +185,8 @@ export class NpcDialog {
       const b = el('button', `nt-ans${i === 0 ? ' first' : ''}`);
       const ic = el('img', 'nt-icon');
       ic.src = talkIconUrl(a.icon);
+      const standIn = ICON_STANDIN[a.icon];
+      if (standIn) ic.onerror = () => { ic.onerror = null; ic.src = talkIconUrl(standIn); };
       ic.alt = '';
       b.append(ic, el('span', 'nt-label', a.label));
       if (a.note) b.append(el('span', 'nt-note', a.note));
@@ -389,8 +396,67 @@ export class NpcDialog {
     if (selector) document.querySelector<HTMLElement>(selector)?.click();
   }
 
+  /** "ไปมิติอื่น": the answers become the floors above (owner 2026-11-30: in this window, not a window of its own). */
+  private enterDims(): void {
+    this.dims = true;
+    this.drawn = '';
+    const b = currentBalance();
+    this.say(navState(this.g.player, b) === 'offer'
+      ? `ภารกิจ: ทางสู่ทะเลเมฆ — เจ้าปราบหัวใจภูเขาไฟได้แล้ว ข้าจะเปิดทางให้เจ้าขึ้นไปยังท่าเรือมิติ ไปครั้งแรกได้รางวัล (ส่งทางจดหมาย ของผูกตัวละคร): ${tutRewardText(b.floorGate.reward)}`
+      : 'เหนือเกาะแห่งนี้ยังมีมิติอื่นอีก… เลือกได้เลยว่าจะไปที่ไหน');
+  }
+
+  /** One answer per floor above (floor 2 now; a floor added to FLOOR_HUBS gets its row), then back to talking. */
+  private dimAnswers(): Answer[] {
+    const b = currentBalance();
+    const state = navState(this.g.player, b);
+    const out: Answer[] = [];
+    for (const [floor, hub] of Object.entries(FLOOR_HUBS)) {
+      const f = Number(floor);
+      if (f <= 1) continue;
+      const label = `ชั้น ${f} — ${ZONES[hub]?.nameTh ?? hub}`;
+      // Only floor 2 has a way up so far; a later floor's rule goes here.
+      if (f !== 2) {
+        out.push({ icon: 'portal', label, note: 'ยังไม่เปิด', run: () => this.say('ทางไปมิตินั้นยังไม่เปิด') });
+        continue;
+      }
+      const note = state === 'locked' ? `Lv.${b.floorGate.minLevel}+` : state === 'closed' ? 'ปิดอยู่' : state === 'offer' ? '!' : undefined;
+      out.push({ icon: 'portal', label, note, run: () => this.goFloor2() });
+    }
+    out.push({ icon: 'back', label: 'กลับ', run: () => { this.dims = false; this.drawn = ''; this.say(this.nextGreet()); } });
+    return out;
+  }
+
+  /** Floor 2: the server decides (Sim.floorTurnIn / floorTravel); here only what to say when it can't be done. */
+  private goFloor2(): void {
+    const g = this.g;
+    const b = currentBalance();
+    const state = navState(g.player, b);
+    if (state === 'locked') {
+      const c = b.floorGate;
+      this.say(`ทะเลเมฆยังไม่ต้อนรับเจ้า — ต้อง Lv.${c.minLevel}${c.needBoss && b.floorGateQuest ? ' และปราบหัวใจภูเขาไฟ' : ''} ก่อน`);
+      return;
+    }
+    if (state === 'closed') {
+      this.say('คลื่นลมบนทะเลเมฆแรงเกินไป ทางขึ้นชั้น 2 ปิดอยู่ชั่วคราว ไว้ค่อยกลับมาใหม่');
+      return;
+    }
+    if (state === 'offer') {
+      if (g.backend.guest) {
+        this.say('Guest ไม่มีกล่องจดหมาย — สมัครสมาชิกก่อนจึงจะไปครั้งแรกได้ (ตัวละครนี้จะย้ายไปอยู่ในบัญชีใหม่)');
+        return;
+      }
+      this.close();
+      g.backend.floorTurnIn(); // the server opens the way, mails the reward, then takes them up
+      return;
+    }
+    this.close();
+    g.backend.floorTravel();
+  }
+
   private answerList(id: NpcId): Answer[] {
     const g = this.g;
+    if (this.dims) return this.dimAnswers();
     const out: Answer[] = [];
     // A tutorial step here: the quest card first (src/client/tutorial.ts).
     if (id !== 'seeker' && id !== 'navigator' && g.tutorial.wants(id)) {
@@ -409,11 +475,8 @@ export class NpcDialog {
         out.push({ icon: 'story', label: 'ฟังเรื่องราว', run: () => this.tell(g.hud.seekerLines, () => g.hud.seekerStoryDone()) });
         // The way to the other floors (owner 2026-11-30): floor 1's Seeker, in place of the navigator by the fountain.
         if (g.backend.zone.id === HUB_ID) {
-          out.push({ icon: 'quest', label: 'ไปมิติอื่น', note: navState(g.player, currentBalance()) === 'offer' ? '!' : undefined, run: () => { this.close(); g.navigator.show(); } });
+          out.push({ icon: 'portal', label: 'ไปมิติอื่น', note: navState(g.player, currentBalance()) === 'offer' ? '!' : undefined, run: () => this.enterDims() });
         }
-        break;
-      case 'navigator':
-        out.push({ icon: 'quest', label: 'ทางขึ้นชั้น 2', run: () => this.openThen(id) });
         break;
       case 'merchant':
         // /admin "ร้านพ่อค้าในหน้าต่างคุย" off = the old small shop window.

@@ -4,7 +4,7 @@
 // (server/admin-items.ts) checks every value; this page is only a view.
 // Icons are built here from itemArt (src/client/icons.ts would pull the game's 3D code into this page).
 import { ADMIN_ITEM_ROWS_MAX, ADMIN_PITY_MAX, adminRowInfo, entrySig, type AdminItemPlace, type AdminItemRow, type AdminMeta } from '../shared/admin';
-import { itemArt, itemClass, itemNames, itemSet, roundStat, rowRanges } from '../shared/data/items';
+import { critCapOn, itemArt, itemClass, itemNames, itemSet, roundStat, rowRanges } from '../shared/data/items';
 import { SET_NAME } from '../shared/data/sets';
 import { enhanceBonus, itemName, plusOf, sellValue } from '../shared/data/enhance';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
@@ -227,7 +227,8 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
   const draft = {
     baseId: it.baseId, rarity: it.rarity, level: it.level, classId: (itemClass(it) ?? (owner.place !== 'stash' ? owner.cls : CLASS_IDS[0])) as ClassId,
     name: it.name, plus: plusOf(it), pity: it.pity ?? 0,
-    rows: (it.lines ?? []).map((l) => ({ stat: l.stat, value: l.value })) as AdminItemRow[],
+    // Crit rows keep the formula they were rolled with (old lines the old one, owner 2026-11-30).
+    rows: (it.lines ?? []).map((l) => (l.stat === 'crit' ? { stat: l.stat, value: l.value, cv: !!l.cv } : { stat: l.stat, value: l.value })) as AdminItemRow[],
   };
   // Items from before tiers have totals only: they start as one row per total.
   if (!it.lines?.length) draft.rows = (Object.keys(it.stats) as AdminItemRow['stat'][]).map((k) => ({ stat: k, value: it.stats[k] ?? 0 }));
@@ -277,19 +278,23 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
   const drawRows = () => {
     rowsBox.replaceChildren();
     const stats = draft.rows.map((r) => r.stat);
+    const capped = draft.rows.map((r) => r.cv ?? critCapOn());
     const rows = draft.rows.map((row, i) => {
       const infoEl = h('span', { class: 'muted' });
       const showInfo = () => {
-        const r = adminRowInfo(draft.baseId, draft.rarity, draft.level, stats, i, row.value);
+        const r = adminRowInfo(draft.baseId, draft.rarity, draft.level, stats, i, row.value, capped);
         if (!r) return void (infoEl.textContent = '');
         const bad = !(row.value >= r.step && row.value <= r.top);
-        infoEl.textContent = `ปกติ ${r.min}–${r.max} · T${r.tier} (${r.tmin}–${r.tmax})${r.main ? ' · สเตตัสหลัก' : ''}${bad ? ` · ต้องอยู่ระหว่าง ${r.step}–${r.top}` : ''}`;
+        const formula = row.stat === 'crit' ? (capped[i] ? ' · คริสูตรเพดาน' : ' · คริสูตรเดิม') : '';
+        infoEl.textContent = `ปกติ ${r.min}–${r.max} · T${r.tier} (${r.tmin}–${r.tmax})${r.main ? ' · สเตตัสหลัก' : ''}${formula}${bad ? ` · ต้องอยู่ระหว่าง ${r.step}–${r.top}` : ''}`;
         infoEl.style.color = bad ? 'var(--bad)' : '';
       };
       const stat = h('select', {}, ...STAT_KEYS.map((k) => h('option', { value: k, selected: k === row.stat }, STAT_LABEL[k])));
       stat.onchange = () => {
         row.stat = stat.value as AdminItemRow['stat'];
-        const r = rowRanges(draft.baseId, draft.rarity, draft.level, draft.rows.map((x) => x.stat))?.[i];
+        // A new stat on the row = a new line: it follows how crit rolls now.
+        delete row.cv;
+        const r = rowRanges(draft.baseId, draft.rarity, draft.level, draft.rows.map((x) => x.stat), draft.rows.map((x) => x.cv ?? critCapOn()))?.[i];
         if (r) row.value = roundStat(row.stat, (r.lo + r.hi) / 2);
         drawRows();
       };

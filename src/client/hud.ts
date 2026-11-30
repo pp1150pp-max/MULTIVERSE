@@ -45,7 +45,7 @@ import { FashionBag } from './fashionBag';
 import { nextExpand, TAB_NAME, tabAt, tabOf, tabRange, type BagPay, type BagTab } from '../shared/bagTabs';
 import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
-import { itemTipOn } from './itemTipPrefs';
+import { itemTipHintOn, itemTipOn } from './itemTipPrefs';
 import { showTierPanel, tierContextHtml, tierLinesHtml } from './ui/itemTipHtml';
 import { charPowerHtml, itemPowerHtml, myPower } from './ui/powerHtml';
 import { POWER_CSS, POWER_ICON, fmtPower, powerColor, powerOn, recShown, recommendedFor } from '../shared/power';
@@ -1317,7 +1317,6 @@ export class Hud {
     this.g.rooms.hideLobby();
     if (this.dialogOpen) this.closeDialog();
     this.g.tutorial.close();
-    this.g.navigator.close();
     this.g.npcDialog.close();
     this.g.tutorial.closeReward();
   }
@@ -1334,7 +1333,6 @@ export class Hud {
   openNpcWindow(id: NpcId): void {
     // His key quests; his story is a button in that window.
     if (id === 'seeker') this.g.quests.toggle(true);
-    else if (id === 'navigator') this.g.navigator.show();
     else if (id === 'merchant') this.openShop();
     else if (id === 'keeper') {
       // The server refuses guests' stash actions too; this just says why up front.
@@ -1713,7 +1711,7 @@ export class Hud {
       setHtml(item, p.equipment) +
       socketTipHtml(item) +
       (p.equipBlock(item) ? `<div class="tt-req">${p.equipBlock(item)}</div>` : '') +
-      `<div class="tt-hint">${hint}</div><div class="tt-val">ขายให้พ่อค้าได้ ${sellValue(item)} G</div>`;
+      `<div class="tt-hint">${hint}${tipTiered && itemTipHintOn() ? this.tierHint(hint) : ''}</div><div class="tt-val">ขายให้พ่อค้าได้ ${sellValue(item)} G</div>`;
     this.tipItem = tipTiered ? item : null;
     tip.classList.toggle('tt-new', tipTiered);
     this.placeTip(tip, e);
@@ -1722,6 +1720,15 @@ export class Hud {
   }
 
   // ------------------------------------------------------------ tooltip: Shift panel (owner 2026-11-30)
+
+  /**
+   * The tail of the hint line that tells where the tier details are (owner 2026-11-30). No hint of its own = the touch sheet or
+   * the chat link window, where a tap on a line opens them; otherwise the mouse way (Shift), or the tap on a touch screen.
+   */
+  private tierHint(hint: string): string {
+    if (!hint) return 'แตะบรรทัด ดูช่วงเทียร์';
+    return isTouchMode() ? ' · แตะบรรทัด ดูช่วงเทียร์' : ' · ชี้บรรทัด + Shift ดูช่วงเทียร์';
+  }
 
   /** The item whose tier-aware tooltip is up (null: any other tooltip). */
   private tipItem: Item | null = null;
@@ -2116,7 +2123,10 @@ export class Hud {
       this.boxBanner(text, boxHead);
       return;
     }
-    if (!megaphone) this.adminBannerUntil = performance.now() + ANNOUNCE_MS;
+    // The owner's announcement: Hoshi reads it in her frame when that is on (/admin → โฮชิ); the chat line stays.
+    const byHoshi = !megaphone && this.g.hoshi.announce(text, from, direct);
+    if (!megaphone && !byHoshi) this.adminBannerUntil = performance.now() + ANNOUNCE_MS;
+    if (byHoshi) return this.announceLine(text, from, direct, megaphone, links);
     document.getElementById('announce-banner')?.remove();
     const el = document.createElement('div');
     el.id = 'announce-banner';
@@ -2136,6 +2146,12 @@ export class Hud {
     el.append(head, body, sign);
     $('hud').append(el);
     setTimeout(() => el.remove(), ANNOUNCE_MS);
+    this.announceLine(text, from, direct, megaphone, links);
+  }
+
+  /** An announcement's line in the chat log (also when Hoshi read it instead of the banner). */
+  private announceLine(text: string, from: string, direct: boolean, megaphone: boolean, links: ChatLink[]): void {
+    const open = (entry: BagEntry) => this.linkPop.open(entry);
     const line = document.createElement('div');
     line.className = 'log-line';
     line.style.color = megaphone ? STONE_COLOR.megaphone : SHUTDOWN_COLOR;

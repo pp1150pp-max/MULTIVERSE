@@ -234,6 +234,10 @@ html.paper-ui .eq-ring2 { left: 61.5%; top: 37.2%; width: 6.6%; height: 4.4%; }
 .tt-line.tt2 .tt-ltxt { flex: 1; min-width: 0; }
 .tt-line.tt2.big { font-size: 14px; font-weight: 600; }
 .tt-line.tt2.ext .tt-ltxt { color: #7fc4ff; }
+.tt-line.tt2 .tt-shift { display: none; flex: none; color: var(--ink-dim); font-size: 10px; opacity: 0.45; }
+/* ⇧ only on the mouse tooltip (the touch sheet and chat popup borrow the HTML but are tapped, not Shift-ed). */
+#tooltip .tt-line.tt2 .tt-shift { display: inline; }
+#tooltip.frozen .tt-line.tt2.sel .tt-shift { color: var(--gold-hi); opacity: 1; }
 .tt-line.tt2.sel { background: rgba(255, 255, 255, 0.09); }
 .tt-bar { flex: none; width: 46px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .tt-bar i { display: block; height: 100%; border-radius: 3px; }

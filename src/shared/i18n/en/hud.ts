@@ -245,6 +245,8 @@ export const EN_HUD: Record<string, string> = {
   'แถบเทียบ': 'Rarity bars',
   'ทั้งคู่': 'Both',
   'ค้าง Shift ตอนชี้ไอเทม แล้วเลื่อนเมาส์ไปบรรทัดสเตตัส · จอสัมผัสแตะบรรทัดแทน': 'Hold Shift while pointing at an item, then move the mouse onto a stat line · on touch screens tap the line instead',
+  'ชี้บรรทัด + Shift ดูช่วงเทียร์': 'point at a line + Shift for tier ranges',
+  'แตะบรรทัด ดูช่วงเทียร์': 'tap a line for tier ranges',
   // Power (owner 2026-11-30)
   'Power ต่ำกว่าที่แนะนำมาก ({0})': 'Power far below the recommended ({0})',
   'บอสนี้แนะนำ {0} {1} ยังจะเข้าไหม?': 'This boss recommends {0} {1}. Go in anyway?',
