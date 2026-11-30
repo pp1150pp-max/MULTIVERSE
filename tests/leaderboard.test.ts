@@ -1,6 +1,7 @@
 // Leaderboards (owner 2026-11-29, docs/systems/leaderboard.md): the rules, the four boards, who is hidden, the kept
 // copy, boss records out of a real boss room, and the weekly rewards by mail (a throwaway database and a fake clock),
-// then a real game server for the requests over the socket and the /admin tool. Nothing here touches server/data.
+// cleaning the boards (filters, the trash, test accounts), then a real game server for the requests over the socket and
+// the /admin tool with its rights and audit. Nothing here touches server/data.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -12,7 +13,8 @@ import { Leaderboard } from '../server/leaderboard';
 import { Mail } from '../server/mail';
 import { BossRooms, type RoomActor } from '../server/bossRooms';
 import {
-  cleanLbOverrides, cleanLbQuery, lbBosses, lbConfig, lbTime, lbWeek, lbWeekEnd, LB_DEFAULT, LB_MODES, type LbOverrides, type LbQuery,
+  cleanLbFilter, cleanLbOverrides, cleanLbQuery, lbBosses, lbConfig, lbDayStart, lbTime, lbWeek, lbWeekEnd, LB_DEFAULT, LB_MODES, LB_TRASH_DAYS,
+  type LbOverrides, type LbQuery,
 } from '../src/shared/leaderboard';
 import { newCharacterData, type CharacterData, type Player } from '../src/shared/sim/Player';
 import { Sim } from '../src/shared/sim/Sim';
@@ -165,10 +167,11 @@ try {
   ok(view(ann, all).rows.length === 2, 'one row per team');
 
   // ---- admin delete
-  const row = lb.adminRows('yeti', 'solo').find((r) => r.names[0] === 'Ann' && r.ms === 45_000)!;
-  ok(lb.adminRows('yeti', 'solo').some((r) => r.hidden), 'the admin list marks the hidden');
-  ok(lb.adminDelete(row.id) !== null && lb.adminDelete(row.id) === null, 'deleted once');
-  ok(view(ann, all).rows.find((r) => r.names[0] === 'Ann')?.value === 60_000, 'the older best is back');
+  const soloRows = () => lb.adminFind({ boss: 'yeti', mode: 'solo' }).rows;
+  const row = soloRows().find((r) => r.members[0].name === 'Ann' && r.ms === 45_000)!;
+  ok(soloRows().some((r) => r.hidden), 'the admin list marks the hidden');
+  ok(lb.adminDelete([row], 'Tester').length === 1 && lb.adminDelete([row], 'Tester').length === 0, 'deleted once');
+  ok(view(ann, all).rows.find((r) => r.names[0] === 'Ann')?.value === 60_000, 'the older best is back, at once');
 
   // ---- a deleted character's records leave the board, even if its id is used again
   db.deleteCharacter(bob.a, bob.c);
@@ -252,6 +255,8 @@ try {
   step(2);
   ok(runs.length === 1, 'reported once');
 
+  cleaning(join(dir, 'clean.db'));
+
   await server(join(dir, 'server.db'));
 } finally {
   try {
@@ -259,6 +264,133 @@ try {
   } catch { /* Windows may still hold the database file */ }
 }
 finish('leaderboard');
+
+// ---------------------------------------------------------------- cleaning the boards (/admin)
+function cleaning(file: string): void {
+  // ---- the filter: anything unreadable is refused, never dropped
+  ok(['x', [], { acount: 1 }, { boss: 'green_slime' }, { mode: 'duo' }, { account: 'abc' }, { char: 0 }, { from: '2026-02-30' }, { from: 'today' },
+    { from: '2026-12-02', to: '2026-12-01' }, { q: 'x'.repeat(41) }].every((f) => typeof cleanLbFilter(f) === 'string'), 'bad filters refused');
+  ok(JSON.stringify(cleanLbFilter({ boss: '', q: '  ', account: '7', from: '2026-12-01' })) === '{"account":7,"from":"2026-12-01"}', 'empty parts mean not set');
+  ok(lbDayStart('2026-12-01') === at('2026-11-30T17:00:00Z'), 'a filter day is a Thai day');
+
+  const db = new Db(file);
+  // A Wednesday well after the characters are made, so a few days either way stay in one week.
+  let now = lbWeekEnd(Date.now()) + 2 * 86_400_000;
+  const lb = new Leaderboard(db, () => now);
+  const make = (account: string, name: string, patch: Partial<CharacterData> = {}) => {
+    const acc = db.findAccount(account)?.id ?? db.createAccount(account, 'x')!;
+    const data = { ...newCharacterData(name, 'sword'), ...patch };
+    const c = db.createCharacter(acc, data);
+    db.saveCharacter(c.id, data);
+    return { a: acc, c: c.id, n: name };
+  };
+  const real = make('realplayer', 'Real', { level: 20, gold: 10 });
+  const pal = make('pal', 'Pal_100%', { level: 10, gold: 20 });
+  const tester = make('tester', 'Dummy', { level: 70, gold: 999 });
+  const gm = make('staff', 'Staff', { level: 80, gold: 5000 });
+  db.setAdminRole(gm.a, 'gm');
+  db.addAlbumCard(tester.a, CARD_DEFAULTS[0].id);
+  db.addAlbumCard(real.a, CARD_DEFAULTS[0].id);
+
+  const run = (ms: number, ...members: (typeof real)[]) => lb.record({ boss: 'yeti', keys: 1, ms, entrants: members.length, members });
+  const week = { board: 'boss', boss: 'yeti', mode: 'solo', period: 'week' } as const;
+  const names = (q: LbQuery) => lb.view(real.a, real.c, q)!.rows.map((r) => r.names.join('+')).join();
+  const stored = () => lb.adminFind({}).total;
+
+  // ---- staff runs are not stored (switch on in the code)
+  run(1000, gm);
+  run(2000, real, gm);
+  ok(stored() === 0, 'an admin’s run is not stored, nor a party with an admin in it');
+  ok(typeof lb.setOverrides({ skipStaffRuns: false }) === 'object', 'switch saved');
+  run(1000, gm);
+  ok(stored() === 1 && lb.adminFind({}).rows[0].hidden, 'switch off: stored, still hidden');
+  lb.setOverrides({});
+  lb.adminDelete(lb.adminFind({}).rows, 'Tester');
+
+  // ---- a test account: off every board at once, and its new runs are not stored
+  run(30_000, tester);
+  run(50_000, real);
+  run(40_000, real, tester);
+  ok(names(week) === 'Dummy,Real' && names({ board: 'level' }) === 'Dummy,Real,Pal_100%', 'listed before the mark');
+  ok(lb.setTest(tester.a, true, 'Tester') && !lb.setTest(tester.a, true, 'Tester'), 'marked once');
+  ok(names(week) === 'Real' && names({ ...week, mode: 'party' }) === '', 'gone from the boss boards, the party row whole');
+  ok(names({ board: 'level' }) === 'Real,Pal_100%' && names({ board: 'gold' }) === 'Pal_100%,Real' && names({ board: 'cards' }) === 'Real', 'and from level, gold and cards at once');
+  ok(lb.adminPeople('level').every((p) => p.accountId !== tester.a) && lb.adminPeople('level')[0].username === 'realplayer', 'the admin’s view of a board');
+  const before = stored();
+  run(1000, tester);
+  run(1000, pal, tester);
+  ok(stored() === before, 'a test account’s new runs are not stored');
+  ok(lb.adminTests().map((t) => `${t.username}:${t.by}`).join() === 'tester:Tester', 'the list of test accounts');
+  ok(lb.setTest(tester.a, false, 'Tester') && names(week) === 'Dummy,Real', 'unmarked: the old records are back');
+
+  // ---- finding records
+  run(60_000, pal);
+  ok(lb.adminFind({ q: 'dumm' }).total === 2 && lb.adminFind({ q: 'realplay' }).total === 2, 'by character or account name');
+  ok(lb.adminFind({ q: '%' }).total === 1 && lb.adminFind({ q: '_100%' }).total === 1, '% and _ are only themselves');
+  ok(lb.adminFind({ account: tester.a }).total === 2 && lb.adminFind({ char: pal.c }).total === 1, 'exactly one account or character');
+  ok(lb.adminFind({ account: tester.a, mode: 'solo' }).total === 1 && lb.adminFind({ boss: 'forest_bear' }).total === 0, 'the parts narrow each other');
+  const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+  ok(lb.adminFind({ from: today, to: today }).total === 4, 'made today');
+  ok(lb.adminFind({ to: '2020-01-01' }).total === 0 && lb.adminFind({ from: '2099-01-01' }).total === 0, 'other days');
+
+  // ---- the ticked rows: a row a newer run has replaced is left alone
+  const old = lb.adminFind({ char: pal.c }).rows[0];
+  now += 1000;
+  run(55_000, pal);
+  ok(lb.adminDelete([old], 'Tester').length === 0 && lb.adminFind({ char: pal.c }).total === 1, 'stale tick: nothing');
+
+  // ---- everything a filter matches, only while the count still holds
+  ok(lb.adminDeleteMatching({ account: tester.a }, 1, 'Tester') === null && stored() === 4, 'count changed: nothing deleted');
+  ok(lb.adminDeleteMatching({ account: tester.a }, 2, 'Tester')?.length === 2 && stored() === 2, 'one person’s records, solo and party');
+  ok(names(week) === 'Real,Pal_100%' && names({ ...week, mode: 'party' }) === '', 'the boards follow at once');
+  const bin = () => lb.adminTrash().rows;
+  const mine = bin().filter((r) => r.members.some((m) => m.a === tester.a));
+  ok(mine.length === 2 && mine.every((r) => r.deletedBy === 'Tester' && r.expiresAt === now + LB_TRASH_DAYS * 86_400_000), 'in the trash, with who and until when');
+
+  // ---- putting back
+  const back = mine.find((r) => r.mode === 'solo')!;
+  ok(lb.adminRestore([back.id], 'Tester').restored.length === 1 && names(week) === 'Dummy,Real,Pal_100%', 'restored, on the board at once');
+  ok(lb.adminRestore([back.id], 'Tester').restored.length === 0, 'once');
+  // A faster run since: the deleted one stays in the trash. A slower one is replaced and goes to the trash.
+  lb.adminDeleteMatching({ char: real.c, mode: 'solo' }, 1, 'Tester');
+  run(45_000, real);
+  const realBin = () => bin().filter((r) => r.mode === 'solo' && r.members[0].c === real.c);
+  const slowOld = realBin().find((r) => r.ms === 50_000)!;
+  ok(lb.adminRestore([slowOld.id], 'Tester').blocked.length === 1 && names(week).startsWith('Dummy,Real') && realBin().length === 1, 'a faster record stays');
+  lb.adminDeleteMatching({ char: real.c, mode: 'solo' }, 1, 'Tester');
+  run(70_000, real);
+  ok(lb.adminRestore([slowOld.id], 'Tester').restored.length === 1, 'a slower one gives way');
+  ok(lb.view(real.a, real.c, week)!.mine?.value === 50_000 && realBin().some((r) => r.ms === 70_000), 'and is in the trash itself');
+  // Both deleted runs of one team’s week at once: the faster comes back.
+  lb.adminDeleteMatching({ char: real.c, mode: 'solo' }, 1, 'Tester');
+  const both = lb.adminRestore(realBin().map((r) => r.id), 'Tester');
+  ok(both.restored.length === 1 && both.blocked.length === realBin().length && lb.view(real.a, real.c, week)!.mine?.value === 45_000, 'the best of them');
+
+  // ---- seven days, then gone
+  const last = Math.max(...bin().map((r) => r.expiresAt));
+  now = last - 1;
+  ok(lb.adminTrash().total > 0, 'the newest is still there just before');
+  now = last;
+  ok(lb.adminTrash().total === 0, 'gone after');
+
+  // ---- a week whose records were all deleted still closes: putting them back later pays nothing
+  db.lbMarkPaid(lbWeek(now - 7 * 86_400_000), now);
+  lb.payWeeks();
+  run(20_000, pal);
+  lb.adminDeleteMatching({ from: '2026-01-01' }, stored(), 'Tester');
+  ok(stored() === 0, 'the whole board reset');
+  now = lbWeekEnd(now) + 60_000;
+  ok(lb.payWeeks() === 0 && db.lbPendingWeeks(lbWeek(now)).length === 0, 'the empty week is dealt with');
+  ok(lb.adminRestore(bin().map((r) => r.id), 'Tester').restored.length > 0 && lb.payWeeks() === 0, 'restored later: no reward');
+
+  // ---- a test account is not rewarded
+  run(10_000, pal);
+  run(12_000, real);
+  lb.setTest(pal.a, true, 'Tester');
+  now = lbWeekEnd(now) + 60_000;
+  lb.payWeeks();
+  ok(db.mailInbox(pal.a, pal.c, now).length === 0 && db.mailInbox(real.a, real.c, now).length === 1, 'the next place moves up');
+}
 
 // ---------------------------------------------------------------- against a real server
 async function server(file: string): Promise<void> {
@@ -333,9 +465,60 @@ async function server(file: string): Promise<void> {
     ok((await api('POST', '/admin/leaderboard', { overrides: { on: false } }, tok.boss1)).status === 200, 'switched off');
     await sleep(400);
     ok(msgs.filter((m) => m.t === 'lbConf').at(-1)?.v.on === false, 'a player online hears it at once');
-    ok((await api('GET', '/admin/leaderboard/records?boss=yeti&mode=solo', undefined, tok.boss1)).data.rows.length === 0, 'the records list');
-    ok((await api('POST', '/admin/leaderboard/records/999/delete', {}, tok.boss1)).status === 404, 'deleting nothing');
     ws.close();
+
+    // ---- cleaning the boards: owner and GMs, never players; every change in the audit
+    const side = new Db(file);
+    for (const u of ['gm1', 'cheater']) {
+      tok[u] = (await api('POST', '/register', { username: u, password: 'secret123' })).data.token;
+      chars[u] = (await api('POST', '/characters', { name: `C_${u}`, classId: 'sword' }, tok[u])).data.id;
+    }
+    spawnSync(process.execPath, ['--import', 'tsx', 'server/admin-role.ts', 'gm1', 'gm'], { cwd: root, env });
+    const accountOf = (u: string) => side.findAccount(u)!.id;
+    const put = (u: string, ms: number) => side.lbBossPut({
+      boss: 'yeti', mode: 'solo', week: lbWeek(Date.now()), team: String(chars[u]), ms,
+      members: JSON.stringify([{ c: chars[u], a: accountOf(u), n: `C_${u}` }]), at: Date.now(),
+    });
+    put('cheater', 100);
+    put('player1', 60_000);
+    const list = async (query = '') => (await api('GET', `/admin/leaderboard/records${query}`, undefined, tok.gm1)).data;
+    const routes: [string, string, unknown?][] = [
+      ['GET', '/records'], ['POST', '/records/delete', { filter: {}, expect: 2 }], ['GET', '/trash'], ['POST', '/trash/restore', { ids: [1] }],
+      ['GET', '/people?board=level'], ['GET', '/accounts?q=a'], ['GET', '/tests'], ['POST', '/tests', { accountId: accountOf('cheater'), on: true }],
+    ];
+    for (const [method, path, body] of routes) {
+      const player = await api(method, `/admin/leaderboard${path}`, body, tok.player1);
+      const nobody = await api(method, `/admin/leaderboard${path}`, body);
+      ok(player.status === 403 && nobody.status >= 401 && nobody.status <= 403, `players and strangers cannot ${method} ${path} (${player.status}, ${nobody.status})`);
+    }
+    ok((await list()).total === 2, 'nothing was changed by them; a GM reads the records');
+    ok((await api('GET', '/admin/leaderboard', undefined, tok.gm1)).status === 403
+      && (await api('POST', '/admin/leaderboard', { overrides: {} }, tok.gm1)).status === 403, 'the settings stay the owner’s');
+    ok((await list('?q=C_cheat')).total === 1, 'search over the API');
+    ok((await api('GET', '/admin/leaderboard/records?from=2026-13-01', undefined, tok.gm1)).status === 400, 'a bad filter refused');
+    const del = (body: unknown) => api('POST', '/admin/leaderboard/records/delete', body, tok.gm1);
+    ok((await del({})).status === 400 && (await del({ refs: [] })).status === 400 && (await del({ refs: [{ id: 'x', at: 1 }] })).status === 400
+      && (await del({ filter: { acount: 1 }, expect: 2 })).status === 400 && (await del({ filter: {} })).status === 400
+      && (await del({ refs: [{ id: 1, at: 1 }], filter: {}, expect: 2 })).status === 400, 'bad deletes refused');
+    ok((await del({ filter: {}, expect: 1 })).status === 409 && (await del({ refs: [{ id: 999, at: 1 }] })).status === 404 && (await list()).total === 2, 'a changed count or a missing row: nothing deleted');
+    const [target] = (await list(`?account=${accountOf('cheater')}`)).rows;
+    ok((await del({ refs: [{ id: target.id, at: target.at }] })).data.deleted === 1 && (await list()).total === 1, 'a ticked row deleted');
+    const trash = (await api('GET', '/admin/leaderboard/trash', undefined, tok.gm1)).data;
+    ok(trash.total === 1 && trash.rows[0].deletedBy === 'gm1', 'it is in the trash');
+    ok((await api('POST', '/admin/leaderboard/trash/restore', { ids: [trash.rows[0].id] }, tok.gm1)).data.restored === 1 && (await list()).total === 2, 'and comes back');
+    ok((await del({ filter: { boss: 'yeti' }, expect: 2 })).data.deleted === 2 && (await list()).total === 0, 'a board reset by filter');
+    const flag = (u: string, on: boolean, who = tok.gm1) => api('POST', '/admin/leaderboard/tests', { accountId: accountOf(u), on }, who);
+    ok((await flag('boss1', true)).status === 403, 'a GM cannot mark the owner');
+    ok((await flag('cheater', true)).data.rows.length === 1 && side.lbIsTest(accountOf('cheater')), 'a GM marks a test account');
+    ok((await api('GET', '/admin/leaderboard/accounts?q=cheat', undefined, tok.gm1)).data.rows[0].test === true, 'the search shows the mark');
+    ok((await api('GET', '/admin/leaderboard/people?board=level', undefined, tok.gm1)).data.rows.every((r: any) => r.username !== 'cheater'), 'off the board at once');
+    ok((await flag('cheater', false, tok.boss1)).data.rows.length === 0, 'and unmarked');
+    ok((await api('POST', '/admin/leaderboard/tests', { accountId: 99999, on: true }, tok.boss1)).status === 404, 'no such account');
+    const audit = side.auditLog(50).map((r) => `${r.action} ${r.admin}`);
+    const count = (what: string) => audit.filter((x) => x === what).length;
+    ok(count('leaderboard-delete gm1') === 2 && count('leaderboard-restore gm1') === 1 && count('leaderboard-test gm1') === 1
+      && count('leaderboard-test boss1') === 1 && count('leaderboard boss1') === 1, `every change is in the audit (${audit.join(', ')})`);
+    ok(side.auditLog(50).some((r) => r.action === 'leaderboard-delete' && r.details.includes('C_cheater') && r.details.includes('C_player1')), 'with what was removed');
   } finally {
     proc.kill();
     await sleep(300);
