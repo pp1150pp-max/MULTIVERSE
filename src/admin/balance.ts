@@ -10,6 +10,7 @@ import { circleDesign, drawInner, drawOuter } from '../client/circleDesigns';
 import { skillExtras } from '../client/skillExtras';
 import { ATTACK_ROOT_RANGE, NO_ATTACK_ROOT } from '../shared/attackRootTuning';
 import { DODGE_NAME, DODGE_RANGE } from '../shared/dodgeTuning';
+import { CRIT_RANGE_RANGE, CRIT_RARITY_NAME, critLevelPct } from '../shared/critRangeTuning';
 import { AUDIO_GAIN_RANGE, BOSS_SONG_NAME, BOSS_SONGS, ROOM_BOSS_NAME, ROOM_BOSSES, SFX_GROUP_NAME, SFX_GROUPS, type RoomSong } from '../shared/audioTuning';
 import { FORGE_RANGE, PLUS_CAP, PLUS_NEVER } from '../shared/forgeTuning';
 import { RIG_ARMOR_ITEMS, RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_ITEMS, RIG_WEAPON_NAME, RIG_WEAPONS } from '../shared/rigLookTuning';
@@ -208,6 +209,51 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'สเตตัส "ลดคูลดาวน์สกิล %" จากของทุกชิ้นบวกกัน แล้วคูลดาวน์ Q/E/R × (1 − รวม%) ไม่เกินค่านี้ (ตีธรรมดาและแดชไม่ลด) · "เพิ่มเวลาบัฟ %" = เวลาบัฟที่สกิลให้ตัวเอง/ทีม × (1 + รวม%) · "เจาะเกราะ %" = DEF มอนที่ใช้คิดดาเมจ × (1 − รวม%) ต่อจากลดเกราะของสกิล'),
     );
     showChances();
+  };
+
+  // ---------------------------------------------------------- crit lines: T1 top (src/shared/critRangeTuning.ts)
+  const critCard = h('div', { class: 'card' });
+  const drawCrit = (): void => {
+    const d = draft.critRange;
+    const cd = code.critRange;
+    const tableOut = h('div', { class: 'bal-scroll' });
+    const showTable = (): void => {
+      const lvls = [5, 15, 25, 40, 80];
+      const r1 = (n: number) => Math.round(n * 10) / 10;
+      const head = h('tr', {}, h('th', {}, 'ความหายาก'), ...lvls.map((lv) => h('th', {}, `Lv${lv} หลัก / เสริม`)));
+      const rows = RARITIES.map((rar, i) => h('tr', {}, h('td', {}, RARITY_LABEL[rar]),
+        ...lvls.map((lv) => {
+          const k = (d.rarity[i] / 100) * (critLevelPct(d, lv) / 100) * draft.itemStatMult.crit;
+          return h('td', { class: 'bal-out' }, `${r1(d.main * k)} / ${r1(d.extra * k)}`);
+        })));
+      tableOut.replaceChildren(h('table', { class: 'bal-table' }, head, ...rows));
+    };
+    const refresh = (): void => { showTable(); updateSummary(); };
+    const arrBox = (arr: number[], i: number, codeArr: number[], range: readonly [number, number], step: number) =>
+      numBox(() => arr[i], (n) => { arr[i] = n; }, codeArr[i], range[0], range[1], step, refresh);
+    const lvName = (i: number) => (i === 0 ? `Lv1–${d.lv[0]}` : i < d.lv.length ? `Lv${d.lv[i - 1] + 1}–${d.lv[i]}` : `Lv${d.lv[d.lv.length - 1] + 1}+`);
+    critCard.replaceChildren(
+      h('h2', {}, 'ช่วงคริบนไอเทม (เพดาน T1)'),
+      h('div', { class: 'muted' }, 'เจ้าของ 2026-11-30: บรรทัดคริบนไอเทมมีเพดาน T1 แทนสูตรเดิมที่โตตามเลเวล · T1 สูงสุด = เพดาน (ค่าหลัก = คริของชนิดเช่นสร้อย + คริประจำช่องอาวุธ / ค่าเสริม) × % ความหายาก × % ขั้นเลเวลไอเทม × ตัวคูณคริบนไอเทม · ต่ำสุด = T1 สูงสุด × "ค่าต่ำสุดของช่วง" ในตาราง tier · เทียร์แบ่งตามความกว้าง tier เดิม โอกาส T เดิม · เลยขั้นสุดท้ายไม่โตต่อ (Lv80 = Lv31)'),
+      h('div', { class: 'muted' }, 'สวิตช์ = วิธีสุ่มบรรทัดคริใหม่ (ดรอป ร้าน หีบ รางวัล สุ่มค่า สุ่มสเตตัส แอดมินสร้าง) · ปิด = สูตรเดิม · บรรทัดคริเก่า (ก่อนมีระบบนี้) คงค่า+ป้ายตามสูตรเดิมตลอด จนกว่าจะถูกสุ่มค่า/สุ่มสเตตัสใหม่ · บรรทัดที่สุ่มด้วยเพดานแล้ว ป้าย T/ช่วงคิดตามตัวเลขข้างล่างล่าสุดเสมอ (ค่าไม่เปลี่ยน) แม้ปิดสวิตช์'),
+      h('div', { class: 'row bal-line' },
+        h('label', { class: d.on !== cd.on ? 'bal-changed' : '', title: 'ค่าในโค้ด: เปิด' },
+          h('input', { type: 'checkbox', checked: d.on, onchange: (e: Event) => { d.on = (e.target as HTMLInputElement).checked; refresh(); drawCrit(); } }),
+          ' สุ่มคริด้วยเพดาน T1 (ของใหม่)')),
+      h('div', { class: 'row bal-line' },
+        h('label', {}, 'เพดาน T1 ค่าหลัก % ', numBox(() => d.main, (n) => { d.main = n; }, cd.main, ...CRIT_RANGE_RANGE.top, 0.1, refresh)),
+        h('label', {}, 'เพดาน T1 ค่าเสริม % ', numBox(() => d.extra, (n) => { d.extra = n; }, cd.extra, ...CRIT_RANGE_RANGE.top, 0.1, refresh))),
+      h('div', { class: 'row bal-line' }, h('span', {}, '% ต่อความหายาก:'),
+        ...CRIT_RARITY_NAME.map((name, i) => h('label', {}, `${name} `, arrBox(d.rarity, i, cd.rarity, CRIT_RANGE_RANGE.rarity, 1)))),
+      h('div', { class: 'row bal-line' }, h('span', {}, 'เลเวลขอบ (ถึง Lv):'),
+        ...d.lv.map((_, i) => h('label', {}, `ขั้น ${i + 1} `, numBox(() => d.lv[i], (n) => { d.lv[i] = n; }, cd.lv[i], ...CRIT_RANGE_RANGE.lv, 1, () => { refresh(); drawCrit(); })))),
+      h('div', { class: 'row bal-line' }, h('span', {}, '% ต่อขั้นเลเวล:'),
+        ...d.pct.map((_, i) => h('label', {}, `${lvName(i)} `, arrBox(d.pct, i, cd.pct, CRIT_RANGE_RANGE.pct, 1)))),
+      h('div', { class: 'muted' }, `ค่าในโค้ด: ค่าหลัก ${cd.main}% ค่าเสริม ${cd.extra}% · ความหายาก ${cd.rarity.join('/')}% · Lv1–10 ${cd.pct[0]}% Lv11–20 ${cd.pct[1]}% Lv21–30 ${cd.pct[2]}% Lv31+ ${cd.pct[3]}% · T1 สูงสุดตามค่าที่กำลังแก้ (หลัก / เสริม, ก่อนปัด 0.1):`),
+      tableOut,
+      h('div', { class: 'muted' }, 'ช่วงทุกเทียร์ของแต่ละชิ้นดูได้ที่การ์ด "ตัวอย่างค่าจริงที่สุ่มได้" (คิดจากค่าที่กำลังแก้)'),
+    );
+    showTable();
   };
 
   // ---------------------------------------------------------- tiers
@@ -1977,6 +2023,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawClass();
     drawRegen();
     drawAffix();
+    drawCrit();
     drawTiers();
     drawMonsters();
     drawExp();
@@ -2055,7 +2102,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
     { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard, perfCard] },
-    { name: 'ไอเทม-ตีบวก', cards: [affixCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard] },
+    { name: 'ไอเทม-ตีบวก', cards: [affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, questCard.card, tutCard, talkCard, langCard] },

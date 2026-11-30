@@ -4,7 +4,7 @@ import {
   maxPlus, pityStep, pityBonus, plusOf, rateFor, stonesNeeded, successRate,
 } from '../../shared/data/enhance';
 import { REROLL_STONE, STONE_NAME } from '../../shared/data/stones';
-import { lineRanges, rerollBlock, statRerollOdds } from '../../shared/data/items';
+import { critCapOn, lineRanges, rerollBlock, statRerollOdds } from '../../shared/data/items';
 import { REROLL_NAME, rerollCost, type RerollKind } from '../../shared/data/reroll';
 import { currentBalance } from '../../shared/balance';
 import { isItem, EQUIP_SLOTS, RARITY_COLOR, SLOT_LABEL, STAT_LABEL, type BagEntry, type Item, type StatLine, type StoneKind, type StatKey } from '../../shared/types';
@@ -485,9 +485,13 @@ export class ForgeWindow {
     const ranges = item && lineRanges(item);
     if (!item || !ranges || !item.lines || this.enhancing || this.forgeCooling()) return;
     const over = item.lines.some((l) => l.value > l.max);
+    // Old crit lines are rolled with the crit T1 top from now on (owner 2026-11-30): usually far lower.
+    // "สุ่มสเตตัส" on an item with no extras (commons) rerolls one of its own lines in place, maybe the crit one.
+    const oldCrit = (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && item.lines.some((l) => l.stat === 'crit' && !l.cv);
     this.host.confirm(
       `${REROLL_NAME[kind]} ${itemName(item)}?<br><small>ค่าบริการ ${rerollCost(item, kind).toLocaleString()} G + ${STONE_NAME[REROLL_STONE[kind]]} 1 ก้อน · ค่าเดิมจะหายไป ย้อนคืนไม่ได้` +
-      `${over ? '<br>⚠ มีสเตตัสที่เกินช่วงปกติ จะกลับเข้าช่วงปกติ' : ''}</small>`,
+      `${over ? '<br>⚠ มีสเตตัสที่เกินช่วงปกติ จะกลับเข้าช่วงปกติ' : ''}` +
+      `${oldCrit ? '<br>⚠ คริรุ่นเก่าจะสุ่มในช่วงคริแบบใหม่ (เพดาน T1) ค่ามักลดลงมาก' : ''}</small>`,
       REROLL_NAME[kind],
       () => void this.reroll(item, kind),
     );

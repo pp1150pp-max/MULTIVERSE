@@ -7,7 +7,7 @@
 import { checkDodgeTuning, codeDodge, dodgeChanges, mergeDodge, type DodgeConfig, type DodgeTuning } from './dodgeTuning';
 import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
-  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
+  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
 import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
@@ -31,6 +31,7 @@ import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
+import { checkCritRangeTuning, codeCritRange, critRangeChanges, mergeCritRange, type CritRangeConfig, type CritRangeTuning } from './critRangeTuning';
 import { checkSimPerfTuning, codeSimPerf, mergeSimPerf, simPerfChanges, type SimPerfConfig, type SimPerfTuning } from './simPerfTuning';
 import { checkWaveTuning, codeWaves, mergeWaves, waveChanges, type WaveConfig, type WaveTuning } from './waveGame';
 import { checkTreasureTuning, codeTreasure, mergeTreasure, treasureChanges, type TreasureConfig, type TreasureTuning } from './treasure';
@@ -412,6 +413,8 @@ export interface Balance {
   moves: MoveConfig;
   /** Pets pick up loot (petLootTuning.ts, owner 2026-11-27). */
   petLoot: PetLootConfig;
+  /** Crit lines on items: a fixed T1 top (critRangeTuning.ts, owner 2026-11-30). */
+  critRange: CritRangeConfig;
   /** Server load: collision grid, far idle monsters dozing (simPerfTuning.ts, owner 2026-11-28). */
   simPerf: SimPerfConfig;
 }
@@ -579,6 +582,8 @@ export interface BalanceTuning {
   moves?: MoveTuning;
   /** Pet loot settings that differ from the code. */
   petLoot?: PetLootTuning;
+  /** Crit T1 top settings that differ from the code. */
+  critRange?: CritRangeTuning;
   simPerf?: SimPerfTuning;
 }
 
@@ -734,6 +739,7 @@ export function codeBalance(): Balance {
     skills: codeSkills(),
     moves: codeMoves(),
     petLoot: codePetLoot(),
+    critRange: codeCritRange(),
     simPerf: codeSimPerf(),
   };
 }
@@ -849,6 +855,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
   b.petLoot = mergePetLoot(t.petLoot);
+  b.critRange = mergeCritRange(t.critRange);
   b.simPerf = mergeSimPerf(t.simPerf);
   return b;
 }
@@ -865,6 +872,7 @@ export function applyBalance(t: BalanceTuning): void {
   setItemStatMult(b.itemStatMult);
   setAffixWeights(b.affixWeight);
   setMoveGrowth(b.moveGrowth);
+  setCritRange(b.critRange);
   setExpTune(expTuneOf(b));
 }
 
@@ -992,7 +1000,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipHint', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'itemTipHint'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1708,6 +1716,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.moves = c.tuning;
     return null;
   };
+  const critRange = (): string | null => {
+    const c = checkCritRangeTuning(o.critRange, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.critRange = c.tuning;
+    return null;
+  };
   const petLoot = (): string | null => {
     const c = checkPetLootTuning(o.petLoot, strict);
     if ('error' in c) return c.error;
@@ -1844,6 +1858,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     sets() ??
     moves() ??
     petLoot() ??
+    critRange() ??
     simPerf() ??
     sceneGrade();
   if (err) return { error: err };
@@ -2030,6 +2045,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...setChanges(a.sets, b.sets));
   out.push(...moveChanges(a.moves, b.moves));
   out.push(...petLootChanges(a.petLoot, b.petLoot));
+  out.push(...critRangeChanges(a.critRange, b.critRange));
   out.push(...simPerfChanges(a.simPerf, b.simPerf));
   out.push(...hudLayoutChanges(a.hudLayout, b.hudLayout));
   return out.join(', ');
