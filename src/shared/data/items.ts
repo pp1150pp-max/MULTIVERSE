@@ -5,7 +5,7 @@ import { mulberry32, pick, type Rng } from '../rng';
 import type { SetId } from './sets';
 import { cleanSockets } from '../cardSockets';
 import { codeCritRange, critLevelPct, critRangeKey, type CritRangeConfig } from '../critRangeTuning';
-import { codeStatT1, statT1Tuning, T1_BANDS, type StatT1Config, type T1Group, type T1Row } from '../statT1Tuning';
+import { CODE_T1, CODE_T1_RARITY, codeStatT1, statT1Tuning, T1_BANDS, type StatT1Config, type T1Group, type T1Row } from '../statT1Tuning';
 
 interface BaseItem {
   id: string;
@@ -575,10 +575,9 @@ function itemT1Key(item: Item): string {
   if (T1_CODE) return '1';
   const base = BASES.find((b) => b.id === item.baseId);
   if (!base) return '';
-  const fresh = codeStatT1();
   const ri = RARITIES.indexOf(item.rarity);
   let key = '1';
-  if (T1.rarity[ri] !== fresh.rarity[ri]) key += `;r=${T1.rarity[ri]}`;
+  if (T1.rarity[ri] !== CODE_T1_RARITY[ri]) key += `;r=${T1.rarity[ri]}`;
   const band = Math.min(T1_BANDS - 1, tierBandOf(item.level));
   const kinds = rowKinds(base, item.lines.map((l) => l.stat));
   const seen = new Set<string>();
@@ -586,7 +585,7 @@ function itemT1Key(item: Item): string {
     const { g, row } = t1Cell(base, l.stat, kinds[i]);
     const id = `${g}.${row}.${band}`;
     const v = T1.table[g][row]![band];
-    if (!seen.has(id) && v !== fresh.table[g][row]![band]) key += `;${id}=${v}`;
+    if (!seen.has(id) && v !== CODE_T1[g][row]![band]) key += `;${id}=${v}`;
     seen.add(id);
   });
   return key;
