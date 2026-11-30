@@ -27,6 +27,7 @@ import { checkFloorGateTuning, codeFloorGate, floorGateChanges, mergeFloorGate, 
 import { bagExpandChanges, checkBagExpand, codeBagExpand, mergeBagExpand, type BagExpandCfg, type BagExpandTuning } from './bagTabs';
 import { checkNpcTalkTuning, codeNpcTalk, mergeNpcTalk, npcTalkChanges, type NpcTalkConfig, type NpcTalkTuning } from './npcTalk';
 import { bossShoutChanges, checkBossShoutTuning, codeBossShout, mergeBossShout, type BossShoutConfig, type BossShoutTuning } from './bossShout';
+import { checkHoshiTuning, codeHoshi, hoshiChanges, mergeHoshi, type HoshiConfig, type HoshiTuning } from './hoshi';
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
@@ -405,6 +406,8 @@ export interface Balance {
   npcTalk: NpcTalkConfig;
   /** What bosses shout over their heads (bossShout.ts). */
   bossShout: BossShoutConfig;
+  /** Hoshi the mascot: switches, numbers and every line she says (hoshi.ts). */
+  hoshi: HoshiConfig;
   /** Item sets: server-wide switch and each set's bonus steps (data/sets.ts). */
   sets: SetConfig;
   /** Skill points, ranks, unlock levels, refunds and every learnable skill's numbers (skillTuning.ts). */
@@ -574,6 +577,8 @@ export interface BalanceTuning {
   /** NPC talk window settings and lines that differ from the code. */
   npcTalk?: NpcTalkTuning;
   bossShout?: BossShoutTuning;
+  /** Hoshi settings and lines that differ from the code. */
+  hoshi?: HoshiTuning;
   /** Item set settings that differ from the code. */
   sets?: SetTuning;
   /** Skill system settings that differ from the code. */
@@ -735,6 +740,7 @@ export function codeBalance(): Balance {
     dailyQuests: codeDailyQuests(),
     npcTalk: codeNpcTalk(),
     bossShout: codeBossShout(),
+    hoshi: codeHoshi(),
     sets: codeSets(),
     skills: codeSkills(),
     moves: codeMoves(),
@@ -851,6 +857,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.dailyQuests = mergeDailyQuests(t.dailyQuests);
   b.npcTalk = mergeNpcTalk(t.npcTalk);
   b.bossShout = mergeBossShout(t.bossShout);
+  b.hoshi = mergeHoshi(t.hoshi);
   b.sets = mergeSets(t.sets);
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
@@ -1000,7 +1007,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'itemTipHint'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'itemTipHint', 'hoshi'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1746,6 +1753,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.bossShout = c.tuning;
     return null;
   };
+  const hoshi = (): string | null => {
+    const c = checkHoshiTuning(o.hoshi, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.hoshi = c.tuning;
+    return null;
+  };
   const menuLayout = (): string | null => {
     const c = checkMenuLayoutTuning(o.menuLayout, strict);
     if ('error' in c) return c.error;
@@ -1847,6 +1860,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     dailyQuests() ??
     npcTalk() ??
     bossShout() ??
+    hoshi() ??
     skills() ??
     fxLayer() ??
     rigLook() ??
@@ -2035,6 +2049,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...dailyQuestChanges(a.dailyQuests, b.dailyQuests));
   out.push(...npcTalkChanges(a.npcTalk, b.npcTalk));
   out.push(...bossShoutChanges(a.bossShout, b.bossShout));
+  out.push(...hoshiChanges(a.hoshi, b.hoshi));
   out.push(...skillChanges(a.skills, b.skills));
   out.push(...fxLayerChanges(a.fxLayer, b.fxLayer));
   out.push(...rigLookChanges(a.rigLook, b.rigLook));

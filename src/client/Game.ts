@@ -69,6 +69,7 @@ import { gfxOwnNumsOnly, gfxShakeOn, setSoftwareRender, setTouchProbe } from './
 import { updateHudLayout } from './hudLayout';
 import { PostFx } from './postFx';
 import { keyHint } from './keybinds';
+import { Hoshi } from './hoshi';
 
 const S = Math.SQRT1_2;
 // Screen-space right / up projected onto the ground plane.
@@ -114,6 +115,8 @@ export class Game {
   readonly fx: Effects;
   readonly floating: Floating;
   readonly hud: Hud;
+  /** Hoshi the mascot: tutor, reactions, announcements (hoshi.ts). */
+  readonly hoshi: Hoshi;
   readonly sysMenu: SystemMenu;
   readonly party: PartyUI;
   readonly trade: TradeUI;
@@ -256,6 +259,7 @@ export class Game {
     this.placeNpcs();
 
     this.hud = new Hud(this);
+    this.hoshi = new Hoshi(this);
     this.sysMenu = new SystemMenu(this);
     this.party = new PartyUI(this);
     this.trade = new TradeUI(this);
@@ -573,6 +577,7 @@ export class Game {
         if (ev.by !== undefined && ev.by !== this.player.id && gfxOwnNumsOnly()) break;
         // A worn level-up style draws its own "LEVEL UP !" title: no floating text on top of it (not worn = the old one).
         if (ev.cls === 'lvl' && ev.text === 'LEVEL UP!' && this.fx.drewLevelUpTitle(ev.x, ev.z)) break;
+        if (ev.to === me && (ev.text === 'กระเป๋าเต็ม' || ev.text === 'ช่องประเภทใช้งานเต็ม')) this.hoshi.event('bagFull');
         this.floating.text(ev.x, ev.y, ev.z, ev.text, ev.cls, ev.life, ev.on);
         break;
       case 'shake':
@@ -580,17 +585,21 @@ export class Game {
         break;
       case 'log':
         this.hud.log(ev.msg, ev.color);
+        if (ev.to === me) this.hoshi.onLog(ev.msg);
         break;
       case 'autoOff':
         this.autoPlay = false;
         this.hud.log(ev.msg, '#ff8a6a');
         this.hud.autoSummary.autoStopped(ev.msg);
+        // Not when the player asked for it (the return scroll).
+        if (!ev.msg.includes('ม้วนคัมภีร์')) this.hoshi.event('autoOff', { why: ev.msg.split('—').pop()?.trim() ?? '' });
         break;
       case 'banner':
         this.hud.banner(ev.text, ev.sub, ev.color);
         break;
       case 'bossSpawn':
         this.hud.banner(`${ev.name} ปรากฏตัวแล้ว!`, `ที่ส่วนลึกของ${this.backend.zone.nameTh}`, '#ff9a6a');
+        this.hoshi.event('bossSpawn', { boss: ev.name });
         break;
       case 'flash':
         this.viewById(ev.id)?.actor.flash();
@@ -604,6 +613,7 @@ export class Game {
       }
       case 'item':
         this.hud.logItem(ev.item);
+        if (ev.item.rarity === 'legendary') this.hoshi.event('rare', { item: ev.item.name });
         this.hud.markInventory();
         break;
       case 'inventory':
@@ -615,6 +625,7 @@ export class Game {
         if (v instanceof PlayerView) v.onDied();
         if (ev.id === me) {
           this.hud.showDeath();
+          this.hoshi.event('die');
           // Otherwise Auto walks straight back to the farm spot after respawning.
           if (this.autoPlay) this.toggleAuto(false, 'ปิด Auto Play — ตัวละครตาย');
         }
@@ -949,6 +960,7 @@ export class Game {
 
   private update(dt: number): void {
     const i = this.input;
+    this.hoshi.tick();
     this.updateMouse();
     if (i.lmbPressed && this.hoverUse && this.player.alive) {
       this.questWalk.cancel();

@@ -2086,7 +2086,10 @@ export class Hud {
       this.boxBanner(text, boxHead);
       return;
     }
-    if (!megaphone) this.adminBannerUntil = performance.now() + ANNOUNCE_MS;
+    // The owner's announcement: Hoshi reads it in her frame when that is on (/admin → โฮชิ); the chat line stays.
+    const byHoshi = !megaphone && this.g.hoshi.announce(text, from, direct);
+    if (!megaphone && !byHoshi) this.adminBannerUntil = performance.now() + ANNOUNCE_MS;
+    if (byHoshi) return this.announceLine(text, from, direct, megaphone, links);
     document.getElementById('announce-banner')?.remove();
     const el = document.createElement('div');
     el.id = 'announce-banner';
@@ -2106,6 +2109,12 @@ export class Hud {
     el.append(head, body, sign);
     $('hud').append(el);
     setTimeout(() => el.remove(), ANNOUNCE_MS);
+    this.announceLine(text, from, direct, megaphone, links);
+  }
+
+  /** An announcement's line in the chat log (also when Hoshi read it instead of the banner). */
+  private announceLine(text: string, from: string, direct: boolean, megaphone: boolean, links: ChatLink[]): void {
+    const open = (entry: BagEntry) => this.linkPop.open(entry);
     const line = document.createElement('div');
     line.className = 'log-line';
     line.style.color = megaphone ? STONE_COLOR.megaphone : SHUTDOWN_COLOR;

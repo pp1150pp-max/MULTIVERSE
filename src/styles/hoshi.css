@@ -1,0 +1,31 @@
+/* Hoshi the mascot (src/client/hoshi.ts): her speech frame, the bits of her peeking out from behind it, the tour pointer
+   and the help button on window heads. Pictures are set from TS (imgUrl). */
+#hoshi { position: fixed; inset: 0; z-index: 850; pointer-events: none; }
+.hs-talk { position: absolute; display: none; pointer-events: none; }
+.hs-talk.show { display: block; }
+/* The paper frame stretched 9-slice: the star corners stay, the sides and the middle stretch. */
+.hs-card { position: relative; z-index: 2; border: 34px solid transparent; border-image-slice: 62 fill; border-image-width: 34px; border-image-repeat: stretch; padding: 0 2px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); pointer-events: auto; }
+.hs-plate { position: absolute; z-index: 3; top: -50px; right: -8px; width: 112px; height: 32px; background: center / 100% 100% no-repeat; color: #3a2508; font-weight: 800; font-size: 14px; display: grid; place-items: center; padding-bottom: 3px; }
+.hs-txt { color: #3a2a12; line-height: 1.55; margin-top: -12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hs-btns { margin: 6px -12px -18px 0; display: flex; gap: 6px; justify-content: flex-end; align-items: center; min-height: 6px; }
+.hs-btns button { font: inherit; font-size: 12px; font-weight: 700; width: 70px; height: 28px; border: 0; padding: 0; background: center / 100% 100% no-repeat; color: #f3e6c4; cursor: pointer; }
+.hs-arrow { width: 16px; height: 16px; background: center / contain no-repeat; animation: hs-hop 0.8s ease-in-out infinite; }
+@keyframes hs-hop { 50% { transform: translateY(4px); } }
+/* The clips hide the part of her that is "behind" the frame while she slides out. */
+.hs-clip-top { position: absolute; z-index: 1; left: 56px; bottom: calc(100% - 16px); overflow: hidden; }
+.hs-clip-side { position: absolute; z-index: 1; right: calc(100% - 20px); top: 50%; overflow: hidden; }
+.hs-clip-top img, .hs-clip-side img { display: block; transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.hs-clip-top img { transform: translateY(100%); }
+.hs-clip-side img { transform: translateX(100%); }
+.hs-clip-top img.out, .hs-clip-side img.out { transform: none; }
+/* Tour: the whole Hoshi floating by what she points at, and a glowing ring round it. */
+.hs-full { position: absolute; display: none; animation: hs-bob 2.2s ease-in-out infinite; }
+.hs-full.show { display: block; }
+@keyframes hs-bob { 50% { margin-top: -8px; } }
+.hs-ring { position: absolute; display: none; border: 3px solid #ffd96a; border-radius: 14px; box-shadow: 0 0 14px #ffd96a; animation: hs-pulse 1s ease-in-out infinite; }
+.hs-ring.show { display: block; }
+@keyframes hs-pulse { 50% { transform: scale(1.08); opacity: 0.5; } }
+/* The help button on a window's head. */
+.hs-help { width: 26px; height: 26px; padding: 0; margin: 0 4px 0 auto; border: 0; background: center / contain no-repeat; cursor: pointer; flex: none; filter: drop-shadow(0 1px 1px #000); }
+.hs-help:hover { transform: scale(1.12); }
+.inv-window > .hs-help { position: absolute; left: 80.5%; top: 4%; width: 6%; height: auto; aspect-ratio: 1; margin: 0; z-index: 5; }
