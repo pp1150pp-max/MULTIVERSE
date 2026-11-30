@@ -55,6 +55,7 @@ import { ShopWindow } from './ui/shop';
 import { StashWindow } from './ui/stash';
 import { AutoSettingsWindow } from './ui/autoSettings';
 import { AutoSummaryWindow } from './ui/autoSummary';
+import { ClaimWin } from './claimWin';
 import { MapWindow } from './ui/mapWindow';
 import { ItemDetail } from './ui/itemDetail';
 import { appendLinked, linkedWords, LinkDraft, LinkPopup } from './chatLinks';
@@ -151,6 +152,8 @@ export class Hud {
   private readonly autoSet: AutoSettingsWindow;
   /** The "while you were away" Auto summary. */
   readonly autoSummary: AutoSummaryWindow;
+  /** The "what you got" window (mail, market claim box, mystery box, weekly point chests). */
+  readonly claimWin: ClaimWin;
   private readonly map: MapWindow;
   private readonly detail: ItemDetail;
   /** The window a clicked item link in chat opens. */
@@ -196,6 +199,7 @@ export class Hud {
     this.forge = new ForgeWindow(g, this);
     this.autoSet = new AutoSettingsWindow(g);
     this.autoSummary = new AutoSummaryWindow(g);
+    this.claimWin = new ClaimWin(g);
     this.map = new MapWindow(g);
     this.detail = new ItemDetail(g, this, { forge: this.forge, shop: this.shop, stash: this.stash, market: this.market });
     this.linkPop = new LinkPopup(this);

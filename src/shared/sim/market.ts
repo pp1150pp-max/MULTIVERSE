@@ -3,6 +3,7 @@
 // the server's database; what sold, expired or was cancelled waits in the seller's claim box at the
 // broker. Shared so the browser shows the same fees and limits the server checks.
 import { CLASS_IDS } from '../data/classes';
+import type { Got } from '../claimGot';
 import { CARD_GROUPS, CARD_IDS, type CardGroup, type CardId } from '../data/cards';
 import { cardDef } from '../cardTuning';
 import { effectiveStats } from '../data/enhance';
@@ -184,6 +185,8 @@ export interface MarketReply {
   msg?: string;
   page?: MarketPage;
   mine?: MarketMine;
+  /** What collecting from the claim box just gave, for the "what you got" window. */
+  got?: Got;
   /** The server's clock (ms since 1970) when it answered, so the browser can show time left. */
   now?: number;
 }

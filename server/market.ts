@@ -20,6 +20,7 @@ import {
   MARKET_MS, MARKET_PAGE, MARKET_PRICE_MAX, MARKET_PRICE_MIN, MARKET_SLOTS,
   type MarketCall, type MarketMine, type MarketQuery, type MarketReply, type MarketRow,
 } from '../src/shared/sim/market';
+import { addGotEntry, emptyGot } from '../src/shared/claimGot';
 import { SearchBuckets, SearchCache, SEARCH_THROTTLE_MSG } from './market-throttle';
 
 /** Who is using the market: an online character (the world's session). */
@@ -298,6 +299,7 @@ export class Market {
     if (!box.length) return fail('ไม่มีของรอรับ');
     const taken: MarketDbRow[] = [];
     const undo: (() => void)[] = [];
+    const got = emptyGot();
     let gold = 0;
     let items = 0;
     let full = false;
@@ -327,6 +329,7 @@ export class Market {
           undo.push(() => p.takeStones(e.stone, e.count));
         }
         items++;
+        addGotEntry(got, e);
       }
       taken.push(r);
     }
@@ -347,7 +350,9 @@ export class Market {
     if (gold) parts.push(`รับเงิน ${gold.toLocaleString()} G`);
     if (items) parts.push(`รับของคืน ${items} ชิ้น`);
     if (full) parts.push('กระเป๋าเต็ม ของบางชิ้นยังอยู่ในกล่อง');
-    return { reply: { ok: true, msg: parts.join(' · '), mine: this.mine(a.accountId) }, boxChanged: [a.accountId] };
+    got.gold = gold;
+    if (full) got.left = true;
+    return { reply: { ok: true, msg: parts.join(' · '), got, mine: this.mine(a.accountId) }, boxChanged: [a.accountId] };
   }
 
   /** The message for one listing that just sold or expired. */

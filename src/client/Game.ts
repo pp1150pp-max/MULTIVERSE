@@ -616,6 +616,9 @@ export class Game {
         else if (v) v.onAnim(ev.name, ev.duration);
         break;
       }
+      case 'got':
+        this.hud.claimWin.show(ev);
+        break;
       case 'item':
         this.hud.logItem(ev.item);
         if (ev.item.rarity === 'legendary') this.hoshi.event('rare', { item: ev.item.name });
