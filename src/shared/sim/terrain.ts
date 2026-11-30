@@ -738,12 +738,7 @@ export class Terrain {
     // The knight's statue on the plaza's edge where the top road comes in, the road parting round it (owner 2026-11-19:
     // beside the road it stood behind the vault).
     polar('town_statue', 225, HUB_PLAZA_RADIUS + 1, 3.8, 0.8);
-    // Floor 2's navigator: in front of the fountain, on the camera's side (owner 2026-11-20: beside the statue his
-    // badge covered The Seeker's).
-    {
-      const d = HUB_FOUNTAIN_RADIUS + 1.6;
-      this.npcPos.navigator = { x: s.x + d * Math.SQRT1_2, z: s.z + d * Math.SQRT1_2 };
-    }
+    // No navigator here since 2026-11-30 (owner): The Seeker's "ไปมิติอื่น" takes players up (src/client/navigator.ts).
 
     // The wall kit (tools/cut_hub.cjs): one scale for all pieces, U world units per pixel. Each wall
     // picture's foot runs at the camera's slope for a world axis, so copies line up end to end, one end

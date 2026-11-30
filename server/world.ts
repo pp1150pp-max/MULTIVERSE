@@ -2488,7 +2488,7 @@ export class GameWorld {
       this.db.transaction(() => {
         if (hasAttach(got.reward)) {
           const id = this.db.mailSendInsert({
-            senderId: null, senderName: 'นักเดินเรือแห่งมิติ', target: `${s.player.name} (เควสเปิดทางชั้น 2)`,
+            senderId: null, senderName: 'The Seeker', target: `${s.player.name} (เควสเปิดทางชั้น 2)`,
             title: 'รางวัลเควสเปิดทางขึ้นชั้น 2',
             body: `${describeAttach(got.reward).join('\n')}\nของทุกชิ้นผูกกับตัวละครนี้ (ขาย ฝากคลัง เทรด หรือลงตลาดไม่ได้)`,
             attach: JSON.stringify(got.reward), hasAttach: true, at: now, expiresAt: now + MAIL_MS,
@@ -2504,6 +2504,8 @@ export class GameWorld {
       return;
     }
     this.mailNote(s);
+    // The first trip is the quest (owner 2026-11-30): once the way is open and the reward mailed, straight up to the harbour.
+    s.sim.floorTravel(s.player);
   }
 
   /** Mail was sent or pulled back: every character online hears about new mail, and with `always` gets its badge refreshed. */

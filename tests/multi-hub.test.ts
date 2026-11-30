@@ -122,7 +122,7 @@ ok(loginHub({ zone: 'emerald_forest', unlocks: ['floor2'] }, OPEN).id === HUB_ID
   ok(!r.travel && r.log.includes('ปิดอยู่'), 'code default: shut even with the quest done');
   applyBalance({ floorGateOpen: true });
   r = tryGate({});
-  ok(!r.travel && r.log.includes('นักเดินเรือ'), 'no quest: turned away, told to see the navigator');
+  ok(!r.travel && r.log.includes('The Seeker'), 'no quest: turned away, told to see The Seeker');
   r = tryGate({ unlocks: ['floor2'] });
   ok(r.travel, 'quest done: walks through');
   r = tryGate({ unlocks: ['floor2'], level: 30 });

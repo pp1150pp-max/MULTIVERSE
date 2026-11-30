@@ -37,6 +37,7 @@ export function questOffers(g: Game): QuestOffer[] {
     const spot = tutSpot(g, r.npc);
     out.push({ id: `tut:${r.step}`, npcName: npcLook(r.npc, spot.zone === HUB_ID ? undefined : g.backend.zone.town).name, goal: `เควสสอนระบบ: ${TUT_STEP_NAME[r.step]}`, spot });
   }
-  if (navState(p, b) === 'offer') out.push({ id: 'navigator', npcName: npcLook('navigator').name, goal: 'ภารกิจ: ทางสู่ทะเลเมฆ', spot: { zone: HUB_ID, npc: 'navigator' } });
+  // The way up (owner 2026-11-30): The Seeker in nexus_city, his "ไปมิติอื่น".
+  if (navState(p, b) === 'offer') out.push({ id: 'navigator', npcName: npcLook('seeker').name, goal: 'ภารกิจ: ทางสู่ทะเลเมฆ (ไปมิติอื่น)', spot: { zone: HUB_ID, npc: 'seeker' } });
   return out;
 }

@@ -42,6 +42,23 @@ export function withBundledTreasure(map: MapData): MapData {
   };
 }
 
+/**
+ * A layout saved before an NPC existed has no pin for it: the bundled file's is added (owner 2026-11-30: a nexus_city published
+ * before the navigator came in, #476 2026-11-24, hid him while his floor 2 quest pointed at him). The editor only moves NPCs,
+ * never removes them (src/admin/mapEditor/pointTools.ts), so a missing one is always an older layout. NPCs in it keep their spot.
+ */
+export function withBundledNpcs(map: MapData): MapData {
+  const b = BUNDLED[map.id];
+  const have = new Set(map.npcs.map((n) => n.id));
+  const add = b ? b.npcs.filter((n) => !have.has(n.id)) : [];
+  return add.length ? { ...map, npcs: [...map.npcs, ...add.map((n) => ({ ...n }))] } : map;
+}
+
+/** A published layout as the game runs it: plus the bundled file's NPCs, chests and shrines it was saved without. */
+export function withBundled(map: MapData): MapData {
+  return withBundledNpcs(withBundledTreasure(map));
+}
+
 /** Layouts that replace the bundled ones (empty in PR 3: nothing sets them yet). */
 const override = new Map<string, MapData>();
 /**
@@ -78,7 +95,7 @@ export const MapRegistry = {
   },
   /** Replace a zone's layout (PR 5 and later). Takes effect for Terrains built afterwards. */
   set(map: MapData): void {
-    override.set(map.id, withBundledTreasure(map));
+    override.set(map.id, withBundled(map));
   },
   clear(zoneId?: string): void {
     if (zoneId) override.delete(zoneId);

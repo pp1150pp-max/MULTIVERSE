@@ -3,7 +3,7 @@
 import { hitElement, markDamageMult, runReaction } from './elements';
 import type { ReactionId } from '../elementTuning';
 import { addExp as tallyExp, addGot, addItem, potKey, stoneKey, type AutoTally, type ExpBlock } from './autoTally';
-import { floorOf, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type MonsterBoost, type SafeArea, type ZoneDef, type SpawnArea } from '../data/zones';
+import { floorOf, FLOOR_HUBS, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type MonsterBoost, type SafeArea, type ZoneDef, type SpawnArea } from '../data/zones';
 import { DROP_GOLD_MULT, MONSTERS } from '../data/monsters';
 import { AUTO_EXP_MULT, expGapMult, expToNext, mitigate, MAX_LEVEL, MISS_GAP, outLevelled } from '../formulas';
 import { blockingGate, BOSS_GATE_IDS } from '../data/bossGates';
@@ -328,14 +328,14 @@ export class Sim {
     if (!data.stacked) mergeStacks(p.bag);
     p.zone = this.zone.id;
     const back = fromZone ? this.zone.portals.find((pt) => pt.to === fromZone) : undefined;
-    // Down from floor 2 (no portal here leads there): beside the navigator who took them up (owner 2026-11-19), a
-    // couple of steps out from the middle (he stands in front of the fountain).
-    const guide = !back && fromZone && ZONES[fromZone] && (ZONES[fromZone].floor ?? 1) !== (this.zone.floor ?? 1) ? this.terrain.npcPos.navigator : undefined;
+    // Down from floor 2 (no portal here leads there): beside The Seeker who took them up (owner 2026-11-30; the navigator
+    // by the fountain before), a couple of steps from him toward the plaza (his guild house is behind him).
+    const guide = !back && fromZone && ZONES[fromZone] && (ZONES[fromZone].floor ?? 1) !== (this.zone.floor ?? 1) ? this.terrain.npcPos.seeker : undefined;
     if (guide) {
       const s = this.zone.start;
       const d = Math.hypot(guide.x - s.x, guide.z - s.z) || 1;
-      p.x = guide.x + ((guide.x - s.x) / d) * 2;
-      p.z = guide.z + ((guide.z - s.z) / d) * 2;
+      p.x = guide.x - ((guide.x - s.x) / d) * 2;
+      p.z = guide.z - ((guide.z - s.z) / d) * 2;
       p.face(guide.x - p.x, guide.z - p.z);
     } else if (back) {
       // A few steps from the portal toward the middle of the map.
@@ -1729,7 +1729,7 @@ export class Sim {
    * if the mail can't be written.
    */
   floorTurnIn(p: Player): { reward: MailAttach; undo: () => void } | null {
-    if (!this.near(p, 'navigator') || navState(p, currentBalance()) !== 'offer') return null;
+    if (!this.nearWayUp(p) || navState(p, currentBalance()) !== 'offer') return null;
     p.unlocks.push(FLOOR2_UNLOCK);
     this.log('เปิดทางขึ้นชั้น 2 ทะเลเมฆแล้ว! รางวัลส่งไปที่กล่องจดหมาย', '#ffd34a', p.id);
     this.sfx('trade', p.x, p.z, p.id);
@@ -1742,9 +1742,17 @@ export class Sim {
     };
   }
 
-  /** The navigator takes a player up to the harbour (they come out beside the lighthouse's gate back). */
+  /**
+   * Who takes players up (owner 2026-11-30): The Seeker in nexus_city, his talk window's "ไปมิติอื่น" (src/client/navigator.ts).
+   * Until then it was a navigator NPC by the fountain.
+   */
+  private nearWayUp(p: Player): boolean {
+    return this.zone.id === FLOOR_HUBS[1] && this.near(p, 'seeker');
+  }
+
+  /** The Seeker takes a player up to the harbour (they come out beside the lighthouse's gate back). */
   floorTravel(p: Player): boolean {
-    if (!this.near(p, 'navigator') || navState(p, currentBalance()) !== 'go' || this.zone.town === 'harbor') return false;
+    if (!this.nearWayUp(p) || navState(p, currentBalance()) !== 'go') return false;
     this.fx('burst', p.x, 1.4, p.z, '#6affd0', 18, 3);
     this.events.push({ t: 'travel', to: p.id, zone: HARBOR_ID });
     return true;
@@ -3131,8 +3139,8 @@ export class Sim {
             this.log(`ประตูสู่ ${dest.name} ปิดอยู่ชั่วคราว`, '#ff9a6a', p.id);
             this.text(p.x, p.topY, p.z, 'ประตูปิดอยู่', 'info', 1);
           } else {
-            this.log(`ประตูสู่ ${dest.name} ยังไม่เปิดให้คุณ — ไปคุยกับนักเดินเรือแห่งมิติก่อน`, '#ff9a6a', p.id);
-            this.text(p.x, p.topY, p.z, 'คุยกับนักเดินเรือก่อน', 'info', 1);
+            this.log(`ประตูสู่ ${dest.name} ยังไม่เปิดให้คุณ — ไปคุยกับ The Seeker ที่เมืองกลางก่อน`, '#ff9a6a', p.id);
+            this.text(p.x, p.topY, p.z, 'คุยกับ The Seeker ก่อน', 'info', 1);
           }
         }
         continue;

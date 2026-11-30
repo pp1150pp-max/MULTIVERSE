@@ -60,6 +60,8 @@ function firstPortal(from: ZoneDef, to: string, p: WalkHolder, b: Rules): ZoneDe
 }
 
 const NO_WAY = 'ไปจุดเควสจากที่นี่ไม่ได้';
+/** The way up from floor 1 shut for everyone (/admin "เปิดทางขึ้นชั้น 2" off). */
+export const FLOOR2_SHUT = 'ทางขึ้นชั้น 2 ปิดอยู่ชั่วคราว';
 
 /** The next leg toward `spot` for this player standing in `here`. */
 export function questLeg(here: ZoneDef, spot: QuestSpot, p: WalkHolder, b: Rules = currentBalance()): QuestLeg {
@@ -76,8 +78,10 @@ export function questLeg(here: ZoneDef, spot: QuestSpot, p: WalkHolder, b: Rules
   if (want === floor) return leg(spot.zone, false);
   // Another floor (owner: walk to the navigator / the way down, then stop).
   if (want > floor) {
-    // Up from floor 1: the navigator of the dimensions in nexus_city takes you (his talk window, not a portal).
-    if (here.id === HUB_ID) return { t: 'npc', npc: 'navigator' };
+    // Up from floor 1: The Seeker in nexus_city takes you (his "ไปมิติอื่น", not a portal). The way shut
+    // for everyone (/admin floorGateOpen): say so rather than walk to a window that only says the same.
+    if (floor === 1 && !b.floorGateOpen) return { t: 'stop', msg: FLOOR2_SHUT };
+    if (here.id === HUB_ID) return { t: 'npc', npc: 'seeker' };
     return floor === 1 ? leg(HUB_ID, false) : { t: 'stop', msg: NO_WAY };
   }
   // Down: the portal out of this floor's town to the floor below (the harbour's lighthouse gate).

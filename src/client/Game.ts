@@ -13,7 +13,6 @@ import { autoBlocked } from '../shared/sim/autoplay';
 import type { Vec2 } from '../shared/types';
 import type { ZoneDef } from '../shared/data/zones';
 import { NPC_IDS, NPC_TALK_RANGE, npcLook, type NpcId } from '../shared/data/npcs';
-import { navState } from '../shared/floorGate';
 import { currentBalance } from '../shared/balance';
 import type { Player } from '../shared/sim/Player';
 import type { Monster } from '../shared/sim/Monster';
@@ -505,13 +504,11 @@ export class Game {
   }
 
   /**
-   * The NPCs this player sees: the navigator in nexus_city only for whoever may go up to floor 2 (owner 2026-11-19,
-   * src/shared/floorGate.ts navState); everyone else stands for all.
+   * The NPCs this player sees: all of them. (A navigator by nexus_city's fountain, seen only by whoever could go up, stood
+   * there until 2026-11-30; The Seeker's "ไปมิติอื่น" took his place and he is no longer in NPC_IDS.)
    */
   get shownNpcs(): Npc[] {
-    if (this.backend.zone.town === 'harbor') return this.npcs;
-    const nav = navState(this.player, currentBalance()) !== 'locked';
-    return nav ? this.npcs : this.npcs.filter((n) => n.id !== 'navigator');
+    return this.npcs;
   }
 
   /** The backend moved us to another zone: redraw the map, camp and everything in it. */

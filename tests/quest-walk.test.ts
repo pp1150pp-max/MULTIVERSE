@@ -31,9 +31,9 @@ ok(viaHub.t === 'portal' && viaHub.to === HUB_ID && !viaHub.last, 'farm map → 
 const back = questLeg(marsh, { zone: HUB_ID, npc: 'seeker' }, low, open);
 ok(back.t === 'portal' && back.to === HUB_ID, 'hunt done in a farm map: the portal back to The Seeker');
 
-// Floor 1 → floor 2: to the navigator, then stop.
+// Floor 1 → floor 2: to The Seeker (his "ไปมิติอื่น", owner 2026-11-30), then stop.
 const navHub = questLeg(hub, { zone: beach.id }, up, open);
-ok(navHub.t === 'npc' && navHub.npc === 'navigator', 'floor 2 quest from nexus_city: walk to the navigator');
+ok(navHub.t === 'npc' && navHub.npc === 'seeker', 'floor 2 quest from nexus_city: walk to The Seeker');
 const navFarm = questLeg(forest, { zone: HARBOR_ID, npc: 'seeker' }, up, open);
 ok(navFarm.t === 'portal' && navFarm.to === HUB_ID, 'floor 2 quest from a floor 1 farm map: back to town first');
 

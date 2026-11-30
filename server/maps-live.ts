@@ -10,7 +10,7 @@ import { currentBalance } from '../src/shared/balance';
 import { MONSTERS } from '../src/shared/data/monsters';
 import propCatalog from '../src/shared/data/propCatalog.json';
 import { refreshZone, ZONES } from '../src/shared/data/zones';
-import { MapRegistry } from '../src/shared/mapRegistry';
+import { MapRegistry, withBundled } from '../src/shared/mapRegistry';
 import { validateMap, type MapData, type MapIssue } from '../src/shared/mapSchema';
 import { setCustomDefs, type CustomZoneDef } from '../src/shared/customZones';
 
@@ -85,7 +85,8 @@ export function previewLayout(db: Db, id: string): MapData | undefined {
   if (!isMapZone(id)) return undefined;
   const draft = db.mapDraft(id);
   const pub = db.mapPublished(id);
-  const map = (draft && parseMap(draft.json)) ?? (pub && parseMap(pub.json)) ?? MapRegistry.bundled(id);
+  const raw = (draft && parseMap(draft.json)) ?? (pub && parseMap(pub.json)) ?? MapRegistry.bundled(id);
+  const map = raw && withBundled(raw);
   if (!map || map.id !== id || checkMap(map).some((i) => i.severity === 'error')) return undefined;
   return map;
 }
