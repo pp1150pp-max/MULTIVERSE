@@ -12,9 +12,14 @@ let preview: HudLayoutConfig | null = null;
 let drawn: HudLayoutConfig | null = null;
 let style: HTMLStyleElement | null = null;
 
+/** The layout this tab shows: the ?previewHud=1 draft, else the published one (Hoshi places her frames with it). */
+export function hudLayoutInUse(): HudLayoutConfig {
+  return preview ?? currentBalance().hudLayout;
+}
+
 /** Called every frame: redraws the stylesheet when the layout in use changed. */
 export function updateHudLayout(): void {
-  const cfg = preview ?? currentBalance().hudLayout;
+  const cfg = hudLayoutInUse();
   if (cfg === drawn) return;
   drawn = cfg;
   if (!style) {

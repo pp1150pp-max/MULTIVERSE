@@ -7,7 +7,9 @@
 import { currentBalance } from '../shared/balance';
 import { CLASSES } from '../shared/data/classes';
 import { codeMenuLayout, type MenuLayoutConfig } from '../shared/menuLayout';
-import { hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
+import { codeHudLayout, hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
+import { hoshiFit, hoshiHome, type HoshiSlot } from '../shared/hoshi';
+import { hoshiApply, hoshiPos, hoshiRoom, hoshiSampleFrame } from './hoshi';
 import { BUFF_LABEL } from '../shared/data/stones';
 import { BUFF_SCROLLS } from '../shared/types';
 import { potionIcon, skillIcon, stoneIcon } from './icons';
@@ -144,6 +146,34 @@ export function runHudMock(): void {
     hud.prepend(tc);
   }
 
+  // Hoshi's three frames (src/client/hoshi.ts), placed by her own code like in the game (not by the layout's CSS).
+  const hc = currentBalance().hoshi.nums;
+  const hoshiRoot = document.createElement('div');
+  hoshiRoot.id = 'hoshi';
+  document.body.append(hoshiRoot);
+  const hs = hc.size / 100;
+  const samples: [HoshiSlot, HTMLElement][] = [
+    ['event', hoshiSampleFrame('hoshi-event', 'เลเวล 36 แล้ว! (ตัวอย่างกรอบเหตุการณ์)', 'happy', hc.width, hc.fontPx, hs)],
+    ['announce', hoshiSampleFrame('hoshi-announce', 'ประกาศจาก แอดมิน\nตัวอย่างกรอบประกาศของโฮชิ', 'happy', hc.annWidth, hc.fontPx, hs)],
+    ['topic', hoshiSampleFrame('hoshi-topic', 'ตัวอย่างกรอบอธิบายหน้าต่าง/สอนตอนเริ่ม (อยู่ข้างหน้าต่างเสมอ ปรับได้แค่ขนาด)', 'think', hc.width, hc.fontPx, hs)],
+  ];
+  hoshiRoot.append(...samples.map(([, t]) => t));
+  let hoshiCfg: HudLayoutConfig = codeHudLayout();
+  const placeHoshi = (): void => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    for (const [slot, t] of samples) {
+      const pos = hoshiPos(hoshiCfg, slot, touch);
+      const w = t.offsetWidth, h = t.querySelector<HTMLElement>('.hs-card')!.offsetHeight;
+      const moved = slot !== 'topic' && !!(pos?.x || pos?.y);
+      hoshiApply(t, hoshiFit(slot, hoshiHome(slot, w, h, vw, vh), w, h, vw, vh, pos, hoshiRoom(t), moved ? 0 : 100));
+      t.style.opacity = pos?.hide ? '0.3' : '';
+    }
+  };
+  // Her peeking picture sets how far she sticks out: place again once it has loaded.
+  for (const img of hoshiRoot.querySelectorAll('img')) img.addEventListener('load', placeHoshi);
+  window.addEventListener('resize', placeHoshi);
+  placeHoshi();
+
   // Nothing in the mock is clicked or typed into: the admin page drags boxes laid over it.
   const block = document.createElement('style');
   block.textContent = 'body.hud-mock, body.hud-mock * { pointer-events: none !important; } body.hud-mock #rotate-hint { display: none !important; }';
@@ -156,9 +186,12 @@ export function runHudMock(): void {
     setLayout(cfg) {
       // Hidden parts stay on the page, faint, so the admin still sees and grabs them.
       style.textContent = hudLayoutCss(cfg).replace(/display: none !important/g, 'opacity: 0.3');
+      hoshiCfg = cfg;
+      placeHoshi();
     },
     setLayer(layer) {
       for (const id of STATIC_WINDOWS) document.getElementById(id)?.classList.toggle('hidden', layer !== 'window');
+      hoshiRoot.style.display = layer === 'window' ? 'none' : '';
     },
     setMenu(layout) {
       const h = menuButtonsHtml(layout, false);

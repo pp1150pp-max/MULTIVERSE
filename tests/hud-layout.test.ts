@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { balanceChanges, checkBalance, mergeBalance } from '../src/shared/balance';
 import { checkHudLayoutTuning, codeHudLayout, HUD_PARTS, hudLayoutCss } from '../src/shared/hudLayout';
 import { codeMenuLayout } from '../src/shared/menuLayout';
+import { HOSHI_SLOT_PART, hoshiFit, hoshiHome } from '../src/shared/hoshi';
 import { finish, ok } from './check';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -29,7 +30,34 @@ ok(HUD_PARTS.every((p) => p.box.desktop || p.box.touch), 'every part is on some 
   // Every id must be a real element (index.html, or set in the client code), or moving it would silently do nothing.
   const files = [join(ROOT, 'index.html'), ...readdirSync(join(ROOT, 'src/client'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => join(ROOT, 'src/client', f))];
   const text = files.map((f) => readFileSync(f, 'utf8')).join('\n');
-  for (const p of HUD_PARTS) ok(text.includes(`id="${p.id}"`) || text.includes(`id = '${p.id}'`) || text.includes(`'${p.id}')`) || text.includes(`id=\"${p.id}\"`), `#${p.id} exists in the game page`);
+  for (const p of HUD_PARTS.filter((q) => !q.js)) ok(text.includes(`id="${p.id}"`) || text.includes(`id = '${p.id}'`) || text.includes(`'${p.id}')`) || text.includes(`id=\"${p.id}\"`), `#${p.id} exists in the game page`);
+}
+// Hoshi's frames: placed by her code (no CSS), one part per frame, the topic frame only resizes.
+{
+  const js = HUD_PARTS.filter((p) => p.js).map((p) => p.id).sort();
+  ok(JSON.stringify(js) === JSON.stringify(Object.values(HOSHI_SLOT_PART).sort()), "the layout's Hoshi parts are her three frames");
+  const lay = { desktop: { 'hoshi-event': { x: 10, y: -20, s: 1.5, hide: true as const }, 'hoshi-announce': { s: 0.8 }, 'hoshi-topic': { s: 1.2 } }, touch: { 'hoshi-event': { y: -5 } } };
+  const c = checkHudLayoutTuning(lay, true);
+  ok('tuning' in c && JSON.stringify(c.tuning) === JSON.stringify(lay), 'Hoshi frames can be moved, resized and hidden (topic: size)');
+  ok(hudLayoutCss({ ...codeHudLayout(), ...lay }) === '', 'no CSS for Hoshi frames (her code places them)');
+  const bad = checkHudLayoutTuning({ desktop: { 'hoshi-topic': { x: 5 } } }, true);
+  ok('error' in bad, 'moving the topic frame is refused (size only)');
+  ok('error' in checkHudLayoutTuning({ desktop: { 'hoshi-topic': { hide: true } } }, true), 'hiding the topic frame is refused (the tour needs it)');
+  const loose = checkHudLayoutTuning({ desktop: { 'hoshi-topic': { x: 5, s: 1.1 } } }, false);
+  ok('tuning' in loose && JSON.stringify(loose.tuning) === JSON.stringify({ desktop: { 'hoshi-topic': { s: 1.1 } } }), "a loose check drops the topic frame's move");
+  // Placement: moved by % of the screen, scaled around its corner, kept on screen.
+  const vw = 1280, vh = 720, w = 420, h = 150, room = { top: 60, left: 0 };
+  const home = hoshiHome('event', w, h, vw, vh);
+  const same = hoshiFit('event', home, w, h, vw, vh, undefined, room, 100);
+  ok(same.x === home.x && same.y === home.y && same.s === 1, 'an unmoved reaction frame sits where the code puts it');
+  const mv = hoshiFit('event', home, w, h, vw, vh, { x: 10, y: -10 }, room, 0);
+  ok(Math.abs(mv.x - (home.x + 128)) < 1e-6 && Math.abs(mv.y - (home.y - 72)) < 1e-6, 'x / y move it by % of the screen');
+  const far = hoshiFit('event', home, w, h, vw, vh, { x: 100, y: 100, s: 2 }, room, 0);
+  ok(far.x + w * (1 + far.s) / 2 <= vw - 8 + 1e-6 && far.y + h <= vh - 8 + 1e-6, 'a frame pushed off the bottom right stays on screen (scaled size)');
+  const up = hoshiFit('announce', hoshiHome('announce', w, h, vw, vh), w, h, vw, vh, { y: -100 }, room, 0);
+  ok(up.y >= 8 + room.top - 1e-6, 'a frame pushed off the top leaves room for her peeking head');
+  const tp = hoshiFit('topic', { x: 300, y: 300 }, w, h, vw, vh, { x: 50, y: 50, s: 1.2 }, room, 100);
+  ok(tp.x === 300 && tp.y === 300 && tp.s === 1.2, 'the topic frame ignores a move, takes the size');
 }
 const moved = { desktop: { 'minimap-wrap': { x: -10, y: 5, s: 1.2 }, log: { hide: true }, inventory: { x: -20 } }, touch: { 'tc-stick': { s: 1.3 } } };
 const t = checkBalance({ hudLayout: moved }, true).tuning!;

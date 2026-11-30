@@ -8,7 +8,12 @@ import '../styles/hoshi.css';
 import type { Game } from './Game';
 import { imgUrl } from './img';
 import { currentBalance } from '../shared/balance';
-import { HOSHI_TOPICS, HOSHI_TOUR, hoshiFill, hoshiPages, type HoshiConfig, type HoshiEmo, type HoshiPart } from '../shared/hoshi';
+import {
+  HOSHI_SLOT_PART, HOSHI_TOPICS, HOSHI_TOUR, hoshiFill, hoshiFit, hoshiHome, hoshiPages,
+  type HoshiConfig, type HoshiEmo, type HoshiFit, type HoshiPart, type HoshiSlot,
+} from '../shared/hoshi';
+import type { HudLayoutConfig, HudPos } from '../shared/hudLayout';
+import { hudLayoutInUse, hudPreviewParam } from './hudLayout';
 
 const SPR = (name: string): string => imgUrl(`/assets/sprites/paper/mascot/${name}.png`);
 const SEEN_KEY = 'mv_hoshi_v1';
@@ -22,6 +27,61 @@ function writeSeen(s: Seen): void {
 }
 
 type Kind = 'event' | 'topic' | 'announce' | 'preview';
+const SLOT: Record<Kind, HoshiSlot> = { event: 'event', announce: 'announce', topic: 'topic', preview: 'topic' };
+
+/** How far her peeking figure and the name plate stick out above / left of the frame (for keeping it on screen). */
+export function hoshiRoom(talk: HTMLElement): { top: number; left: number } {
+  const top = talk.querySelector<HTMLElement>('.hs-clip-top');
+  const side = talk.querySelector<HTMLElement>('.hs-clip-side');
+  const up = top && top.style.display !== 'none' ? top.offsetHeight - 16 : 0;
+  const left = side && side.style.display !== 'none' ? side.offsetWidth - 20 : 0;
+  return { top: Math.max(50, up), left: Math.max(0, left) };
+}
+
+/** Puts a frame where hoshiFit says. */
+export function hoshiApply(talk: HTMLElement, f: HoshiFit): void {
+  talk.style.left = `${f.x}px`;
+  talk.style.top = `${f.y}px`;
+  talk.style.setProperty('scale', f.s === 1 ? '' : String(f.s));
+  talk.style.transformOrigin = f.origin;
+}
+
+/** The layout part of a slot on this screen (touch screens have their own layout). */
+export function hoshiPos(cfg: HudLayoutConfig, slot: HoshiSlot, touch = document.body.classList.contains('touch-ui')): HudPos | undefined {
+  return cfg[touch ? 'touch' : 'desktop']?.[HOSHI_SLOT_PART[slot]];
+}
+
+/**
+ * A still frame with Hoshi peeking out, for the /admin "จัดหน้าจอเกม" example (src/client/hudMock.ts): the same markup and
+ * pictures as the real one. The caller places it (hoshiFit / hoshiApply).
+ */
+export function hoshiSampleFrame(id: string, text: string, emo: 'happy' | 'think', width: number, fontPx: number, size: number): HTMLElement {
+  const talk = el('div', 'hs-talk show');
+  talk.id = id;
+  talk.style.width = `${width}px`;
+  const clip = el('div', 'hs-clip-top');
+  const img = el('img', 'out');
+  img.alt = '';
+  img.src = SPR(`peek_${emo}`);
+  img.style.width = `${130 * size}px`;
+  clip.append(img);
+  const card = el('div', 'hs-card');
+  card.style.borderImageSource = `url(${SPR('frame')})`;
+  const plate = el('div', 'hs-plate');
+  plate.textContent = 'โฮชิ';
+  plate.style.backgroundImage = `url(${SPR('plate')})`;
+  const txt = el('div', 'hs-txt');
+  txt.style.fontSize = `${fontPx}px`;
+  txt.textContent = text;
+  const btns = el('div', 'hs-btns');
+  const b = el('button');
+  b.textContent = 'ปิด';
+  b.style.backgroundImage = `url(${SPR('btn')})`;
+  btns.append(b);
+  card.append(plate, txt, btns);
+  talk.append(clip, card);
+  return talk;
+}
 interface Say { pages: string[]; emo: HoshiEmo; kind: Kind; near?: HTMLElement; head?: string }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = ''): HTMLElementTagNameMap[K] {
@@ -53,6 +113,9 @@ export class Hoshi {
   private lastZone = '';
   private hpWasLow = false;
   private readonly winShown = new Set<string>();
+  /** The layout her frames were last placed with (a newly published one moves an open frame). */
+  private placedWith: HudLayoutConfig | null = null;
+  private sampled = false;
 
   constructor(private readonly g: Game) {
     this.root.id = 'hoshi';
@@ -75,6 +138,11 @@ export class Hoshi {
     window.addEventListener('resize', () => this.place());
   }
 
+  /** Whether the admin hid this frame on this screen ("จัดหน้าจอเกม"). */
+  private hidden(slot: HoshiSlot): boolean {
+    return !!hoshiPos(hudLayoutInUse(), slot)?.hide;
+  }
+
   private get cfg(): HoshiConfig { return currentBalance().hoshi; }
   private part(p: HoshiPart): boolean { return this.cfg.on && this.cfg.parts[p]; }
 
@@ -83,7 +151,7 @@ export class Hoshi {
   /** A reaction (src/shared/hoshi.ts HOSHI_EVENTS), with its {placeholders}. Skipped while on cooldown. */
   event(id: string, vars: Record<string, string | number> = {}): void {
     const r = this.cfg.rows[`ev.${id}`];
-    if (!this.part('events') || !r?.on || this.tourStep >= 0) return;
+    if (!this.part('events') || !r?.on || this.tourStep >= 0 || this.hidden('event')) return;
     const now = performance.now();
     const last = this.lastAt.get(id);
     if (last !== undefined && now - last < r.cd * 1000) return;
@@ -95,7 +163,7 @@ export class Hoshi {
 
   /** The owner's announcement read by Hoshi. False = she is off for announcements (show the old banner). */
   announce(text: string, from: string, direct: boolean): boolean {
-    if (!this.part('announce')) return false;
+    if (!this.part('announce') || this.hidden('announce')) return false;
     const head = direct ? `ข้อความจาก ${from} ถึงนักเดินทาง` : `ประกาศจาก ${from}`;
     this.push({ pages: [text], emo: 'happy', kind: 'announce', head });
     return true;
@@ -109,6 +177,17 @@ export class Hoshi {
     }
     const p = this.g.player;
     if (!p) return;
+    const lay = hudLayoutInUse();
+    if (lay !== this.placedWith) {
+      this.placedWith = lay;
+      this.place();
+    }
+    // "ดูในเกม" from /admin "จัดหน้าจอเกม": a sample announcement, then a sample reaction, once.
+    if (!this.sampled && hudPreviewParam()) {
+      this.sampled = true;
+      if (!this.hidden('announce')) this.push({ pages: ['ตัวอย่างกรอบประกาศของโฮชิ (เห็นเฉพาะคุณ ตอนดูร่างจัดหน้าจอเกม) กดปิดแล้วจะเห็นกรอบเหตุการณ์'], emo: 'happy', kind: 'announce', head: 'ประกาศจาก แอดมิน' });
+      if (!this.hidden('event')) this.push({ pages: ['ตัวอย่างกรอบเหตุการณ์ของโฮชิ หายเองในไม่กี่วินาที'], emo: 'cheer', kind: 'event' });
+    }
     const low = p.hp > 0 && p.hp / p.maxHp * 100 < this.cfg.nums.hpLowPct;
     if (low && !this.hpWasLow) this.event('hpLow');
     this.hpWasLow = low;
@@ -188,6 +267,8 @@ export class Hoshi {
     }
     this.clipSide.style.display = side ? '' : 'none';
     this.clipTop.style.display = side ? 'none' : '';
+    // Again now that it is known which way she peeks (how far she sticks out).
+    this.place();
     void this.talk.offsetWidth;
     window.setTimeout(() => (side ? this.sideImg : this.topImg).classList.add('out'), 30);
   }
@@ -221,20 +302,26 @@ export class Hoshi {
   }
 
   /** Where the frame sits: reactions above the skill bar, topics beside their window, announcements at the top. */
+  // The admin's layout ("จัดหน้าจอเกม") moves the reaction / announcement frames and sizes all three; the frame stays on screen.
   private place(): void {
+    if (this.tourStep >= 0) return this.placeTour();
     const s = this.cur;
     if (!s) return;
+    const slot = SLOT[s.kind];
+    const pos = hoshiPos(hudLayoutInUse(), slot);
+    const sc = pos?.s ?? 1;
     const w = this.talk.offsetWidth, h = this.card.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight;
-    let x = (vw - w) / 2, y = vh - h - 170;
-    if (s.kind === 'announce') y = 110;
-    else if (s.near?.isConnected && s.near.offsetParent) {
+    let spot = hoshiHome(slot === 'topic' ? 'event' : slot, w, h, vw, vh);
+    if (s.kind === 'topic' && s.near?.isConnected && s.near.offsetParent) {
+      // Beside the window (left of it when it fits, else right), at the frame's drawn size.
       const r = s.near.getBoundingClientRect();
-      x = r.left - w - 24 >= 8 ? r.left - w - 24 : Math.min(r.right + 24, vw - w - 8);
-      y = r.top + 70;
+      const sw = w * sc;
+      spot = { x: r.left - sw - 24 >= 8 ? r.left - sw - 24 : Math.min(r.right + 24, vw - sw - 8), y: r.top + 70 };
     }
-    this.talk.style.left = `${Math.max(8, Math.min(x, vw - w - 8))}px`;
-    this.talk.style.top = `${Math.max(100, Math.min(y, vh - h - 8))}px`;
+    // The code's 100 px top margin stays until the admin moves the frame.
+    const moved = !!(pos?.x || pos?.y);
+    hoshiApply(this.talk, hoshiFit(slot, spot, w, h, vw, vh, pos, hoshiRoom(this.talk), moved ? 0 : 100));
   }
 
   /** The current speech is done: the next one in the queue, or hide. */
@@ -323,11 +410,20 @@ export class Hoshi {
       return x;
     };
     this.btns.replaceChildren(...(last ? [b('เริ่มเลย!', () => this.tourNext(false), true)] : [b('ข้าม', () => this.tourNext(true)), b('ต่อไป', () => this.tourNext(false), true)]));
+    this.placeTour();
+  }
+
+  /** The tour's frame beside the floating Hoshi, at the layout's size for topics (moved targets are found where they are). */
+  private placeTour(): void {
+    // Her own spot (style, not offsetTop: her bobbing moves the margin).
+    const fx = parseFloat(this.full.style.left) || 0, fy = parseFloat(this.full.style.top) || 0, fw = this.full.offsetWidth;
+    const pos = hoshiPos(hudLayoutInUse(), 'topic');
+    const sc = pos?.s ?? 1;
     const w = this.talk.offsetWidth, h = this.card.offsetHeight;
+    const vw = window.innerWidth, vh = window.innerHeight;
     let tx = fx + fw + 12;
-    if (tx + w > vw - 8) tx = fx - w - 12;
-    this.talk.style.left = `${Math.max(8, tx)}px`;
-    this.talk.style.top = `${Math.max(90, Math.min(fy, vh - h - 8))}px`;
+    if (tx + w * sc > vw - 8) tx = fx - w * sc - 12;
+    hoshiApply(this.talk, hoshiFit('topic', { x: tx, y: fy }, w, h, vw, vh, pos, hoshiRoom(this.talk), 90));
   }
 
   // ------------------------------------------------------------------ windows

@@ -31,6 +31,10 @@ export interface HudPartDef {
   keep?: readonly HudDevice[];
   /** Why it can't be hidden, shown on /admin. */
   why?: string;
+  /** Placed by its own code (Hoshi's frames: src/client/hoshi.ts reads the layout itself), so hudLayoutCss writes no CSS for it. */
+  js?: true;
+  /** Only its size can change (it always sits beside something else). */
+  scaleOnly?: true;
 }
 
 const WIN_LEFT: HudBox = [1, 14, 36, 72];
@@ -54,6 +58,15 @@ export const HUD_PARTS: readonly HudPartDef[] = [
   { id: 'tc-menu', label: 'ปุ่มเมนู (จอสัมผัส)', kind: 'hud', origin: 'top left', box: { touch: [1.4, 41.5, 4.3, 9.2] }, keep: ['touch'], why: 'ทางเดียวที่เปิดเมนูบนจอสัมผัส จึงซ่อนไม่ได้' },
   { id: 'tc-stick', label: 'จอยเดิน', kind: 'hud', origin: 'bottom left', box: { touch: [1.9, 71.3, 11.4, 24.6] }, keep: ['touch'], why: 'ใช้เดิน จึงซ่อนไม่ได้' },
   { id: 'tc-pad', label: 'ปุ่มโจมตี + สกิล + AUTO', kind: 'hud', origin: 'bottom right', box: { touch: [70.3, 56.8, 28.1, 39.6] }, keep: ['touch'], why: 'ใช้โจมตี จึงซ่อนไม่ได้' },
+  // Hoshi's speech frames (docs/systems/hoshi.md): her code places them, adds the move and the size, and keeps them on screen.
+  // Hidden = no reactions / the old announcement banner on that device.
+  { id: 'hoshi-event', label: 'กรอบโฮชิ: เหตุการณ์', kind: 'hud', origin: 'bottom center', js: true, box: { desktop: [33.6, 50, 32.8, 26], touch: [25.1, 25.6, 49.8, 45] } },
+  { id: 'hoshi-announce', label: 'กรอบโฮชิ: ประกาศ', kind: 'hud', origin: 'top center', js: true, box: { desktop: [28.1, 15.3, 43.8, 26], touch: [16.8, 25.6, 66.4, 45] } },
+  {
+    id: 'hoshi-topic', label: 'กรอบโฮชิ: อธิบายหน้าต่าง/สอนตอนเริ่ม (ขนาดเท่านั้น)', kind: 'hud', origin: 'top left', js: true, scaleOnly: true,
+    box: { desktop: [2, 40, 32.8, 26], touch: [2, 30, 49.8, 45] }, keep: ['desktop', 'touch'],
+    why: 'อยู่ข้างหน้าต่างหรือข้างตัวโฮชิเสมอ จึงย้ายและซ่อนไม่ได้ ปรับได้แค่ขนาด (ปิดได้ที่แท็บ "โฮชิ")',
+  },
   // Windows: opened by the player; the layout moves their default spot and their size. Dragging still works.
   { id: 'inventory', label: 'หน้าต่าง: กระเป๋า', kind: 'window', origin: 'top right', box: { desktop: [40.3, 0.6, 59.4, 98.9], touch: [38.8, 1, 60.7, 97.9] } },
   { id: 'skills-win', label: 'หน้าต่าง: สกิล', kind: 'window', origin: 'top left', box: { desktop: [14.1, 1.1, 71.9, 96.7], touch: [1.9, 2.1, 96.2, 93.8] } },
@@ -148,6 +161,10 @@ function checkPos(d: HudDevice, id: string, v: unknown, strict: boolean): HudPos
   for (const k of ['x', 'y'] as const) {
     const n = o[k];
     if (n === undefined) continue;
+    if (part.scaleOnly) {
+      if (strict && n !== 0) return `"${part.label}" ย้ายไม่ได้ ปรับได้แค่ขนาด`;
+      continue;
+    }
     if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > HUD_RANGE.move) {
       if (strict) return `"${part.label}": ระยะเลื่อนต้องอยู่ระหว่าง -${HUD_RANGE.move} ถึง ${HUD_RANGE.move}%`;
       continue;
@@ -255,8 +272,8 @@ export function hudLayoutCss(cfg: HudLayoutConfig): string {
     const scope = d === 'touch' ? 'body.touch-ui' : 'body:not(.touch-ui)';
     for (const p of [...HUD_PARTS, ...freeIds(cfg[d]).map((id) => hudPart(id)!)]) {
       const v = cfg[d]?.[p.id];
-      if (!v) continue;
-      const sel = `${scope} #${p.id}`;
+      if (!v || p.js) continue;
+      const sel =`${scope} #${p.id}`;
       // A floating button is hidden by the game's stylesheet until it has a place on this device.
       if (isFreeBtnPart(p.id) && !v.hide) rules.push(`${sel} { display: flex; }`);
       const decl: string[] = [];

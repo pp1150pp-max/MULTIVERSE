@@ -220,3 +220,42 @@ export function hoshiChanges(a: HoshiConfig, b: HoshiConfig): string[] {
 export function hoshiFill(text: string, vars: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
+
+// ------------------------------------------------------------------ where her frames sit ("จัดหน้าจอเกม", src/shared/hudLayout.ts)
+
+/** Her three frames as layout parts: reactions, announcements (both move, resize, hide) and window topics / the tour (size only). */
+export type HoshiSlot = 'event' | 'announce' | 'topic';
+export const HOSHI_SLOT_PART: Record<HoshiSlot, string> = { event: 'hoshi-event', announce: 'hoshi-announce', topic: 'hoshi-topic' };
+
+/** A frame's spot in the code (top left, px, at size 100%): reactions above the skill bar, announcements at the top. */
+export function hoshiHome(slot: HoshiSlot, w: number, h: number, vw: number, vh: number): { x: number; y: number } {
+  if (slot === 'announce') return { x: (vw - w) / 2, y: 110 };
+  // Topics sit beside their window; this spot is only for the /admin example (and a topic with no window on screen).
+  if (slot === 'topic') return { x: vw * 0.02, y: vh * 0.3 };
+  return { x: (vw - w) / 2, y: vh - h - 170 };
+}
+
+export interface HoshiFit { x: number; y: number; s: number; origin: string }
+
+/**
+ * Where a frame goes: `spot` (its top left at size 100%) moved by the layout's x% / y% of the screen (not for topics), drawn at
+ * the layout's size around the part's corner (CSS `scale` + transform-origin), then kept on screen: 8 px from each edge plus
+ * `room` (how far her peeking figure / name plate stick out above and left of the frame) and never above `minTop`.
+ * w / h = the frame's size at 100%. Returns the unscaled box's top left, the scale and the transform-origin.
+ */
+export function hoshiFit(slot: HoshiSlot, spot: { x: number; y: number }, w: number, h: number, vw: number, vh: number,
+  pos: { x?: number; y?: number; s?: number } | undefined, room: { top: number; left: number }, minTop: number): HoshiFit {
+  const s = pos?.s ?? 1;
+  const origin = slot === 'event' ? 'bottom center' : slot === 'announce' ? 'top center' : 'top left';
+  const ox = slot === 'topic' ? 0 : 0.5;
+  const oy = slot === 'event' ? 1 : 0;
+  const moveX = slot === 'topic' ? 0 : ((pos?.x ?? 0) * vw) / 100;
+  const moveY = slot === 'topic' ? 0 : ((pos?.y ?? 0) * vh) / 100;
+  // The box as drawn (scaled around the origin).
+  const dx = w * (1 - s) * ox, dy = h * (1 - s) * oy;
+  let left = spot.x + moveX + dx, top = spot.y + moveY + dy;
+  const minL = 8 + room.left * s, minT = Math.max(8 + room.top * s, minTop);
+  left = Math.max(minL, Math.min(left, vw - w * s - 8));
+  top = Math.max(minT, Math.min(top, vh - h * s - 8));
+  return { x: left - dx, y: top - dy, s, origin };
+}
