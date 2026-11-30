@@ -40,9 +40,9 @@ function gearSet(rarity: Rarity, plus: number, seed: number): Partial<Record<Equ
   return out;
 }
 
-function fight(gear: Partial<Record<EquipSlot, Item>>): { win: boolean; sec: number; hpLeft: number } {
+function fight(gear: Partial<Record<EquipSlot, Item>>): { win: boolean; sec: number; hpLeft: number; timeout?: boolean } {
   const sim = new Sim(BOSS_ROOMS[FIELD], { keys: KEYS, bossDelay: 0 });
-  const data = { ...newCharacterData('Tester', cls), level: LEVEL, skills: oldSkills(cls, 3) };
+  const data = { ...newCharacterData('Tester', cls), level: LEVEL, skills: oldSkills(cls, Math.min(10, Math.max(3, Math.floor(LEVEL / 5)))) };
   data.equipment = gear;
   const p: Player = sim.addPlayer(data);
   p.recompute();
@@ -72,7 +72,7 @@ function fight(gear: Partial<Record<EquipSlot, Item>>): { win: boolean; sec: num
       }
       return { move: null, moveTo: { x: p.x + ax * 3, z: p.z + az * 3 }, aim, basic: cls === 'gunslinger', skills: [], dash: d < 2 && p.skillReady(p.skill('dash')!), potion };
     }
-    const near = d <= REACH[cls];
+    const near = d <= REACH[cls] + boss.radius;
     const skills = near ? LOADOUT_SLOTS.filter((s) => { const sk = p.skill(s); return !!sk && p.skillReady(sk) && p.mp >= p.skillMp(sk); }) : [];
     return { move: null, moveTo: near ? null : aim, aim, basic: near, skills, dash: false, potion };
   };
@@ -81,22 +81,22 @@ function fight(gear: Partial<Record<EquipSlot, Item>>): { win: boolean; sec: num
     if (!boss.alive) return { win: true, sec: sim.time, hpLeft: p.hp / p.stats.maxHp };
     if (!p.alive) return { win: false, sec: sim.time, hpLeft: boss.hp / boss.maxHp };
   }
-  return { win: false, sec: LIMIT, hpLeft: boss.hp / boss.maxHp };
+  return { win: false, sec: LIMIT, hpLeft: boss.hp / boss.maxHp, timeout: true };
 }
 
 const need = withKeys(recommendedFor(`${FIELD}_room`)!.power, KEYS);
 console.log(`${cls} Lv${LEVEL} vs ${FIELD} boss ×${KEYS} keys · recommended ${need} · ${FIGHTS} fights per row`);
 const ROWS: [Rarity, number][] = [['common', 0], ['uncommon', 0], ['rare', 0], ['epic', 0], ['epic', 5], ['legendary', 3], ['legendary', 7]];
 for (const [rarity, plus] of ROWS) {
-  let wins = 0, pw = 0, winSec = 0, lossLeft = 0;
+  let wins = 0, pw = 0, winSec = 0, lossLeft = 0, slow = 0;
   for (let i = 0; i < FIGHTS; i++) {
     const gear = gearSet(rarity, plus, 1000 + i);
     pw += characterPower({ cls, level: LEVEL, equipment: gear }).total;
     const r = fight(gear);
-    if (r.win) { wins++; winSec += r.sec; } else lossLeft += r.hpLeft;
+    if (r.win) { wins++; winSec += r.sec; } else { lossLeft += r.hpLeft; if (r.timeout) slow++; }
   }
   pw /= FIGHTS;
   const losses = FIGHTS - wins;
   console.log(`${`${rarity} +${plus}`.padEnd(13)} Power ${Math.round(pw)} (${Math.round((pw / need) * 100)}%)  win ${wins}/${FIGHTS}` +
-    (wins ? `  avg ${Math.round(winSec / wins)} s` : '') + (losses ? `  boss HP left when lost ${Math.round((lossLeft / losses) * 100)}%` : ''));
+    (wins ? `  avg ${Math.round(winSec / wins)} s` : '') + (losses ? `  boss HP left when lost ${Math.round((lossLeft / losses) * 100)}%${slow ? ` (${slow} timed out)` : ''}` : ''));
 }
