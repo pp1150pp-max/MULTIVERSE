@@ -3,6 +3,7 @@
 // player (late arrivals too) draws the same attack at the same moment.
 import { BASE_MOVE_SPEED } from '../formulas';
 import { BEAMS, BLAST, GROW, HEART_HP_SHARE, HEART_PHASES, METEOR, PHASE_AT, RING, type HeartPhase } from '../data/bossMoves';
+import { ROOM_EDGE } from '../mapSchema';
 import { arenaRadius, clearingRadius } from '../data/zones';
 import type { Monster } from './Monster';
 import type { Player } from './Player';
@@ -156,8 +157,8 @@ export class VolcanoHeartBrain {
   private hurtSince = -1;
 
   private inArena(sim: Sim, m: Monster, p: Player): boolean {
-    // A room's floor reaches a little past the arena: whoever is up in the room is in the fight (Monster.huntsRoom).
-    return p.alive && (m.huntsRoom(sim) || Math.hypot(p.x - m.x, p.z - m.z) <= arenaRadius(sim.zone));
+    // A room's floor reaches ROOM_EDGE past the arena: whoever stands there is in the fight too (Monster.huntsRoom).
+    return p.alive && Math.hypot(p.x - m.x, p.z - m.z) <= arenaRadius(sim.zone) + (m.huntsRoom(sim) ? ROOM_EDGE : 0);
   }
 
   update(dt: number, sim: Sim, m: Monster): void {

@@ -155,5 +155,20 @@ for (const room of Object.values(BOSS_ROOMS)) {
     ok(boss.hp > hp, `${id}: switches off: heals as before (${hp} → ${boss.hp})`);
   }
 }
+// The Heart's room: its floor reaches past the arena; someone at that rim is in the fight, not "nobody".
+{
+  applyBalance({});
+  const room = Object.values(BOSS_ROOMS).find((r) => r.boss!.monster === 'volcano_heart')!;
+  const { sim, p, boss } = setup(room);
+  const hp = boss.hp;
+  let seen = false;
+  run(sim, 15, () => {
+    keepUp(p);
+    p.x = boss.x + arenaRadius(room) + 0.4;
+    p.z = boss.z;
+    seen ||= sim.hazards.length > 0;
+  });
+  ok(seen && boss.hp <= hp, `heart: attacks go on for a player at the room's rim (${hp} → ${boss.hp})`);
+}
 applyBalance({});
 finish('boss-room-hunt');
