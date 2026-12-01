@@ -38,6 +38,9 @@ const GROUP_OF: Record<BaseSound, SfxGroup> = {
   boss_die: 'boss', boss_slam: 'boss', boss_arrive: 'boss', boss_appear: 'boss',
   witch_cast: 'boss', witch_vial: 'boss', witch_grasp: 'boss', witch_hex: 'boss',
   heart_meteor: 'boss', heart_ring: 'boss', heart_beam: 'boss', heart_charge: 'boss', heart_phase: 'boss',
+  captain_order: 'boss', captain_broadside: 'boss', captain_kick: 'boss', captain_barrel: 'boss', captain_swing: 'boss',
+  captain_land: 'boss', captain_sweep: 'boss', captain_cock: 'boss', captain_aim: 'boss', captain_shot: 'boss',
+  bear_rush: 'boss', bear_crash: 'boss', bear_throw: 'boss', bear_rise: 'boss',
   hurt: 'player', death: 'player', revive: 'player', level_up: 'player', portal: 'player',
   pickup_gold: 'player', pickup_item: 'player', pickup_potion: 'player', drink: 'player', trade: 'player',
   enhance_ok: 'player', enhance_fail: 'player',
@@ -395,6 +398,143 @@ const BASE: Record<BaseSound, Omit<Sound, 'group'>> = {
       [0, 0.22, 0.7, 0.92].forEach((d, i) => s.tone('triangle', i % 2 ? 70 : 90, 30, 0.22, 0.6, d));
       s.noise(200, 1400, 0.9, 0.34, 1.1, 0.6);
       s.tone('sawtooth', 70, 220, 0.9, 0.2, 1.1);
+    },
+  },
+
+  // ---------------- The Peg-Leg Captain's deck moves (sim/captainMoves.ts)
+  captain_order: {
+    gap: 800,
+    always: true,
+    // The bosun's whistle: two rising pipes and a held one.
+    make: (s) => {
+      s.tone('square', 900, 1500, 0.22, 0.09);
+      s.tone('square', 1100, 1900, 0.22, 0.09, 0.24);
+      s.tone('square', 1900, 1850, 0.6, 0.08, 0.5);
+    },
+  },
+  captain_broadside: {
+    gap: 500,
+    always: true,
+    // Every gun at once: a rolling string of booms.
+    make: (s) => {
+      [0, 0.07, 0.13, 0.22, 0.34].forEach((d, i) => {
+        s.tone('triangle', 110 - i * 8, 28, 0.55, 0.45, d);
+        s.noise(1100, 70, 0.55, 0.34, d, 0.6, 'lowpass');
+      });
+    },
+  },
+  captain_kick: {
+    gap: 300,
+    always: true,
+    // A boot on wood, then the kegs rumbling off.
+    make: (s) => {
+      s.tone('square', 180, 70, 0.1, 0.25);
+      s.noise(260, 140, 0.9, 0.3, 0.08, 1.5);
+      [0.2, 0.42, 0.64].forEach((d) => s.tone('triangle', 130, 80, 0.1, 0.2, d));
+    },
+  },
+  captain_barrel: {
+    gap: 90,
+    // A keg bursting: a sharp crack and splinters.
+    make: (s) => {
+      s.tone('triangle', 130, 32, 0.4, 0.55);
+      s.noise(3200, 120, 0.45, 0.5, 0, 0.7, 'lowpass');
+      [0.06, 0.12, 0.19].forEach((d) => s.noise(4200, 2400, 0.04, 0.16, d, 3));
+    },
+  },
+  captain_swing: {
+    gap: 500,
+    always: true,
+    // The rope creaking, then the rush of air across the deck.
+    make: (s) => {
+      s.tone('sawtooth', 240, 330, 0.3, 0.08);
+      s.noise(500, 2600, 0.8, 0.28, 0.5, 0.8);
+    },
+  },
+  captain_land: {
+    gap: 300,
+    always: true,
+    // Boot and peg leg hitting the planks.
+    make: (s) => {
+      s.tone('triangle', 95, 34, 0.4, 0.6);
+      s.tone('square', 300, 120, 0.08, 0.2, 0.06);
+      s.noise(900, 110, 0.35, 0.4, 0, 0.7, 'lowpass');
+    },
+  },
+  captain_sweep: {
+    gap: 300,
+    always: true,
+    // The cutlass singing all the way round.
+    make: (s) => {
+      s.noise(900, 5200, 0.35, 0.42);
+      s.tone('triangle', 1700, 900, 0.3, 0.09, 0.05);
+    },
+  },
+  captain_cock: {
+    gap: 300,
+    always: true,
+    // The flintlock cocked: two dry clicks.
+    make: (s) => {
+      s.noise(2600, 2200, 0.05, 0.35, 0, 4);
+      s.noise(3600, 3000, 0.06, 0.4, 0.16, 4);
+    },
+  },
+  captain_aim: {
+    gap: 300,
+    always: true,
+    // A rising warning pip as the line blinks.
+    make: (s) => {
+      [0, 0.11, 0.22].forEach((d, i) => s.tone('square', 1200 + i * 220, 1200 + i * 220, 0.07, 0.11, d));
+    },
+  },
+  captain_shot: {
+    gap: 300,
+    always: true,
+    // One heavy pistol shot with its puff of powder.
+    make: (s) => {
+      s.noise(5000, 300, 0.22, 0.6, 0, 0.6, 'lowpass');
+      s.tone('square', 220, 45, 0.22, 0.28);
+      s.noise(900, 240, 0.5, 0.18, 0.08, 0.7);
+    },
+  },
+  // ---------------- The Forest Bear's own moves (its claws, the rock landing and the roar are effects, bossSounds.ts)
+  bear_rush: {
+    gap: 400,
+    always: true,
+    // A snarl, then paws drumming faster and faster.
+    make: (s) => {
+      s.tone('sawtooth', 130, 95, 0.5, 0.18);
+      s.tone('sawtooth', 134, 99, 0.5, 0.14);
+      [0.5, 0.68, 0.83, 0.96, 1.07, 1.17].forEach((d) => s.tone('triangle', 100, 40, 0.1, 0.38, d));
+      s.noise(500, 1400, 0.7, 0.16, 0.5, 0.8);
+    },
+  },
+  bear_crash: {
+    gap: 300,
+    always: true,
+    // Head first into wood and stone.
+    make: (s) => {
+      s.tone('triangle', 110, 30, 0.45, 0.7);
+      s.noise(2600, 300, 0.3, 0.45, 0, 0.7);
+      s.noise(700, 90, 0.5, 0.4, 0.05, 0.6, 'lowpass');
+    },
+  },
+  bear_throw: {
+    gap: 250,
+    // A grunt and something heavy through the air.
+    make: (s) => {
+      s.tone('sawtooth', 150, 85, 0.22, 0.14);
+      s.noise(300, 1800, 0.35, 0.28, 0.05, 1);
+      s.noise(1800, 500, 0.35, 0.2, 0.4, 1);
+    },
+  },
+  bear_rise: {
+    gap: 800,
+    always: true,
+    // Drawing breath as it rears up, before the roar.
+    make: (s) => {
+      s.noise(220, 1100, 0.9, 0.24, 0, 0.9, 'lowpass');
+      s.tone('sawtooth', 60, 130, 0.9, 0.12);
     },
   },
 
