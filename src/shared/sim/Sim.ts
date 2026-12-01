@@ -228,7 +228,6 @@ export class Sim {
   readonly waveRun: {
     cfg: WaveConfig; wave: number; nextAt: number | null; ids: Set<number>; won: boolean;
     queue: WaveRole[]; budget: number; ring: { n: number; of: number; turn: number };
-    vel: Map<number, { x: number; z: number; vx: number; vz: number }>;
   } | null = null;
   /** Where getting up / leaving takes a player from this Sim (a wave run: back out by the door they came through). */
   private readonly exitTo: { field: string; x: number; z: number } | undefined;
@@ -257,7 +256,7 @@ export class Sim {
     if (opts.waves && zone.waves) {
       this.waveRun = {
         cfg: { ...opts.waves }, wave: 0, nextAt: waveHold ? null : opts.waves.countdown, ids: new Set(), won: false,
-        queue: [], budget: 0, ring: { n: 0, of: 1, turn: 0 }, vel: new Map(),
+        queue: [], budget: 0, ring: { n: 0, of: 1, turn: 0 },
       };
     }
     else {
@@ -2934,6 +2933,7 @@ export class Sim {
         if (sp.boss && this.bossAt !== null) this.bossArrives(sp.area);
       }
     }
+    this.trackWalk(dt);
     if (this.waveRun) this.tickWaves(dt);
   }
 
@@ -2948,14 +2948,8 @@ export class Sim {
     return n;
   }
 
-  /** How a player is walking (m/s, smoothed over a few ticks) in a wave run; standing still elsewhere. */
-  waveVel(p: Player): { vx: number; vz: number } {
-    return this.waveRun?.vel.get(p.id) ?? { vx: 0, vz: 0 };
-  }
-
   private tickWaves(dt: number): void {
     const w = this.waveRun!;
-    this.trackWaveVel(w, dt);
     if (w.won || !this.players.length) return;
     if (w.nextAt !== null) {
       if (this.time >= w.nextAt) {
@@ -2990,17 +2984,25 @@ export class Sim {
     this.events.push({ t: 'banner', text: 'รอดครบทุกระลอก!', sub: this.zone.nameTh, x: s.x, z: s.z });
   }
 
+  /** Where each player was last tick and how they walk (trackWalk). */
+  private readonly walk = new Map<number, { x: number; z: number; vx: number; vz: number }>();
+
+  /** How a player is walking (m/s, smoothed over a few ticks). */
+  walkVel(p: Player): { vx: number; vz: number } {
+    return this.walk.get(p.id) ?? { vx: 0, vz: 0 };
+  }
+
   /**
-   * Each player's walk, smoothed (online the position comes from the browser in steps): what the cutting-off monsters aim ahead of.
-   * A jump past what anyone runs (a dash, a warp, getting up) counts as standing.
+   * Each player's walk, smoothed (online the position comes from the browser in steps): what cutting-off wave monsters and
+   * leading throws aim ahead of. A jump past what anyone runs (a dash, a warp, getting up) counts as standing.
    */
-  private trackWaveVel(w: NonNullable<Sim['waveRun']>, dt: number): void {
+  private trackWalk(dt: number): void {
     if (dt <= 0) return;
     const k = Math.min(1, dt * 6);
     for (const p of this.players) {
-      const v = w.vel.get(p.id);
+      const v = this.walk.get(p.id);
       if (!v) {
-        w.vel.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 });
+        this.walk.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 });
         continue;
       }
       let vx = (p.x - v.x) / dt;
@@ -3011,7 +3013,7 @@ export class Sim {
       v.x = p.x;
       v.z = p.z;
     }
-    if (w.vel.size > this.players.length) for (const id of w.vel.keys()) if (!this.players.some((p) => p.id === id)) w.vel.delete(id);
+    if (this.walk.size > this.players.length) for (const id of this.walk.keys()) if (!this.players.some((p) => p.id === id)) this.walk.delete(id);
   }
 
   /** Wave `n` begins: its monsters are queued with their roles and come out of the map's wave spots (releaseWave). */

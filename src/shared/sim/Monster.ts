@@ -783,7 +783,7 @@ export class Monster extends Unit {
             this.windupT = mv('chain.warn');
             this.chainCd = mv('chain.cd');
             chainWarn(sim, this, p, this.windupT);
-          } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < Math.max(5, this.slamRadius)) {
+          } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < this.own('slam.trigger')) {
             this.windKind = 'slam';
             this.windupT = this.own('slam.warn') * this.skillMult();
             this.slamCd = frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd');
@@ -792,7 +792,8 @@ export class Monster extends Unit {
             this.windKind = 'throw';
             this.windupT = this.own('thrown.warn') * this.skillMult();
             this.thrownCd = this.own('thrown.cd');
-            this.warnShot(sim, p, this.shotOf('thrown'));
+            const shot = this.shotOf('thrown');
+            this.warnShot(sim, Math.random() < this.own('thrown.lead') ? this.leadSpot(sim, p, shot.speed) : p, shot);
           } else if (d <= reach) {
             if (this.atkCd <= 0) {
               this.windKind = 'melee';
@@ -900,13 +901,13 @@ export class Monster extends Unit {
       this.steerAt = sim.time;
       this.steerOff = null;
       if (this.waveRole === 'cut') {
-        const v = sim.waveVel(p);
+        const v = sim.walkVel(p);
         // Where they will be `lead` seconds from now: it runs there (past them, from behind) and meets them head on.
         if (Math.hypot(v.vx, v.vz) > 0.5 && cfg.lead > 0) this.steerOff = { x: v.vx * cfg.lead, z: v.vz * cfg.lead };
       } else {
         // Spiral in round the player (round where they will be in `lead` s, if they walk) towards its own side, at most
         // WAVE_RING_STEP round per aim so not through them, onto the ring, then in.
-        const v = sim.waveVel(p);
+        const v = sim.walkVel(p);
         const lx = v.vx * cfg.lead;
         const lz = v.vz * cfg.lead;
         const at = Math.atan2(this.z - p.z - lz, this.x - p.x - lx);
@@ -1034,8 +1035,22 @@ export class Monster extends Unit {
     sim.fx('telegraph', this.x, this.z, this.slamRadius, FALL_TIME);
   }
 
-  /** Locks the aim for the coming shot and marks its path on the ground, so it can be stepped out of. */
-  private warnShot(sim: Sim, p: Player, shot: ShotDef): void {
+  /** Where `p` will be as a throw winding up now (windupT) reaches them, if they walk on as they do. Standing: where they are. */
+  private leadSpot(sim: Sim, p: Player, speed: number): { x: number; z: number } {
+    const v = sim.walkVel(p);
+    let x = p.x;
+    let z = p.z;
+    // The flight depends on the spot and the spot on the flight: a few rounds settle it.
+    for (let i = 0; i < 4; i++) {
+      const t = this.windupT + Math.hypot(x - this.x, z - this.z) / speed;
+      x = p.x + v.vx * t;
+      z = p.z + v.vz * t;
+    }
+    return { x, z };
+  }
+
+  /** Locks the aim for the coming shot at `p` and marks its path on the ground, so it can be stepped out of. */
+  private warnShot(sim: Sim, p: { x: number; z: number }, shot: ShotDef): void {
     this.shotAngle = Math.atan2(p.z - this.z, p.x - this.x);
     if (this.def.move === 'spread') {
       spreadWarn(sim, this, this.shotAngle, this.windupT);

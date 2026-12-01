@@ -67,6 +67,8 @@ function walkingBossRows(def: MonsterDef): Row[] {
     out.push(['slam.cd', 'ทุบพื้น: คูลดาวน์', 7 * k, 0.5, 60, 0.5, 'วิ']);
     if (!def.frenzy) out.push(['slam.cdRage', 'ทุบพื้น: คูลดาวน์ตอนคลั่ง', 5 * k, 0.5, 60, 0.5, 'วิ']);
     out.push(
+      // Apart from the circle's size, so a boss can wait until someone is well inside it (owner 2026-12-01).
+      ['slam.trigger', 'ทุบพื้น: เริ่มทุบเมื่อผู้เล่นห่างไม่ถึง', def.slamTrigger ?? Math.max(5, def.slamRadius ?? 4.2), 1, 20, 0.1],
       ['slam.warn', 'ทุบพื้น: ง้าง (วงเตือน)', 1.1, 0.1, 5, 0.05, 'วิ'],
       ['slam.radius', 'ทุบพื้น: รัศมี', def.slamRadius ?? 4.2, 0.5, 20, 0.1],
       ['slam.mult', 'ทุบพื้น: ดาเมจ', 2, 0, 20, 0.1, '×ATK'],
@@ -181,6 +183,8 @@ function rows(def: MonsterDef): Row[] {
       ['thrown.cd', `${block}: คูลดาวน์`, t.cooldown * (def.skillCd ?? 1), 0.5, 60, 0.5, 'วิ'],
       ['thrown.warn', `${block}: ง้าง`, 0.8, 0.1, 5, 0.05, 'วิ'],
       ['thrown.min', `${block}: ปาเมื่อห่างเกิน`, t.minRange, 0, 30, 0.5],
+      // The chance a throw aims where its target is walking to instead of where they are (owner 2026-12-01).
+      ['thrown.lead', `${block}: โอกาสปาดัก (เล็งจุดที่กำลังเดินไป)`, t.lead ?? 0, 0, 1, 0.05, '(0–1)'],
       ...shotRows('thrown', block, t, false),
     );
   }
