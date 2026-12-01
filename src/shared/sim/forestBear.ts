@@ -82,14 +82,19 @@ export class BearBrain {
     sim.hazards = [...this.rocks.map((r) => r.h), ...this.fans];
   }
 
-  /** Fight over (home, reset or dead): nothing left on the ground or in the air, next fight from the start. */
+  /**
+   * Fight over (home, reset or dead): nothing left on the ground or in the air, next fight from the start. In a boss room
+   * that keeps the bear's HP (Monster.keepsRoomHp) it stays as fierce as its roar made it, like its rage.
+   */
   reset(sim: Sim, m: Monster): void {
     if (this.rocks.length || this.fans.length) {
       this.rocks = [];
       this.fans = [];
       this.publish(sim);
     }
+    const fierce = this.roared && m.alive && m.keepsRoomHp(sim);
     this.restart(m);
+    this.roared = fierce;
   }
 
   /** Stunned (or the whole group is down): the move under way is off, with its warning. */

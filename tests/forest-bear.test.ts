@@ -250,6 +250,16 @@ for (const [when, hit] of [[0.2, false], [0.8, true]] as const) {
   ok(Math.abs(inside(boss).slamCd - 5 * 0.7) < 1e-6, `its slam too (${inside(boss).slamCd.toFixed(2)})`);
 }
 {
+  // A fight broken off with someone still in the room keeps the roar's effect, like the HP and rage it keeps.
+  const { sim, boss } = setup();
+  brain(boss).roared = true;
+  boss.bear!.reset(sim, boss);
+  ok(boss.bear!.cdMult(boss) === 0.7, 'a reset in a room that keeps its HP leaves it fierce');
+  sim.players = [];
+  boss.bear!.reset(sim, boss);
+  ok(boss.bear!.cdMult(boss) === 1, 'an empty room: calm again');
+}
+{
   const { sim, p, boss } = setup();
   boss.enraged = true;
   boss.hp = boss.maxHp * 0.2;
