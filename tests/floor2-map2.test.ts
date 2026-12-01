@@ -333,10 +333,11 @@ function room(px = 5): { sim: Sim; cap: Monster; p: Player } {
     listen(1);
     return { texts, ring };
   };
-  const lines = SHOUT_MOVES.map((m) => m.code);
+  // His older moves' lines; the deck moves' are in pegleg-moves.test.ts.
+  const lines = SHOUT_MOVES.filter((m) => ['captain.shout', 'captain.parrot', 'captain.crew', 'captain.anchor'].includes(m.id)).map((m) => m.code);
   const on = fight();
   const missing = lines.filter((l) => !on.texts.has(l));
-  ok(missing.length === 0 && !on.ring, `he shouts all four lines, no sound-wave picture (missing: ${missing.join(', ') || 'none'})`);
+  ok(missing.length === 0 && !on.ring, `he shouts all four of those lines, no sound-wave picture (missing: ${missing.join(', ') || 'none'})`);
   const b = mergeBalance({});
   b.bossShout.on = false;
   const off = checkBalance(b, true);

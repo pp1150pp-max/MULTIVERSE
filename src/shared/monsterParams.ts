@@ -19,8 +19,8 @@ const onOff = (name: string, label: string): Row => [name, label, 1, 0, 1, 1, un
 /** Called in by some boss (so it pounces at a player as it appears, unless it leaps instead). */
 const isHelper = (def: MonsterDef): boolean => Object.values(MONSTERS).some((b) => b.summon?.monster === def.id);
 
-/** Never walks up and hits: it has a script of its own (the volcano's heart, the kraken and its tentacles, the parrot). */
-const neverHits = (def: MonsterDef): boolean => !!def.anchored || !!def.pattern || def.move === 'parrot';
+/** Never walks up and hits: it has a script of its own (the volcano's heart, the kraken and its tentacles, the parrot, a keg). */
+const neverHits = (def: MonsterDef): boolean => !!def.anchored || !!def.pattern || def.move === 'parrot' || def.move === 'barrel';
 
 const shotRows = (kind: 'shot' | 'thrown', block: string, s: ShotDef, spread: boolean): Row[] => [
   [`${kind}.speed`, `${block}: ความเร็วกระสุน`, s.speed, 2, 40, 0.5],
