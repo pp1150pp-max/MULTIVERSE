@@ -83,7 +83,7 @@ const missing = all.flatMap((d) => [
   ...(d.behavior === 'skittish' ? ['flee.chance', 'flee.sec', 'flee.speed'] : []),
   ...(d.pack ? ['pack.range'] : []),
   ...(d.shot ? ['shot.speed', 'shot.radius', ...(d.move === 'spread' ? [] : ['shot.range', 'shot.mult'])] : []),
-  ...(d.thrown ? ['thrown.cd', 'thrown.warn', 'thrown.min', 'thrown.range', 'thrown.speed', 'thrown.radius', 'thrown.mult'] : []),
+  ...(d.thrown ? ['thrown.cd', 'thrown.warn', 'thrown.min', 'thrown.lead', 'thrown.range', 'thrown.speed', 'thrown.radius', 'thrown.mult'] : []),
   ...(d.leap ? ['leap.cd', 'leap.warn', 'leap.radius', 'leap.mult', 'leap.kb', 'leap.min', 'leap.max']
     : all.some((b) => b.summon?.monster === d.id) ? ['pounce.warn', 'pounce.len', 'pounce.speed', 'pounce.mult', 'pounce.kb'] : []),
 ].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
@@ -110,7 +110,7 @@ const bossMissing = walkers.flatMap((d) => [
   ...(d.frenzy ? ['rage.speed', 'rage.skill'] : ['rage.atkcd', ...(d.enrageRamp ? [] : ['rage.speed'])]),
   ...(d.enrageRamp ? ['ramp.wait'] : []),
   ...(d.summon ? ['summon.count', ...(d.summon.vanish ? ['summon.at', 'summon.away', 'summon.near'] : [])] : []),
-  ...(d.brain ? [] : ['slam.cd', 'slam.warn', 'slam.radius', 'slam.mult', 'slam.stun', 'slam.kb', ...(d.frenzy ? [] : ['slam.cdRage'])]),
+  ...(d.brain ? [] : ['slam.trigger', 'slam.cd', 'slam.warn', 'slam.radius', 'slam.mult', 'slam.stun', 'slam.kb', ...(d.frenzy ? [] : ['slam.cdRage'])]),
 ].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
 ok(walkers.length === 6 && bossMissing.length === 0, `nothing a walking boss reads is missing (${bossMissing.join() || 'complete'})`);
 {

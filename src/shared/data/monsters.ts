@@ -70,9 +70,12 @@ export interface MonsterDef {
   /** Ranged monsters: every attack fires this instead of hitting up close. attackRange is how far away it shoots from. */
   shot?: ShotDef;
   /** Thrown at a target standing farther off than minRange. */
-  thrown?: ShotDef & { minRange: number; cooldown: number };
+  /** `lead`: the chance a throw aims where its target is walking to (default 0). */
+  thrown?: ShotDef & { minRange: number; cooldown: number; lead?: number };
   /** Bosses only: radius of the ground slam (default 4.2). */
   slamRadius?: number;
+  /** Bosses only: it starts a ground slam once its target is nearer than this (default: the radius, at least 5). */
+  slamTrigger?: number;
   /** Jumps onto a spot marked on the ground, hurting everyone on it when it lands. */
   leap?: { cooldown: number; windup: number; radius: number; mult: number; minRange: number; maxRange: number };
   /** Bosses only: share of HP at which it enrages (default 0.5). */
@@ -251,10 +254,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'yeti', name: 'Yeti', nameTh: 'เยติ (Boss)', levels: [30, 30],
     hp: 42500, atk: 320, def: 34, speed: 2.2, exp: 7000, gold: [550, 900],
     aggroRange: 9, attackRange: 2.1, attackCooldown: 1.8, height: 3.9, radius: 1.25,
-    behavior: 'boss', summon: { monster: 'yeti_minion', count: 3, vanish: true }, enrageAt: 0.3, enrageRamp: true, slamRadius: 5.5, skillCd: 0.5,
+    behavior: 'boss', summon: { monster: 'yeti_minion', count: 3, vanish: true }, enrageAt: 0.3, enrageRamp: true, slamRadius: 5.5, slamTrigger: 3, skillCd: 0.5,
     fx: { melee: 'boss_yeti_hit', slam: 'boss_yeti_slam', enrage: 'boss_yeti_snow', jump: 'boss_yeti_snow', summon: 'boss_yeti_blizzard' },
     bossLoot: { items: 6, epics: 1 },
-    thrown: { art: 'snowball', speed: 9, range: 10, mult: 1.3, radius: 0.6, size: 1.5, color: '#e6f2fb', minRange: 5, cooldown: 5 },
+    thrown: { art: 'snowball', speed: 9, range: 10, mult: 1.3, radius: 0.6, size: 1.5, color: '#e6f2fb', minRange: 5, cooldown: 5, lead: 0.5 },
     itemChance: 1, potionChance: 1,
   },
   // Only comes when the yeti calls it, so no EXP, gold or drops (see Sim.killMonster).
