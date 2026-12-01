@@ -639,6 +639,8 @@ export class Player extends Unit {
    * or a movement skill breaks it (owner 2026-11-24). Never saved.
    */
   charmT = 0;
+  /** Seahorse bubbles can't trap this player again before this sim time (sim/maelstromMoves.ts). Never saved. */
+  bubbleFreeAt = 0;
   charmBy: { readonly x: number; readonly z: number; readonly alive: boolean } | null = null;
   /**
    * Stopping for a moment on an attack (attackRootTuning.ts): no walking until it runs out, but turning, attacking,

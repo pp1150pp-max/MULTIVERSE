@@ -1067,7 +1067,9 @@ export class Monster extends Unit {
       // A ghost monkey's skull leaves a curse ring where it lands (sim/graveMoves.ts).
       ...(this.def.move === 'curse' ? { onEnd: (x: number, z: number) => curseLand(sim, x, z) } : {}),
       // A seahorse soldier's bubble holds whoever it hits (sim/maelstromMoves.ts).
-      ...(this.def.move === 'bubble' ? { kb: 0, stun: bubbleStun(), onHitPlayer: (p: Player) => bubbleTrapped(sim, p) } : {}),
+      ...(this.def.move === 'bubble'
+        ? { kb: 0, stun: (p: Player) => bubbleStun(sim, p), onHitPlayer: (p: Player, stun: number) => bubbleTrapped(sim, p, stun) }
+        : {}),
     });
   }
 

@@ -256,7 +256,7 @@ function nearestTo(sim: Sim, x: number, z: number, r: number, skip?: Set<Monster
   let best: Monster | null = null;
   let bd = Infinity;
   for (const m of sim.monsters) {
-    if (!m.alive || skip?.has(m)) continue;
+    if (!m.alive || m.untargetable || skip?.has(m)) continue;
     const d = Math.hypot(m.x - x, m.z - z) - m.radius;
     if (d <= r && d < bd) {
       bd = d;
@@ -523,7 +523,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const every = P('every');
       sim.fx('ring', c.x, c.z, r, '#bfd0ff', 0.3 + strikes * every);
       tickFor(sim, p, every, strikes, () => {
-        const inside = sim.monsters.filter((m) => m.alive && Math.hypot(m.x - c.x, m.z - c.z) <= r + m.radius);
+        const inside = sim.monsters.filter((m) => m.alive && !m.untargetable && Math.hypot(m.x - c.x, m.z - c.z) <= r + m.radius);
         if (!inside.length) return;
         const m = inside[Math.floor(Math.random() * inside.length)];
         sim.fx('effect', 'mg_lightning', m.x, m.z, 0, 1.3);
