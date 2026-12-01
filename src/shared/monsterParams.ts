@@ -1,7 +1,7 @@
 // Each monster's and boss's own move numbers (owner 2026-12-01: every one of them tunable per monster, no shared value):
 // the wind-up of a normal hit, charging, fleeing, calling its pack, shooting, throwing, leaping, the pounce of a boss's
 // helpers; a walking boss's rage, speed-up, helpers and ground slam; the Bog Witch's spells and the Volcano Heart's
-// attacks (data/bossMoves.ts). The code values are what the game used before they moved here.
+// attacks (data/bossMoves.ts), and the Forest Bear's own moves (sim/forestBear.ts). The code values are what the game used before they moved here.
 // moveTuning.ts adds these to its table as one group per monster (keys `<monster id>.<name>`); the sim reads them with
 // Monster.own(). A monster only gets the numbers of what it can do.
 import {
@@ -10,8 +10,11 @@ import {
 import { MONSTERS, type MonsterDef, type ShotDef } from './data/monsters';
 import type { MoveParam } from './moveTuning';
 
-/** [name, label "block: number", code, min, max, step, unit] */
-type Row = [string, string, number, number, number, number, string?];
+/** [name, label "block: number", code, min, max, step, unit, choices (a switch: /admin shows a list)] */
+type Row = [string, string, number, number, number, number, string?, string[]?];
+
+/** A move's own on/off switch, on in the code. */
+const onOff = (name: string, label: string): Row => [name, label, 1, 0, 1, 1, undefined, ['ปิด', 'เปิด']];
 
 /** Called in by some boss (so it pounces at a player as it appears, unless it leaps instead). */
 const isHelper = (def: MonsterDef): boolean => Object.values(MONSTERS).some((b) => b.summon?.monster === def.id);
@@ -102,6 +105,50 @@ const witchRows = (): Row[] => [
   ['hex.flash', 'คำสาปคางคก: หยุดกะพริบก่อนลง', HEX.flash, 0.1, 5, 0.05, 'วิ'],
   ['hex.radius', 'คำสาปคางคก: รัศมีวง', HEX.radius, 0.5, 8, 0.1],
   ['hex.toad', 'คำสาปคางคก: เป็นคางคกนาน', HEX.toad, 0, 10, 0.1, 'วิ'],
+];
+
+/** The Forest Bear's own moves (sim/forestBear.ts; the numbers the owner chose 2026-12-01). Its warnings never shrink. */
+const bearRows = (): Row[] => [
+  onOff('rush.on', 'พุ่งชน: ใช้ท่านี้'),
+  ['rush.cd', 'พุ่งชน: คูลดาวน์', 11, 1, 60, 0.5, 'วิ'],
+  ['rush.first', 'พุ่งชน: ครั้งแรกหลังเริ่มสู้', 6, 0, 60, 0.5, 'วิ'],
+  ['rush.warn', 'พุ่งชน: เส้นเตือน', 1, 0.2, 5, 0.1, 'วิ'],
+  ['rush.min', 'พุ่งชน: พุ่งใส่คนที่ห่างอย่างน้อย', 4, 0, 20, 0.5],
+  ['rush.len', 'พุ่งชน: ระยะพุ่ง', 10, 2, 30, 0.5],
+  ['rush.width', 'พุ่งชน: ความกว้างแนว', 2.4, 0.5, 8, 0.1],
+  ['rush.speed', 'พุ่งชน: ความเร็ว', 14, 3, 40, 0.5, 'หน่วย/วิ'],
+  ['rush.mult', 'พุ่งชน: ดาเมจ', 1.8, 0, 20, 0.1, '×ATK'],
+  ['rush.kb', 'พุ่งชน: กระเด็น', 8, 0, 30, 0.5],
+  ['rush.daze', 'พุ่งชน: ชนขอบลานหรือของแล้วหมีมึน (0 = ไม่มึน)', 0, 0, 10, 0.1, 'วิ'],
+  onOff('swipe.on', 'ตะปบ 3 ครั้ง: ใช้ท่านี้'),
+  ['swipe.cd', 'ตะปบ 3 ครั้ง: คูลดาวน์', 9, 1, 60, 0.5, 'วิ'],
+  ['swipe.first', 'ตะปบ 3 ครั้ง: ครั้งแรกหลังเริ่มสู้', 4, 0, 60, 0.5, 'วิ'],
+  ['swipe.warn', 'ตะปบ 3 ครั้ง: เตือนครั้งแรก', 0.8, 0.2, 5, 0.1, 'วิ'],
+  ['swipe.gap', 'ตะปบ 3 ครั้ง: เตือนครั้งที่ 2 และ 3', 0.6, 0.2, 5, 0.1, 'วิ'],
+  ['swipe.range', 'ตะปบ 3 ครั้ง: ระยะพัด (เริ่มเมื่อเป้าอยู่ในระยะ)', 4.5, 1, 15, 0.5],
+  ['swipe.arc', 'ตะปบ 3 ครั้ง: มุมพัด', 100, 20, 180, 5, '°'],
+  ['swipe.mult1', 'ตะปบ 3 ครั้ง: ดาเมจครั้งที่ 1', 0.8, 0, 20, 0.1, '×ATK'],
+  ['swipe.mult2', 'ตะปบ 3 ครั้ง: ดาเมจครั้งที่ 2', 0.8, 0, 20, 0.1, '×ATK'],
+  ['swipe.mult3', 'ตะปบ 3 ครั้ง: ดาเมจครั้งที่ 3', 1.6, 0, 20, 0.1, '×ATK'],
+  ['swipe.kb', 'ตะปบ 3 ครั้ง: กระเด็น (ครั้งที่ 3)', 6, 0, 30, 0.5],
+  onOff('rock.on', 'ขว้างหิน/ขอนไม้: ใช้ท่านี้'),
+  ['rock.cd', 'ขว้างหิน/ขอนไม้: คูลดาวน์', 8, 1, 60, 0.5, 'วิ'],
+  ['rock.first', 'ขว้างหิน/ขอนไม้: ครั้งแรกหลังเริ่มสู้', 3, 0, 60, 0.5, 'วิ'],
+  ['rock.warn', 'ขว้างหิน/ขอนไม้: วงเตือนก่อนตก', 1.2, 0.2, 5, 0.1, 'วิ'],
+  ['rock.radius', 'ขว้างหิน/ขอนไม้: รัศมีวง', 2.2, 0.5, 8, 0.1],
+  ['rock.range', 'ขว้างหิน/ขอนไม้: ขว้างถึงระยะ', 25, 3, 40, 0.5],
+  ['rock.count', 'ขว้างหิน/ขอนไม้: จำนวนต่อครั้ง (คนไกลสุดก่อน)', 1, 1, 10, 1, 'ก้อน'],
+  ['rock.mult', 'ขว้างหิน/ขอนไม้: ดาเมจ', 1.4, 0, 20, 0.1, '×ATK'],
+  ['rock.kb', 'ขว้างหิน/ขอนไม้: กระเด็น', 0, 0, 30, 0.5],
+  onOff('roar.on', 'ลุกคำราม: ใช้ท่านี้'),
+  ['roar.at', 'ลุกคำราม: เมื่อเลือดเหลือต่ำกว่า', 0.3, 0.05, 1, 0.05, '×HP'],
+  ['roar.every', 'ลุกคำราม: คำรามซ้ำทุก', 20, 3, 120, 1, 'วิ'],
+  ['roar.warn', 'ลุกคำราม: ง้าง (วงเตือน)', 1, 0.2, 5, 0.1, 'วิ'],
+  ['roar.radius', 'ลุกคำราม: รัศมี', 8, 1, 20, 0.5],
+  ['roar.slow', 'ลุกคำราม: ผู้เล่นเดินช้าลง', 0.4, 0, 0.9, 0.05, '(0–1)'],
+  ['roar.slowFor', 'ลุกคำราม: ช้านาน', 2, 0, 10, 0.1, 'วิ'],
+  ['roar.cdMult', 'ลุกคำราม: หลังคำรามครั้งแรก คูณคูลดาวน์ตีและทุกท่า', 0.7, 0.2, 1, 0.05, '×'],
+  ['moves.gap', 'จังหวะท่าพิเศษ: เว้นระหว่างพุ่งชน ตะปบ ขว้าง อย่างน้อย', 1.5, 0, 30, 0.5, 'วิ'],
 ];
 
 const heartRows = (): Row[] => {
@@ -210,13 +257,14 @@ function rows(def: MonsterDef): Row[] {
   }
   if (def.behavior === 'boss' && !neverHits(def)) out.push(...walkingBossRows(def));
   if (def.spells) out.push(...witchRows());
+  if (def.extraMoves === 'bear') out.push(...bearRows());
   if (def.pattern === 'volcano_heart') out.push(...heartRows());
   return out;
 }
 
 /** This monster's own numbers, as move table entries. */
 export const monsterParams = (def: MonsterDef): MoveParam[] =>
-  rows(def).map(([name, label, code, min, max, step, unit]) => ({ key: `${def.id}.${name}`, label, code, min, max, step, unit }));
+  rows(def).map(([name, label, code, min, max, step, unit, choices]) => ({ key: `${def.id}.${name}`, label, code, min, max, step, unit, ...(choices ? { choices } : {}) }));
 
 const keys = new WeakMap<MonsterDef, Record<string, string>>();
 /** `<id>.<name>`, the string built once per monster kind (the sim reads some of these every tick). */

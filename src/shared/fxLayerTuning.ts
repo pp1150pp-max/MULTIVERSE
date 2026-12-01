@@ -14,6 +14,10 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   debuffs: boolean;
   /** Gold light around a player untouchable after a phoenix revive (off = the character blinks, src/client/views.ts). */
   guardGlow: boolean;
+  /** Faded pictures really turn see-through: ghosts, corpses, wings of the dead (src/client/SpriteActor.ts). Off = solid, as before. */
+  realFade: boolean;
+  /** How solid a faded monster is (ghost sailor, Ghost Captain's warp, diving shark or Kraken), 1 = fully (owner 2026-12-01). */
+  ghostAlpha: number;
   /** Our own skill buffs as icons under our HP and MP bars, with a clock wipe for the time left (src/client/floating.ts). */
   buffIcons: boolean;
   /** The same icons in a row over the skill bar (owner 2026-11-19). */
@@ -308,6 +312,7 @@ export const FX_LAYER_RANGE = {
   shake: [0, 3],
   hitstopMs: [0, 120],
   crit: [0.5, 2],
+  ghostAlpha: [0.05, 1],
   maxNums: [10, 200],
   mergeSec: [0, 1],
   circleGlow: [0, 3],
@@ -393,6 +398,7 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   shake: '× จอสั่น',
   hitstopMs: 'ภาพค้างตอนโดน (ms)',
   crit: '× ขนาดตัวเลขคริ',
+  ghostAlpha: 'ความทึบของมอนล่องหน (0.18 = ในโค้ด, 1 = ทึบเต็ม)',
   maxNums: 'ตัวเลขบนจอสูงสุด',
   mergeSec: 'รวมเลขที่โดนในช่วง (วิ)',
   circleGlow: '× ความสว่างวงเวท',
@@ -470,13 +476,14 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   lmToneSpeed: '× ความเร็วโทนสี',
 };
 
-const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone'] as const;
+const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone'] as const;
 type FxLayerBool = (typeof BASE_BOOLS)[number] | QuarksKey;
 const FX_LAYER_BOOLS: readonly FxLayerBool[] = [...BASE_BOOLS, ...QUARKS_KEYS];
 const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   enabled: 'เอฟเฟกต์สกิล (ชั้นเสริม)',
   debuffs: 'ดีบัฟบนตัวมอน (ไอคอน + เอฟเฟกต์)',
   guardGlow: 'แสงทองรอบตัวตอนอมตะหลังชุบ (ปิด = กะพริบ)',
+  realFade: 'จางจริง: มอนล่องหน ศพมอน ปีกตอนตาย (ปิด = ทึบแบบเดิม)',
   buffIcons: 'ไอคอนบัพสกิลใต้หลอด HP/MP ของตัวเอง',
   barBuffIcons: 'ไอคอนบัพสกิลเหนือกรอบสกิล',
   buffTimeNums: 'ตัวเลขเวลาที่เหลือใต้ไอคอนบัฟ',
@@ -517,7 +524,7 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
 /** The code's own numbers (a fresh copy). */
 export function codeFxLayer(): FxLayerConfig {
   return {
-    enabled: true, debuffs: true, guardGlow: true, buffIcons: true, barBuffIcons: true, buffTimeNums: true, glow: 1, ground: 1, particles: 1, shake: 1, hitstopMs: 60, crit: 1,
+    enabled: true, debuffs: true, guardGlow: true, realFade: true, ghostAlpha: 0.18, buffIcons: true, barBuffIcons: true, buffTimeNums: true, glow: 1, ground: 1, particles: 1, shake: 1, hitstopMs: 60, crit: 1,
     maxNums: 40, mergeNums: true, mergeSec: 0.15, ownNumsOnly: false, smoothShots: true, droneFollow: true, droneSpeed: 7, droneDist: 1, circles: true, zoneCircles: true, circleGlow: 1, slashLift: 0.9, craterBack: 1, townEdge: 1.2, townRound: 3, quarks: false, quarksOthers: 0.5, quarksTouch: 0.5, quarksCap: 3000,
     paperPlate: 1, paperBubble: 1, plateMaxW: 200, bubbleMaxW: 220, platePadY: 3, platePadX: 14, plateLift: 0, bubblePadY: 7, bubblePadX: 18, paperFoot: 1.6, slotCorner: 1, slotInset: 1, slotIcon: 1, paperOrbLight: 0.95, paperOrbShade: 0.15,
     enhAuraSmooth: true, enhAuraPulse: 0.08, enhAuraBreath: 0, enhAuraSpeed: 3, enhAuraGlow: 1, enhSparkGlow: 1, enhSparkRate: 1, enhSparkFadeIn: 0.3, enhOrbGlowFront: true, enhOrbBackFade: 1,

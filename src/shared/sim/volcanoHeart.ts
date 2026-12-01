@@ -12,6 +12,7 @@ import type { WitchHazard } from './bogWitch';
 import type { CrabHazard } from './cannonCrab';
 import type { CurseHazard } from './graveMoves';
 import type { FogHazard } from './ghostCaptain';
+import type { BoulderHazard } from './forestBear';
 import type { InkHazard, SuctionHazard, SweepHazard } from './kraken';
 import type { CaptainHazard } from './captainMoves';
 import { currentBalance } from '../balance';
@@ -33,7 +34,7 @@ export interface BeamsHazard extends HazardBase { k: 'beams'; a0: number; spin: 
 /** Burns the whole clearing except a few small circles. */
 export interface BlastHazard extends HazardBase { k: 'blast'; r: number; safe: { x: number; z: number }[]; safeR: number }
 /** Every boss ground attack: the Volcano Heart's, the Bog Witch's (bogWitch.ts) and the Giant Cannon Crab's (cannonCrab.ts). */
-export type Hazard = MeteorHazard | RingHazard | BeamsHazard | BlastHazard | WitchHazard | CrabHazard | CurseHazard | FogHazard | InkHazard | SuctionHazard | SweepHazard | CaptainHazard;
+export type Hazard = MeteorHazard | RingHazard | BeamsHazard | BlastHazard | WitchHazard | CrabHazard | CurseHazard | FogHazard | InkHazard | SuctionHazard | SweepHazard | CaptainHazard | BoulderHazard;
 
 /** The code values; the numbers in use are its own (/admin, monsterParams.ts). */
 export { BEAMS, BLAST, GROW, HEART_HP_SHARE, HEART_PHASES, METEOR, PHASE_AT, RING, type HeartPhase };

@@ -9,6 +9,11 @@ export const EN_GAME: Record<string, string> = {
   'ท่าเร็วขึ้นอีกขั้น เตือนสั้นลง': 'Attacks are faster again, with shorter warnings',
   'ท่าเร็วขึ้น และซ้อนกันได้ 2 ชุด': 'Attacks are faster and can overlap in pairs',
   'โดนลาวา': 'Hit by lava',
+  // The Forest Bear (sim/forestBear.ts).
+  'ช้าลง!': 'Slowed!',
+  'หมีลุกยืนคำราม!': 'The bear rears up and roars!',
+  'อย่าอยู่ใกล้ตอนคำราม หมีดุขึ้นกว่าเดิม': 'Keep away when it roars: it is fiercer now',
+  'หมีลุกยืนคำราม! อย่าอยู่ใกล้ตอนคำราม หมีดุขึ้นกว่าเดิม': 'The bear rears up and roars! Keep away when it roars: it is fiercer now',
   // The Giant Cannon Crab (sim/cannonCrab.ts).
   'โดนหนีบ!': 'Pinched!',
   'มึน!': 'Dazed!',
