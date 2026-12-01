@@ -8,6 +8,7 @@ import { homeMapId, mapMonsters, moveSections, powerKeys } from '../src/shared/m
 import { takeMobPart } from '../src/shared/mobPart';
 import { MOVE_GROUPS, MOVE_PARAMS } from '../src/shared/moveTuning';
 import { monsterStrength } from '../src/shared/power';
+import { WitchSpells } from '../src/shared/sim/bogWitch';
 import { Monster } from '../src/shared/sim/Monster';
 import { finish, ok } from './check';
 
@@ -87,6 +88,51 @@ const missing = all.flatMap((d) => [
     : all.some((b) => b.summon?.monster === d.id) ? ['pounce.warn', 'pounce.len', 'pounce.speed', 'pounce.mult', 'pounce.kb'] : []),
 ].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
 ok(missing.length === 0, `nothing the sim reads is missing (${missing.join() || 'complete'})`);
+
+ok(params.every((q) => q.step < 1 || Number.isInteger(q.code)), 'a whole-number box starts on a whole number');
+
+// ---------------------------------------------------------- bosses' own numbers
+ok(code['forest_bear.rage.at'] === 0.5 && code['forest_bear.rage.speed'] === 1.3 && code['forest_bear.rage.atkcd'] === 0.75 && code['forest_bear.ramp.step'] === 0.2 && code['forest_bear.ramp.max'] === 3 && code['forest_bear.summon.count'] === 4,
+  "the bear starts from the game's old numbers");
+ok(code['forest_bear.slam.cd'] === 7 && code['forest_bear.slam.cdRage'] === 5 && code['forest_bear.slam.radius'] === 4.2 && code['forest_bear.slam.mult'] === 2 && code['forest_bear.slam.stun'] === 0.7 && code['forest_bear.slam.kb'] === 7, '…its slam too');
+ok(code['yeti.slam.cd'] === 3.5 && code['yeti.slam.cdRage'] === 2.5 && code['yeti.slam.radius'] === 5.5 && code['yeti.rage.at'] === 0.3 && code['yeti.ramp.step'] === 0.5 && code['yeti.ramp.max'] === 4 && code['yeti.ramp.skillMax'] === 3 && code['yeti.ramp.wait'] === 3 && !('yeti.rage.speed' in code),
+  "the yeti's own");
+ok(code['yeti.summon.count'] === 3 && code['yeti.summon.at'] === 0.5 && code['yeti.summon.away'] === 20 && code['yeti.summon.near'] === 30, 'its leap away and helpers');
+ok(code['bog_witch.rage.speed'] === 3 && code['bog_witch.rage.skill'] === 0.5 && code['bog_witch.slam.cd'] === 7 && !('bog_witch.slam.cdRage' in code) && code['bog_witch.vial.flight'] === 0.5 && code['bog_witch.grasp.extra'] === 4 && code['bog_witch.hex.toad'] === 2 && code['bog_witch.spell.gapMax'] === 12,
+  "the witch's frenzy and spells");
+ok(code['volcano_heart.meteor.count'] === 5 && code['volcano_heart.ring.gapArc'] === 50 && code['volcano_heart.blast.mult'] === 35 && code['volcano_heart.p1.beamSpin'] === 30 && code['volcano_heart.p3.rest'] === 1.5 && code['volcano_heart.phase.3'] === 0.3,
+  "the heart's attacks and phases");
+ok(code['pegleg_captain.summon.count'] === 3 && code['cannon_crab.rage.at'] === 0.5 && !('cannon_crab.slam.cd' in code) && !('kraken.rage.at' in code) && !('volcano_heart.rage.at' in code),
+  'floor 2: rage and speed-up where the boss walks, no slam, nothing for the kraken or the heart');
+const walkers = all.filter((d) => d.behavior === 'boss' && !d.anchored && !d.pattern);
+const bossMissing = walkers.flatMap((d) => [
+  'rage.at', 'ramp.step', 'ramp.max', 'ramp.skillMax',
+  ...(d.frenzy ? ['rage.speed', 'rage.skill'] : ['rage.atkcd', ...(d.enrageRamp ? [] : ['rage.speed'])]),
+  ...(d.enrageRamp ? ['ramp.wait'] : []),
+  ...(d.summon ? ['summon.count', ...(d.summon.vanish ? ['summon.at', 'summon.away', 'summon.near'] : [])] : []),
+  ...(d.brain ? [] : ['slam.cd', 'slam.warn', 'slam.radius', 'slam.mult', 'slam.stun', 'slam.kb', ...(d.frenzy ? [] : ['slam.cdRage'])]),
+].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
+ok(walkers.length === 6 && bossMissing.length === 0, `nothing a walking boss reads is missing (${bossMissing.join() || 'complete'})`);
+{
+  applyBalance(checkBalance({ moves: { 'forest_bear.ramp.max': 6, 'forest_bear.ramp.step': 1, 'bog_witch.rage.skill': 0.2, 'bog_witch.vial.radius': 6, 'bog_witch.vial.flight': 2 } }, true).tuning!);
+  const bear = mk('forest_bear');
+  ok(bear.ramp === 1, 'no ramp before it misses');
+  bear.rampT = 100;
+  ok(bear.ramp === 6, 'the speed-up stops at the set maximum');
+  ok(bear.skillMult() === 1 / 3, "…while its attacks stop at their own cap (3x), however fast it runs");
+  const kraken = mk('kraken');
+  kraken.rampT = 100;
+  ok(mk('kraken').skillMult() === 1, 'a boss with no speed-up numbers has none');
+  const witch = mk('bog_witch');
+  witch.enraged = true;
+  ok(Math.abs(witch.skillMult() - 0.2) < 1e-9, "the witch's frenzy takes its set multiplier");
+  const player = { id: 7, x: 3, z: 0, alive: true };
+  let n = 0;
+  const sim = { players: [player], hazards: [] as { k: string; r: number; start: number; hit: number }[], time: 0, inSafe: () => false, nextHazardId: () => ++n, anim: () => {}, sfx: () => {}, text: () => {} };
+  new WitchSpells().cast(sim as never, witch, null);
+  ok(sim.hazards[0]?.k === 'vial' && sim.hazards[0].r === 6 && sim.hazards[0].hit - sim.hazards[0].start === 2, 'a spell takes its set size and timing');
+  applyBalance({});
+}
 
 // And a saved number reaches the monster.
 {

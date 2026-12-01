@@ -76,9 +76,6 @@ import { CARD_RARITY_NAME, cardName, isCardId, type CardId } from '../data/cards
 export const HUB_SPAWN_RING: [number, number] = [4.4, 6.1];
 /** Drops land where a player of this radius could stand (Player.radius), so they can always be picked up. */
 const LOOT_STAND_R = 0.4;
-/** A vanished boss gives up on its fight when no living player has been this close for VANISH_GIVE_UP seconds. */
-const VANISH_LEASH = 30;
-const VANISH_GIVE_UP = 20;
 /** Players more than BOSS_LEVEL_GAP levels below a boss deal only this share of their damage to it, without telling them (owner). */
 const BOSS_LEVEL_GAP = 5;
 const BOSS_UNDERLEVEL_MULT = 0.1;
@@ -828,7 +825,7 @@ export class Sim {
     this.shake(0.3, m);
     if (!m.def.fx?.enrage) this.sfx('boss_arrive', m.x, m.z);
     if (m.def.fx?.enrage) this.fx('effect', m.def.fx.enrage, m.x, m.z, 0, Math.max(2.5, m.radius * 2.5));
-    if (m.def.summon && !m.def.summon.vanish) this.summonMinions(m, m.def.summon.monster, m.def.summon.count);
+    if (m.def.summon && !m.def.summon.vanish) this.summonMinions(m, m.def.summon.monster, m.own('summon.count'));
     // His crew call, over the ENRAGED! word.
     if (m.def.brain === 'pegleg_captain') captainYell(this, m, 'captain.crew', 1.4);
   }
@@ -851,16 +848,16 @@ export class Sim {
   onBossGone(boss: Monster): void {
     boss.gone = true;
     const s = boss.def.summon!;
-    this.vanished = { boss, minions: this.summonMinions(boss, s.monster, s.count), awayT: 0 };
+    this.vanished = { boss, minions: this.summonMinions(boss, s.monster, boss.own('summon.count')), awayT: 0 };
   }
 
   /** Brings a vanished boss back once its minions are dead, or if everyone has left it for a while. */
   private tickVanished(dt: number): void {
     const v = this.vanished;
     if (!v) return;
-    const near = this.players.filter((p) => p.alive && Math.hypot(p.x - v.boss.x, p.z - v.boss.z) < VANISH_LEASH);
+    const near = this.players.filter((p) => p.alive && Math.hypot(p.x - v.boss.x, p.z - v.boss.z) < v.boss.own('summon.near'));
     v.awayT = near.length ? 0 : v.awayT + dt;
-    if (v.awayT > VANISH_GIVE_UP) {
+    if (v.awayT > v.boss.own('summon.away')) {
       for (const m of v.minions) {
         m.alive = false;
         m.deadT = 1;
@@ -919,7 +916,7 @@ export class Sim {
     m.hp = 0;
     this.sfx(m.isBoss ? 'boss_die' : 'monster_die', m.x, m.z);
     if (m.def.pattern || m.def.spells || m.def.brain) this.hazards = [];
-    m.spells?.reset(this);
+    m.spells?.reset(this, m);
     m.crab?.reset(this, m);
     m.captain?.remove(this);
     m.ghostCaptain?.remove(this);
