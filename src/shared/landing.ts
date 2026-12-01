@@ -15,6 +15,8 @@ export interface LandingConfig {
   news: boolean;
   /** The main domain (LANDING_HOSTS) opens this page at "/"; off = it sends everyone to the game (owner 2026-11-28). */
   apex: boolean;
+  /** Show the in-game screenshot gallery (#shots); off = the section and its nav link are hidden. */
+  gallery: boolean;
 }
 
 /** The owner's main domain: "/" there is the landing page, the game's other pages go to GAME_ORIGIN (server/main.ts). */
@@ -28,6 +30,7 @@ export const LANDING_DEFAULT: LandingConfig = {
   end: Date.UTC(2026, 11, 5, 11),
   news: true,
   apex: true,
+  gallery: true,
 };
 
 /** What GET /api/landing answers (public, CORS open: it holds nothing a guest in the game can't already see). */
@@ -36,6 +39,8 @@ export interface LandingView {
   end: number;
   /** Newest first; empty when the news switch is off. */
   news: NewsNote[];
+  /** The gallery switch (LandingConfig.gallery). */
+  gallery: boolean;
   /** The /admin "ภาษาอังกฤษ" switch (docs/systems/i18n.md): off = the page stays Thai and hides its EN button. */
   english: boolean;
 }
@@ -50,13 +55,14 @@ const MIN = Date.UTC(2024, 0, 1);
 const MAX = Date.UTC(2100, 0, 1);
 
 /** Checks a window from /admin; returns the config or the Thai reason it is refused. */
-export function cleanLanding(v: { start?: unknown; end?: unknown; news?: unknown; apex?: unknown }): LandingConfig | { error: string } {
+export function cleanLanding(v: { start?: unknown; end?: unknown; news?: unknown; apex?: unknown; gallery?: unknown }): LandingConfig | { error: string } {
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= MIN && n <= MAX;
   if (!ok(v.start) || !ok(v.end)) return { error: 'เวลาเริ่ม/จบไม่ถูกต้อง' };
   if (v.end <= v.start) return { error: 'เวลาจบต้องหลังเวลาเริ่ม' };
   if (typeof v.news !== 'boolean') return { error: 'ค่าสวิตช์ข่าวไม่ถูกต้อง' };
   if (v.apex !== undefined && typeof v.apex !== 'boolean') return { error: 'ค่าสวิตช์โดเมนหลักไม่ถูกต้อง' };
-  return { start: v.start, end: v.end, news: v.news, apex: v.apex ?? LANDING_DEFAULT.apex };
+  if (v.gallery !== undefined && typeof v.gallery !== 'boolean') return { error: 'ค่าสวิตช์แกลเลอรีไม่ถูกต้อง' };
+  return { start: v.start, end: v.end, news: v.news, apex: v.apex ?? LANDING_DEFAULT.apex, gallery: v.gallery ?? LANDING_DEFAULT.gallery };
 }
 
 /** "2026-11-28T18:00" in Thai time, for <input type="datetime-local"> on /admin. */

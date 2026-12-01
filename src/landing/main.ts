@@ -1,5 +1,6 @@
 // The landing page (landing.html, docs/systems/landing.md): close beta countdown, latest notes, TH/EN.
 // Times and notes come from GET /api/landing (set in /admin → มีอะไรใหม่); without the server the code's window is used.
+// The in-game screenshot gallery (#shots) opens a picture large in a <dialog>; /admin can hide it (LandingView.gallery).
 // ?now=2026-12-01T12:00:00Z pretends the clock reads that time (to check the before / open / ended states).
 import { LANDING_API, LANDING_DEFAULT, type LandingView } from '../shared/landing';
 import type { NewsNote } from '../shared/news';
@@ -11,7 +12,7 @@ const PLAY_HOST = 'play.multiverse-game.com';
 
 const EN: Record<string, string> = {
   skip: 'Skip to content',
-  'nav.home': 'Home', 'nav.news': 'News', 'nav.classes': 'Classes', 'nav.world': 'World', 'nav.bosses': 'Bosses', 'nav.systems': 'Features',
+  'nav.home': 'Home', 'nav.news': 'News', 'nav.classes': 'Classes', 'nav.world': 'World', 'nav.bosses': 'Bosses', 'nav.systems': 'Features', 'nav.shots': 'Screenshots',
   play: 'Play now',
   h1: 'MULTIVERSE, an online action RPG',
   tag: 'An online action RPG in a cut-paper world · <b>free to play in your browser</b> on PC and mobile',
@@ -30,6 +31,9 @@ const EN: Record<string, string> = {
   'boss.h': '8 bosses, summoned with keys: more keys, harder fights, bigger rewards',
   'b.bear': 'Forest Bear', 'b.witch': 'Bog Witch', 'b.yeti': 'Yeti', 'b.heart': 'Volcano Heart',
   'b.crab': 'Giant Cannon Crab', 'b.pegleg': 'Peg-Leg Captain', 'b.ghost': 'Ghost Captain', 'b.kraken': 'Kraken',
+  'shots.h': 'Straight from the game',
+  'shot.hub': 'Nexus City, the floor 1 hub', 'shot.harbor': 'Dimensional Harbour, the floor 2 town', 'shot.forest': 'Emerald Forest: all three classes at the portal', 'shot.snow': 'Frost Reach', 'shot.witch': 'Fighting the Bog Witch', 'shot.heart': 'Fighting the Volcano Heart', 'shot.kraken': 'The Kraken rises from the maelstrom', 'shot.kraken2': 'Three classes against the Kraken',
+  close: 'Close', prev: 'Previous picture', next: 'Next picture',
   'sys.h': 'Features',
   'sys.party': '3-player parties', 'sys.party.p': 'Drops shared by the team, EXP split with those on the map',
   'sys.elem': '5 elements', 'sys.elem.p': 'Water, fire, poison, lightning, wind: 10 reactions when they meet',
@@ -59,11 +63,12 @@ function readPref(): Lang {
 }
 
 let lang: Lang = readPref();
-let view: LandingView = { start: LANDING_DEFAULT.start, end: LANDING_DEFAULT.end, news: [], english: true };
+let view: LandingView = { start: LANDING_DEFAULT.start, end: LANDING_DEFAULT.end, news: [], gallery: LANDING_DEFAULT.gallery, english: true };
 let newsLoaded = false;
 /** The server answered; false = it could not be reached (say so instead of "no news"). */
 let newsOk = false;
 const thai = new Map<Element, string>();
+const thaiLabel = new Map<Element, string>();
 const $ = (id: string) => document.getElementById(id)!;
 
 const THAI_TITLE = document.title;
@@ -78,6 +83,10 @@ function applyLang(): void {
   document.querySelectorAll<HTMLElement>('[data-i18n-html]').forEach((el) => {
     if (!thai.has(el)) thai.set(el, el.innerHTML);
     el.innerHTML = lang === 'en' ? EN[el.dataset.i18nHtml!] ?? thai.get(el)! : thai.get(el)!;
+  });
+  document.querySelectorAll<HTMLElement>('[data-i18n-label]').forEach((el) => {
+    if (!thaiLabel.has(el)) thaiLabel.set(el, el.getAttribute('aria-label') ?? '');
+    el.setAttribute('aria-label', lang === 'en' ? EN[el.dataset.i18nLabel!] ?? thaiLabel.get(el)! : thaiLabel.get(el)!);
   });
   const btn = $('lang');
   btn.textContent = lang === 'en' ? 'TH' : 'EN';
@@ -178,6 +187,11 @@ async function load(): Promise<void> {
       view = v;
       newsOk = true;
     }
+    // The /admin gallery switch: off = no section, no nav link (an older server without the field = shown).
+    if (v.gallery === false) {
+      document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((el) => (el.hidden = true));
+      markCurrent();
+    }
     if (v.english === false) {
       // English is off in /admin: Thai only (the game does the same).
       $('lang').hidden = true;
@@ -218,7 +232,7 @@ function markCurrent(): void {
   // A line just under the fixed bar: a short section still counts once its top passes it.
   const line = 68 + Math.min(160, innerHeight * 0.2);
   let cur = 'top';
-  for (const t of targets) if (t.getBoundingClientRect().top <= line) cur = t.id;
+  for (const t of targets) if (!t.hidden && t.getBoundingClientRect().top <= line) cur = t.id;
   for (const a of navLinks) {
     if (a.hash === `#${cur}`) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
@@ -227,6 +241,32 @@ function markCurrent(): void {
 addEventListener('scroll', markCurrent, { passive: true });
 addEventListener('resize', markCurrent);
 markCurrent();
+
+// ---- screenshot gallery: a click opens the picture large; arrows / ← → step through, Esc or ✕ closes
+const shots = [...document.querySelectorAll<HTMLElement>('#shots-grid .shot')];
+const box = $('lightbox') as HTMLDialogElement;
+let shotAt = 0;
+function showShot(i: number): void {
+  shotAt = (i + shots.length) % shots.length;
+  const img = shots[shotAt].querySelector('img')!;
+  const lb = $('lb-img') as HTMLImageElement;
+  lb.src = img.currentSrc || img.src;
+  const caption = shots[shotAt].querySelector('figcaption')?.textContent ?? '';
+  lb.alt = caption;
+  $('lb-cap').textContent = caption;
+}
+shots.forEach((s, i) => s.querySelector('button')?.addEventListener('click', () => {
+  showShot(i);
+  box.showModal();
+}));
+$('lb-prev').addEventListener('click', () => showShot(shotAt - 1));
+$('lb-next').addEventListener('click', () => showShot(shotAt + 1));
+box.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') showShot(shotAt - 1);
+  else if (e.key === 'ArrowRight') showShot(shotAt + 1);
+});
+// A click on the dark backdrop (outside the picture) closes it.
+box.addEventListener('click', (e) => e.target === box && box.close());
 
 $('lang').addEventListener('click', () => {
   lang = lang === 'th' ? 'en' : 'th';

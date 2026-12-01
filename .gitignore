@@ -18,3 +18,5 @@ art_templates/papercraft_chars/raw/
 art_templates/mascot/raw/
 art_templates/mascot/cut/
 art_templates/mascot/preview/
+# Raw key art for the landing page (CODEX_ART_LANDING.md)
+art_templates/landing/raw/
