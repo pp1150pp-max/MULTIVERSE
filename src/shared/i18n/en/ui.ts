@@ -2,7 +2,7 @@
 export const EN_UI: Record<string, string> = {
   'สมัครสมาชิกเพื่อเก็บตัวละครนี้ไว้ถาวร (กลับไปหน้าแรก → เข้าสู่ระบบ / สมัคร)': 'Sign up to keep this character for good (back to the title screen → Log in / Sign up)',
   'คลิกเพื่อเปิดแผนที่ใหญ่ ({0})': 'Click to open the big map ({0})',
-  'เปิดแผนที่ใหญ่ ({0}) — คลิกซ้ายเพื่อเดินไปจุดนั้น คลิกขวาเพื่อปักหมุด': 'Open the big map ({0}) — left-click to walk there, right-click to drop a pin',
+  'เปิดแผนที่ใหญ่ ({0})': 'Open the big map ({0})',
   'ซูมเข้า — ดูรอบตัวละเอียดขึ้น': 'Zoom in — see your surroundings closer',
   'ซูมออก — ดูพื้นที่กว้างขึ้น': 'Zoom out — see a wider area',
   'Ping: เวลาไป-กลับระหว่างเครื่องคุณกับ server': 'Ping: round-trip time between you and the server',
@@ -146,6 +146,7 @@ export const EN_UI: Record<string, string> = {
   'นายหน้าตลาด': 'Market Broker',
   'จุดที่จะเดินไป': 'Walk target',
   'หมุดของคุณ (คลิกขวา)': 'Your pin (right-click)',
+  'หมุดของคุณ (คลิกซ้าย)': 'Your pin (left-click)',
   'กด M หรือ Esc เพื่อปิด': 'Press M or Esc to close',
   'ลบหมุด': 'Remove pin',
   'วิธีควบคุม': 'Controls',
