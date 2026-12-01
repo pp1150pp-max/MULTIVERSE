@@ -342,7 +342,7 @@ export class AutoPlay {
     // attacks the player while Auto goes for another monster.
     const skipped = !!t && cfg.allow.skip && set.skip.includes(t.def.id) && !AutoPlay.attacking(t, p);
     const ambushed = !!t && set.target === 'attacker' && attackers > 0 && !AutoPlay.attacking(t, p);
-    if (!t || !t.alive || dist(t) > 22 || t.state === 'return' || strayed || skipped || ambushed || g.time > this.retargetAt) {
+    if (!t || !t.alive || t.untargetable || dist(t) > 22 || t.state === 'return' || strayed || skipped || ambushed || g.time > this.retargetAt) {
       this.target = this.pickTarget(g, cfg);
       this.retargetAt = g.time + 4;
     }
@@ -411,7 +411,7 @@ export class AutoPlay {
     const margin = cfg.aoeMargin;
     if (reach.kind === 'self') {
       if (skillValues(sk).dmg <= 0) return true;
-      return g.monsters.some((m) => m.alive && Math.hypot(m.x - p.x, m.z - p.z) + margin <= reach.radius + m.radius);
+      return g.monsters.some((m) => m.alive && !m.untargetable && Math.hypot(m.x - p.x, m.z - p.z) + margin <= reach.radius + m.radius);
     }
     // A skill aimed at the target needs one.
     const t = this.target;

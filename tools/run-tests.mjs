@@ -177,6 +177,7 @@ const TESTS = [
   'tests/floor2-map2.test.ts',
   'tests/floor2-map3.test.ts',
   'tests/floor2-map4.test.ts',
+  'tests/maelstrom-fixes.test.ts',
   'tests/warp-server.test.ts',
   'tests/cards.test.ts',
   'tests/card-items.test.ts',
