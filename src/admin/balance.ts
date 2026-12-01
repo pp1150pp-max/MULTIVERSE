@@ -17,18 +17,17 @@ import { AUDIO_GAIN_RANGE, BOSS_SONG_NAME, BOSS_SONGS, ROOM_BOSS_NAME, ROOM_BOSS
 import { FORGE_RANGE, PLUS_CAP, PLUS_NEVER } from '../shared/forgeTuning';
 import { RIG_ARMOR_ITEMS, RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_ITEMS, RIG_WEAPON_NAME, RIG_WEAPONS } from '../shared/rigLookTuning';
 import {
-  applyBalance, BALANCE_RANGE, expTuneOf, PACK_ZONES, packCount, balanceChanges, checkBalance, classStatsAt, skillMpCost, codeBalance, currentBalanceTuning, hasParts, mergeBalance, MONSTER_STAT_NAME,
-  MONSTER_STATS, monsterBandOf, monsterMults, NO_MONSTER_MULT, STAT_MAX, STAT_PART_NAME, STAT_PARTS, STAT_TIER_PARTS, statTierTable, tierLabelsChange,
-  tierSourceName, TUNABLE_MONSTERS, withItemStatMult, withStatT1, POTION_KINDS, POTION_RANGE,
-  type Balance, type BalanceTuning, type MonsterMults, type MonsterStat, type StatPart, type TierParts,
+  applyBalance, BALANCE_RANGE, expTuneOf, balanceChanges, checkBalance, classStatsAt, skillMpCost, codeBalance, currentBalanceTuning, hasParts, mergeBalance,
+  STAT_MAX, STAT_PART_NAME, STAT_PARTS, STAT_TIER_PARTS, statTierTable, tierLabelsChange,
+  tierSourceName, withItemStatMult, withStatT1, POTION_KINDS, POTION_RANGE,
+  type Balance, type BalanceTuning, type StatPart, type TierParts,
 } from '../shared/balance';
-import { DROP_GOLD_MULT, type MonsterDef } from '../shared/data/monsters';
 import {
   LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY,
   AUTO_ALLOW_NAME, AUTO_ALLOWS, AUTO_HOME_WAIT_NAME, AUTO_OFFLINE_NAME, AUTO_PRIORITY_LOOT_NAME, AUTO_SUMMARY_NAME, AUTO_AOE_GUARD_NAME, AUTO_DEFAULT_NAME, AUTO_LOOT_ORDERS, AUTO_NUM_NAME, AUTO_OUT_ACTIONS, AUTO_RANGE, AUTO_TARGET_MODES, autoDefaultValueName,
   type AutoAllow, type AutoDefaults,
 } from '../shared/autoTuning';
-import { BOSS_ROOMS, FARM_IDS, GENERATED_ZONES, NO_BOOST, ZONES, type MonsterBoost } from '../shared/data/zones';
+import { BOSS_ROOMS, GENERATED_ZONES, ZONES } from '../shared/data/zones';
 import { codeSceneGrade, sceneGradeOf, SCENE_GRADE_NAME, SCENE_GRADE_RANGE, type SceneGrade, type SceneGradeKey } from '../shared/sceneGrade';
 import { customDefs } from '../shared/customZones';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
@@ -38,16 +37,14 @@ import { ITEM_ONLY_STATS, RARITIES, RARITY_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LA
 import { FLOOR_GATE_LEVEL_MAX, FLOOR_GATE_LEVEL_MIN } from '../shared/floorGate';
 import { GEAR_KILLS_MAX, GEAR_KILLS_MIN, gearFloors, gearMaps } from '../shared/gearTuning';
 import { NPC_INFO, type NpcId } from '../shared/data/npcs';
-import { SHOUT_LEN, SHOUT_MOVES } from '../shared/bossShout';
 import { PANE_LINES, TALK_LINE_LEN, TALK_LINES_MAX, TALK_NPCS, TALK_NUM_KEYS, TALK_NUMS, type PanePart, type TalkNumKey } from '../shared/npcTalk';
 import { TUT_ACCEPT_GOLD, TUT_COUNT_MAX, TUT_GOLD_MAX, TUT_LINES_MAX, TUT_REWARD_KEYS, TUT_REWARD_NAME, TUT_STONES, tutRewardText, type TutRewardKey } from '../shared/tutorial';
 import type { MailAttachItem } from '../shared/mail';
 import { PCT_SIZE, POTION_SIZES, potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
-import { MOVE_GROUPS } from '../shared/moveTuning';
+import { takeMobPart } from '../shared/mobPart';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
-import { SIM_PERF_FLAG_NAME, SIM_PERF_NUM_NAME, SIM_PERF_RANGE } from '../shared/simPerfTuning';
 import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
 import { fmtPower, recommendedFor, recommendedTable, withKeys } from '../shared/power';
 import type { FarmGroup, FightGroup } from '../shared/powerStats';
@@ -615,248 +612,11 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
-  // ---------------------------------------------------------- ordinary monsters
-  const monsterCard = h('div', { class: 'card' });
-  // Cards filled by more than one draw function (owner 2026-11-24: settings of one topic in one place).
-  // The holders (…Box) are kept across redraws; each draw function only replaces what is inside.
-  const bossCard = h('div', { class: 'card' });
-  const hubCard = h('div', { class: 'card' });
+  // ---------------------------------------------------------- VIP (monsters, boss rooms and the hub moved to mobBoss.ts, owner 2026-12-01)
   const vipCard = h('div', { class: 'card' });
   const uiCard = h('div', { class: 'card' });
-  const bossFxBox = h('div');
-  const townBox = h('div');
   const auraBox = h('div');
-  /** The zone boost a monster kind spawns with (its spawn area's, else its map's). */
-  const boostOf = (def: MonsterDef): MonsterBoost => {
-    for (const z of Object.values(ZONES)) {
-      const sp = z.spawns.find((s) => s.monster === def.id);
-      if (sp) return sp.boost ?? z.monsterBoost ?? NO_BOOST;
-    }
-    return NO_BOOST;
-  };
-  /** Its real numbers at its lowest level with these multipliers, worked out like Monster and Sim do. */
-  const realOf = (def: MonsterDef, m: Readonly<MonsterMults>): Record<MonsterStat, string> => {
-    const b = boostOf(def);
-    const tough = def.ignoreTough ? 1 : (b.tough ?? 1) * (b.mobTough ?? 1);
-    const spd = b.speed * (def.speedMult ?? 1);
-    const r1 = (n: number) => (Math.round(n * 10) / 10).toString();
-    const gold = (n: number) => Math.round(n * DROP_GOLD_MULT * m.gold);
-    return {
-      hp: Math.max(1, Math.round(def.hp * b.stats * tough * m.hp)).toLocaleString(),
-      atk: Math.round(def.atk * b.stats * m.atk).toLocaleString(),
-      def: Math.round(def.def * b.stats * tough * m.def).toLocaleString(),
-      speed: r1(def.speed * spd * m.speed),
-      atkSpeed: `${(Math.round((def.attackCooldown / (spd * m.atkSpeed)) * 100) / 100).toString()} วิ`,
-      exp: Math.round(def.exp * m.exp).toLocaleString(),
-      gold: `${gold(def.gold[0])}–${gold(def.gold[1])}`,
-      aggro: r1(Math.max(def.aggroRange * m.aggro, b.aggro ?? 0)),
-      range: r1(def.attackRange * m.range) + (def.shot ? ` (ยิง ${r1(def.shot.range * m.range)})` : ''),
-    };
-  };
-  /** A multiplier box for one set (a band's or a kind's) in the draft; ×1 removes the entry. */
-  const multBox = (get: () => Partial<MonsterMults> | undefined, make: () => Partial<MonsterMults>, drop: () => void, k: MonsterStat, refresh: () => void): HTMLInputElement =>
-    numBox(() => get()?.[k] ?? 1, (n) => {
-      const set = make();
-      if (n === 1) delete set[k];
-      else set[k] = n;
-      if (!Object.keys(set).length) drop();
-    }, 1, ...BALANCE_RANGE.monsterMult, 0.05, refresh);
-  const drawMonsters = (): void => {
-    const mons = draft.monsters;
-    // Typing only updates the "real numbers" rows (redrawing would take the focus away).
-    const realCells: { def: MonsterDef; cells: HTMLTableCellElement[] }[] = [];
-    const refresh = (): void => {
-      for (const { def, cells } of realCells) {
-        const before = realOf(def, NO_MONSTER_MULT);
-        const after = realOf(def, monsterMults(def, draft));
-        MONSTER_STATS.forEach((k, i) => {
-          const moved = before[k] !== after[k];
-          cells[i].textContent = moved ? `${before[k]} → ${after[k]}` : before[k];
-          cells[i].classList.toggle('bal-changed', moved);
-        });
-      }
-      updateSummary();
-    };
-    const bandRows = TIER_BANDS.map((id) => h('tr', {}, h('td', {}, TIER_BAND_NAME[id]), ...MONSTER_STATS.map((k) => h('td', {},
-      multBox(() => mons.bands?.[id], () => ((mons.bands ??= {})[id] ??= {}), () => {
-        delete mons.bands![id];
-        if (!Object.keys(mons.bands!).length) delete mons.bands;
-      }, k, refresh)))));
-    const head = (first: string) => h('thead', {}, h('tr', {}, h('th', {}, first), ...MONSTER_STATS.map((k) => h('th', {}, `${MONSTER_STAT_NAME[k]} ×`))));
-    const kindRows = TUNABLE_MONSTERS.flatMap((def) => {
-      const band = TIER_BANDS[monsterBandOf(def)];
-      const cells = MONSTER_STATS.map(() => h('td', { class: 'bal-out' }));
-      realCells.push({ def, cells });
-      const lv = def.levels[0] === def.levels[1] ? `Lv${def.levels[0]}` : `Lv${def.levels[0]}–${def.levels[1]}`;
-      return [
-        h('tr', {}, h('td', {}, h('b', {}, def.nameTh), ` ${lv}`),
-          ...MONSTER_STATS.map((k) => h('td', {}, multBox(() => mons.types?.[def.id], () => ((mons.types ??= {})[def.id] ??= {}), () => {
-            delete mons.types![def.id];
-            if (!Object.keys(mons.types!).length) delete mons.types;
-          }, k, refresh)))),
-        h('tr', {}, h('td', { class: 'muted' }, `ค่าจริง Lv${def.levels[0]} (ช่วง ${TIER_BAND_NAME[band]})`),
-          ...cells),
-      ];
-    });
-    monsterCard.replaceChildren(
-      h('h2', {}, 'มอนธรรมดา (ตัวคูณ)'),
-      h('div', { class: 'muted' },
-        `ไม่รวมบอสห้องบอส (ลูกน้องที่บอสเรียกโดนตามชนิดของมัน แต่ยังไม่ให้ EXP/ทอง/ของ) ·ค่าที่ใช้จริง = ตัวคูณช่วงเลเวล × ตัวคูณรายตัว · ช่วงเลเวลดูจากเลเวลต่ำสุดของชนิดมอน · ใส่ได้ ×${BALANCE_RANGE.monsterMult[0]}–×${BALANCE_RANGE.monsterMult[1]} · ` +
-        'ตีเร็ว ×2 = ตีถี่ขึ้น 2 เท่า · ระยะโจมตีคูณระยะกระสุนของมอนยิงไกลด้วย · ระยะ aggro ของมอนที่ไม่ตีก่อน (0) ยังเป็น 0 · บันทึกแล้วมอนที่อยู่ในเกมได้ค่าใหม่ทันที (HP คงสัดส่วนเดิม)'),
-      h('h3', {}, 'ตามช่วงเลเวล'),
-      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' }, head('ช่วงเลเวล'), h('tbody', {}, ...bandRows))),
-      h('h3', {}, 'รายตัว'),
-      h('div', { class: 'muted' }, 'แถว "ค่าจริง" = ค่าในโค้ด → หลังคูณทั้งสองชั้น ที่เลเวลต่ำสุดของชนิดนั้น รวมที่แมพเพิ่มให้แล้ว (ทองรวมตัวคูณดรอปทองของเกม, ตีเร็วแสดงเป็นวินาทีต่อครั้ง)'),
-      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' }, head('มอน'), h('tbody', {}, ...kindRows))),
-      h('h3', {}, 'จำนวนมอนต่อจุดเกิด (ต่อแมพ)'),
-      h('div', { class: 'muted' },
-        `แต่ละจุดเกิดออกมอนเป็นฝูง ×เท่านี้ (แมพไม่มีที่ให้เพิ่มจุด) · ใส่ได้ ×${BALANCE_RANGE.mobPack[0]}–×${BALANCE_RANGE.mobPack[1]} ทศนิยมได้ (×1.5 = ครึ่งหนึ่งของจุดได้เพิ่ม 1 ตัว) · ไม่รวมบอส · ` +
-        'บันทึกแล้วมีผลทันที: เพิ่ม = ตัวที่เพิ่มทยอยเกิดตามเวลาเกิดใหม่ของจุด, ลด = ตัวที่เกินตายแล้วไม่เกิดใหม่ · มอน ×3 ที่ 100 คน server ยุ่งราว 1.6 เท่า เน็ตต่อคนราว 1.8 เท่า (load test 2026-11-17)'),
-      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'แมพ'), h('th', {}, 'มอนต่อจุด ×'), h('th', {}, 'มอนทั้งแมพ (ต่อ CH)'))),
-        h('tbody', {}, ...PACK_ZONES.map((z) => {
-          const total = h('td', { class: 'bal-out' });
-          const spawns = ZONES[z.id].spawns;
-          const count = (b: Parameters<typeof packCount>[3]) => spawns.reduce((n, a, i) => n + packCount(z.id, a.count, i, b), 0);
-          const show = (): void => {
-            const before = count(code);
-            const after = count(draft);
-            total.textContent = before === after ? String(before) : `${before} → ${after}`;
-            total.classList.toggle('bal-changed', before !== after);
-          };
-          show();
-          const box = numBox(() => draft.mobPack[z.id] ?? 1, (n) => {
-            if (n === 1) delete draft.mobPack[z.id];
-            else draft.mobPack[z.id] = n;
-          }, 1, ...BALANCE_RANGE.mobPack, 0.1, () => { show(); updateSummary(); });
-          return h('tr', {}, h('td', {}, z.nameTh), h('td', {}, box), total);
-        })))),
-      h('h3', {}, 'รัศมีจุดเกิดมอน (ต่อแมพ)'),
-      h('div', { class: 'muted' },
-        `คูณรัศมีวงที่มอนเกิดและเดินวนรอบจุดเกิด (ในแมพไฟล์ 2.5–3 ม.) ทุกจุดของแมพนั้น ให้มอนกระจายห่างกันไม่กองเป็นก้อน · ใส่ได้ ×${BALANCE_RANGE.spawnRadius[0]}–×${BALANCE_RANGE.spawnRadius[1]} ทศนิยมได้ (×1 = ตามไฟล์แมพ) · ไม่รวมบอส ห้องบอส · ` +
-        'ระยะวิ่งกลับบ้านโตตามตัวคูณ · มอนไม่เกิดนอกขอบแมพ ในที่เดินไม่ได้ เขตปลอดภัย ทะเลสาบหรือบ่อลาวา · บันทึกแล้วมีผลกับมอนที่เกิดใหม่ (ตัวที่อยู่แล้วคงเดิมจนตาย)'),
-      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'แมพ'), h('th', {}, 'รัศมีจุดเกิด ×'), h('th', {}, 'รัศมีจริง (ม.)'))),
-        h('tbody', {}, ...[...PACK_ZONES, ...customDefs().map((d) => ({ id: d.id, nameTh: d.nameTh }))].map((z) => {
-          const out = h('td', { class: 'bal-out' });
-          const radii = ZONES[z.id]?.spawns.map((a) => a.radius) ?? [];
-          const show = (): void => {
-            const m = draft.spawnRadius[z.id] ?? 1;
-            if (!radii.length) { out.textContent = m === 1 ? '-' : `×${m}`; return; }
-            const lo = Math.min(...radii), hi = Math.max(...radii);
-            const f = (k: number) => (lo === hi ? `${+(lo * k).toFixed(1)}` : `${+(lo * k).toFixed(1)}–${+(hi * k).toFixed(1)}`);
-            out.textContent = m === 1 ? f(1) : `${f(1)} → ${f(m)}`;
-            out.classList.toggle('bal-changed', m !== 1);
-          };
-          show();
-          const box = numBox(() => draft.spawnRadius[z.id] ?? 1, (n) => {
-            if (n === 1) delete draft.spawnRadius[z.id];
-            else draft.spawnRadius[z.id] = n;
-          }, 1, ...BALANCE_RANGE.spawnRadius, 0.1, () => { show(); updateSummary(); });
-          return h('tr', {}, h('td', {}, z.nameTh), h('td', {}, box), out);
-        })))),
-      h('h3', {}, 'จุดเกิดที่เปิดใช้ (แมพฟาร์มชั้น 1–2)'),
-      h('div', { class: 'muted' },
-        `แมพฟาร์มชั้น 1 และ 2 มีจุดเกิดเต็มแมพ (เจ้าของ 2026-11-25, ชั้น 2 2026-11-28; หนวดคราเคนรอบน้ำวนเปิดเสมอ) ใส่ % ของจุดที่เปิดใช้ ${BALANCE_RANGE.farmSpots[0]}–${BALANCE_RANGE.farmSpots[1]} (100 = ทุกจุด) · จุดที่ปิดกระจายเท่า ๆ กันทั้งแมพและทุกชนิดมอน · ` +
-        'บันทึกแล้วมีผลทันที: เพิ่ม = มอนทยอยเกิดตามเวลาเกิดใหม่, ลด = มอนของจุดที่ปิดตายแล้วไม่เกิดใหม่ · ใช้คู่กับ "มอนต่อจุด ×" ด้านบนได้'),
-      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'แมพ'), h('th', {}, 'จุดที่เปิด %'), h('th', {}, 'จุด / มอนทั้งแมพ (ต่อ CH)'))),
-        h('tbody', {}, ...FARM_IDS.map((id) => {
-          const total = h('td', { class: 'bal-out' });
-          const spawns = ZONES[id].spawns;
-          const sum = (b: Parameters<typeof packCount>[3]) => {
-            const per = spawns.map((a, i) => packCount(id, a.count, i, b, a.radius === 0));
-            return `${per.filter((n) => n > 0).length} จุด / ${per.reduce((t, n) => t + n, 0)} ตัว`;
-          };
-          const show = (): void => {
-            const before = sum(code);
-            const after = sum(draft);
-            total.textContent = before === after ? before : `${before} → ${after}`;
-            total.classList.toggle('bal-changed', before !== after);
-          };
-          show();
-          const box = numBox(() => draft.farmSpots[id] ?? 100, (n) => {
-            if (n === 100) delete draft.farmSpots[id];
-            else draft.farmSpots[id] = n;
-          }, 100, ...BALANCE_RANGE.farmSpots, 5, () => { show(); updateSummary(); });
-          return h('tr', {}, h('td', {}, ZONES[id].nameTh), h('td', {}, box), total);
-        })))),
-      h('h3', {}, 'การไล่เป้าหมาย'),
-      h('div', { class: 'muted' },
-        'มอนธรรมดา: ใส่เลขมากกว่า 0 = เลิกไล่เมื่อไม่โดนตีครบกี่วินาที แล้วเดินกลับบ้านฟื้น HP · 0 = ไม่เลิกไล่จนกว่าเป้าจะตาย/ออกแมพ/ถูกลากไกลเกินระยะวิ่งกลับ (ระยะนี้ยังทำงานเสมอ)'),
-      h('div', { class: 'row bal-line' },
-        h('label', {}, 'มอนธรรมดาเลิกไล่เมื่อไม่โดนตี (วินาที, 0 = ไม่เลิก)', numBox(() => draft.mobGiveUpSec, (n) => { draft.mobGiveUpSec = n; }, code.mobGiveUpSec, ...BALANCE_RANGE.mobGiveUpSec, 1, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.mobReturnIgnoreHits, onchange: (e: Event) => { draft.mobReturnIgnoreHits = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' มอนเดินกลับบ้านไม่สนการโจมตี (ถูกตีระหว่างทางก็ไม่หันมาไล่ ยังโดนดาเมจและฟื้น HP ตามปกติ · ปิด = หันกลับมาไล่เหมือนเดิม)'),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.mobDropOnSafe, onchange: (e: Event) => { draft.mobDropOnSafe = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' มอนเลิกไล่เมื่อผู้เล่นเข้าเมือง/safe zone (ทิ้งเป้าทันทีแล้วเดินกลับจุดเกิดของตัวเอง ไม่ไล่ซ้ำตราบที่ผู้เล่นอยู่ในเมือง · ผู้เล่นออกแมพหรือตายก็เดินกลับเช่นกัน · บอสไม่เกี่ยว · ปิด = พฤติกรรมเดิม)'),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.mobRoam, onchange: (e: Event) => { draft.mobRoam = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' มอนแมพฟาร์ม (ชั้น 1–2) เกิดใหม่สุ่มที่ (จุดที่มอนตายหมดทั้งตัวเดี่ยว/ทั้งกลุ่ม ย้ายไปเกิดที่ใหม่ใกล้จุดเดิมของมันเอง กลุ่มยังเกิดด้วยกัน · ปิด = เกิดที่จุดเดิมเสมอ)'),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', {}, 'ระยะที่จุดเกิดย้ายได้จากจุดเดิม (หน่วย, ค่าในโค้ด 8)', numBox(() => draft.mobRoamReach, (n) => { draft.mobRoamReach = n; }, code.mobRoamReach, ...BALANCE_RANGE.mobRoamReach, 1, updateSummary)),
-      ),
-    );
-    // Boss rooms: everything about boss rooms in one card (owner 2026-11-24 "same topic together"); the bosses' skill effects come from drawCircles (bossFxBox).
-    bossCard.replaceChildren(
-      h('h2', {}, 'ห้องบอส'),
-      h('div', { class: 'muted' },
-        'บอสเปลี่ยนเป้า: อยู่กับเป้าเดิมครบกี่วินาทีแล้วสุ่มเปลี่ยนไปหาผู้เล่นที่เคยตีบอสตัวนี้ (ยังมีชีวิต อยู่ห้องเดียวกัน ไม่ใช่เป้าเดิม) · เปลี่ยนตอนบอสว่างเท่านั้น (ไม่ขัดท่าที่กำลังง้าง/พุ่ง/กระโดด) · ไม่มีคนอื่น = ไม่เปลี่ยน · 0 = ปิด'),
-      h('div', { class: 'row bal-line' },
-        h('label', {}, 'บอสเปลี่ยนเป้าทุก (วินาที, 0 = ปิด)', numBox(() => draft.bossSwitchSec, (n) => { draft.bossSwitchSec = n; }, code.bossSwitchSec, ...BALANCE_RANGE.bossSwitchSec, 1, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.bossWipeKeepHp, onchange: (e: Event) => { draft.bossWipeKeepHp = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' บอสไม่ฟื้นเลือดตอนทีมตายหมด (ห้องบอส: ทุกคนล้ม = บอสยืนรอ HP เท่าเดิม ไม่เดินกลับ/ไม่รีเซ็ต ชุบด้วยขนนกทันเวลาแล้วสู้ต่อ · ปิด = เดินกลับฟื้นเลือดเต็มเหมือนเดิม)'),
-        h('label', {}, 'เวลาชุบตอนตายหมดทีม (วินาที)', numBox(() => draft.roomWipeSec, (n) => { draft.roomWipeSec = n; }, code.roomWipeSec, ...BALANCE_RANGE.roomWipeSec, 1, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: `ค่าในโค้ด: ${code.roomBossDelay} วิ` }, 'นับถอยหลังก่อนบอสเกิด (วินาที, 0 = เกิดทันที · ใช้กับห้องที่เปิดใหม่)', numBox(() => draft.roomBossDelay, (n) => { draft.roomBossDelay = n; }, code.roomBossDelay, ...BALANCE_RANGE.roomBossDelay, 1, updateSummary)),
-        h('label', { title: `ค่าในโค้ด: ${code.roomLoadWait} วิ · นับถอยหลังเริ่มเมื่อทุกคนที่เข้าห้องโหลดแมพเสร็จ (คนที่หลุด/ออกไม่ต้องรอ) หรือรอครบเวลานี้ แล้วแต่อะไรถึงก่อน ระหว่างรอผู้เล่นเห็น "รอผู้เล่นโหลด… 2/3"` }, 'เวลารอผู้เล่นโหลดสูงสุด (วินาที, 0 = ไม่รอ · ใช้กับห้องบอสและมินิเกมระลอกที่เปิดใหม่)', numBox(() => draft.roomLoadWait, (n) => { draft.roomLoadWait = n; }, code.roomLoadWait, ...BALANCE_RANGE.roomLoadWait, 1, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.heartBlastRandom, onchange: (e: Event) => { draft.heartBlastRandom = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' หัวใจภูเขาไฟ ระเบิดใหญ่: สุ่มจุดปลอดภัยทั่วลาน (ห่างผู้เล่นทุกคน แต่ทุกคนมีจุดที่วิ่งถึงทัน · ปิด = วงรอบบอสแบบเดิม)'),
-        h('label', {}, 'จำนวนจุด', numBox(() => draft.heartBlastSpots, (n) => { draft.heartBlastSpots = Math.round(n); }, code.heartBlastSpots, ...BALANCE_RANGE.heartBlastSpots, 1, updateSummary)),
-        h('label', {}, 'ห่างผู้เล่นขั้นต่ำ', numBox(() => draft.heartBlastMinDist, (n) => { draft.heartBlastMinDist = n; }, code.heartBlastMinDist, ...BALANCE_RANGE.heartBlastMinDist, 1, updateSummary)),
-        h('label', { title: 'ส่วนของ (ความเร็ววิ่ง × เวลาเตือน) ที่นับว่าวิ่งทัน' }, 'ค่าเผื่อวิ่งทัน', numBox(() => draft.heartBlastReach, (n) => { draft.heartBlastReach = n; }, code.heartBlastReach, ...BALANCE_RANGE.heartBlastReach, 0.05, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.bossLootSpread, onchange: (e: Event) => { draft.bossLootSpread = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' กระจายของดรอปบอส (ห้องบอส: ของวางกระจายทั่วลาน ยิ่งชิ้นเยอะยิ่งกว้าง รัศมี = ฐาน + ตัวคูณ×√จำนวนชิ้น ไม่เกินสูงสุด · สิทธิ์เก็บ/จำนวน/โอกาสดรอปไม่เปลี่ยน · ปิด = วางใกล้ตัวบอสเหมือนเดิม)'),
-        h('label', {}, 'รัศมีฐาน', numBox(() => draft.bossLootBase, (n) => { draft.bossLootBase = n; }, code.bossLootBase, ...BALANCE_RANGE.bossLootBase, 0.5, updateSummary)),
-        h('label', {}, 'ตัวคูณต่อ √จำนวน', numBox(() => draft.bossLootK, (n) => { draft.bossLootK = n; }, code.bossLootK, ...BALANCE_RANGE.bossLootK, 0.1, updateSummary)),
-        h('label', {}, 'รัศมีสูงสุด', numBox(() => draft.bossLootMax, (n) => { draft.bossLootMax = n; }, code.bossLootMax, ...BALANCE_RANGE.bossLootMax, 0.5, updateSummary)),
-      ),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.reviveGuard, onchange: (e: Event) => { draft.reviveGuard = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' อมตะหลังชุบด้วยขนนกฟีนิกซ์ (ห้องบอส: ไม่โดนดาเมจ/สตัน/ผลัก/ติดโคลน/ช้า/คางคก ตัวกะพริบให้ทุกคนเห็น · หายทันทีเมื่อตีธรรมดา ใช้สกิล บัฟ หรือแดช · เดินและกินยาไม่หาย)'),
-        h('label', {}, 'เวลาอมตะ (วินาที)', numBox(() => draft.reviveGuardSec, (n) => { draft.reviveGuardSec = n; }, code.reviveGuardSec, ...BALANCE_RANGE.reviveGuardSec, 1, updateSummary)),
-      ),
-      bossFxBox,
-    );
-    hubCard.replaceChildren(
-      h('h2', {}, 'เมืองกลาง'),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: 'ค่าในโค้ด: เปิด' },
-          h('input', { type: 'checkbox', checked: draft.hubChannels, onchange: (e: Event) => { draft.hubChannels = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-          ' แบ่งห้องเมืองกลาง (เมืองกลางมี CH 1–10 เหมือนแมพฟาร์ม: ห้องละ 20 คน ลูกตี้ตามหัวตี้ 22 ระบบจัดห้องคนน้อยสุด ย้ายเองได้ · ปิด = ห้องเดียว (CH 1) แบบเดิม ไม่ย้ายใคร คนที่อยู่ CH 2 ขึ้นไปอยู่ห้องเดิมจนออกจากเมือง คนที่เข้าเมืองใหม่ไป CH 1 · เปิดอีกครั้ง = ใช้ตอนคนเข้าเมืองครั้งถัดไป)'),
-      ),
-      townBox,
-    );
+  const drawVip = (): void => {
     vipCard.replaceChildren(
       h('h2', {}, 'VIP: โบนัส EXP/ดรอป'),
       h('div', { class: 'muted' }, 'VIP ซื้อในแคชช็อป ผูกบัญชี · ซ้อนกับใบคูณ ×2 ได้ · เทรดไม่จำกัด · แพ็กวันและราคาตั้งในแท็บ ', h('a', { href: '#cashShop' }, 'แคชช็อป')),
@@ -870,7 +630,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
           ' ป้ายบัฟรวมบนจอ: "EXP +x%" / "ดรอป +x%" รวมใบคูณกับ VIP ชี้เมาส์เห็นแยกแหล่งและเวลาที่เหลือ (ปิด = ป้ายใบคูณ ×2 แบบเดิม ไม่โชว์ VIP)'),
       ),
     );
-    refresh();
   };
 
   // ---------------------------------------------------------- save bar
@@ -1130,57 +889,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         'ชั้น 1 รับจาก The Seeker ชั้น 2 รับจากนักเดินเรือแห่งมิติในท่าเรือ (ของชั้น 2 เป็นชิ้นเซ็ตของแมพนั้น) · ' +
         'ปิดชั้นไหน = ชั้นนั้นไม่มีเควสให้รับ/ส่ง และไม่นับตัวที่ล่า แต่ความคืบหน้าที่เซฟไว้ไม่หาย · ลดจำนวนล่าแล้วคนที่ล่าเกินแล้วส่งได้ทันที'),
       ...floorRows,
-    );
-  };
-
-  // ---------------------------------------------------------- floor 2 monster moves (src/shared/moveTuning.ts, plan 5)
-  const moveCard = h('div', { class: 'card' });
-  const drawMoves = (): void => {
-    const groups = MOVE_GROUPS.map((g) => h('div', { class: 'bal-line' },
-      h('h3', {}, g.title),
-      ...g.params.map((q) => q.choices ? h('div', { class: 'row bal-line' },
-        // A switch or mode: a list, the value is the index.
-        h('label', { class: draft.moves[q.key] !== q.code ? 'bal-changed' : '' }, `${q.label} `,
-          h('select', { onchange: (e: Event) => { draft.moves[q.key] = Number((e.target as HTMLSelectElement).value); updateSummary(); drawMoves(); } },
-            ...q.choices.map((c, i) => h('option', { value: String(i), selected: draft.moves[q.key] === i }, c)))),
-        h('span', { class: 'muted' }, ` · ค่าในโค้ด ${q.choices[q.code]}`)) : h('div', { class: 'row bal-line' },
-        h('label', {}, `${q.label} `, numBox(() => draft.moves[q.key], (n) => { draft.moves[q.key] = n; }, q.code, q.min, q.max, q.step, () => updateSummary())),
-        h('span', { class: 'muted' }, ` ${q.unit ?? ''} · ค่าในโค้ด ${q.code}`)))));
-    moveCard.replaceChildren(
-      h('h2', {}, 'ท่ามอนชั้น 2'),
-      h('div', { class: 'muted' },
-        'ค่าท่าใหม่ของมอนและบอสชั้น 2 (แมพ 1 หาดเรือแตก, แมพ 2 อ่าวลักลอบ, แมพ 3 สุสานเรือผี, แมพ 4 วังวนกลางทะเล) มีผลทันทีหลังบันทึก · ×ATK = คูณพลังโจมตีของมอน (บอสในห้องคูณตามจำนวนกุญแจด้วย) · ' +
-        'ค่า HP/ATK/DEF ของมอนธรรมดาปรับในการ์ดตัวคูณมอน · นางนวลขโมยทองจริง ตีตกภายในเวลาบินหนีได้คืนคนที่โดนขโมย ไม่ทัน = ทองหาย · ' +
-        'นักโทษถังดินปืนตายแล้วลุกวิ่งมาระเบิด (ตีไม่ได้ ต้องแดชหลบ) · นกแก้วของกัปตันไม่ตาย ตีตกแล้วหายไปตามเวลาที่ตั้ง แล้วกลับมาเกาะไหล่ · ' +
-        'กะลาสีผีตอนล่องหนและกัปตันผีตอนวาร์ปตีไม่ได้ · เพลงไซเรนแดชตัดได้ · หอยเกาะผีตัวเล็กไม่ให้รางวัล · ' +
-        'อัศวินฉลามตอนมุดตีไม่ได้ · ฟองม้าน้ำแดชออกไม่ได้ · หนวดคราเคนไม่เดิน · คราเคนตีได้เฉพาะตอนตัดหนวดครบแล้วหัวโผล่ หนวดในห้องไม่ให้รางวัล'),
-      ...groups,
-    );
-  };
-
-  // ---------------------------------------------------------- words bosses shout (src/shared/bossShout.ts)
-  const shoutCard = h('div', { class: 'card' });
-  const drawShout = (): void => {
-    const s = draft.bossShout;
-    const cs = code.bossShout;
-    shoutCard.replaceChildren(
-      h('h2', {}, 'บอสตะโกน'),
-      h('div', { class: 'muted' }, `บอสพูดเป็นข้อความลอยตัวใหญ่เหนือหัวตอนออกท่า ทุกคนที่อยู่ใกล้เห็น · ช่องว่าง = ท่านั้นไม่ตะโกน · ไม่เกิน ${SHOUT_LEN} ตัวอักษร · ข้อความที่แก้เองไม่มีคำแปลภาษาอังกฤษ (โหมด English แสดงภาษาไทย) · มีผลทันทีหลังบันทึก`),
-      h('div', { class: 'row bal-line' },
-        h('label', { title: `ค่าในโค้ด: ${cs.on ? 'เปิด' : 'ปิด'}`, class: s.on !== cs.on ? 'bal-changed' : '' },
-          h('input', { type: 'checkbox', checked: s.on, onchange: (e: Event) => { s.on = (e.target as HTMLInputElement).checked; updateSummary(); drawShout(); } }),
-          ' ให้บอสตะโกนเป็นข้อความ')),
-      ...SHOUT_MOVES.map((m) => {
-        const input = h('input', { type: 'text', maxlength: String(SHOUT_LEN), style: 'width:20em;font:inherit' }) as HTMLInputElement;
-        input.value = s.text[m.id];
-        input.classList.toggle('bal-changed', s.text[m.id] !== m.code);
-        input.addEventListener('input', () => {
-          s.text[m.id] = input.value;
-          input.classList.toggle('bal-changed', input.value !== m.code);
-          updateSummary();
-        });
-        return h('div', { class: 'row bal-line' }, h('label', {}, `${m.label} `, input), h('span', { class: 'muted' }, ` ค่าในโค้ด "${m.code}"`));
-      }),
     );
   };
 
@@ -1507,7 +1215,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         'Power ของอุปกรณ์ = Σ น้ำหนัก × สเตตัส (รวมตีบวก) + น้ำหนักการ์ด × ผลการ์ดที่เสียบ · ' +
         'Power ตัวละคร = น้ำหนักเดียวกันกับสเตตัสก่อนตัวคูณอาชีพ (อาชีพ+เลเวล+อุปกรณ์+% การ์ด+เซ็ต+อัลบั้ม) + ผลการ์ดอื่น ๆ ไม่นับบัฟชั่วคราว · ' +
         'Power แนะนำ = ค่าเฉลี่ย 3 อาชีพของตัวอ้างอิงที่ใส่ของเฉลี่ยทุกช่อง (ชนิดใหม่สุดที่ถึงเลเวล): แมพฟาร์ม = เลเวลแรกของแมพ ใส่ของแมพก่อนหน้า · บอส = เลเวลบอส ใส่ของแมพนั้น · ห้องบอส × √จำนวนกุญแจ · ' +
-        'มอนแรงขึ้น/อ่อนลง (ตัวคูณมอนธรรมดา การ์ดบอสชั้น 2 หรือแก้ในโค้ด) = ค่าแนะนำ × ⁴√(HP×ATK ตอนนี้ ÷ ตอนตั้งค่า 2026-11-30) กฎเดียวกับกุญแจ (HP+ATK ×2 = ×1.41) · ' +
+        'มอนแรงขึ้น/อ่อนลง (ตัวคูณมอนและบอสในเมนู ปรับ มอน-บอส หรือแก้ในโค้ด) = ค่าแนะนำ × ⁴√(HP×ATK ตอนนี้ ÷ ตอนตั้งค่า 2026-11-30) กฎเดียวกับกุญแจ (HP+ATK ×2 = ×1.41) · ' +
         'สีเทียบกับค่าแนะนำ: เขียว/เหลือง/แดง ตามเกณฑ์ % · ปิดระบบ = ไม่แสดง Power ที่ไหนเลย · มีผลทันที · ตารางด้านล่างตามค่าในการ์ดนี้ แต่ตัวคูณสเตตัสไอเทม/น้ำหนักสุ่มสเตตัสที่ยังไม่บันทึกจะเห็นผลหลังบันทึก'),
       h('div', { class: 'row bal-line' }, flag('on'), flag('showRec'), flag('bossConfirm')),
       h('div', { class: 'row bal-line' }, num('green', 1), num('yellow', 1)),
@@ -1569,29 +1277,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     }
   };
   statsBox.append(h('button', { onclick: () => void loadStats() }, '📊 ดูข้อมูลจากผู้เล่น'));
-
-  // ---------------------------------------------------------- server load (src/shared/simPerfTuning.ts, owner 2026-11-28)
-  const perfCard = h('div', { class: 'card' });
-  const drawPerf = (): void => {
-    const sp = draft.simPerf;
-    const cs = code.simPerf;
-    const flag = (k: keyof typeof SIM_PERF_FLAG_NAME) =>
-      h('label', { title: `ค่าในโค้ด: ${cs[k] ? 'เปิด' : 'ปิด'}` },
-        h('input', { type: 'checkbox', checked: sp[k], onchange: (e: Event) => { sp[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
-        ` ${SIM_PERF_FLAG_NAME[k]}`);
-    const num = (k: keyof typeof SIM_PERF_RANGE) =>
-      h('label', {}, `${SIM_PERF_NUM_NAME[k]} `, numBox(() => sp[k], (n) => { sp[k] = n; }, cs[k], SIM_PERF_RANGE[k][0], SIM_PERF_RANGE[k][1], 1, () => updateSummary()),
-        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cs[k]}`));
-    perfCard.replaceChildren(
-      h('h2', {}, 'ภาระ server (ลดปิงตอนเปิดหลายห้อง)'),
-      h('div', { class: 'muted' },
-        'เช็คชนแบบตาราง: มอน/ผู้เล่นเช็คชนเฉพาะสิ่งกีดขวางและมอนที่อยู่ใกล้ แทนการไล่ทั้งแมพ ผลเหมือนเดิมทุกอย่าง ใช้ CPU น้อยลงมาก · ปิด = ไล่ทั้งแมพแบบเดิม · ' +
-        'มอนไกลผู้เล่นคิดช้าลง: มอนธรรมดาที่ยืน/เดินเล่นอยู่เฉย ๆ และไม่มีผู้เล่นในระยะที่ตั้ง คิดทุก N tick (เดินเล่นและฟื้นเลือดเท่าเดิมรวมแล้ว) ผู้เล่นไม่เห็นเพราะเกินระยะที่ส่งให้จอ (34 ม.) ' +
-        'โดนตี/มีคนเข้าใกล้ = คิดทุก tick ทันที ไม่รวมบอส มอนที่บอสเรียก มินิเกม นกแก้ว ถังดินปืน หนวดคราเคน (มอนท่าพิเศษชั้น 2 อื่น ๆ หลับได้) · ปิด = ทุกมอนคิดทุก tick · มีผลทันที'),
-      h('div', { class: 'row bal-line' }, flag('grid'), flag('doze')),
-      h('div', { class: 'row bal-line' }, num('dozeRadius'), num('dozeEvery')),
-    );
-  };
 
   // ---------------------------------------------------------- skill effects' extra layer (src/shared/fxLayerTuning.ts)
   const fxCard = h('div', { class: 'card' });
@@ -1708,10 +1393,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'ประกาย = จุดแสงที่ลอยขึ้นจากออร่า +10 ขึ้นไป (ในโค้ด +10/+13/+15 = 3/6/12 ต่อวิ) เวลาค่อย ๆ สว่าง 0 = สว่างทันทีแบบเดิม · แสงลูกแก้วหน้าลูก (ค่าในโค้ด) = แสงทับตัวลูก ดูสว่าง · หลังลูก = ตัวลูกคมกว่า แสงหรี่ลงเล็กน้อย · ทั้งสองแบบไม่กะพริบ · แสงลูกแก้วที่อยู่หลังตัวจางลง: ตอนวิ่ง ขา/แขนที่ขยับตัดแสงของลูกด้านหลังต่างกันทุกเฟรม ค่านี้ทำให้แสงของลูกด้านหลังจางลง (ค่าในโค้ด 1 = หายหมด, 0 = แบบเดิม)'),
       h('div', { class: 'row bal-line' }, num('paperOrbLight', 0.01), num('paperOrbShade', 0.05)),
       h('div', { class: 'muted' }, 'ภาพลูกแก้วตีบวก (กระดาษ): ส่วนที่ขาวกว่าค่าแรกเป็นสีเน้น ค่าที่สองคือความสว่างส่วนมืดสุด · ลูกแก้วเปลี่ยนทันที'),
-    );
-    townBox.replaceChildren(
-      h('div', { class: 'row bal-line' }, num('townEdge', 0.1), num('townRound', 0.5)),
-      h('div', { class: 'muted' }, 'ขอบพื้นอิฐเมืองกลาง: มีผลตอนโหลดแมพเมืองครั้งถัดไป'),
     );
     // level-up effect: worn as a cosmetic since 2026-11-25, its looks are set per piece on the cosmetics bench
     const luOn = h('input', { type: 'checkbox', checked: a.luNew, onchange: (e: Event) => { a.luNew = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } });
@@ -1853,17 +1534,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       ...CLASS_IDS.flatMap((cid) => [h('h3', {}, CLASSES[cid].nameTh ?? cid), ...CLASSES[cid].skills.map((s) => row(s.id, s.nameTh))]),
       h('h3', {}, 'วงเวทตอนไม่รู้ว่ามาจากสกิลไหน'),
       ...CIRCLE_FALLBACKS.map((k) => row(k, FALLBACK_NAME[k] ?? k)),
-    );
-    // The bosses' skill effects are shown in the boss-room card (bossFxBox).
-    bossFxBox.replaceChildren(
-      // Bosses' skills (owner 2026-11-21, src/client/bossFx.ts)
-      h('h3', {}, 'เอฟเฟกต์สกิลบอส (หมี แม่มด เยติ หัวใจภูเขาไฟ)'),
-      h('div', { class: 'row bal-line' },
-        h('label', { class: a.bossFx !== ca.bossFx ? 'bal-changed' : '' },
-          h('input', { type: 'checkbox', checked: a.bossFx, onchange: (e: Event) => { a.bossFx = (e.target as HTMLInputElement).checked; refresh(); } }), ' ภาพเอฟเฟกต์สกิลบอส (ปิด = ภาพแบบเดิม ท่าตีตอนร่ายยังเล่น)'),
-        h('label', { class: a.bossExtras !== ca.bossExtras ? 'bal-changed' : '' },
-          h('input', { type: 'checkbox', checked: a.bossExtras, onchange: (e: Event) => { a.bossExtras = (e.target as HTMLInputElement).checked; refresh(); } }), ' เอฟเฟกต์โค้ดทับภาพ'),
-        h('label', {}, FX_LAYER_NAME.bossExtrasK, numBox(() => a.bossExtrasK, (n) => { a.bossExtrasK = n; }, ca.bossExtrasK, FX_LAYER_RANGE.bossExtrasK[0], FX_LAYER_RANGE.bossExtrasK[1], 0.1, refresh))),
     );
   };
 
@@ -2159,7 +1829,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       summary.className = 'msg bad';
       return;
     }
-    const changes = balanceChanges(saved, c.tuning);
+    const changes = balanceChanges(saved, takeMobPart(c.tuning, saved));
     summary.className = 'muted';
     summary.textContent = changes ? `ยังไม่บันทึก: ${changes}` : 'ตรงกับที่บันทึกไว้';
     box.dataset.clean = changes ? '' : '1';
@@ -2172,7 +1842,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     t1.draw();
     drawCrit();
     drawTiers();
-    drawMonsters();
+    drawVip();
     drawExp();
     drawPotions();
     drawBag();
@@ -2180,13 +1850,10 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawSets();
     drawFloor();
     drawGear();
-    drawMoves();
-    drawShout();
     drawLang();
     drawAuto();
     drawPet();
     drawPower();
-    drawPerf();
     drawTut();
     questCard.draw();
     drawTalk();
@@ -2232,7 +1899,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
           msg.textContent = c.error;
           return;
         }
-        const changes = balanceChanges(saved, c.tuning);
+        const changes = balanceChanges(saved, takeMobPart(c.tuning, saved));
         if (!changes) {
           msg.className = 'msg';
           msg.textContent = 'ไม่มีอะไรเปลี่ยน';
@@ -2241,7 +1908,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         void save({ tuning: c.tuning, part: 'rest' }, `ใช้ค่าใหม่กับทั้งเซิร์ฟทันทีไหม?\n\n${changes.slice(0, 1200)}`);
       } }, '💾 บันทึกทั้งเซิร์ฟ'),
       h('button', { onclick: () => { draft = mergeBalance(saved); redraw(); fold.clearDirty(); msg.textContent = ''; } }, 'ยกเลิกที่ยังไม่บันทึก'),
-      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณมอน ห้องบอส เมืองกลาง ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ เควสรายวัน หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง · ตาราง T1 สเตตัสไอเทมไม่เปลี่ยน มีปุ่มของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
+      h('button', { onclick: () => void save({ reset: true, part: 'rest' }, 'คืนทุกค่าในแท็บนี้ (ทุกการ์ดทุกหมวด: อาชีพ tier ตัวคูณ EXP VIP ยา กระเป๋า ตีบวก เซ็ตไอเทม Auto Play สัตว์เลี้ยงเก็บของ รางวัลเควสสอนระบบ เควสรายวัน หน้าตา UI เอฟเฟกต์สกิล เสียง และหยุดตอนโจมตี) เป็นค่าในโค้ดทั้งเซิร์ฟเลยไหม?\n(ค่าในแท็บระบบสกิลและเมนู ปรับ มอน-บอส ไม่เปลี่ยน มีปุ่มคืนค่าของตัวเอง · ตาราง T1 สเตตัสไอเทมไม่เปลี่ยน มีปุ่มของตัวเอง)') }, '↺ คืนค่าในโค้ด'),
     ),
     msg,
   );
@@ -2249,7 +1916,6 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // Category buttons + search box (owner 2026-11-22). Cards are only hidden with CSS (`.cat-hide`), never removed.
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
-    { name: 'มอน-บอส-เมือง', cards: [monsterCard, bossCard, moveCard, shoutCard, hubCard, perfCard] },
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },

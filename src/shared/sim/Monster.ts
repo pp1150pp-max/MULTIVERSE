@@ -16,6 +16,7 @@ import { bubbleStun, bubbleTrapped, seaAct, tentacleTick, type SeaMove } from '.
 import { KrakenBrain } from './kraken';
 import type { WaveRole } from '../waveGame';
 import { currentBalance, monsterMults, NO_MONSTER_MULT, type MonsterMults } from '../balance';
+import { bossCardKey } from '../moveTuning';
 
 /** A wave monster re-works out where it steers this often (s), gives steering up this long (s) once stuck, and walks along what it is stuck on this long (s) (Monster.waveWalk). */
 const WAVE_STEER_EVERY = 0.2;
@@ -255,10 +256,9 @@ export class Monster extends Unit {
     if (this.alive && share > 0) this.hp = Math.max(1, Math.min(this.maxHp, share * this.maxHp));
   }
 
-  /** Bosses are not in the monster multipliers; floor 2's own boss cards scale their HP and ATK (moveTuning.ts). */
+  /** Bosses are not in the monster multipliers; each boss's own two numbers scale its HP and ATK (moveTuning.ts). */
   private bossMults(): Readonly<MonsterMults> {
-    const card = this.def.brain === 'cannon_crab' ? 'crab' : this.def.brain === 'pegleg_captain' ? 'captain' : this.def.brain === 'ghost_captain' ? 'ghost'
-      : this.def.brain === 'kraken' ? 'kraken' : null;
+    const card = bossCardKey(this.def);
     if (!card) return NO_MONSTER_MULT;
     return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult') };
   }
