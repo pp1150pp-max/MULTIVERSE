@@ -33,6 +33,7 @@ import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQu
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkClaimWin, claimWinChanges, codeClaimWin, mergeClaimWin, type ClaimWinConfig, type ClaimWinTuning } from './claimWinTuning';
+import { boundItemChanges, checkBoundItems, codeBoundItems, mergeBoundItems, type BoundConfig, type BoundTuning } from './boundTuning';
 import { checkPowerTuning, codePower, mergePower, powerChanges, type PowerConfig, type PowerTuning } from './powerTuning';
 import { checkCritRangeTuning, codeCritRange, critRangeChanges, mergeCritRange, type CritRangeConfig, type CritRangeTuning } from './critRangeTuning';
 import { checkStatT1Tuning, codeStatT1, mergeStatT1, statT1Changes, type StatT1Config, type StatT1Tuning } from './statT1Tuning';
@@ -387,6 +388,8 @@ export interface Balance {
   treasure: TreasureConfig;
   /** Buying more bag slots (bagTabs.ts), off in the code. */
   bagExpand: BagExpandCfg;
+  /** What character-bound items may still do (boundTuning.ts, owner 2026-12-01). */
+  boundItems: BoundConfig;
   /** The skill effects' extra layer: glow, ground light, particles, hit feel (fxLayerTuning.ts). */
   fxLayer: FxLayerConfig;
   /** Which papercraft sword / armour each item shows on the sword rig (rigLookTuning.ts). */
@@ -566,6 +569,7 @@ export interface BalanceTuning {
   treasure?: TreasureTuning;
   /** Bag slot buying settings that differ from the code. */
   bagExpand?: BagExpandTuning;
+  boundItems?: BoundTuning;
   /** Skill effect extra-layer numbers that differ from the code. */
   fxLayer?: FxLayerTuning;
   /** Sword rig item pictures that differ from the code. */
@@ -742,6 +746,7 @@ export function codeBalance(): Balance {
     waves: codeWaves(),
     treasure: codeTreasure(),
     bagExpand: codeBagExpand(),
+    boundItems: codeBoundItems(),
     fxLayer: codeFxLayer(),
     rigLook: codeRigLook(),
     attackRoot: codeAttackRoot(),
@@ -862,6 +867,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.waves = mergeWaves(t.waves);
   b.treasure = mergeTreasure(t.treasure);
   b.bagExpand = mergeBagExpand(t.bagExpand);
+  b.boundItems = mergeBoundItems(t.boundItems);
   b.fxLayer = mergeFxLayer(t.fxLayer);
   b.rigLook = mergeRigLook(t.rigLook);
   b.attackRoot = mergeAttackRoot(t.attackRoot);
@@ -1027,7 +1033,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1683,6 +1689,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.treasure = c.tuning;
     return null;
   };
+  const boundItems = (): string | null => {
+    const c = checkBoundItems(o.boundItems, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.boundItems = c.tuning;
+    return null;
+  };
   const bagExpand = (): string | null => {
     const c = checkBagExpand(o.bagExpand, strict);
     if ('error' in c) return c.error;
@@ -1894,6 +1906,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     waves() ??
     treasure() ??
     bagExpand() ??
+    boundItems() ??
     tutorial() ??
     dailyQuests() ??
     npcTalk() ??
@@ -2086,6 +2099,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...waveChanges(a.waves, b.waves));
   out.push(...treasureChanges(a.treasure, b.treasure));
   out.push(...bagExpandChanges(a.bagExpand, b.bagExpand));
+  out.push(...boundItemChanges(a.boundItems, b.boundItems));
   out.push(...tutorialChanges(a.tutorial, b.tutorial));
   out.push(...dailyQuestChanges(a.dailyQuests, b.dailyQuests));
   out.push(...npcTalkChanges(a.npcTalk, b.npcTalk));

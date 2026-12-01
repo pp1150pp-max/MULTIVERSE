@@ -56,6 +56,7 @@ import { StashWindow } from './ui/stash';
 import { AutoSettingsWindow } from './ui/autoSettings';
 import { AutoSummaryWindow } from './ui/autoSummary';
 import { ClaimWin } from './claimWin';
+import { boundSub, boundValue, sellLine } from './ui/stoneTipLines';
 import { MapWindow } from './ui/mapWindow';
 import { ItemDetail } from './ui/itemDetail';
 import { appendLinked, linkedWords, LinkDraft, LinkPopup } from './chatLinks';
@@ -1893,7 +1894,7 @@ export class Hud {
     tip.innerHTML =
       `<div class="tt-name" style="color:${STONE_COLOR[s.stone]}">${STONE_NAME[s.stone]}</div>` +
       `<div class="tt-sub">${
-        isBoundKind(s.stone) && isConsumable(s.stone) ? `ของใช้ · ${s.count} / ${stoneStackMax(s.stone)} ${stoneUnit(s.stone)} · ผูกกับตัวละคร`
+        isBoundKind(s.stone) && isConsumable(s.stone) ? boundSub(s)
         : isConsumable(s.stone) ? `ของใช้ · ${s.count} / ${stoneStackMax(s.stone)} ${stoneUnit(s.stone)} · ซื้อได้ที่พ่อค้า`
         : isBossKey(s.stone) ? `Artifact · ${s.count} / ${useStack()} อัน · ดรอปจากมอนสเตอร์ในแมพของบอส`
         : isQuestKey(s.stone) ? `กุญแจเควส · ${s.count} / ${useStack()} อัน · จาก The Seeker`
@@ -1902,7 +1903,7 @@ export class Hud {
         : MONSTER_STONES.includes(s.stone) ? `วัตถุดิบช่างตีเหล็ก · ${s.count} / ${useStack()} ก้อน · ดรอปจากบอส และมอนสเตอร์ทั่วไป (หายาก)`
         : `วัตถุดิบตีบวก · ${s.count} / ${useStack()} ก้อน · ดรอปจากบอสเท่านั้น`}${s.bound ? ' · ผูกกับตัวละคร (รางวัลภารกิจ)' : ''}</div>` +
       `<div class="tt-stats"><div>${STONE_DESC[s.stone].replace('ปุ่ม G', `ปุ่ม ${keyHint('scroll')}`)}</div></div>` +
-      `<div class="tt-hint">${hint}</div><div class="tt-val">${isBound(s) ? 'ขาย ทิ้ง ฝากคลัง หรือเทรดไม่ได้' : `ขายให้พ่อค้าได้${stoneUnit(s.stone)}ละ ${stoneSellPrice(s.stone).toLocaleString()} G`}</div>`;
+      `<div class="tt-hint">${hint}</div><div class="tt-val">${isBound(s) ? boundValue(s) : sellLine(s)}</div>`;
     this.placeTip(tip, e);
   }
 

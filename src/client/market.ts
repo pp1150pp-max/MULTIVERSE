@@ -3,6 +3,7 @@
 // The server decides everything (server/market.ts); this only asks and shows the answers.
 import { t } from './i18n';
 import type { Game } from './Game';
+import { BOUND_ACTION_MSG, lockedFor } from '../shared/boundRules';
 import { NPC_USE_RANGE } from '../shared/data/npcs';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
 import { effectiveStats, enhanceBonus, plusOf, itemName } from '../shared/data/enhance';
@@ -188,7 +189,7 @@ export class MarketWindow {
     const e = this.g.player.bag[i];
     if (!e) return;
     if (!marketSellable(e)) {
-      this.say('ยาลงขายในตลาดไม่ได้ (ขายให้พ่อค้าแทน)', ERR);
+      this.say(lockedFor(e, 'market') ? BOUND_ACTION_MSG.market : 'ยาลงขายในตลาดไม่ได้ (ขายให้พ่อค้าแทน)', ERR);
       this.onTalk?.('notSellable');
       return;
     }
