@@ -160,18 +160,21 @@ ok(HEART_SETS[0].every((set) => set.length === 1), 'above half HP only one set a
   run(sim, 0.2);
   ok(m.enraged, 'below half HP it speeds up');
 
-  // Everyone leaves: it recovers.
-  p.x = bx + arenaRadius(ROOM) + 5;
+  // Everyone leaves the room: it recovers (with someone still in it, it keeps its HP, tests/boss-room-hunt).
+  sim.removePlayer(p);
   run(sim, 11);
   ok(m.hp === m.maxHp && !m.enraged, 'recovers when left alone');
   run(sim, 8);
   ok(sim.hazards.length === 0, 'stops attacking when left alone');
 
   // Death clears the ground.
-  p.x = bx + 8;
+  const q = sim.addPlayer(hero());
+  q.stats.maxHp = q.hp = 1e7;
+  q.x = bx + 8;
+  q.z = bz;
   run(sim, 6);
   m.hp = 1;
-  sim.hitMonster(p, m, 1);
+  sim.hitMonster(q, m, 1);
   ok(!m.alive && sim.hazards.length === 0, 'dying ends its attacks');
 }
 

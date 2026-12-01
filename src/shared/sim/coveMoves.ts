@@ -58,7 +58,7 @@ export function comboCut(sim: Sim, m: Monster, p: Player | null, step: number, r
 
 /** Pellets fanned out around `angle`, each its own shot (the def's look, the card's damage and range). */
 export function spreadFire(sim: Sim, m: Monster, angle: number): void {
-  const shot = m.def.shot!;
+  const shot = m.shotOf('shot');
   const n = Math.max(1, Math.round(mv('spread.pellets')));
   const fan = (mv('spread.angle') * Math.PI) / 180;
   const range = mv('spread.range') * m.mult.range;
@@ -70,7 +70,7 @@ export function spreadFire(sim: Sim, m: Monster, angle: number): void {
 
 /** The warning lines of a coming fan, one per pellet. */
 export function spreadWarn(sim: Sim, m: Monster, angle: number, windup: number): void {
-  const shot = m.def.shot!;
+  const shot = m.shotOf('shot');
   const n = Math.max(1, Math.round(mv('spread.pellets')));
   const fan = (mv('spread.angle') * Math.PI) / 180;
   const range = mv('spread.range') * m.mult.range;

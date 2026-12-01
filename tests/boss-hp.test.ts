@@ -35,11 +35,9 @@ for (const zone of Object.values(BOSS_ROOMS)) {
   sim.hitMonster(c, m, 0);
   ok(m.maxHp === base * 2, `${name}: a third player makes it x2`);
 
-  // Everyone leaves: it goes home (or the Heart waits out its timer) and is back to one player's HP.
-  for (const p of [a, b, c]) {
-    p.x = m.area.x + 200;
-    p.z = m.area.z + 200;
-  }
+  // Everyone leaves the room (with anyone still in it the boss keeps its fight, tests/boss-room-hunt): it goes home
+  // (or the Heart waits out its timer) and is back to one player's HP.
+  for (const p of [a, b, c]) sim.removePlayer(p);
   for (let i = 0; i < 30 * 40 && (m.maxHp !== base || m.hp !== base); i++) {
     sim.step(TICK);
     sim.drainEvents();

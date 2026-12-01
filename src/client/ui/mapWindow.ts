@@ -3,6 +3,7 @@ import { FullMap, fitView, type MapView } from '../fullmap';
 import { FloorMapView } from '../floorMapView';
 import { $ } from './hudShared';
 import { keyHint } from '../keybinds';
+import { isTouchMode } from '../touch/device';
 import { currentBalance } from '../../shared/balance';
 import { floorOf, ZONES } from '../../shared/data/zones';
 import { floorWalkLock, floorWalkSpot, MAP_FLOORS } from '../../shared/floorMap';
@@ -13,7 +14,8 @@ const DRAG_PX = 6;
 const AUTO_OFF = 'ปิด Auto Play — เดินไปแมพที่เลือก';
 
 /**
- * The full map window (M): click to walk there, right click for the player's own pin. The minimap stays in hud.ts.
+ * The full map window (M): right click walks there, left click is the player's own pin (owner 2026-12-01; touch screens
+ * keep tap = walk, long press = pin). /admin mapRightWalk off = left walks, right pins. The minimap stays in hud.ts.
  * Owner 2026-11-29: zoom (wheel, +/−, pinch) and pan by dragging; a "whole floor" tab where clicking a map of this
  * floor walks there through the portals (the quest walk, src/client/questWalk.ts). /admin: mapZoom, mapZoomMax, mapFloor.
  */
@@ -33,6 +35,8 @@ export class MapWindow {
   private readonly ptrs = new Map<number, { x: number; y: number }>();
   private moved = false;
   private start = { x: 0, y: 0 };
+  /** Whether the last press on the map came from a mouse: only a mouse gets the swapped buttons. */
+  private mouse = true;
   private readonly chip: HTMLElement;
 
   constructor(private readonly g: Game) {
@@ -45,29 +49,14 @@ export class MapWindow {
         this.moved = false;
         return;
       }
-      if (this.tab === 'floor') {
-        this.pickMap(this.floorMap.hit(e.clientX, e.clientY));
-        return;
-      }
-      const to = this.fullMap.toWorld(e.clientX, e.clientY);
-      // The map stays open so you can watch the route; M, Esc or ✕ close it.
-      this.g.walkTo(to.x, to.z);
+      if (this.rightWalks()) this.togglePin(e);
+      else this.walkAt(e);
     });
-    // Right-click: put the pin there; right-click the pin itself to take it off.
     cv.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (this.tab !== 'zone' || this.moved) return;
-      const pin = this.myPin();
-      if (pin && this.fullMap.onPin(e.clientX, e.clientY, pin)) {
-        this.pin = null;
-      } else {
-        const to = this.fullMap.toWorld(e.clientX, e.clientY);
-        const h = this.g.world.half;
-        if (Math.abs(to.x) > h || Math.abs(to.z) > h) return;
-        this.pin = { zone: this.g.backend.zone, x: to.x, z: to.z };
-      }
-      this.syncPinUi();
-      this.draw();
+      if (this.moved) return;
+      if (this.rightWalks()) this.walkAt(e);
+      else this.togglePin(e);
     });
     $('fullmap-clearpin').onclick = () => {
       this.pin = null;
@@ -101,6 +90,38 @@ export class MapWindow {
     return this.pin && this.pin.zone === this.g.backend.zone ? this.pin : null;
   }
 
+  /** Right button walks and left button pins; otherwise (touch, or switched off in /admin) the other way round. */
+  private rightWalks(): boolean {
+    return this.mouse && currentBalance().mapRightWalk;
+  }
+
+  /** Walks to the clicked point, or on the whole-floor tab to the clicked map. */
+  private walkAt(e: MouseEvent): void {
+    if (this.tab === 'floor') {
+      this.pickMap(this.floorMap.hit(e.clientX, e.clientY));
+      return;
+    }
+    const to = this.fullMap.toWorld(e.clientX, e.clientY);
+    // The map stays open so you can watch the route; M, Esc or ✕ close it.
+    this.g.walkTo(to.x, to.z);
+  }
+
+  /** Puts the pin at the clicked point, or takes it off when the pin itself is clicked. This map's tab only. */
+  private togglePin(e: MouseEvent): void {
+    if (this.tab !== 'zone') return;
+    const pin = this.myPin();
+    if (pin && this.fullMap.onPin(e.clientX, e.clientY, pin)) {
+      this.pin = null;
+    } else {
+      const to = this.fullMap.toWorld(e.clientX, e.clientY);
+      const h = this.g.world.half;
+      if (Math.abs(to.x) > h || Math.abs(to.z) > h) return;
+      this.pin = { zone: this.g.backend.zone, x: to.x, z: to.z };
+    }
+    this.syncPinUi();
+    this.draw();
+  }
+
   private syncPinUi(): void {
     $('fullmap-clearpin').classList.toggle('hidden', !this.myPin() || this.tab !== 'zone');
   }
@@ -131,18 +152,33 @@ export class MapWindow {
     this.renderFloors();
     const z = this.g.backend.zone;
     const zoomHint = b.mapZoom ? ' · ล้อเมาส์/ปุ่ม +− ซูม ลากเพื่อเลื่อน' : '';
+    // A touch screen keeps tap = walk, so it keeps the old wording.
+    const swap = b.mapRightWalk && !isTouchMode();
+    $('fullmap-pin-key').textContent = swap ? 'หมุดของคุณ (คลิกซ้าย)' : 'หมุดของคุณ (คลิกขวา)';
     if (tab === 'zone') {
       const pw = zoneRecText(z.id);
       $('fullmap-title').textContent = `แผนที่ — ${z.nameTh} (Lv.${z.levels[0]}-${z.levels[1]})${pw ? ` · Power แนะนำ ${pw}` : ''}`;
-      $('fullmap-hint').textContent = this.g.backend.online
-        ? `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว`
-        : `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      if (swap) {
+        $('fullmap-hint').textContent = this.g.backend.online
+          ? `คลิกขวาเพื่อเดินไป · คลิกซ้ายเพื่อปักหมุด (คลิกซ้ายที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว`
+          : `คลิกขวาเพื่อเดินไป · คลิกซ้ายเพื่อปักหมุด (คลิกซ้ายที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      } else {
+        $('fullmap-hint').textContent = this.g.backend.online
+          ? `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด · ออนไลน์จะเห็นจุดมอน/ผู้เล่นเฉพาะที่อยู่ใกล้ตัว`
+          : `คลิกซ้ายเพื่อเดินไป · คลิกขวาเพื่อปักหมุด (คลิกขวาที่หมุดเพื่อลบ)${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      }
     } else {
       const other = this.floor !== floorOf(z);
       $('fullmap-title').textContent = `แผนที่ — ชั้น ${this.floor}`;
-      $('fullmap-hint').textContent = other
-        ? `คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (The Seeker ในเมืองกลาง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
-        : `คลิกแมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      if (swap) {
+        $('fullmap-hint').textContent = other
+          ? `คลิกขวาแมพของอีกชั้น = เดินไปทางข้ามชั้น (The Seeker ในเมืองกลาง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
+          : `คลิกขวาที่แมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      } else {
+        $('fullmap-hint').textContent = other
+          ? `คลิกแมพของอีกชั้น = เดินไปทางข้ามชั้น (The Seeker ในเมืองกลาง / ประตูกลับ) แล้วหยุด ผู้เล่นคุย/เข้าเอง${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`
+          : `คลิกแมพเพื่อให้ตัวละครเดินไปเอง (ผ่านประตูทีละแมพ) · เดินเองหรือกดยกเลิกเพื่อหยุด${zoomHint} · กด ${keyHint('map')} หรือ Esc เพื่อปิด`;
+      }
     }
     this.syncPinUi();
     this.syncTravel();
@@ -275,7 +311,12 @@ export class MapWindow {
     };
     let pinch = { d: 1, x: 0, y: 0 };
     cv.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      this.mouse = e.pointerType === 'mouse';
+      if (this.mouse && e.button !== 0) {
+        // A drag that ended outside the map never clicked: don't let it swallow this right click.
+        if (e.button === 2) this.moved = false;
+        return;
+      }
       this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.ptrs.size === 1) {
         this.moved = false;

@@ -165,9 +165,11 @@ export class KrakenBrain {
     this.clearAll(sim);
     this.phase = 'arms';
     this.t = FIRST.arms;
-    this.band = 0;
     this.cd = { ink: FIRST.ink, erupt: FIRST.erupt, sweep: FIRST.sweep, suck: FIRST.suck, grab: FIRST.grab, wave: FIRST.wave, shark: FIRST.shark };
     this.submerge(m);
+    // In a boss room with players still in it, its HP and phase by HP stay (Monster.keepsRoomHp).
+    if (m.keepsRoomHp(sim)) return;
+    this.band = 0;
     m.resetFight();
   }
 
@@ -222,7 +224,8 @@ export class KrakenBrain {
     const inRoom = sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - c.x, p.z - c.z) <= arenaRadius(sim.zone) + 3);
     if (!inRoom.length) {
       // Whole group down: it waits as it is (holdsOnWipe, a phoenix feather may bring them back); nobody there at all: it resets.
-      if (!m.holdsOnWipe(sim) && (this.fighting || m.hp < m.maxHp || m.damageBy.size > 0)) this.reset(sim, m);
+      // Hurt but no longer fighting counts only while it would still heal (else it would reset every tick).
+      if (!m.holdsOnWipe(sim) && (this.fighting || (!m.keepsRoomHp(sim) && (m.hp < m.maxHp || m.damageBy.size > 0)))) this.reset(sim, m);
       this.fighting = m.holdsOnWipe(sim) && this.fighting;
       m.state = 'idle';
       m.target = null;

@@ -8,6 +8,7 @@ import { usePaperUi } from '../client/img';
 import { FEATURE_GROUPS, OWNER_ROLE, type AdminMe, type AdminMeta } from '../shared/admin';
 import { applyBalance, checkBalance } from '../shared/balance';
 import { renderBalance } from './balance';
+import { renderMobBoss } from './mobBoss';
 import { renderSkills } from './skills';
 import { headsOnPage, jumpTo, watchCards } from './ui';
 import { renderDaily } from './daily';
@@ -165,18 +166,22 @@ async function start(): Promise<void> {
   renderShell();
 }
 
-/** The top row: categories (names match the Permissions tab's FEATURE_GROUPS), each with its sub-tabs. */
-const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number]; tabs: Tab[] }[] = [
+/**
+ * The top row: categories, each with its sub-tabs. Names match the Permissions tab's FEATURE_GROUPS, except "ปรับ มอน-บอส"
+ * (owner 2026-12-01), which has no switch of its own: it uses the balance tab's.
+ */
+const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number] | 'ปรับ มอน-บอส'; tabs: Tab[] }[] = [
   { name: 'ผู้เล่น', tabs: ['online', 'users'] },
   { name: 'ประวัติ', tabs: ['stats', 'sessions', 'chat', 'trades', 'audit'] },
   { name: 'สื่อสาร', tabs: ['mail', 'reports', 'broadcast', 'news'] },
   { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'hoshi', 'maps', 'leaderboard'] },
+  { name: 'ปรับ มอน-บอส', tabs: ['mobUnits', 'mobMaps', 'mobServer'] },
   { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'anim'] },
   { name: 'ระบบ', tabs: ['server', 'roles'] },
 ];
 const TAB_LABEL: Record<Tab, string> = {
   online: 'ออนไลน์', users: 'ผู้ใช้และตัวละคร', stats: 'สถิติ', sessions: 'การเข้าเล่น', chat: 'แชท', trades: 'เทรด',
-  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
+  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', mobUnits: 'มอนและบอสรายตัว', mobMaps: 'แมพและช่วงเลเวล', mobServer: 'ค่าทั้งเซิร์ฟ', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
   orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
 };
 
@@ -197,7 +202,7 @@ function tabAllowed(t: Tab): boolean {
     case 'broadcast': return f.includes('broadcast');
     case 'news': return f.includes('news');
     // The skill system's page uses the same switch as the balance tab (owner 2026-11-19).
-    case 'balance': case 'skills': case 'hoshi': return f.includes('balance');
+    case 'balance': case 'skills': case 'hoshi': case 'mobUnits': case 'mobMaps': case 'mobServer': return f.includes('balance');
     // The map tab: the editor (mapEdit) and the switch "ใช้แมพจาก DB" (balance).
     case 'maps': return f.includes('mapEdit') || f.includes('balance');
     case 'daily': return f.includes('daily');
@@ -224,7 +229,7 @@ const catOf = (t: Tab) => CATEGORIES.find((c) => c.tabs.includes(t))!;
 /** An icon per tab in the side menu (looks only). */
 const TAB_ICON: Record<Tab, string> = {
   online: '🟢', users: '👤', stats: '📈', sessions: '🕒', chat: '💬', trades: '🤝', audit: '📜', mail: '✉️', reports: '🚩',
-  broadcast: '📢', news: '🆕', balance: '⚖️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
+  broadcast: '📢', news: '🆕', balance: '⚖️', mobUnits: '👾', mobMaps: '📍', mobServer: '⚙️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
   anim: '🏃', server: '🖥️', roles: '🔑',
 };
 
@@ -252,10 +257,13 @@ const SEARCH_INDEX: { tab: Tab; title: string; words?: string }[] = [
   { tab: 'balance', title: 'ตัวตัดฟื้นทั้งเกม', words: 'regen ฟื้น' },
   { tab: 'balance', title: 'Tier T1–T5', words: 'tier ตัวคูณสเตตัส ไอเทม' },
   { tab: 'balance', title: 'ตัวอย่างค่าจริงที่สุ่มได้' },
-  { tab: 'balance', title: 'มอนธรรมดา (ตัวคูณ)', words: 'มอน จุดเกิด เลิกไล่ กลับบ้าน safe zone' },
-  { tab: 'balance', title: 'ห้องบอส', words: 'บอส สลับเป้า ชุบ ขนนก อมตะ นับถอยหลัง รอโหลด ระเบิด หัวใจภูเขาไฟ กระจายดรอป เอฟเฟกต์สกิลบอส' },
-  { tab: 'balance', title: 'บอสตะโกน', words: 'กัปตันขาไม้ ข้อความ คำพูด ตะโกน ยิง สมอ ลูกเรือ' },
-  { tab: 'balance', title: 'เมืองกลาง', words: 'แชนแนล ch แบ่งห้อง ขอบพื้นอิฐ' },
+  { tab: 'mobUnits', title: 'เลือกมอนหรือบอส', words: 'มอน บอส ตัวคูณ hp atk def ท่า สกิล หัวใจภูเขาไฟ กัปตัน ตะโกน คราเคน' },
+  { tab: 'mobMaps', title: 'จุดเกิดมอน', words: 'มอนต่อจุด รัศมีจุดเกิด จุดที่เปิด ช่วงเลเวล ตัวคูณมอน แมพ' },
+  { tab: 'mobServer', title: 'การไล่เป้าหมาย', words: 'เลิกไล่ กลับบ้าน safe zone เกิดใหม่' },
+  { tab: 'mobServer', title: 'ห้องบอส', words: 'บอส สลับเป้า ชุบ ขนนก อมตะ นับถอยหลัง รอโหลด ดรอปบอส เอฟเฟกต์สกิลบอส' },
+  { tab: 'mobServer', title: 'บอสตะโกน', words: 'ข้อความ คำพูด ตะโกน' },
+  { tab: 'mobServer', title: 'เมืองกลาง', words: 'แชนแนล ch แบ่งห้อง ขอบพื้นอิฐ' },
+  { tab: 'mobServer', title: 'ภาระ server', words: 'ปิง cpu ลดภาระ มอนไกล' },
   { tab: 'balance', title: 'VIP: โบนัส EXP/ดรอป', words: 'vip โบนัส' },
   { tab: 'balance', title: 'กระเป๋า ร้านค้า แชท', words: 'ขยายช่อง ห้ามถอด สวม ร้านพ่อค้า ลิงก์ไอเทม' },
   { tab: 'balance', title: 'หน้าตา UI ในเกม', words: 'ช่องไอเทม กรอบชื่อ ป้ายชื่อ ฟองแชท รอยเท้า ลูกแก้ว hp mp' },
@@ -440,7 +448,11 @@ function setTab(t: Tab): void {
   else if (t === 'rig') void renderRig();
   else if (t === 'anim') void renderAnim();
   else if (t === 'balance') void renderBalance(view, h, api, (tuning) => applyBalance(tuning), can('itemStatMult'));
-  else if (t === 'skills') void renderSkills(view, h, api, (tuning) => applyBalance(tuning));
+  else if (t === 'mobUnits' || t === 'mobMaps' || t === 'mobServer') {
+    const pages = { mobUnits: 'units', mobMaps: 'maps', mobServer: 'server' } as const;
+    const tabs = { units: 'mobUnits', maps: 'mobMaps', server: 'mobServer' } as const;
+    void renderMobBoss(view, (tuning) => applyBalance(tuning), pages[t], (p) => setTab(tabs[p]));
+  } else if (t === 'skills') void renderSkills(view, h, api, (tuning) => applyBalance(tuning));
   else if (t === 'daily') void renderDaily(view, h, api);
   else if (t === 'leaderboard') void renderLeaderboard(view, h, api, { settings: can('leaderboard'), clean: can('leaderboardClean') });
   else if (t === 'mysteryBox') void renderMysteryBox(view, h, api);

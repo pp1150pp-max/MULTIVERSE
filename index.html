@@ -57,7 +57,7 @@
         <div id="hud-topright">
           <div id="minimap-wrap">
             <canvas id="minimap" width="352" height="352" title="คลิกเพื่อเปิดแผนที่ใหญ่ (M)" data-title-hint="คลิกเพื่อเปิดแผนที่ใหญ่ ({map})"></canvas>
-            <button id="mm-search" class="mm-btn" title="เปิดแผนที่ใหญ่ (M) — คลิกซ้ายเพื่อเดินไปจุดนั้น คลิกขวาเพื่อปักหมุด" data-title-hint="เปิดแผนที่ใหญ่ ({map}) — คลิกซ้ายเพื่อเดินไปจุดนั้น คลิกขวาเพื่อปักหมุด">🔍</button>
+            <button id="mm-search" class="mm-btn" title="เปิดแผนที่ใหญ่ (M)" data-title-hint="เปิดแผนที่ใหญ่ ({map})">🔍</button>
             <button id="mm-plus" class="mm-btn" title="ซูมเข้า — ดูรอบตัวละเอียดขึ้น">+</button>
             <button id="mm-minus" class="mm-btn" title="ซูมออก — ดูพื้นที่กว้างขึ้น">−</button>
           </div>
@@ -359,7 +359,7 @@
             <span><img src="assets/sprites/icons/map_market.png" alt="">นายหน้าตลาด</span>
             <span><img src="assets/sprites/icons/map_seeker.png" alt="">The Seeker</span>
             <span><img src="assets/sprites/icons/map_flag.png" alt="">จุดที่จะเดินไป</span>
-            <span><i class="pin-key"></i>หมุดของคุณ (คลิกขวา)</span>
+            <span><i class="pin-key"></i><span id="fullmap-pin-key">หมุดของคุณ (คลิกซ้าย)</span></span>
           </div>
           <div class="fullmap-foot"><div class="hint" id="fullmap-hint">กด M หรือ Esc เพื่อปิด</div><button id="fullmap-clearpin" class="hidden" title="ลบหมุดที่ปักไว้">ลบหมุด</button></div>
         </div>
