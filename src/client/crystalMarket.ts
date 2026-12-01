@@ -6,7 +6,7 @@ import type { Game } from './Game';
 import { currentBalance } from '../shared/balance';
 import { CURRENCY } from '../shared/cashShop';
 import {
-  crystalTax, type CrystalCall, type CrystalInterval, type CrystalLevel, type CrystalReply, type CrystalSide, type CrystalView,
+  CMK_FAST_MSG, crystalTax, type CrystalCall, type CrystalInterval, type CrystalLevel, type CrystalReply, type CrystalSide, type CrystalView,
 } from '../shared/crystalMarket';
 import { cashStateNow } from './cashData';
 import { candleAt, candleTime, drawCandles } from './crystalChart';
@@ -59,6 +59,8 @@ export class CrystalMarketPane {
   /** An order, cancel or claim is on its way. */
   private busy = false;
   private looking = false;
+  /** The message shown is a refused refresh: the next good one takes it away. */
+  private lookFailed = false;
   private askedAt = 0;
   /** What was last drawn from outside (balance, settings, level, gold). */
   private seen = '';
@@ -138,12 +140,13 @@ export class CrystalMarketPane {
   }
 
   private say(text: string, ok: boolean): void {
+    this.lookFailed = false;
     this.msg.textContent = text;
     this.msg.className = ok ? 'cmk-msg ok' : 'cmk-msg';
     this.msg.classList.toggle('hidden', !text);
   }
 
-  /** Asks for the board; a refusal shows only while there is no board yet (too far, the first time). */
+  /** Asks for the board; a refusal (walked away, say) shows over the last board and the usual wait goes on. */
   private async refresh(): Promise<void> {
     if (this.looking) return;
     this.looking = true;
@@ -151,13 +154,17 @@ export class CrystalMarketPane {
     const r = await this.g.backend.crystalMarket({ op: 'view', iv: this.iv });
     this.looking = false;
     if (r.view) {
-      if (!this.view) this.say('', true);
+      if (!this.view || this.lookFailed) this.say('', true);
       this.view = r.view;
       // The interval was switched while this one was on its way.
       if (r.view.interval !== this.iv) this.askedAt = 0;
-    } else if (!this.view) this.say(r.msg ?? '', false);
-    // Asked too soon (just after switching): try again shortly.
-    else this.askedAt = Date.now() - REFRESH_MS + 600;
+    } else if (this.view && r.msg === CMK_FAST_MSG) {
+      // Asked too soon (just after switching the chart): try again shortly.
+      this.askedAt = Date.now() - REFRESH_MS + 600;
+    } else {
+      this.say(r.msg ?? '', false);
+      this.lookFailed = true;
+    }
     this.draw();
   }
 

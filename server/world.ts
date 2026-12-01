@@ -58,6 +58,7 @@ import { TUT_STEPS, TUT_STEP_NAME, type TutorialData, type TutStep } from '../sr
 import { Reports } from './reports';
 import { REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
 import type { MarketCall } from '../src/shared/sim/market';
+import { CMK_FAST_MSG } from '../src/shared/crystalMarket';
 import { Parties, type PartyChar } from './party';
 import { Trades, type TradeActor } from './trade';
 import { Friends, type FriendActor } from './friends';
@@ -1560,7 +1561,9 @@ export class GameWorld {
     if (m.a === 'roomOpen' || m.a === 'roomAnswer' || m.a === 'roomStart' || m.a === 'roomCancel') {
       if (m.a !== 'roomOpen' || !this.trades.busy(s.charId)) return this.onRoom(s, m);
     }
-    if (TRADE_LOCKED.has(m.a) && this.trades.busy(s.charId)) {
+    // Looking at the crystal market's board moves nothing (the open tab asks every few seconds).
+    const looks = m.a === 'cmk' && (m.call as { op?: unknown } | undefined)?.op === 'view';
+    if (TRADE_LOCKED.has(m.a) && !looks && this.trades.busy(s.charId)) {
       this.send(s.ws, { t: 'chat', name: '', text: TRADE_LOCKED_MSG });
       // The market and the mailbox wait for an answer: tell them "no" so their windows don't hang.
       const req = num((m as { req?: unknown }).req, -1);
@@ -2210,7 +2213,7 @@ export class GameWorld {
     // confirms: each has its own limit, so neither ever holds an order up.
     const look = c.op === 'view';
     const clock = look ? 'view' : c.op === 'quote' ? 'quote' : 'act';
-    if (now - s.crystalAt[clock] < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'กดเร็วเกินไป ลองอีกครั้ง' });
+    if (now - s.crystalAt[clock] < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: CMK_FAST_MSG });
     s.crystalAt[clock] = now;
     if (s.preview) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ใช้ตลาดคริสตัลในโหมดพรีวิวไม่ได้' });
     let out;

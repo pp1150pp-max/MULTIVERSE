@@ -585,6 +585,7 @@ export class Db {
         maker_told_at INTEGER
       );
       CREATE INDEX IF NOT EXISTS crystal_trades_at ON crystal_trades(at, id);
+      CREATE INDEX IF NOT EXISTS crystal_trades_untold ON crystal_trades(maker_told_at) WHERE maker_told_at IS NULL;
       CREATE TABLE IF NOT EXISTS crystal_payouts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

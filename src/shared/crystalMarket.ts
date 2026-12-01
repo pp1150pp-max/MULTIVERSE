@@ -1,4 +1,4 @@
-// The crystal market at the crystal merchant (docs/systems/crystal-economy.md, owner 2026-12-02): an exchange
+// The crystal market at the crystal merchant (docs/systems/crystal-economy.md, owner 2026-12-01): an exchange
 // where players trade sellable crystals (คริสตัลมิติ) for gold with buy and sell orders, matched best price first.
 // Rules, /admin settings, message types and the chart's numbers shared by the server and the browser.
 // No imports: balance.ts builds its code values from here while loading.
@@ -242,6 +242,9 @@ export type CrystalCall =
   | { op: 'cancel'; id: number; iv?: CrystalInterval }
   /** id -1 = every row. */
   | { op: 'claim'; id: number; iv?: CrystalInterval };
+
+/** The answer to a call sent too soon after the last one: the open tab asks again shortly. */
+export const CMK_FAST_MSG = 'กดเร็วเกินไป ลองอีกครั้ง';
 
 export interface CrystalReply {
   ok: boolean;
