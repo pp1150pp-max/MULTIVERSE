@@ -512,6 +512,14 @@ export class NpcDialog {
       case 'crystal':
         // /admin "แคชช็อปในหน้าต่างคุย" off = the old cash shop window.
         out.push({ icon: 'crystal', label: 'เปิดแคชช็อป', run: () => (currentBalance().npcTalk.cashPane ? this.enterCash(id) : this.openThen(id)) });
+        out.push({
+          icon: 'market', label: 'ตลาดคริสตัล', note: g.backend.crystalBox > 0 ? `${g.backend.crystalBox}` : undefined,
+          run: () => {
+            g.cashShop.showMarket();
+            if (currentBalance().npcTalk.cashPane) this.enterCash(id);
+            else this.openThen(id);
+          },
+        });
         break;
       case 'stylist':
         out.push({ icon: 'buy', label: 'ร้านแต่งตัว', run: () => this.openThen(id) });

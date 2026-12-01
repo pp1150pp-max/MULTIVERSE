@@ -52,6 +52,7 @@ const TESTS = [
   'tests/trade.test.ts',
   'tests/trade-server.test.ts',
   'tests/vip-trade-limit.test.ts',
+  'tests/crystal-market.test.ts',
   'tests/boss-gate.test.ts',
   'tests/boss-keys.test.ts',
   'tests/friends.test.ts',

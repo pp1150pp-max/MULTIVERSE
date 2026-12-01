@@ -135,6 +135,18 @@ export const GUEST_TTL_MS = GUEST_TTL_HOURS * 60 * 60 * 1000;
 export interface AdminCharacterRow { id: number; accountId: number; username: string; guest: boolean; name: string; data: CharacterData }
 interface CharacterRow { id: number; account_id: number; name: string; class_id: string; data: string }
 
+/** A crystal market listing as stored. */
+export interface CrystalListingDbRow {
+  id: number; seller_account: number; seller_name: string; qty: number; qty_left: number; unit_price: number;
+  created_at: number; expires_at: number; status: string;
+}
+
+/** One crystal market sale (the seller's claim box row until claimed_at). */
+export interface CrystalSaleDbRow {
+  id: number; listing_id: number; seller_account: number; buyer_account: number; buyer_name: string;
+  qty: number; unit_price: number; gold: number; tax: number; at: number; claimed_at: number | null; notified_at: number | null;
+}
+
 export class Db {
   private readonly db: DatabaseSync;
 
@@ -520,6 +532,9 @@ export class Db {
     if (!cols.includes('ban_reason')) this.db.exec('ALTER TABLE accounts ADD COLUMN ban_reason TEXT');
     // Cash shop currency (คริสตัลมิติ, src/shared/cashShop.ts), per account. Old accounts start with 0.
     if (!cols.includes('crystals')) this.db.exec('ALTER TABLE accounts ADD COLUMN crystals INTEGER NOT NULL DEFAULT 0');
+    // Two pools (owner 2026-12-01, docs/systems/crystal-economy.md): `crystals` = sellable (paid for; may go to the crystal
+    // market), `crystals_bound` = free ones (codes, activities, admin default): cash shop only. Old balances stay sellable.
+    if (!cols.includes('crystals_bound')) this.db.exec('ALTER TABLE accounts ADD COLUMN crystals_bound INTEGER NOT NULL DEFAULT 0');
     // VIP end time (ms, src/shared/vip.ts; 0 = never had it) and the trades finished on Thai day `trade_day` (src/shared/trade.ts tradeDay).
     if (!cols.includes('vip_until')) this.db.exec('ALTER TABLE accounts ADD COLUMN vip_until INTEGER NOT NULL DEFAULT 0');
     if (!cols.includes('trade_day')) this.db.exec('ALTER TABLE accounts ADD COLUMN trade_day INTEGER NOT NULL DEFAULT 0');
@@ -536,6 +551,38 @@ export class Db {
     if (!(this.db.prepare('PRAGMA table_info(market_listings)').all() as { name: string }[]).some((c) => c.name === 'unit_price')) {
       this.db.exec('ALTER TABLE market_listings ADD COLUMN unit_price INTEGER');
     }
+    // The crystal market (server/crystal-market.ts): listings hold the crystals taken off the seller; each sale is a
+    // row whose gold (less tax) waits in the seller's claim box until claimed_at is set. Kept as history.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS crystal_listings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        seller_account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        seller_name TEXT NOT NULL,
+        qty INTEGER NOT NULL,
+        qty_left INTEGER NOT NULL,
+        unit_price INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS crystal_listings_active ON crystal_listings(status, unit_price, id);
+      CREATE INDEX IF NOT EXISTS crystal_listings_seller ON crystal_listings(seller_account, status);
+      CREATE TABLE IF NOT EXISTS crystal_sales (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        listing_id INTEGER NOT NULL,
+        seller_account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        buyer_account INTEGER NOT NULL,
+        buyer_name TEXT NOT NULL,
+        qty INTEGER NOT NULL,
+        unit_price INTEGER NOT NULL,
+        gold INTEGER NOT NULL,
+        tax INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        claimed_at INTEGER,
+        notified_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS crystal_sales_seller ON crystal_sales(seller_account, claimed_at);
+    `);
     // Every cash shop purchase (also what the per-account limits count).
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS cash_purchases (
@@ -1446,16 +1493,38 @@ export class Db {
 
   // ------------------------------------------------------------ cash shop (server/cashShop.ts)
 
-  /** The account's crystals (0 for an unknown account). */
+  /** The account's sellable crystals (0 for an unknown account). */
   crystals(accountId: number): number {
     const r = this.db.prepare('SELECT crystals FROM accounts WHERE id = ?').get(accountId) as { crystals: number } | undefined;
     return r ? Number(r.crystals) : 0;
   }
 
-  /** Takes `n` crystals if the account has that many (one statement, so two buyers can't both spend them); false = not enough. */
+  /** The account's bound crystals (cash shop only, never sold on the crystal market). */
+  crystalsBound(accountId: number): number {
+    const r = this.db.prepare('SELECT crystals_bound FROM accounts WHERE id = ?').get(accountId) as { crystals_bound: number } | undefined;
+    return r ? Number(r.crystals_bound) : 0;
+  }
+
+  /**
+   * Spends `n` crystals in the cash shop, bound ones first, if the two pools together have that many (one statement,
+   * so two buyers can't both spend them); false = not enough. Every right-hand side reads the row as it was before.
+   */
   crystalsSpend(accountId: number, n: number): boolean {
+    const r = this.db.prepare(`UPDATE accounts SET crystals_bound = crystals_bound - MIN(crystals_bound, ?),
+      crystals = crystals - MAX(0, ? - crystals_bound) WHERE id = ? AND crystals + crystals_bound >= ?`).run(n, n, accountId, n);
+    return Number(r.changes) > 0;
+  }
+
+  /** Takes `n` sellable crystals (a crystal market listing) if the account has that many; false = not enough. */
+  crystalsTakeSellable(accountId: number, n: number): boolean {
     const r = this.db.prepare('UPDATE accounts SET crystals = crystals - ? WHERE id = ? AND crystals >= ?').run(n, accountId, n);
     return Number(r.changes) > 0;
+  }
+
+  /** Adds `delta` (negative = take) to the bound crystals, never below 0; returns the new bound total, or null. */
+  crystalsBoundAdd(accountId: number, delta: number): number | null {
+    const r = this.db.prepare('UPDATE accounts SET crystals_bound = crystals_bound + ? WHERE id = ? AND crystals_bound + ? >= 0').run(delta, accountId, delta);
+    return Number(r.changes) > 0 ? this.crystalsBound(accountId) : null;
   }
 
   // ------------------------------------------------------------ VIP and the daily trade count (src/shared/vip.ts, server/trade.ts)
@@ -1486,7 +1555,7 @@ export class Db {
     this.db.prepare('UPDATE accounts SET crystals = ? WHERE id = ?').run(n, accountId);
   }
 
-  /** Adds `delta` (negative = take) to an account's crystals, never below 0; returns the new total, or null if the account is unknown or has too few to take. */
+  /** Adds `delta` (negative = take) to an account's sellable crystals, never below 0; returns the new total, or null if the account is unknown or has too few to take. */
   crystalsAdd(accountId: number, delta: number): number | null {
     const r = this.db.prepare('UPDATE accounts SET crystals = crystals + ? WHERE id = ? AND crystals + ? >= 0').run(delta, accountId, delta);
     return Number(r.changes) > 0 ? this.crystals(accountId) : null;
@@ -2437,6 +2506,84 @@ export class Db {
 
   marketSetNotified(ids: readonly number[], now: number): void {
     const upd = this.db.prepare('UPDATE market_listings SET notified_at = ? WHERE id = ?');
+    for (const id of ids) upd.run(now, id);
+  }
+
+  // ------------------------------------------------------------ crystal market (server/crystal-market.ts)
+
+  crystalListingInsert(l: { sellerAccount: number; sellerName: string; qty: number; unit: number; at: number; expiresAt: number }): number {
+    return Number(this.db.prepare(`INSERT INTO crystal_listings (seller_account, seller_name, qty, qty_left, unit_price, created_at, expires_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`).run(l.sellerAccount, l.sellerName, l.qty, l.qty, l.unit, l.at, l.expiresAt).lastInsertRowid);
+  }
+
+  crystalListingGet(id: number): CrystalListingDbRow | undefined {
+    return this.db.prepare('SELECT * FROM crystal_listings WHERE id = ?').get(id) as unknown as CrystalListingDbRow | undefined;
+  }
+
+  /** Listings for sale now, cheapest first (same price: the older first). */
+  crystalListings(now: number, page: number, pageSize: number): { rows: CrystalListingDbRow[]; total: number } {
+    const n = this.db.prepare("SELECT COUNT(*) AS n FROM crystal_listings WHERE status = 'active' AND expires_at > ?").get(now) as { n: number };
+    const rows = this.db.prepare(`SELECT * FROM crystal_listings WHERE status = 'active' AND expires_at > ?
+      ORDER BY unit_price, id LIMIT ? OFFSET ?`).all(now, pageSize, page * pageSize) as unknown as CrystalListingDbRow[];
+    return { rows, total: Number(n.n) };
+  }
+
+  /** The account's listings still up, oldest first. */
+  crystalListingsOf(accountId: number): CrystalListingDbRow[] {
+    return this.db.prepare("SELECT * FROM crystal_listings WHERE seller_account = ? AND status = 'active' ORDER BY id")
+      .all(accountId) as unknown as CrystalListingDbRow[];
+  }
+
+  /**
+   * Takes `n` crystals off a listing that is still up, at `unit` each, with that many left (sold out = 'sold').
+   * False = it wasn't, and nothing changed.
+   */
+  crystalListingTake(id: number, n: number, unit: number, now: number): boolean {
+    return this.db.prepare(`UPDATE crystal_listings SET qty_left = qty_left - ?, status = CASE WHEN qty_left = ? THEN 'sold' ELSE status END
+      WHERE id = ? AND status = 'active' AND expires_at > ? AND unit_price = ? AND qty_left >= ?`).run(n, n, id, now, unit, n).changes === 1;
+  }
+
+  /** Ends the account's own listing (cancelled). False = not its listing, or no longer up. */
+  crystalListingEnd(id: number, accountId: number): boolean {
+    return this.db.prepare("UPDATE crystal_listings SET status = 'ended' WHERE id = ? AND seller_account = ? AND status = 'active'")
+      .run(id, accountId).changes === 1;
+  }
+
+  /** Listings whose time is up (still 'active'); the caller ends each and gives the crystals back. */
+  crystalListingsDue(now: number): CrystalListingDbRow[] {
+    return this.db.prepare("SELECT * FROM crystal_listings WHERE status = 'active' AND expires_at <= ?").all(now) as unknown as CrystalListingDbRow[];
+  }
+
+  crystalSaleInsert(s: { listingId: number; sellerAccount: number; buyerAccount: number; buyerName: string; qty: number; unit: number; gold: number; tax: number; at: number }): number {
+    return Number(this.db.prepare(`INSERT INTO crystal_sales (listing_id, seller_account, buyer_account, buyer_name, qty, unit_price, gold, tax, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(s.listingId, s.sellerAccount, s.buyerAccount, s.buyerName, s.qty, s.unit, s.gold, s.tax, s.at).lastInsertRowid);
+  }
+
+  /** The account's sales waiting in its claim box (oldest first). */
+  crystalBox(accountId: number): CrystalSaleDbRow[] {
+    return this.db.prepare('SELECT * FROM crystal_sales WHERE seller_account = ? AND claimed_at IS NULL ORDER BY at, id')
+      .all(accountId) as unknown as CrystalSaleDbRow[];
+  }
+
+  crystalBoxCount(accountId: number): number {
+    const r = this.db.prepare('SELECT COUNT(*) AS n FROM crystal_sales WHERE seller_account = ? AND claimed_at IS NULL').get(accountId) as { n: number };
+    return Number(r.n);
+  }
+
+  /** Marks a claim box row collected, only once. */
+  crystalSaleClaim(id: number, accountId: number, now: number): boolean {
+    return this.db.prepare('UPDATE crystal_sales SET claimed_at = ? WHERE id = ? AND seller_account = ? AND claimed_at IS NULL')
+      .run(now, id, accountId).changes === 1;
+  }
+
+  /** Sales the seller hasn't been told about yet. */
+  crystalSalesUnnotified(accountId: number): CrystalSaleDbRow[] {
+    return this.db.prepare('SELECT * FROM crystal_sales WHERE seller_account = ? AND notified_at IS NULL AND claimed_at IS NULL')
+      .all(accountId) as unknown as CrystalSaleDbRow[];
+  }
+
+  crystalSalesSetNotified(ids: readonly number[], now: number): void {
+    const upd = this.db.prepare('UPDATE crystal_sales SET notified_at = ? WHERE id = ?');
     for (const id of ids) upd.run(now, id);
   }
 

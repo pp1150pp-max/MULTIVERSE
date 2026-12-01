@@ -242,6 +242,20 @@
 #cash-win .cash-vip-pack { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; padding: 10px 14px; }
 #cash-win .cash-vip-pack span { display: inline-flex; align-items: center; gap: 4px; }
 #cash-win .cash-vip-pack .cry-ico { width: 16px; height: 16px; }
+/* The crystal market tab (src/client/crystalMarket.ts). */
+#cash-win .cmk { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; border: 1px solid #4a3c28; background: rgba(20, 14, 32, 0.8); color: #e8f6ff; font-size: 13px; }
+#cash-win .cmk-balance { font-size: 15px; color: #ffd98a; }
+#cash-win .cmk-warn { color: #ffcf6a; }
+#cash-win .cmk-msg { color: #ff8a6a; }
+#cash-win .cmk-msg.ok { color: #7ae8ff; }
+#cash-win .cmk-sec { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid #4a3c28; }
+#cash-win .cmk-title { font-weight: bold; color: #ffd98a; }
+#cash-win .cmk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#cash-win .cmk-grow { flex: 1 1 140px; }
+#cash-win .cmk-price { color: #ffd98a; min-width: 110px; }
+#cash-win .cmk-mine { color: var(--ink-dim); }
+#cash-win .cmk-listing { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; border-bottom: 1px dashed rgba(201, 162, 74, 0.25); }
+#cash-win .cmk-input { width: 90px; }
 
 /* Redeem codes (owner 2026-11-29, src/client/redeem.ts): the "ใส่โค้ด" button beside the crystals, both layouts. */
 #cash-win .cash-head-right .cash-redeem, #cash-win .cash-head-right .cash-redeem:hover {

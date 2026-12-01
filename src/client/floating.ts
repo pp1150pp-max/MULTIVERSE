@@ -408,7 +408,7 @@ export class Floating {
       const s = g.toScreen(n.x, 2.45, n.z);
       el.classList.toggle('hidden', !s.on);
       // Gold or items wait in your claim box at the market broker.
-      el.classList.toggle('alert', n.id === 'broker' && g.backend.marketBox > 0);
+      el.classList.toggle('alert', (n.id === 'broker' && g.backend.marketBox > 0) || (n.id === 'crystal' && g.backend.crystalBox > 0));
       // The Seeker's quests, or a tutorial step at the NPC that runs that system (src/shared/tutorial.ts).
       const floor = floorOf(g.backend.zone);
       // floor 1's Seeker also shows the way up to floor 2 when it is offered (owner 2026-11-30: his "ไปมิติอื่น").

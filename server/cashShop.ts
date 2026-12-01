@@ -49,8 +49,13 @@ export class CashShop {
 
   state(accountId: number, guest: boolean): CashState {
     return guest
-      ? { crystals: 0, bought: {}, vipUntil: 0 }
-      : { crystals: this.db.crystals(accountId), bought: this.db.cashBought(accountId), vipUntil: this.db.vipUntil(accountId) };
+      ? { crystals: 0, bound: 0, bought: {}, vipUntil: 0 }
+      : this.memberState(accountId);
+  }
+
+  private memberState(accountId: number): CashState {
+    const bound = this.db.crystalsBound(accountId);
+    return { crystals: this.db.crystals(accountId) + bound, bound, bought: this.db.cashBought(accountId), vipUntil: this.db.vipUntil(accountId) };
   }
 
   /**
