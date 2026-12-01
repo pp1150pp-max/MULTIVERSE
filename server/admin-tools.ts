@@ -35,7 +35,7 @@ import { COS_SLOT_NAME, cosById } from '../src/shared/data/cosmetics';
 import { balanceChanges, checkBalance, currentBalance, currentBalanceTuning, sameBalance, withHudLayout, withItemStatMult, withMenuLayout, withStatT1, type BalanceTuning } from '../src/shared/balance';
 import { STAT_T1_SETTING, statT1Key, upgradeSavedItems } from './itemRewrite';
 import { checkMenuLayoutTuning, freeBtnDomId } from '../src/shared/menuLayout';
-import { checkHudLayoutTuning, HUD_DEVICES, hudLayoutChanges, isFreeBtnPart, mergeHudLayout, type HudLayoutTuning } from '../src/shared/hudLayout';
+import { checkHudLayoutTuning, HOSHI_FRAME_PARTS, HUD_DEVICES, hudLayoutChanges, isFreeBtnPart, mergeHudLayout, withHoshiFrames, type HudLayoutTuning } from '../src/shared/hudLayout';
 import type { AdminBalance, AdminHudLayout, AdminMenuLayout } from '../src/shared/admin';
 import { BONUS_DEFAULT, bonusItems, DAILY_BONUS_DAYS, DAILY_DEFAULT } from '../src/shared/daily';
 import { STONE_NAME } from '../src/shared/data/stones';
@@ -803,6 +803,24 @@ export async function ownerToolsApi(
         pushHudHistory(db, before.hudLayout, next.hudLayout, a.acc.username, 'publish');
       }
       log(db, a, 'hud-publish', 'จัดหน้าจอเกม ทั้งเซิร์ฟ', clip(changes || 'ไม่มีอะไรต่างจากที่ใช้อยู่'));
+    } else if (body.hoshi !== undefined) {
+      // The /admin tab "โฮชิ": Hoshi's frames alone, live at once; the other parts and a draft someone is working on keep
+      // theirs (the draft gets her new frames too, so publishing it later doesn't bring the old ones back).
+      const h = checkHudLayoutTuning(body.hoshi, true);
+      if ('error' in h) throw new HttpError(400, h.error);
+      const frames = h.tuning ?? {};
+      const bad = HUD_DEVICES.flatMap((d) => Object.keys(frames[d] ?? {})).find((id) => !HOSHI_FRAME_PARTS.includes(id));
+      if (bad) throw new HttpError(400, `จัดหน้าจอเกม: "${bad.slice(0, 30)}" ไม่ใช่กรอบโฮชิ`);
+      const next = withHudLayout(before, withHoshiFrames(before.hudLayout, frames));
+      const d = readHudDraft(db);
+      if (d) db.setSetting(HUD_DRAFT_KEY, JSON.stringify({ ...d, layout: withHoshiFrames(d.layout, frames) ?? {} } satisfies HudDraft));
+      if (!sameBalance(before, next)) {
+        const changes = hudLayoutChanges(before.hudLayout, next.hudLayout);
+        db.setBalance(next);
+        world.balanceChanged(next);
+        pushHudHistory(db, before.hudLayout, next.hudLayout, a.acc.username, 'publish');
+        log(db, a, 'hud-publish', 'จัดหน้าจอเกม ทั้งเซิร์ฟ (กรอบโฮชิ จากแท็บโฮชิ)', clip(changes.join(', ')));
+      }
     } else if (body.discard === true) {
       if (readHudDraft(db)) {
         db.setSetting(HUD_DRAFT_KEY, null);

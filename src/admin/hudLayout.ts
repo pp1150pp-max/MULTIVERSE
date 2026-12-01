@@ -26,6 +26,9 @@ function tidy(p: HudPos, keep = false): HudPos | undefined {
   if (p.y) o.y = r1(p.y);
   if (p.s && Math.abs(p.s - 1) > 0.001) o.s = Math.round(p.s * 100) / 100;
   if (p.hide) o.hide = true;
+  // Hoshi's picture: crop and front / behind are set in the tab "โฮชิ" and kept here.
+  if (p.cut?.some((n) => n > 0)) o.cut = p.cut;
+  if (p.lay) o.lay = p.lay;
   return Object.keys(o).length || keep ? o : undefined;
 }
 
@@ -192,7 +195,8 @@ export async function renderHudLayout(view: HTMLElement, h: H, api: Api): Promis
         // The part's width at size 100%: measured in the example when there is one.
         const r0 = live()?.rect(p.id);
         const baseW = r0 ? r0.w / (start.p.s ?? 1) : bw;
-        if (!can) return draw();
+        // A size-only part (Hoshi's topic frame) moves with its window: only its corner drags.
+        if (!can || (p.scaleOnly && !resize)) return draw();
         try {
           el.setPointerCapture(e.pointerId);
         } catch {
@@ -234,7 +238,7 @@ export async function renderHudLayout(view: HTMLElement, h: H, api: Api): Promis
   const num = (id: string, k: 'x' | 'y' | 's', p: HudPartDef): HTMLInputElement => {
     const v = pos(id);
     const val = k === 's' ? Math.round((v.s ?? 1) * 100) : (v[k] ?? 0);
-    const inp = h('input', { type: 'number', step: k === 's' ? '5' : '0.5', value: String(val), disabled: !can, class: 'hl-num', title: k === 's' ? 'ขนาด %' : k === 'x' ? 'เลื่อนซ้าย/ขวา (% ของความกว้างจอ)' : 'เลื่อนขึ้น/ลง (% ของความสูงจอ)' });
+    const inp = h('input', { type: 'number', step: k === 's' ? '5' : '0.5', value: String(val), disabled: !can || (p.scaleOnly && k !== 's'), class: 'hl-num', title: k === 's' ? 'ขนาด %' : k === 'x' ? 'เลื่อนซ้าย/ขวา (% ของความกว้างจอ)' : 'เลื่อนขึ้น/ลง (% ของความสูงจอ)' });
     inp.onchange = () => {
       const n = Number(inp.value);
       if (!Number.isFinite(n)) return;

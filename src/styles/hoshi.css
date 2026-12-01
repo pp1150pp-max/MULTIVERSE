@@ -4,6 +4,9 @@
 .hs-talk { position: absolute; display: none; pointer-events: none; }
 .hs-talk.show { display: block; }
 /* The paper frame stretched 9-slice: the star corners stay, the sides and the middle stretch. */
+/* The paper colour behind the frame's middle (inside its gold line): the browser leaves hairline gaps where the 9 pieces meet
+   when the frame is drawn small or scaled, and without this the game shows through them as thin lines. */
+.hs-card { background: linear-gradient(#fbdfb5, #fbdfb5) center / calc(100% - 32px) calc(100% - 32px) no-repeat border-box; }
 .hs-card { position: relative; z-index: 2; border: 34px solid transparent; border-image-slice: 62 fill; border-image-width: 34px; border-image-repeat: stretch; padding: 0 2px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); pointer-events: auto; }
 .hs-plate { position: absolute; z-index: 3; top: -50px; right: -8px; width: 112px; height: 32px; background: center / 100% 100% no-repeat; color: #3a2508; font-weight: 800; font-size: 14px; display: grid; place-items: center; padding-bottom: 3px; }
 .hs-txt { color: #3a2a12; line-height: 1.55; margin-top: -12px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -29,3 +32,20 @@
 .hs-help { width: 26px; height: 26px; padding: 0; margin: 0 4px 0 auto; border: 0; background: center / contain no-repeat; cursor: pointer; flex: none; filter: drop-shadow(0 1px 1px #000); }
 .hs-help:hover { transform: scale(1.12); }
 .inv-window > .hs-help { position: absolute; left: 80.5%; top: 4%; width: 6%; height: auto; aspect-ratio: 1; margin: 0; z-index: 5; }
+/* A death tip's icon before its text. */
+.hs-tipico { float: left; width: 52px; height: 52px; margin: 2px 10px 2px 0; object-fit: contain; }
+.hs-tipemoji { display: grid; place-items: center; font-size: 36px; line-height: 1; }
+/* Every tip's icon under a death tip: click one to read it. */
+.hs-tiprow { clear: both; display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; white-space: normal; }
+.hs-tipbtn { width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0.75; border-radius: 50%; }
+.hs-tipbtn:hover { opacity: 1; transform: scale(1.1); }
+.hs-tipbtn.on { opacity: 1; box-shadow: 0 0 0 2px #ffd96a, 0 0 8px #ffd96a; }
+.hs-tipbtn .hs-tipico { float: none; width: 34px; height: 34px; margin: 0; }
+.hs-tipbtn .hs-tipemoji { font-size: 22px; }
+/* Hoshi moved off her spot on the frame (/admin): drawn whole, in front, growing from her bottom left; or none. */
+.hs-clip-top.free { overflow: visible; height: auto !important; z-index: 3; }
+.hs-clip-top.free img { transform: none !important; }
+.hs-clip-top { transform-origin: bottom left; }
+.hs-clip-top.gone, .hs-clip-side.gone { display: none !important; }
+/* The help button where a window has no head showing (inside the NPC talk window): its top right corner. */
+.hs-help.hs-corner { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; margin: 0; z-index: 6; }
