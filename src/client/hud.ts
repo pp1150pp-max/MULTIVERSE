@@ -977,7 +977,8 @@ export class Hud {
     $('orb-mp-text').textContent = mpText;
     const maxed = currentBalance().expNum && p.level >= MAX_LEVEL;
     $('exp-fill').style.width = `${maxed ? 100 : Math.min(1, p.exp / need) * 100}%`; // /admin can lower the EXP needed below what is held
-    const gate = blockingGate(p.level, p.bossKills);
+    // At the cap "MAX" wins over the Lv 80 gate: there is no level left for the boss to unlock.
+    const gate = maxed ? null : blockingGate(p.level, p.bossKills);
     this.expText.show(gate ? [`EXP เต็ม — ต้องลงบอส ${gate.nameTh}`] : expLabels(p.level, p.exp, need));
     $('expbar').title = gate ? `ต้องลงบอส ${gate.nameTh} ก่อนถึงจะเลเวลเกิน ${gate.level} ได้ (EXP ที่เกินจะหายไป)` : '';
     $('hud-level').textContent = `Lv.${p.level} ${p.cls.name}`;
