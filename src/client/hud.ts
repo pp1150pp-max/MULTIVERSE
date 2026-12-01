@@ -27,7 +27,8 @@ import { MONSTERS } from '../shared/data/monsters';
 import { currentBalance } from '../shared/balance';
 import { SET_MAX_PIECES, setInfo } from '../shared/data/sets';
 import { ZONE_1 } from '../shared/data/zones';
-import { expToNext } from '../shared/formulas';
+import { expToNext, MAX_LEVEL } from '../shared/formulas';
+import { expLabels, ExpText } from './expText';
 import { blockingGate } from '../shared/data/bossGates';
 import {
   BUFF_SCROLLS, isBossKey, isBound, isBoundKind, isQuestKey, isBuffScroll, isCardStone, isConsumable, isOrbStone, isItem, isPotion, isStack, isStone, sameStack, RARITIES, RARITY_COLOR, RARITY_LABEL, EQUIP_SLOTS, EQUIP_SLOT_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, wornPlaces,
@@ -126,6 +127,7 @@ export class Hud {
   /** The slot purchase settings last drawn (a new object = /admin changed the balance). */
   private bagExpandSeen: unknown = null;
   private bagOpen = false;
+  private readonly expText = new ExpText($('expbar'), $('exp-text'));
   /** Level the bag was last drawn for (gear above it is marked as locked). */
   private drawnLevel = 0;
   /** Last buff row drawn (redrawn only when a second ticks over). */
@@ -973,9 +975,11 @@ export class Hud {
     $('orb-hp-text').textContent = hpText;
     $('orb-mp-fill').style.height = mpShare;
     $('orb-mp-text').textContent = mpText;
-    $('exp-fill').style.width = `${Math.min(1, p.exp / need) * 100}%`; // /admin can lower the EXP needed below what is held
-    const gate = blockingGate(p.level, p.bossKills);
-    $('exp-text').textContent = gate ? `EXP เต็ม — ต้องลงบอส ${gate.nameTh}` : `EXP ${((p.exp / need) * 100).toFixed(1)}%`;
+    const maxed = currentBalance().expNum && p.level >= MAX_LEVEL;
+    $('exp-fill').style.width = `${maxed ? 100 : Math.min(1, p.exp / need) * 100}%`; // /admin can lower the EXP needed below what is held
+    // At the cap "MAX" wins over the Lv 80 gate: there is no level left for the boss to unlock.
+    const gate = maxed ? null : blockingGate(p.level, p.bossKills);
+    this.expText.show(gate ? [`EXP เต็ม — ต้องลงบอส ${gate.nameTh}`] : expLabels(p.level, p.exp, need));
     $('expbar').title = gate ? `ต้องลงบอส ${gate.nameTh} ก่อนถึงจะเลเวลเกิน ${gate.level} ได้ (EXP ที่เกินจะหายไป)` : '';
     $('hud-level').textContent = `Lv.${p.level} ${p.cls.name}`;
     this.drawHudPower();

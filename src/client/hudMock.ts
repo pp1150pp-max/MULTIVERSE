@@ -8,6 +8,7 @@ import { currentBalance } from '../shared/balance';
 import { CLASSES } from '../shared/data/classes';
 import { codeMenuLayout, type MenuLayoutConfig } from '../shared/menuLayout';
 import { codeHudLayout, hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
+import { expLabels, ExpText } from './expText';
 import { hoshiFit, hoshiHome, type HoshiSlot, type HoshiTourDef } from '../shared/hoshi';
 import { imgUrl } from './img';
 import { hoshiApply, hoshiFigApply, hoshiFigPos, hoshiFramePlace, hoshiPos, hoshiRoom, hoshiSampleFrame, hoshiText, hoshiTipRow, hoshiTourPlace } from './hoshi';
@@ -141,7 +142,8 @@ export function runHudMock(): void {
     `<div class="skill skill-mp"><div class="icon">${potionIcon('mp')}</div><div class="cd"></div><div class="key">2</div><div class="extra"></div></div>`,
   ].join('');
   fill('exp-fill', 38);
-  setText('exp-text', 'EXP 38.0%');
+  // The widest label that fits the bar, as in the game (src/client/expText.ts).
+  new ExpText($('expbar'), $('exp-text')).show(expLabels(33, 19_304, 50_800));
   const orb = (id: string, pct: number, text: string): void => {
     const f = document.getElementById(`${id}-fill`);
     if (f) f.style.height = `${pct}%`;
