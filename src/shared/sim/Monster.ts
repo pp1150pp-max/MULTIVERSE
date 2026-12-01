@@ -5,6 +5,7 @@ import type { Player } from './Player';
 import type { MonsterDef, ShotDef } from '../data/monsters';
 import { NO_BOOST, type MonsterBoost, type SpawnArea } from '../data/zones';
 import { VolcanoHeartBrain } from './volcanoHeart';
+import { BearBrain } from './forestBear';
 import { WitchSpells } from './bogWitch';
 import { CannonCrabBrain } from './cannonCrab';
 import { chainStrike, chainWarn, mv, shellCounter, shellOnHit, stealGold, stealTick, type StolenGold } from './beachMoves';
@@ -142,6 +143,8 @@ export class Monster extends Unit {
   private brain: VolcanoHeartBrain | null = null;
   /** The Bog Witch's spells (def.spells). Made on first use, so only the server has them. */
   spells: WitchSpells | null = null;
+  /** The Forest Bear's own moves (def.extraMoves). Made on first use, so only the server has them. */
+  bear: BearBrain | null = null;
   /** The Giant Cannon Crab's moves (def.brain). Made on first use, so only the server has them. */
   crab: CannonCrabBrain | null = null;
   /** Takes this share less damage until guardUntil (sim time): hiding in a shell (sim/beachMoves.ts). */
@@ -343,7 +346,7 @@ export class Monster extends Unit {
     const every = currentBalance().bossSwitchSec;
     if (!this.isBoss || every <= 0 || !this.target) return;
     this.swT += dt;
-    if (this.swT < every || this.state !== 'chase' || this.windupT > 0 || this.stunT > 0) return;
+    if (this.swT < every || this.state !== 'chase' || this.windupT > 0 || this.stunT > 0 || this.bear?.busy) return;
     const others: Player[] = [];
     for (const id of this.damageBy.keys()) {
       const o = sim.players.find((x) => x.id === id);
@@ -547,6 +550,12 @@ export class Monster extends Unit {
       // Before any early return below, so a stunned witch's pools still hurt and curses still land.
       this.spells.update(sim, this);
     }
+    if (this.def.extraMoves === 'bear') {
+      this.bear ??= new BearBrain(this);
+      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.bear.reset(sim, this);
+      // Before any early return below, so its thrown rocks still land while it is stunned.
+      this.bear.tick(sim, this);
+    }
     if (this.def.brain === 'cannon_crab') {
       this.crab ??= new CannonCrabBrain();
       if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.crab.reset(sim, this);
@@ -625,6 +634,7 @@ export class Monster extends Unit {
     if (this.holdsOnWipe(sim)) {
       // Whole boss-room group down: stand still, keep HP / enrage / damage shares, drop any wind-up (owner 2026-11-17).
       this.windupT = 0;
+      this.bear?.interrupt(sim, this);
       this.aggroT = 0;
       this.target = null;
       this.state = 'idle';
@@ -664,6 +674,7 @@ export class Monster extends Unit {
 
     if (this.stunT > 0 || sim.time < this.pinnedUntil) {
       this.windupT = 0;
+      this.bear?.interrupt(sim, this);
       if (this.state === 'charge') this.state = 'chase';
       return;
     }
@@ -674,6 +685,8 @@ export class Monster extends Unit {
       if (this.hideT <= 0) shellCounter(sim, this);
       return;
     }
+    // The Forest Bear's own moves (sim/forestBear.ts); when it does none this tick it chases, hits and slams as usual.
+    if (this.bear && this.state !== 'return' && this.bear.act(dt, sim, this)) return;
     // The Giant Cannon Crab's own moves (sim/cannonCrab.ts); when it does none this tick it chases and hits as usual.
     if (this.crab && this.state !== 'return' && this.crab.act(dt, sim, this)) return;
     // The Peg-Leg Captain's own moves (sim/peglegCaptain.ts).
@@ -786,7 +799,7 @@ export class Monster extends Unit {
           } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < this.own('slam.trigger')) {
             this.windKind = 'slam';
             this.windupT = this.own('slam.warn') * this.skillMult();
-            this.slamCd = frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd');
+            this.slamCd = (frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd')) * this.fury;
             sim.fx('telegraph', this.x, this.z, this.slamRadius, this.windupT);
           } else if (thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
             this.windKind = 'throw';
@@ -798,7 +811,7 @@ export class Monster extends Unit {
             if (this.atkCd <= 0) {
               this.windKind = 'melee';
               this.windupT = this.own('hit.warn') * this.skillMult();
-              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? this.own('rage.skill') : this.enraged ? this.own('rage.atkcd') : 1);
+              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? this.own('rage.skill') : this.enraged ? this.own('rage.atkcd') : 1) * this.fury;
               if (this.def.shot) this.warnShot(sim, p, this.shotOf('shot'));
               this.comboStep = 0;
             }
@@ -952,6 +965,11 @@ export class Monster extends Unit {
     // Only a walking boss ever gathers ramp time (the heart and the kraken have no such numbers).
     if (!this.ramping || this.rampT <= 0) return 1;
     return Math.min(this.own('ramp.max'), 1 + this.own('ramp.step') * this.rampT);
+  }
+
+  /** Cooldowns × this: the bear's once it has roared (sim/forestBear.ts). */
+  private get fury(): number {
+    return this.bear?.cdMult(this) ?? 1;
   }
 
   /** Wind-ups shrink while a frenzy boss is enraged, and as a boss's ramp climbs. */

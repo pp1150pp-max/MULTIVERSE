@@ -117,6 +117,7 @@ const TESTS = [
   'tests/boss-wipe.test.ts',
   'tests/boss-room-hunt.test.ts',
   'tests/yeti-moves.test.ts',
+  'tests/forest-bear.test.ts',
   'tests/potions.test.ts',
   'tests/auto-away-server.test.ts',
   'tests/zone-props.test.ts',

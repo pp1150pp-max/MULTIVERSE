@@ -34,6 +34,13 @@ ok(at('ghost_captain', 'slash', 0.5, 0) === 'vanish:3' && at('ghost_captain', 's
   && at('ghost_captain', 'slash', 0.5, 0.5) === 'slash:1', 'back from the warp: rises, raises the sabre, cuts');
 ok(at('giant_crab', 'claw_hold', 0.8, 0.5) === 'claw:2' && at('giant_crab', 'claw_fling', 0.4, 0.1) === 'claw:3', 'holds high, then flings');
 
+// The Forest Bear (sim/forestBear.ts): no move names on its sheet, its own moves reuse the attack pictures (columns 4-7).
+for (const name of ['attack', 'crouch', 'rush', 'roar', 'recover']) {
+  ok(steps('forest_bear', name, 1)?.every((s) => s.col >= 4 && s.col < 8 && s.secs >= 0), `forest_bear plays ${name}`);
+}
+ok(Math.abs(total(steps('forest_bear', 'rush', 0.71)!) - 0.71) < 1e-6, 'the gallop lasts exactly the run');
+ok(stepColumn(steps('forest_bear', 'roar', 1)!, 0.9) === 5, 'it is up on its hind legs as the roar lands');
+
 // The barrage: into the shell, cannon shots over and over, a peek at the end, exactly the Sim's time (any /admin length).
 ok(at('giant_crab', 'shell', 4, 0.5) === 'shell:2' && at('giant_crab', 'shell', 4, 0.75) === 'cannon:0'
   && at('giant_crab', 'shell', 4, 1.55) === 'cannon:0' && at('giant_crab', 'shell', 4, 3.6) === 'shell:3', 'duck, volleys, peek');

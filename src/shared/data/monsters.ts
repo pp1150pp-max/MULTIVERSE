@@ -100,6 +100,8 @@ export interface MonsterDef {
   skillCd?: number;
   /** Bosses only: casts the Bog Witch's spells on top of its usual attacks (see sim/bogWitch.ts). */
   spells?: 'witch';
+  /** Bosses only: moves of its own on top of its usual walk, hit, slam and rage: the Forest Bear's (sim/forestBear.ts). */
+  extraMoves?: 'bear';
   /** Fights by a scripted attack pattern and never moves (see sim/volcanoHeart.ts). */
   pattern?: 'volcano_heart';
   /**
@@ -166,7 +168,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'forest_bear', name: 'Forest Bear', nameTh: 'หมี (Mini Boss)', levels: [10, 10],
     hp: 2366, atk: 42, def: 14, speed: 2.03, exp: 600, gold: [80, 140],
     aggroRange: 9, attackRange: 1.9, attackCooldown: 1.8, height: 3.3, radius: 1.2,
-    behavior: 'boss', summon: { monster: 'forest_wolf', count: 4 },
+    behavior: 'boss', summon: { monster: 'forest_wolf', count: 4 }, extraMoves: 'bear',
     fx: { melee: 'boss_bear_claw', slam: 'boss_bear_slam', enrage: 'boss_bear_roar' },
     itemChance: 1, potionChance: 1,
   },

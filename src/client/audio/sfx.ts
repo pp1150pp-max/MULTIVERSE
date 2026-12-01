@@ -38,6 +38,7 @@ const GROUP_OF: Record<BaseSound, SfxGroup> = {
   boss_die: 'boss', boss_slam: 'boss', boss_arrive: 'boss', boss_appear: 'boss',
   witch_cast: 'boss', witch_vial: 'boss', witch_grasp: 'boss', witch_hex: 'boss',
   heart_meteor: 'boss', heart_ring: 'boss', heart_beam: 'boss', heart_charge: 'boss', heart_phase: 'boss',
+  bear_rush: 'boss', bear_crash: 'boss', bear_throw: 'boss', bear_rise: 'boss',
   hurt: 'player', death: 'player', revive: 'player', level_up: 'player', portal: 'player',
   pickup_gold: 'player', pickup_item: 'player', pickup_potion: 'player', drink: 'player', trade: 'player',
   enhance_ok: 'player', enhance_fail: 'player',
@@ -395,6 +396,47 @@ const BASE: Record<BaseSound, Omit<Sound, 'group'>> = {
       [0, 0.22, 0.7, 0.92].forEach((d, i) => s.tone('triangle', i % 2 ? 70 : 90, 30, 0.22, 0.6, d));
       s.noise(200, 1400, 0.9, 0.34, 1.1, 0.6);
       s.tone('sawtooth', 70, 220, 0.9, 0.2, 1.1);
+    },
+  },
+
+  // ---------------- The Forest Bear's own moves (its claws, the rock landing and the roar are effects, bossSounds.ts)
+  bear_rush: {
+    gap: 400,
+    always: true,
+    // A snarl, then paws drumming faster and faster.
+    make: (s) => {
+      s.tone('sawtooth', 130, 95, 0.5, 0.18);
+      s.tone('sawtooth', 134, 99, 0.5, 0.14);
+      [0.5, 0.68, 0.83, 0.96, 1.07, 1.17].forEach((d) => s.tone('triangle', 100, 40, 0.1, 0.38, d));
+      s.noise(500, 1400, 0.7, 0.16, 0.5, 0.8);
+    },
+  },
+  bear_crash: {
+    gap: 300,
+    always: true,
+    // Head first into wood and stone.
+    make: (s) => {
+      s.tone('triangle', 110, 30, 0.45, 0.7);
+      s.noise(2600, 300, 0.3, 0.45, 0, 0.7);
+      s.noise(700, 90, 0.5, 0.4, 0.05, 0.6, 'lowpass');
+    },
+  },
+  bear_throw: {
+    gap: 250,
+    // A grunt and something heavy through the air.
+    make: (s) => {
+      s.tone('sawtooth', 150, 85, 0.22, 0.14);
+      s.noise(300, 1800, 0.35, 0.28, 0.05, 1);
+      s.noise(1800, 500, 0.35, 0.2, 0.4, 1);
+    },
+  },
+  bear_rise: {
+    gap: 800,
+    always: true,
+    // Drawing breath as it rears up, before the roar.
+    make: (s) => {
+      s.noise(220, 1100, 0.9, 0.24, 0, 0.9, 'lowpass');
+      s.tone('sawtooth', 60, 130, 0.9, 0.12);
     },
   },
 
