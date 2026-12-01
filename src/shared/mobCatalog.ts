@@ -29,12 +29,21 @@ export function powerKeys(def: MonsterDef): [string, string] | null {
   return card ? [`${card}.hpMult`, `${card}.atkMult`] : null;
 }
 
+/** A boss's walking speed key, null for the others and for a boss that never walks. */
+export function speedKey(def: MonsterDef): string | null {
+  const key = `${bossCardKey(def)}.speedMult`;
+  return key in MOVE_PARAMS ? key : null;
+}
+
+/** The numbers in a boss's own card, above its moves: HP, ATK, walking speed. */
+export const bossKeys = (def: MonsterDef): string[] => [...(powerKeys(def) ?? []), speedKey(def)].filter((k) => k !== null);
+
 /** One folding block of a monster's panel: move number keys, `labels` with the block's name cut off. */
 export interface MoveSection { title: string; keys: string[]; labels: string[] }
 
-/** The move numbers shown on this monster's panel (HP / ATK multipliers aside), in blocks. */
+/** The move numbers shown on this monster's panel (a boss's bossKeys aside), in blocks. */
 export function moveSections(def: MonsterDef): MoveSection[] {
-  const power = new Set(powerKeys(def) ?? []);
+  const own = new Set(bossKeys(def));
   const keysOf = (groupId: string): string[] => MOVE_GROUPS.filter((g) => g.id === groupId).flatMap((g) => g.params.map((q) => q.key));
   const card = bossCardKey(def);
   // The parrot and the kraken's arms are tuned by their boss's numbers (the same keys as on the boss's panel).
@@ -42,7 +51,7 @@ export function moveSections(def: MonsterDef): MoveSection[] {
     : def.id === 'kraken_arm' ? keysOf('kraken').filter((k) => k.startsWith('kraken.arm'))
     : card ? keysOf(card)
     : def.move ? keysOf(def.move) : [];
-  const keys = [...new Set([...shared, ...keysOf(def.id)])].filter((k) => !power.has(k));
+  const keys = [...new Set([...shared, ...keysOf(def.id)])].filter((k) => !own.has(k));
   const out = new Map<string, MoveSection>();
   for (const key of keys) {
     const label = MOVE_PARAMS[key].label;
