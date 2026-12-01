@@ -50,10 +50,12 @@ export function moveSections(def: MonsterDef): MoveSection[] {
     const group = MOVE_GROUPS.find((g) => g.params.some((q) => q.key === key))!;
     // "ปืนใหญ่: คูลดาวน์" → block "ปืนใหญ่"; a label without one goes under the group's own name.
     const title = cut >= 0 ? label.slice(0, cut) : group.title.replace(/^[^:]+:\s*/, '').replace(/\s*\(บอส\)$/, '');
-    const s = out.get(title) ?? { title, keys: [], labels: [] };
+    // "หนวดรัด (เฟส 2)" and "หนวดรัด" are one block, named by whichever comes first.
+    const id = title.replace(/s*([^)]*)$/, '');
+    const s = out.get(id) ?? { title, keys: [], labels: [] };
     s.keys.push(key);
     s.labels.push(cut >= 0 ? label.slice(cut + 2) : label);
-    out.set(title, s);
+    out.set(id, s);
   }
   return [...out.values()];
 }

@@ -17,6 +17,7 @@ import { KrakenBrain } from './kraken';
 import type { WaveRole } from '../waveGame';
 import { currentBalance, monsterMults, NO_MONSTER_MULT, type MonsterMults } from '../balance';
 import { bossCardKey } from '../moveTuning';
+import { ownKey } from '../monsterParams';
 
 /** A wave monster re-works out where it steers this often (s), gives steering up this long (s) once stuck, and walks along what it is stuck on this long (s) (Monster.waveWalk). */
 const WAVE_STEER_EVERY = 0.2;
@@ -130,6 +131,8 @@ export class Monster extends Unit {
   private chargeDx = 0;
   private chargeDz = 0;
   private chargeHit = false;
+  /** Which numbers the charge under way takes: its own charge, or the pounce of a boss's helper. */
+  private chargeKind: 'charge' | 'pounce' = 'charge';
   private slamCd = 5;
   private thrownCd = 2;
   private rampWait = 0;
@@ -261,6 +264,20 @@ export class Monster extends Unit {
     const card = bossCardKey(this.def);
     if (!card) return NO_MONSTER_MULT;
     return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult') };
+  }
+
+  /** One of this kind's own numbers (monsterParams.ts, /admin). Only ask for what its kind can do. */
+  own(name: string): number { return mv(ownKey(this.def, name)); }
+
+  /** Its shot or throw with the numbers in use. */
+  shotOf(kind: 'shot' | 'thrown'): ShotDef {
+    const s = this.def[kind]!;
+    // The blunderbuss fan has no reach or damage of its own here: its move's numbers do that (coveMoves.ts).
+    const fan = kind === 'shot' && this.def.move === 'spread';
+    return {
+      ...s, speed: this.own(`${kind}.speed`), radius: this.own(`${kind}.radius`),
+      range: fan ? s.range : this.own(`${kind}.range`), mult: fan ? s.mult : this.own(`${kind}.mult`),
+    };
   }
 
   /** Runs away from its target for `sec` seconds, faster than it chases (a thief gull with gold). */
@@ -409,12 +426,12 @@ export class Monster extends Unit {
     this.aggroT = this.aggroTime;
     if (!this.target?.alive) this.target = attacker;
     if (this.state !== 'charge' && this.state !== 'leap') this.state = 'chase';
-    if (this.def.behavior === 'skittish' && Math.random() < 0.4) this.fleeT = 1.2;
+    if (this.def.behavior === 'skittish' && Math.random() < this.own('flee.chance')) this.fleeT = this.own('flee.sec');
     if (this.def.move === 'shell') shellOnHit(sim, this);
     if (this.def.move === 'chainball') chainballOnHit(sim, this, attacker);
     if (this.def.pack) {
       for (const m of sim.monsters) {
-        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < 9) {
+        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < this.own('pack.range')) {
           m.aggroT = m.aggroTime;
           m.state = 'chase';
           if (!m.target?.alive) m.target = attacker;
@@ -671,12 +688,12 @@ export class Monster extends Unit {
       this.chargeT -= dt;
       mx = this.chargeDx;
       mz = this.chargeDz;
-      spd *= 3.6;
+      spd *= this.own(`${this.chargeKind}.speed`);
       if (!this.chargeHit) {
         for (const pl of sim.players) {
           if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) < this.radius + pl.radius + 0.3) {
             this.chargeHit = true;
-            sim.hitPlayer(this, pl, 1.6, { kb: 9, fromX: this.x, fromZ: this.z });
+            sim.hitPlayer(this, pl, this.own(`${this.chargeKind}.mult`), { kb: this.own(`${this.chargeKind}.kb`), fromX: this.x, fromZ: this.z });
             break;
           }
         }
@@ -713,7 +730,7 @@ export class Monster extends Unit {
         if (hostile && this.fleeT > 0) {
           mx = -dx / d;
           mz = -dz / d;
-          spd *= this.fleeFast ? mv('steal.fleeSpeed') : 1.1;
+          spd *= this.fleeFast ? mv('steal.fleeSpeed') : this.own('flee.speed');
           this.state = 'chase';
         } else if (hostile) {
           this.fleeFast = false;
@@ -732,9 +749,9 @@ export class Monster extends Unit {
           const frenzy = this.enraged ? this.def.frenzy : undefined;
           const leap = this.def.leap;
           const thrown = this.def.thrown;
-          if (b === 'charger' && this.chargeCd <= 0 && d > 2.5 && d < 8) {
-            this.startCharge(sim, p.x, p.z, 0.65);
-          } else if (leap && this.leapCd <= 0 && d >= leap.minRange && d <= leap.maxRange) {
+          if (b === 'charger' && this.chargeCd <= 0 && d > this.own('charge.min') && d < this.own('charge.max')) {
+            this.startCharge(sim, p.x, p.z, this.own('charge.warn'));
+          } else if (leap && this.leapCd <= 0 && d >= this.own('leap.min') && d <= this.own('leap.max')) {
             this.startLeap(sim, p.x, p.z);
           } else if (this.spells && this.spells.cd <= 0 && this.spells.cast(sim, this, p)) {
             const [lo, hi] = SPELL_GAP;
@@ -749,17 +766,17 @@ export class Monster extends Unit {
             this.windupT = 1.1 * this.skillMult();
             this.slamCd = (frenzy ? 7 * frenzy.skill : this.enraged ? 5 : 7) * (this.def.skillCd ?? 1);
             sim.fx('telegraph', this.x, this.z, this.slamRadius, this.windupT);
-          } else if (thrown && this.thrownCd <= 0 && d > thrown.minRange && d <= thrown.range) {
+          } else if (thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
             this.windKind = 'throw';
-            this.windupT = 0.8 * this.skillMult();
-            this.thrownCd = thrown.cooldown * (this.def.skillCd ?? 1);
-            this.warnShot(sim, p, thrown);
+            this.windupT = this.own('thrown.warn') * this.skillMult();
+            this.thrownCd = this.own('thrown.cd');
+            this.warnShot(sim, p, this.shotOf('thrown'));
           } else if (d <= reach) {
             if (this.atkCd <= 0) {
               this.windKind = 'melee';
-              this.windupT = (this.isBoss ? 0.5 : this.def.shot ? 0.5 : 0.35) * this.skillMult();
+              this.windupT = this.own('hit.warn') * this.skillMult();
               this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? frenzy.skill : this.enraged ? 0.75 : 1);
-              if (this.def.shot) this.warnShot(sim, p, this.def.shot);
+              if (this.def.shot) this.warnShot(sim, p, this.shotOf('shot'));
               this.comboStep = 0;
             }
           } else {
@@ -928,8 +945,9 @@ export class Monster extends Unit {
     return this.baseSpeed * (this.enraged ? rage : 1) * this.ramp;
   }
 
-  /** Wind up a straight-line charge at (tx, tz), with a warning line on the ground. */
-  startCharge(sim: Sim, tx: number, tz: number, windup: number): void {
+  /** Wind up a straight-line charge at (tx, tz), with a warning line on the ground. 'pounce' = a boss's helper appearing. */
+  startCharge(sim: Sim, tx: number, tz: number, windup: number, kind: 'charge' | 'pounce' = 'charge'): void {
+    this.chargeKind = kind;
     const dx = tx - this.x;
     const dz = tz - this.z;
     const d = Math.hypot(dx, dz) || 0.001;
@@ -937,35 +955,34 @@ export class Monster extends Unit {
     this.chargeDz = dz / d;
     this.windKind = 'charge';
     this.windupT = windup;
-    this.chargeCd = 6;
-    sim.fx('lineTelegraph', this.x, this.z, Math.atan2(dz, dx), 8, this.radius * 2, windup);
+    if (kind === 'charge') this.chargeCd = this.own('charge.cd');
+    sim.fx('lineTelegraph', this.x, this.z, Math.atan2(dz, dx), this.own(`${kind}.len`), this.radius * 2, windup);
     this.face(dx, dz);
   }
 
   /** Mark a spot on the ground, wait, then jump onto it. The mark stays until it lands. */
   startLeap(sim: Sim, tx: number, tz: number): void {
-    const leap = this.def.leap!;
     this.leapToX = tx;
     this.leapToZ = tz;
     this.windKind = 'leap';
-    this.windupT = leap.windup;
-    this.leapCd = leap.cooldown;
-    sim.fx('telegraph', tx, tz, leap.radius, leap.windup + LEAP_TIME);
+    this.windupT = this.own('leap.warn');
+    this.leapCd = this.own('leap.cd');
+    sim.fx('telegraph', tx, tz, this.own('leap.radius'), this.windupT + LEAP_TIME);
     this.face(tx - this.x, tz - this.z);
   }
 
   private landLeap(sim: Sim): void {
-    const leap = this.def.leap!;
+    const radius = this.own('leap.radius');
     this.lift = 0;
     this.state = 'chase';
     this.atkCd = 0.8;
     sim.terrain.resolve(this);
-    sim.fx('ring', this.x, this.z, leap.radius, '#cfe8f7', 0.35);
+    sim.fx('ring', this.x, this.z, radius, '#cfe8f7', 0.35);
     sim.fx('burst', this.x, 0.3, this.z, '#dcecf7', 10, 4);
     sim.sfx('boss_slam', this.x, this.z);
     for (const pl of sim.players) {
-      if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= leap.radius + pl.radius) {
-        sim.hitPlayer(this, pl, leap.mult, { kb: 5, fromX: this.x, fromZ: this.z });
+      if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
+        sim.hitPlayer(this, pl, this.own('leap.mult'), { kb: this.own('leap.kb'), fromX: this.x, fromZ: this.z });
       }
     }
   }
@@ -1017,7 +1034,7 @@ export class Monster extends Unit {
   private resolveWindup(sim: Sim, d: number): void {
     const p = this.target;
     if (this.windKind === 'throw') {
-      this.fire(sim, this.def.thrown!);
+      this.fire(sim, this.shotOf('thrown'));
     } else if (this.windKind === 'leap') {
       this.state = 'leap';
       this.leapT = LEAP_TIME;
@@ -1029,7 +1046,7 @@ export class Monster extends Unit {
     } else if (this.windKind === 'melee' && this.def.move === 'spread') {
       spreadFire(sim, this, this.shotAngle);
     } else if (this.windKind === 'melee' && this.def.shot) {
-      this.fire(sim, this.def.shot);
+      this.fire(sim, this.shotOf('shot'));
     } else if (this.windKind === 'melee' && this.def.move === 'combo') {
       // Three cuts in a row, the third a lunge (sim/coveMoves.ts); each next one winds up quickly.
       if (comboCut(sim, this, p, this.comboStep, this.attackRange) && p?.alive) {
@@ -1062,7 +1079,7 @@ export class Monster extends Unit {
       }
     } else {
       this.state = 'charge';
-      this.chargeT = 8 / (this.baseSpeed * 3.6);
+      this.chargeT = this.own(`${this.chargeKind}.len`) / (this.baseSpeed * this.own(`${this.chargeKind}.speed`));
       this.chargeHit = false;
     }
   }
