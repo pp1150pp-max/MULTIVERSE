@@ -200,9 +200,8 @@ interface Session {
   lastChatAt: number;
   /** When this session last used the market (performance.now()), to keep searches from flooding the server. */
   lastMarketAt: number;
-  /** The same for crystal market orders, and for looking at its board. */
-  lastCrystalAt: number;
-  lastCrystalViewAt: number;
+  /** The same for the crystal market: looking at its board, asking for a quote, and orders. */
+  crystalAt: { view: number; quote: number; act: number };
   /** The same for the mailbox. */
   lastMailAt: number;
   /** performance.now() of the last cash shop purchase (one per CASH_BUY_MS). */
@@ -917,7 +916,7 @@ export class GameWorld {
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
-      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastCrystalAt: -Infinity, lastCrystalViewAt: -Infinity, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
+      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
       ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
@@ -2207,11 +2206,12 @@ export class GameWorld {
     const req = num(m.req);
     const now = performance.now();
     const c = (m.call ?? {}) as { op?: unknown; side?: unknown; id?: unknown; qty?: unknown; price?: unknown; gold?: unknown };
-    // The open tab asks for the board every few seconds: its own limit, so it never holds an order up.
+    // The open tab asks for the board every few seconds, and a quote is followed by its order as fast as the player
+    // confirms: each has its own limit, so neither ever holds an order up.
     const look = c.op === 'view';
-    if (now - (look ? s.lastCrystalViewAt : s.lastCrystalAt) < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'กดเร็วเกินไป ลองอีกครั้ง' });
-    if (look) s.lastCrystalViewAt = now;
-    else s.lastCrystalAt = now;
+    const clock = look ? 'view' : c.op === 'quote' ? 'quote' : 'act';
+    if (now - s.crystalAt[clock] < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'กดเร็วเกินไป ลองอีกครั้ง' });
+    s.crystalAt[clock] = now;
     if (s.preview) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ใช้ตลาดคริสตัลในโหมดพรีวิวไม่ได้' });
     let out;
     try {

@@ -435,7 +435,8 @@ async function run(): Promise<void> {
   // ---- buying at once, the seller hears of it
   r = await B.cmk({ op: 'quote', side: 'buy', qty: 40 });
   ok(r.ok && r.quote.gold === 20_000 && !r.view, `quote (${r.msg ?? ''})`);
-  r = await B.cmk({ op: 'instant', side: 'buy', qty: 40, gold: r.quote.gold });
+  // Confirmed as fast as can be: the quote never holds its order up.
+  r = await B.cmk({ op: 'instant', side: 'buy', qty: 40, gold: r.quote.gold }, false);
   await sleep(200);
   ok(r.ok && pools(Bid)[0] === 40 && goldOf(buyerChar) === 80_000, `bought: crystals in, gold out and saved (${r.msg} ${goldOf(buyerChar)})`);
   ok(r.view.asks[0].qty === 60 && !JSON.stringify(r.view).includes('Seller'), '60 left on the board, no names');
