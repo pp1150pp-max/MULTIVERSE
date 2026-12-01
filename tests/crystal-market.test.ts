@@ -193,8 +193,8 @@ async function run(): Promise<void> {
     Object.assign(d, { level, gold, zone: 'nexus_city' });
     db.prepare('UPDATE characters SET data = ? WHERE id = ?').run(JSON.stringify(d), id);
   };
-  /** The way from `from` to beside the crystal merchant, in half-unit steps round whatever is solid. */
-  const toMerchant = (from: { x: number; z: number }): { x: number; z: number }[] => {
+  /** The way from `from` to the first spot `there` accepts, in half-unit steps round whatever is solid. */
+  const wayTo = (from: { x: number; z: number }, there: (p: { x: number; z: number }) => boolean): { x: number; z: number }[] => {
     const G2 = 0.5;
     const at = (i: number, j: number) => ({ x: from.x + i * G2, z: from.z + j * G2 });
     const prev = new Map<string, string>([['0,0', '']]);
@@ -202,7 +202,7 @@ async function run(): Promise<void> {
     for (let q = 0; q < queue.length && q < 40_000; q++) {
       const [i, j] = queue[q];
       const here = at(i, j);
-      if (Math.hypot(here.x - npc.x, here.z - npc.z) <= 2) {
+      if (there(here)) {
         const path: { x: number; z: number }[] = [];
         for (let k = `${i},${j}`; k !== '0,0'; k = prev.get(k)!) {
           const [a, b] = k.split(',').map(Number);
@@ -218,8 +218,10 @@ async function run(): Promise<void> {
         queue.push([i + di, j + dj]);
       }
     }
-    throw new Error('no way to the crystal merchant');
+    throw new Error('no way there');
   };
+  const toNpc = (p: { x: number; z: number }) => Math.hypot(p.x - npc.x, p.z - npc.z);
+  const toMerchant = (from: { x: number; z: number }) => wayTo(from, (p) => toNpc(p) <= 2);
   const goldOf = (id: number) => Number(JSON.parse((db.prepare('SELECT data FROM characters WHERE id = ?').get(id) as { data: string }).data).gold);
   set(sellerChar, 25, 1000);
   set(buyerChar, 25, 100_000);
@@ -232,9 +234,7 @@ async function run(): Promise<void> {
   const G = joinWorld(guest.data.token, guest.data.character.id);
   await Promise.all([A.ready, B.ready, G.ready]);
   await sleep(200);
-  const spawnB = B.me();
-  const wayB = toMerchant(spawnB);
-  await Promise.all([A.walk(toMerchant(A.me())), B.walk(wayB), G.walk(toMerchant(G.me()))]);
+  await Promise.all([A, B, G].map((c) => c.walk(toMerchant(c.me()))));
   ok(A.state()?.crystals === 240 && A.state()?.bound === 40, `welcome: total and bound crystals (${A.state()?.crystals}/${A.state()?.bound})`);
 
   // ---- closed
@@ -361,9 +361,8 @@ async function run(): Promise<void> {
   await A.walk(toMerchant(A.me()));
   ok(A.msgs.some((m) => m.t === 'marketNote' && m.text.includes('ระหว่างที่ไม่อยู่')) && A.box() === 1, 'joining: told what sold and the box count');
 
-  // ---- too far from the merchant: walk back to where it first stood
-  ok(Math.hypot(spawnB.x - npc.x, spawnB.z - npc.z) > 5, 'the spawn point is out of reach of the merchant');
-  await B.walk([...wayB.slice(0, -1).reverse(), spawnB]);
+  // ---- too far from the merchant: walk well away
+  await B.walk(wayTo(B.me(), (p) => toNpc(p) >= 8));
   r = await B.cmk({ op: 'list' });
   ok(!r.ok && r.msg.includes('ใกล้พ่อค้าคริสตัล'), `far away: refused (${r.msg})`);
   A.ws.close();
