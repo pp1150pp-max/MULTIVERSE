@@ -2,6 +2,7 @@
 // first. The server decides everything; `Sim.hazards` goes out in snapshots as plain data, so every
 // player (late arrivals too) draws the same attack at the same moment.
 import { BASE_MOVE_SPEED } from '../formulas';
+import { BEAMS, BLAST, GROW, HEART_HP_SHARE, HEART_PHASES, METEOR, PHASE_AT, RING, type HeartPhase } from '../data/bossMoves';
 import { arenaRadius, clearingRadius } from '../data/zones';
 import type { Monster } from './Monster';
 import type { Player } from './Player';
@@ -32,39 +33,17 @@ export interface BlastHazard extends HazardBase { k: 'blast'; r: number; safe: {
 /** Every boss ground attack: the Volcano Heart's, the Bog Witch's (bogWitch.ts) and the Giant Cannon Crab's (cannonCrab.ts). */
 export type Hazard = MeteorHazard | RingHazard | BeamsHazard | BlastHazard | WitchHazard | CrabHazard | CurseHazard | FogHazard | InkHazard | SuctionHazard | SweepHazard;
 
-/** Attack sizes and damage (times the boss's ATK). */
-export const METEOR = { radius: 2, count: 5, every: 0.6, mult: 1.4 };
-export const RING = { count: 3, speed: 5, width: 1.2, gaps: 3, gapArc: (50 * Math.PI) / 180, mult: 1 };
-export const BEAMS = { count: 4, width: 1.2, duration: 6, hitEvery: 1, mult: 1.2 };
-export const BLAST = { spots: 6, spotAt: 9, safeR: 2, mult: 35 };
-/** Every attack also takes this share of the player's max HP, whatever their defense. */
-export const HEART_HP_SHARE = 0.1;
-/**
- * A long fight makes it worse: GROW.after seconds after its first hit, attacks get GROW.step bigger
- * (meteors, ring and beam width) and GROW.step stronger, and again every GROW.every seconds, with no cap.
- * Everything still stays inside the arena: only players in it are hit.
- */
-export const GROW = { after: 30, every: 10, step: 0.05 };
-
-export interface HeartPhase {
-  meteorWarn: number;
-  ringWarn: number;
-  ringEvery: number;
-  beamWarn: number;
-  /** Beam turn speed, radians per second. */
-  beamSpin: number;
-  blastWarn: number;
-  /** Pause between sets. */
-  rest: number;
-}
+/** The code values; the numbers in use are its own (/admin, monsterParams.ts). */
+export { BEAMS, BLAST, GROW, HEART_HP_SHARE, HEART_PHASES, METEOR, PHASE_AT, RING, type HeartPhase };
 const deg = (d: number) => (d * Math.PI) / 180;
-export const HEART_PHASES: HeartPhase[] = [
-  { meteorWarn: 1.2, ringWarn: 1, ringEvery: 1.3, beamWarn: 1.5, beamSpin: deg(30), blastWarn: 3, rest: 3 },
-  { meteorWarn: 1, ringWarn: 0.9, ringEvery: 1.15, beamWarn: 1.3, beamSpin: deg(40), blastWarn: 2.8, rest: 2.2 },
-  { meteorWarn: 0.9, ringWarn: 0.8, ringEvery: 1, beamWarn: 1.1, beamSpin: deg(50), blastWarn: 2.5, rest: 1.5 },
-];
-/** HP share below which each later phase starts. */
-export const PHASE_AT = [0.5, 0.3];
+/** One phase's timing as set. */
+const phaseOf = (m: Monster, i: number): HeartPhase => {
+  const n = (name: keyof HeartPhase) => m.own(`p${i + 1}.${name}`);
+  return {
+    meteorWarn: n('meteorWarn'), ringWarn: n('ringWarn'), ringEvery: n('ringEvery'), beamWarn: n('beamWarn'),
+    beamSpin: deg(n('beamSpin')), blastWarn: n('blastWarn'), rest: n('rest'),
+  };
+};
 
 type AttackKind = 'meteor' | 'ring' | 'beams' | 'blast';
 /**
@@ -77,10 +56,6 @@ export const HEART_SETS: AttackKind[][][] = [
   [['meteor', 'ring'], ['beams'], ['meteor', 'beams'], ['blast']],
 ];
 
-/** Seconds a hurt boss waits with nobody in its clearing before it recovers. */
-const RESET_AFTER = 10;
-/** Seconds between someone stepping in and the first attack. */
-const FIRST_ATTACK = 2;
 const MAX_METEOR_TARGETS = 6;
 
 export const ringRadiusAt = (h: RingHazard, t: number): number => Math.max(0, h.speed * (t - h.hit));
@@ -199,7 +174,7 @@ export class VolcanoHeartBrain {
       this.idleT += dt;
       // Hit at all counts as a fight, so its HP (raised per player) always comes back down.
       const engaged = this.fighting || m.damageBy.size > 0;
-      if (engaged && this.idleT >= RESET_AFTER) this.reset(sim, m);
+      if (engaged && this.idleT >= m.own('all.reset')) this.reset(sim, m);
       else if (engaged) m.state = 'idle';
       return;
     }
@@ -208,10 +183,10 @@ export class VolcanoHeartBrain {
     if (this.hurtSince < 0 && m.damageBy.size > 0) this.hurtSince = t;
     if (!this.fighting) {
       this.fighting = true;
-      this.nextSet = t + FIRST_ATTACK;
+      this.nextSet = t + m.own('all.first');
     }
 
-    const phase = m.hp <= m.maxHp * PHASE_AT[1] ? 2 : m.hp <= m.maxHp * PHASE_AT[0] ? 1 : 0;
+    const phase = m.hp <= m.maxHp * m.own('phase.3') ? 2 : m.hp <= m.maxHp * m.own('phase.2') ? 1 : 0;
     if (phase > this.phase) {
       this.phase = phase;
       m.enraged = true;
@@ -248,18 +223,19 @@ export class VolcanoHeartBrain {
     sim.hazards = this.active.map((a) => a.h);
   }
 
-  /** 1 at first; 1 + GROW.step for each growth step reached (size and damage grow alike). */
-  growth(t: number): number {
+  /** 1 at first; 1 + grow.step for each growth step reached (size and damage grow alike). */
+  growth(m: Monster, t: number): number {
     if (this.hurtSince < 0) return 1;
     const since = t - this.hurtSince;
-    return since < GROW.after ? 1 : 1 + GROW.step * (1 + Math.floor((since - GROW.after) / GROW.every));
+    const after = m.own('grow.after');
+    return since < after ? 1 : 1 + m.own('grow.step') * (1 + Math.floor((since - after) / m.own('grow.every')));
   }
 
   private startSet(sim: Sim, m: Monster, t: number): void {
     const sets = HEART_SETS[this.phase];
     const kinds = sets[this.setIndex % sets.length];
     this.setIndex++;
-    const ph = HEART_PHASES[this.phase];
+    const ph = phaseOf(m, this.phase);
     let longest = 0;
     for (const k of kinds) {
       const len = k === 'meteor' ? this.startMeteors(sim, m, t, ph)
@@ -272,9 +248,11 @@ export class VolcanoHeartBrain {
   }
 
   private startMeteors(sim: Sim, m: Monster, t: number, ph: HeartPhase): number {
-    for (let i = 0; i < METEOR.count; i++) {
+    const count = m.own('meteor.count');
+    const every = m.own('meteor.every');
+    for (let i = 0; i < count; i++) {
       this.timers.push({
-        at: t + i * METEOR.every,
+        at: t + i * every,
         fn: () => {
           const targets = sim.players.filter((p) => this.inArena(sim, m, p)).slice(0, MAX_METEOR_TARGETS);
           // It heaves each volley up (its attack frames, owner 2026-11-21).
@@ -283,46 +261,50 @@ export class VolcanoHeartBrain {
             sim.sfx('heart_meteor', m.x, m.z);
           }
           for (const p of targets) {
-            this.add(sim, { id: sim.nextHazardId(), k: 'meteor', x: p.x, z: p.z, start: sim.time, hit: sim.time + ph.meteorWarn, r: METEOR.radius * this.growth(sim.time) });
+            this.add(sim, { id: sim.nextHazardId(), k: 'meteor', x: p.x, z: p.z, start: sim.time, hit: sim.time + ph.meteorWarn, r: m.own('meteor.radius') * this.growth(m, sim.time) });
           }
         },
       });
     }
-    return (METEOR.count - 1) * METEOR.every + ph.meteorWarn;
+    return (count - 1) * every + ph.meteorWarn;
   }
 
   private startRings(sim: Sim, m: Monster, t: number, ph: HeartPhase): number {
     const maxR = arenaRadius(sim.zone);
     const base = Math.random() * Math.PI * 2;
-    const step = (Math.PI * 2) / RING.gaps;
-    for (let i = 0; i < RING.count; i++) {
+    const nGaps = m.own('ring.gaps');
+    const step = (Math.PI * 2) / Math.max(1, nGaps);
+    const count = m.own('ring.count');
+    const speed = m.own('ring.speed');
+    for (let i = 0; i < count; i++) {
       this.timers.push({
         at: t + i * ph.ringEvery,
         fn: () => {
           // Each wave's gaps sit halfway between the last one's, so standing still never works twice.
-          const gaps = Array.from({ length: RING.gaps }, (_, g) => base + g * step + (i * step) / 2);
+          const gaps = Array.from({ length: nGaps }, (_, g) => base + g * step + (i * step) / 2);
           sim.anim(m.id, 'attack', { duration: ph.ringWarn });
           sim.sfx('heart_ring', m.x, m.z);
           this.add(sim, {
             id: sim.nextHazardId(), k: 'ring', x: m.x, z: m.z, start: sim.time, hit: sim.time + ph.ringWarn,
-            speed: RING.speed, width: RING.width * this.growth(sim.time), maxR, gaps, gapArc: RING.gapArc,
+            speed, width: m.own('ring.width') * this.growth(m, sim.time), maxR, gaps, gapArc: deg(m.own('ring.gapArc')),
           });
         },
       });
     }
-    return (RING.count - 1) * ph.ringEvery + ph.ringWarn + maxR / RING.speed;
+    return (count - 1) * ph.ringEvery + ph.ringWarn + maxR / speed;
   }
 
   private startBeams(sim: Sim, m: Monster, t: number, ph: HeartPhase): number {
     const hit = t + ph.beamWarn;
+    const sec = m.own('beam.sec');
     sim.anim(m.id, 'attack', { duration: ph.beamWarn });
     sim.sfx('heart_beam', m.x, m.z);
     this.add(sim, {
-      id: sim.nextHazardId(), k: 'beams', x: m.x, z: m.z, start: t, hit, end: hit + BEAMS.duration,
+      id: sim.nextHazardId(), k: 'beams', x: m.x, z: m.z, start: t, hit, end: hit + sec,
       a0: Math.random() * Math.PI * 2, spin: ph.beamSpin * (Math.random() < 0.5 ? -1 : 1),
-      n: BEAMS.count, len: arenaRadius(sim.zone), width: BEAMS.width * this.growth(t),
+      n: m.own('beam.count'), len: arenaRadius(sim.zone), width: m.own('beam.width') * this.growth(m, t),
     });
-    return ph.beamWarn + BEAMS.duration;
+    return ph.beamWarn + sec;
   }
 
   private startBlast(sim: Sim, m: Monster, t: number, ph: HeartPhase): number {
@@ -331,13 +313,16 @@ export class VolcanoHeartBrain {
     const b = currentBalance();
     const ring = () => {
       const a0 = Math.random() * Math.PI * 2;
-      return Array.from({ length: BLAST.spots }, (_, i) => {
-        const a = a0 + (i * Math.PI * 2) / BLAST.spots;
-        return { x: m.x + Math.cos(a) * BLAST.spotAt, z: m.z + Math.sin(a) * BLAST.spotAt };
+      const n = m.own('blast.spots');
+      const at = m.own('blast.spotAt');
+      return Array.from({ length: n }, (_, i) => {
+        const a = a0 + (i * Math.PI * 2) / n;
+        return { x: m.x + Math.cos(a) * at, z: m.z + Math.sin(a) * at };
       });
     };
+    const safeR = m.own('blast.safeR');
     const scattered = !b.heartBlastRandom ? null : pickBlastSpots({
-      cx: m.x, cz: m.z, arenaR: arenaRadius(sim.zone), spots: Math.max(1, Math.round(b.heartBlastSpots)), safeR: BLAST.safeR,
+      cx: m.x, cz: m.z, arenaR: arenaRadius(sim.zone), spots: Math.max(1, Math.round(b.heartBlastSpots)), safeR,
       minDist: b.heartBlastMinDist,
       players: sim.players.filter((p) => this.inArena(sim, m, p)).map((p) => ({ x: p.x, z: p.z, speed: p.moveSpeed })),
       warn: ph.blastWarn, reach: b.heartBlastReach,
@@ -345,8 +330,13 @@ export class VolcanoHeartBrain {
       rand: Math.random,
     });
     const safe = scattered ?? ring();
-    this.add(sim, { id: sim.nextHazardId(), k: 'blast', x: m.x, z: m.z, start: t, hit: t + ph.blastWarn, r: clearingRadius(sim.zone), safe, safeR: BLAST.safeR });
+    this.add(sim, { id: sim.nextHazardId(), k: 'blast', x: m.x, z: m.z, start: t, hit: t + ph.blastWarn, r: clearingRadius(sim.zone), safe, safeR });
     return ph.blastWarn;
+  }
+
+  /** One attack's hit: its own ×ATK, grown, plus the share of max HP every attack takes. */
+  private hurt(sim: Sim, m: Monster, p: Player, mult: string): void {
+    sim.hitPlayer(m, p, m.own(mult) * this.growth(m, sim.time), { maxHpShare: m.own('all.hpShare') });
   }
 
   /** Lands whatever is due and drops what has finished. */
@@ -371,7 +361,7 @@ export class VolcanoHeartBrain {
     sim.fx('burst', h.x, 0.3, h.z, '#ff8a3a', 10, 4);
     sim.fx('effect', 'boss_heart_impact', h.x, h.z, 0, h.r * 1.1);
     for (const p of sim.players) {
-      if (this.inArena(sim, m, p) && Math.hypot(p.x - h.x, p.z - h.z) <= h.r + p.radius) sim.hitPlayer(m, p, METEOR.mult * this.growth(sim.time), { maxHpShare: HEART_HP_SHARE });
+      if (this.inArena(sim, m, p) && Math.hypot(p.x - h.x, p.z - h.z) <= h.r + p.radius) this.hurt(sim, m, p, 'meteor.mult');
     }
     return false;
   }
@@ -385,7 +375,7 @@ export class VolcanoHeartBrain {
       if (Math.abs(Math.hypot(dx, dz) - rr) > h.width / 2 + p.radius) continue;
       if (inRingGap(h, Math.atan2(dz, dx))) continue;
       a.hitIds.add(p.id);
-      sim.hitPlayer(m, p, RING.mult * this.growth(sim.time), { maxHpShare: HEART_HP_SHARE });
+      this.hurt(sim, m, p, 'ring.mult');
     }
     return rr < h.maxR;
   }
@@ -400,8 +390,8 @@ export class VolcanoHeartBrain {
         const along = dx * Math.cos(ang) + dz * Math.sin(ang);
         const across = Math.abs(-dx * Math.sin(ang) + dz * Math.cos(ang));
         if (along < 0 || along > h.len || across > h.width / 2 + p.radius) continue;
-        a.nextHit.set(p.id, t + BEAMS.hitEvery);
-        sim.hitPlayer(m, p, BEAMS.mult * this.growth(sim.time), { maxHpShare: HEART_HP_SHARE });
+        a.nextHit.set(p.id, t + m.own('beam.every'));
+        this.hurt(sim, m, p, 'beam.mult');
         break;
       }
     }
@@ -417,7 +407,7 @@ export class VolcanoHeartBrain {
     for (const p of sim.players) {
       if (!this.inArena(sim, m, p) || Math.hypot(p.x - h.x, p.z - h.z) > h.r) continue;
       if (h.safe.some((s) => Math.hypot(p.x - s.x, p.z - s.z) <= h.safeR)) continue;
-      sim.hitPlayer(m, p, BLAST.mult * this.growth(sim.time), { maxHpShare: HEART_HP_SHARE });
+      this.hurt(sim, m, p, 'blast.mult');
     }
     return false;
   }

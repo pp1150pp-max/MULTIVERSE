@@ -5,7 +5,7 @@ import type { Player } from './Player';
 import type { MonsterDef, ShotDef } from '../data/monsters';
 import { NO_BOOST, type MonsterBoost, type SpawnArea } from '../data/zones';
 import { VolcanoHeartBrain } from './volcanoHeart';
-import { SPELL_GAP, WitchSpells } from './bogWitch';
+import { WitchSpells } from './bogWitch';
 import { CannonCrabBrain } from './cannonCrab';
 import { chainStrike, chainWarn, mv, shellCounter, shellOnHit, stealGold, stealTick, type StolenGold } from './beachMoves';
 import { chainballOnHit, chainballSpeed, comboCut, kegTick, spreadFire, spreadWarn, type KegRun } from './coveMoves';
@@ -31,23 +31,14 @@ const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
 const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'keg', 'tentacle']);
-const BOSS_RAMP_PER_SEC = 0.2;
-const BOSS_RAMP_MAX = 3;
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
-/** Enrage-ramp bosses wait this many seconds after landing a hit before speeding up again. */
-const RAGE_RAMP_COOLDOWN = 3;
-/** Their climb is steeper and goes higher than other bosses'. Only running uses the part above BOSS_RAMP_MAX. */
-const RAGE_RAMP_PER_SEC = 0.5;
-const RAGE_RAMP_MAX = 4;
-
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
 const JUMP_OUT_TIME = 0.9;
 const FALL_TIME = 1.1;
 const JUMP_HEIGHT = 16;
 const LEAP_TIME = 0.45;
 const LEAP_HEIGHT = 3;
-const DEFAULT_SLAM_RADIUS = 4.2;
 
 type State = 'idle' | 'chase' | 'return' | 'charge' | 'leap';
 type Windup = 'melee' | 'slam' | 'charge' | 'throw' | 'leap' | 'chain';
@@ -402,7 +393,7 @@ export class Monster extends Unit {
   }
   /** In the air after vanishing or on its way back: can't be hit. */
   get untargetable(): boolean { return this.jumpOutT > 0 || this.fallT > 0 || this.noHit; }
-  private get slamRadius(): number { return this.def.slamRadius ?? DEFAULT_SLAM_RADIUS; }
+  private get slamRadius(): number { return this.own('slam.radius'); }
 
   /**
    * A boss in a boss room whose whole group is down waits where it is with its HP (owner 2026-11-17), so a
@@ -530,9 +521,9 @@ export class Monster extends Unit {
       return;
     }
     if (this.def.spells) {
-      this.spells ??= new WitchSpells();
+      this.spells ??= new WitchSpells(this.own('spell.first'));
       // Out of the fight: her pools and curses go and the next fight starts fresh.
-      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.spells.reset(sim);
+      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.spells.reset(sim, this);
       // Before any early return below, so a stunned witch's pools still hurt and curses still land.
       this.spells.update(sim, this);
     }
@@ -736,12 +727,12 @@ export class Monster extends Unit {
           this.fleeFast = false;
           this.state = 'chase';
           // A vanish comes first, so a hit past both marks still sends the minions before the rage.
-          if (this.def.summon?.vanish && !this.vanished && this.hp < this.maxHp * 0.5) {
+          if (this.def.summon?.vanish && !this.vanished && this.hp < this.maxHp * this.own('summon.at')) {
             this.vanished = true;
             sim.onBossVanish(this);
             return;
           }
-          if (this.isBoss && !this.enraged && this.hp < this.maxHp * (this.def.enrageAt ?? 0.5)) {
+          if (this.isBoss && !this.enraged && this.hp < this.maxHp * this.own('rage.at')) {
             this.enraged = true;
             sim.onBossEnrage(this);
           }
@@ -754,8 +745,9 @@ export class Monster extends Unit {
           } else if (leap && this.leapCd <= 0 && d >= this.own('leap.min') && d <= this.own('leap.max')) {
             this.startLeap(sim, p.x, p.z);
           } else if (this.spells && this.spells.cd <= 0 && this.spells.cast(sim, this, p)) {
-            const [lo, hi] = SPELL_GAP;
-            this.spells.cd = (lo + Math.random() * (hi - lo)) * (frenzy ? frenzy.skill : 1) * (this.def.skillCd ?? 1);
+            const lo = this.own('spell.gapMin');
+            const hi = this.own('spell.gapMax');
+            this.spells.cd = (lo + Math.random() * (hi - lo)) * (frenzy ? this.own('rage.skill') : 1) * (this.def.skillCd ?? 1);
           } else if (this.def.move === 'chain' && this.chainCd <= 0 && d <= mv('chain.range')) {
             this.windKind = 'chain';
             this.windupT = mv('chain.warn');
@@ -763,8 +755,8 @@ export class Monster extends Unit {
             chainWarn(sim, this, p, this.windupT);
           } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < Math.max(5, this.slamRadius)) {
             this.windKind = 'slam';
-            this.windupT = 1.1 * this.skillMult();
-            this.slamCd = (frenzy ? 7 * frenzy.skill : this.enraged ? 5 : 7) * (this.def.skillCd ?? 1);
+            this.windupT = this.own('slam.warn') * this.skillMult();
+            this.slamCd = frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd');
             sim.fx('telegraph', this.x, this.z, this.slamRadius, this.windupT);
           } else if (thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
             this.windKind = 'throw';
@@ -775,7 +767,7 @@ export class Monster extends Unit {
             if (this.atkCd <= 0) {
               this.windKind = 'melee';
               this.windupT = this.own('hit.warn') * this.skillMult();
-              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? frenzy.skill : this.enraged ? 0.75 : 1);
+              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? this.own('rage.skill') : this.enraged ? this.own('rage.atkcd') : 1);
               if (this.def.shot) this.warnShot(sim, p, this.shotOf('shot'));
               this.comboStep = 0;
             }
@@ -908,24 +900,23 @@ export class Monster extends Unit {
   /** It landed a hit: back to normal speed. */
   resetRamp(): void {
     this.rampT = 0;
-    if (this.def.enrageRamp) this.rampWait = RAGE_RAMP_COOLDOWN;
+    if (this.def.enrageRamp) this.rampWait = this.own('ramp.wait');
   }
 
   /** The ramp as it applies to attacks: wind-ups stay readable however fast it runs. */
   private get skillRamp(): number {
-    return Math.min(BOSS_RAMP_MAX, this.ramp);
+    return this.def.enrageRamp ? Math.min(this.own('ramp.skillMax'), this.ramp) : this.ramp;
   }
 
   private get ramping(): boolean {
     return this.isBoss && (!this.def.enrageRamp || this.enraged);
   }
 
-  /** 1 normally; bosses climb 20% per second of not landing a hit, up to 3x. */
+  /** 1 normally; a walking boss climbs while it lands no hit, up to its own maximum (/admin). */
   get ramp(): number {
-    if (!this.ramping) return 1;
-    return this.def.enrageRamp
-      ? Math.min(RAGE_RAMP_MAX, 1 + RAGE_RAMP_PER_SEC * this.rampT)
-      : Math.min(BOSS_RAMP_MAX, 1 + BOSS_RAMP_PER_SEC * this.rampT);
+    // Only a walking boss ever gathers ramp time (the heart and the kraken have no such numbers).
+    if (!this.ramping || this.rampT <= 0) return 1;
+    return Math.min(this.own('ramp.max'), 1 + this.own('ramp.step') * this.rampT);
   }
 
   /** Wind-ups shrink while a frenzy boss is enraged, and as a boss's ramp climbs. */
@@ -935,14 +926,14 @@ export class Monster extends Unit {
   }
 
   skillMult(): number {
-    return (this.enraged && this.def.frenzy ? this.def.frenzy.skill : 1) / this.skillRamp;
+    return (this.enraged && this.def.frenzy ? this.own('rage.skill') : 1) / this.skillRamp;
   }
 
   /** Speed while running at its target (before slows). */
   private chaseSpeed(): number {
-    const frenzy = this.enraged ? this.def.frenzy : undefined;
-    const rage = frenzy ? frenzy.speed : this.def.enrageRamp ? 1 : 1.3;
-    return this.baseSpeed * (this.enraged ? rage : 1) * this.ramp;
+    // A boss whose rage is its speed-up (enrageRamp) runs no faster for the rage itself.
+    const rage = !this.enraged || (this.def.enrageRamp && !this.def.frenzy) ? 1 : this.own('rage.speed');
+    return this.baseSpeed * rage * this.ramp;
   }
 
   /** Wind up a straight-line charge at (tx, tz), with a warning line on the ground. 'pounce' = a boss's helper appearing. */
@@ -1005,7 +996,7 @@ export class Monster extends Unit {
     this.aggroT = target ? this.aggroTime : 0;
     this.state = target ? 'chase' : 'idle';
     this.rampT = 0;
-    this.slamCd = 7 * (this.def.skillCd ?? 1);
+    this.slamCd = this.own('slam.cd');
     sim.fx('telegraph', this.x, this.z, this.slamRadius, FALL_TIME);
   }
 
@@ -1074,7 +1065,7 @@ export class Monster extends Unit {
       if (!this.def.fx?.slam) sim.sfx('boss_slam', this.x, this.z);
       for (const pl of sim.players) {
         if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
-          sim.hitPlayer(this, pl, 2, { stun: 0.7, kb: 7, fromX: this.x, fromZ: this.z });
+          sim.hitPlayer(this, pl, this.own('slam.mult'), { stun: this.own('slam.stun'), kb: this.own('slam.kb'), fromX: this.x, fromZ: this.z });
         }
       }
     } else {
