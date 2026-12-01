@@ -62,6 +62,17 @@ const BOSS_MOVES: Record<string, Record<string, Timeline>> = {
   peg_captain: {
     anchor: strike('anchor'),
     shout: release('shout', 0.35, 0.2),
+    // His deck moves (sim/captainMoves.ts) reuse those pictures: hook raised for the broadside order, then pointing.
+    broadside: (pic, d) => {
+      const raise = Math.min(0.2, d / 2);
+      return [pic('shout', 0, raise), pic('shout', 1, d - raise), pic('shout', 2, 0.4), pic('shout', 3, 0.2)];
+    },
+    kick: release('shout', 0.3, 0.2),
+    // Holding on overhead all the way over (the anchor's wind-up), then the cut all round as its warning ends.
+    swing: (pic, d) => [pic('anchor', 0, d + TAIL)],
+    sweep: strike('anchor'),
+    // Pointing at the one he aims at until the shot.
+    duel: (pic, d) => [pic('shout', 2, d + TAIL)],
   },
   ghost_captain: {
     // The slash only follows a warp: he rises behind his target (vanish's last picture), then raises the sabre.

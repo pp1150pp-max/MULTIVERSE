@@ -21,9 +21,10 @@ export interface ShotDef {
 /**
  * Smugglers' Cove's monster moves (sim/coveMoves.ts, plan 5.2): chainball = slow on its chain, then throws the ball and runs
  * free once hurt · combo = three cuts, the third a short lunge · spread = a fan of pellets · keg = gets up when killed and runs
- * at the nearest player to blow up · parrot = the captain's parrot (sim/peglegCaptain.ts moves it).
+ * at the nearest player to blow up · parrot = the captain's parrot (sim/peglegCaptain.ts moves it) · barrel = a powder keg
+ * the captain kicks (sim/captainMoves.ts rolls it).
  */
-export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot';
+export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot' | 'barrel';
 
 /**
  * The Ghost Ship Graveyard's monster moves (sim/graveMoves.ts, plan 5.3): curse = its thrown skull leaves a ring that slows ·
@@ -395,6 +396,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hp: 15000, atk: 0, def: 0, speed: 7, exp: 0, gold: [0, 0],
     aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 1.1, radius: 0.45,
     behavior: 'passive', move: 'parrot', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
+  },
+  // A powder keg the captain kicks (sim/captainMoves.ts): rolls straight, blows up on a player, a wall, in time or as soon as
+  // it is hit. No rewards. Its HP is the /admin card's (moveTuning captain.barrelHp, 1 = any hit).
+  powder_barrel: {
+    id: 'powder_barrel', name: 'Rolling Powder Keg', nameTh: 'ถังดินปืนกลิ้ง', levels: [60, 60],
+    hp: 1, atk: 0, def: 0, speed: 6, exp: 0, gold: [0, 0],
+    aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 1.4, radius: 0.6,
+    behavior: 'passive', move: 'barrel', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
   },
 
   // Floor 2, map 3 — Ghost Ship Graveyard (Lv61–70). Every one a ghost. Numbers: owner 2026-11-24 (the proposed table: the cove's

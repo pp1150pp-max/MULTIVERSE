@@ -189,6 +189,10 @@ function fmtWait(sec: number): string {
   return m > 0 ? (s ? `${m} นาที ${s} วิ` : `${m} นาที`) : `${s} วิ`;
 }
 
+/** Takes no part in pushing apart: the captain's flying parrot, his rolling kegs, and him swinging overhead on his rope. */
+const offDeck = (m: Monster): boolean =>
+  m.def.move === 'parrot' || m.def.move === 'barrel' || (m.def.brain === 'pegleg_captain' && m.lift > 0);
+
 export class Sim {
   readonly terrain: Terrain;
   players: Player[] = [];
@@ -672,16 +676,38 @@ export class Sim {
     // A spike turtle bounces part of a close hit back (never a hit that was itself bounced back, see opts.reflected).
     if (m.def.move === 'thorns' && !opts.reflected) thornsReflect(this, m, p, dealt);
     if (m.hp <= 0) {
-      // The captain's parrot never dies: its brain takes it down for a while (sim/peglegCaptain.ts).
-      if (m.def.move === 'parrot') {
+      // The captain's parrot never dies: its brain takes it down for a while (sim/peglegCaptain.ts). A rolling keg
+      // he kicked blows up instead (sim/captainMoves.ts).
+      if (m.def.move === 'parrot' || m.def.move === 'barrel') {
         m.hp = 1;
         m.knockedDown = true;
+        if (m.def.move === 'barrel') {
+          m.noHit = true;
+          m.knockedBy = p;
+        }
         return;
       }
       this.killMonster(m);
       p.onKill(m);
     }
     if (reaction) runReaction(this, p, m, reaction);
+  }
+
+  /**
+   * A boss caught in its own blast (the captain's rolling kegs): a set amount off its HP, no defense, never to death. The
+   * damage counts for `by` (whoever set it off) in the boss's shares, like any hit of theirs.
+   */
+  hurtBoss(m: Monster, amount: number, by: Player | null): void {
+    if (by && this.players.includes(by) && !m.damageBy.has(by.id)) {
+      m.damageBy.set(by.id, 0);
+      m.addFighter(m.damageBy.size);
+    }
+    const dealt = Math.max(0, Math.min(Math.round(amount), Math.floor(m.hp) - 1));
+    if (!dealt) return;
+    if (by && m.damageBy.has(by.id)) m.damageBy.set(by.id, m.damageBy.get(by.id)! + dealt);
+    m.hp -= dealt;
+    this.events.push({ t: 'flash', id: m.id });
+    this.text(m.x, m.topY + 0.3, m.z, `-${dealt}`, 'crit', 0.9);
   }
 
   hitPlayer(m: Monster, p: Player, mult: number, opts: HitOpts): void {
@@ -917,7 +943,7 @@ export class Sim {
     if (m.def.pattern || m.def.spells || m.def.brain) this.hazards = [];
     m.spells?.reset(this, m);
     m.crab?.reset(this, m);
-    m.captain?.remove(this);
+    m.captain?.remove(this, m);
     m.ghostCaptain?.remove(this);
     m.kraken?.remove(this);
     // A gull shot down with stolen gold: it goes back (sim/beachMoves.ts).
@@ -3222,7 +3248,7 @@ export class Sim {
     const key = (cx: number, cz: number): number => (cx + 32768) * 65536 + (cz + 32768);
     for (let i = 0; i < ms.length; i++) {
       const m = ms[i];
-      if (!m.alive || m.def.move === 'parrot') continue;
+      if (!m.alive || offDeck(m)) continue;
       const k = key(Math.floor(m.x / cell), Math.floor(m.z / cell));
       let at = cells.get(k);
       if (!at) cells.set(k, (at = []));
@@ -3231,7 +3257,7 @@ export class Sim {
     const near: number[] = [];
     for (let a = 0; a < ms.length; a++) {
       const m = ms[a];
-      if (!m.alive || m.def.move === 'parrot') continue;
+      if (!m.alive || offDeck(m)) continue;
       near.length = 0;
       const cx = Math.floor(m.x / cell);
       const cz = Math.floor(m.z / cell);
@@ -3251,16 +3277,17 @@ export class Sim {
     const ms = this.monsters;
     for (let a = 0; a < ms.length; a++) {
       const m = ms[a];
-      // The captain's parrot flies: it sits on shoulders and heads, pushing nobody (sim/peglegCaptain.ts).
-      if (!m.alive || m.def.move === 'parrot') continue;
+      // The captain's parrot flies (it sits on shoulders and heads), his kegs roll through and he swings overhead: none
+      // of them pushes anybody (sim/peglegCaptain.ts, captainMoves.ts).
+      if (!m.alive || offDeck(m)) continue;
       for (let b = a + 1; b < ms.length; b++) this.separatePair(m, ms[b]);
       this.separateFromPlayers(m);
     }
   }
 
-  /** Two monsters standing in each other: pushed apart (a dead one or the parrot: nothing). */
+  /** Two monsters standing in each other: pushed apart (a dead one, or one off the deck: nothing). */
   private separatePair(m: Monster, n: Monster): void {
-    if (!n.alive || n.def.move === 'parrot') return;
+    if (!n.alive || offDeck(n)) return;
     const dx = n.x - m.x;
     const dz = n.z - m.z;
     const min = m.radius + n.radius;

@@ -151,8 +151,9 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
     const spd = boost.speed * (def.speedMult ?? 1);
     const r1 = (n: number) => (Math.round(n * 10) / 10).toString();
     const gold = (n: number) => Math.round(n * DROP_GOLD_MULT * m.gold);
-    // The parrot's HP is the captain's number, the arms' a share of the kraken's: their HP multiplier does nothing.
-    const hp = def.id === 'parrot' ? b.moves['captain.parrotHp'] : Math.max(1, Math.round(def.hp * boost.stats * tough * m.hp));
+    // The parrot's and the kegs' HP are the captain's numbers, the arms' a share of the kraken's: their HP multiplier does nothing.
+    const fixed = def.id === 'parrot' ? 'captain.parrotHp' : def.id === 'powder_barrel' ? 'captain.barrelHp' : null;
+    const hp = fixed ? b.moves[fixed] : Math.max(1, Math.round(def.hp * boost.stats * tough * m.hp));
     return {
       hp: def.id === 'kraken_arm' ? 'ตาม HP หนวดของคราเคน' : Math.round(hp).toLocaleString(),
       atk: Math.round(def.atk * boost.stats * m.atk).toLocaleString(),

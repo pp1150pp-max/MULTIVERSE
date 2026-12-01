@@ -271,6 +271,8 @@ export const SHEET_SPECS: Record<string, SheetSpec> = {
     bodyRx: 0.32, bodyRy: 0.26, head: 0.16, ears: 'small', earSize: 0.03, tail: 'none', legLen: 0.15, legW: 0.1, snout: 0.03, mane: true, belly: true,
   }))),
   parrot: monster('monsters/parrot.png', () => makeSheet(28, drawSlime(['#e83a2a', '#2a6ad8', '#f2c24a']))),
+  // A keg the captain kicks: the cove's powder keg picture (one view).
+  powder_barrel: single('paper/props/powder_keg.png', () => makeSheet(28, drawSlime(['#c8341a', '#4a2c18', '#f2e2c0']))),
   // Floor 2, Ghost Ship Graveyard: paper sheets (sprites/paper/monsters/, moves named in meta.json), every one a teal ghost.
   // The captain uses his cut sheet ghost_captain (owner 2026-11-24) until the owner makes another.
   ghost_monkey: monster('monsters/ghost_monkey.png', () => makeSheet(32, drawSlime(['#7fe0d0', '#2a6a6a', '#d8fff4']))),

@@ -153,7 +153,10 @@ export type SfxName =
   | 'dashslash'
   // Bosses (owner 2026-11-22, docs/systems/audio.md)
   | 'boss_arrive' | 'boss_appear' | 'witch_cast' | 'witch_vial' | 'witch_grasp' | 'witch_hex'
-  | 'heart_meteor' | 'heart_ring' | 'heart_beam' | 'heart_charge' | 'heart_phase';
+  | 'heart_meteor' | 'heart_ring' | 'heart_beam' | 'heart_charge' | 'heart_phase'
+  // The Peg-Leg Captain's deck moves (owner 2026-12-02, sim/captainMoves.ts)
+  | 'captain_order' | 'captain_broadside' | 'captain_kick' | 'captain_barrel' | 'captain_swing' | 'captain_land' | 'captain_sweep'
+  | 'captain_cock' | 'captain_aim' | 'captain_shot';
 
 export type FxEvent = { [K in FxName]: { t: 'fx'; name: K; args: Parameters<FxApi[K]> } }[FxName];
 

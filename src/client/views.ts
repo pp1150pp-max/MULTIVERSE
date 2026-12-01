@@ -440,6 +440,8 @@ export class MonsterView {
       this.actor.setOpacity(op);
     }
     this.actor.face(m.faceX, m.faceZ);
+    // A keg the captain kicked rocks from side to side as it rolls (sim/captainMoves.ts).
+    if (m.def.move === 'barrel') this.actor.sprite.material.rotation = Math.sin(performance.now() / 55) * 0.3;
     // The fight is off (walking home): drop a long move, such as the crab's hide.
     if (m.def.brain && m.state === 'return') this.actor.reset();
     this.actor.update(dt, m.moving, m.state === 'idle' ? 6 : 10);

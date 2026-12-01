@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { assetSources, fxSheets, fxTex, sheets } from './assets';
 import type { ShellHazard } from '../shared/sim/cannonCrab';
 import type { CurseHazard } from '../shared/sim/graveMoves';
+import { SWING_HEIGHT, type AimHazard, type BarrelHazard, type BroadsideHazard, type CutlassHazard, type SwingHazard } from '../shared/sim/captainMoves';
 import type { FogHazard } from '../shared/sim/ghostCaptain';
 import type { InkHazard, SuctionHazard, SweepHazard } from '../shared/sim/kraken';
 import { imgUrl } from './img';
@@ -584,10 +585,175 @@ function sweepView(h: SweepHazard): View {
   };
 }
 
+// ---- The Peg-Leg Captain's deck moves (shared/sim/captainMoves.ts).
+
+/** The gunboats' broadside: the shelled half fills red (the other half marked safe), the balls fly in and it flashes. */
+function broadsideView(h: BroadsideHazard): View {
+  const group = new THREE.Group();
+  group.position.set(h.x, Y, h.z);
+  const half = Math.PI / 2;
+  const base = mat(WARN, 0.2);
+  const fill = mat(HURT, 0.3);
+  const safe = mat(SAFE, 0.12);
+  const edge = mat('#ffd0a0', 0.85);
+  group.add(new THREE.Mesh(arc(0.01, h.r, h.a - half, Math.PI), base));
+  const grow = new THREE.Mesh(arc(0.01, 1, h.a - half, Math.PI), fill);
+  group.add(grow, new THREE.Mesh(arc(0.01, h.r, h.a + half, Math.PI), safe));
+  // The line between the two halves.
+  const line = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.3, h.r * 2)), edge);
+  line.rotation.y = -h.a;
+  line.position.y = 0.01;
+  group.add(line);
+  const ballTex = paperFx('fx_cannonball');
+  const ballMat = new THREE.SpriteMaterial(ballTex
+    ? { map: ballTex, transparent: true, depthWrite: false }
+    : { map: fxTex.glow, color: '#3a3430', transparent: true, depthWrite: false });
+  const balls = h.balls.map(() => {
+    const s = new THREE.Sprite(ballMat);
+    s.scale.setScalar(ballTex ? 1 : 1.3);
+    group.add(s);
+    return s;
+  });
+  return {
+    group,
+    update(t) {
+      const k = Math.min(1, Math.max(0, (t - h.start) / Math.max(0.01, h.hit - h.start)));
+      grow.scale.setScalar(Math.max(0.01, h.r * k));
+      const after = t >= h.hit ? Math.max(0, 1 - (t - h.hit) / Math.max(0.01, h.end - h.hit)) : 1;
+      base.opacity = (0.16 + 0.1 * Math.abs(Math.sin(t * 7))) * after;
+      fill.opacity = (t >= h.hit ? 0.65 : 0.3) * after;
+      safe.opacity = 0.12 * after;
+      edge.opacity = 0.85 * after;
+      // The balls leave the boats late in the warning and come down together as it ends.
+      const u = (k - 0.4) / 0.6;
+      balls.forEach((s, i) => {
+        const b = h.balls[i];
+        s.visible = u > 0 && t < h.hit;
+        s.position.set((b.fromX - h.x) + (b.x - b.fromX) * u, 1 + Math.sin(Math.PI * Math.max(0, u)) * 6, (b.fromZ - h.z) + (b.z - b.fromZ) * u);
+      });
+    },
+  };
+}
+
+/** The blast circle under a rolling keg (the keg itself is a monster). */
+function barrelView(h: BarrelHazard): View {
+  const group = new THREE.Group();
+  group.position.set(h.x, Y, h.z);
+  const edge = decal(mat(WARN, 0.8, fxTex.edge));
+  const fill = decal(mat(WARN, 0.16, fxTex.disc));
+  edge.scale.setScalar(h.r);
+  fill.scale.setScalar(h.r);
+  group.add(edge, fill);
+  const follow = follower(group);
+  return {
+    group,
+    sync: follow.sync,
+    update(t) {
+      follow.step();
+      (fill.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.14 * Math.abs(Math.sin(t * 9));
+    },
+  };
+}
+
+/** His swing: the landing circle filling up, and the rope from high over the deck to where he is on it. */
+function swingView(h: SwingHazard): View {
+  const group = new THREE.Group();
+  group.position.set(h.x, Y, h.z);
+  const fill = landing(group, h.r, WARN);
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 6), new THREE.MeshBasicMaterial({ color: '#8a6a42' }));
+  group.add(rope);
+  // Hung over the middle of the way across.
+  const top = new THREE.Vector3((h.fromX - h.x) / 2, 13, (h.fromZ - h.z) / 2);
+  const hand = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const upright = new THREE.Vector3(0, 1, 0);
+  return {
+    group,
+    update(t) {
+      fill((t - h.start) / Math.max(0.01, h.hit - h.start));
+      const k = Math.min(1, Math.max(0, (t - h.jump) / Math.max(0.01, h.hit - h.jump)));
+      hand.set((h.fromX - h.x) * (1 - k), 3 + Math.sin(Math.PI * k) * SWING_HEIGHT, (h.fromZ - h.z) * (1 - k));
+      along.subVectors(top, hand);
+      rope.scale.set(1, along.length(), 1);
+      rope.position.copy(hand).addScaledVector(along, 0.5);
+      rope.quaternion.setFromUnitVectors(upright, along.normalize());
+    },
+  };
+}
+
+/** His cut all round himself: the circle fills red, then flashes as the blade goes round. */
+function cutlassView(h: CutlassHazard): View {
+  const group = new THREE.Group();
+  group.position.set(h.x, Y, h.z);
+  const edge = decal(mat(WARN, 0.8, fxTex.edge));
+  edge.scale.setScalar(h.r);
+  const fill = decal(mat(HURT, 0.3, fxTex.disc));
+  group.add(edge, fill);
+  return {
+    group,
+    update(t) {
+      const k = Math.min(1, Math.max(0, (t - h.start) / Math.max(0.01, h.hit - h.start)));
+      fill.scale.setScalar(h.r * Math.max(0.01, k));
+      const after = t >= h.hit ? Math.max(0, 1 - (t - h.hit) / Math.max(0.01, h.end - h.hit)) : 1;
+      (fill.material as THREE.MeshBasicMaterial).opacity = (t >= h.hit ? 0.7 : 0.3) * after;
+      (edge.material as THREE.MeshBasicMaterial).opacity = 0.8 * after;
+    },
+  };
+}
+
+/**
+ * His pistol's aim: a red line that follows its target (on the ground and at chest height), blinking white just before the
+ * shot (the moment to dash), then the bullet's bright streak.
+ */
+function aimView(first: AimHazard): View {
+  const group = new THREE.Group();
+  let h = first;
+  const groundMat = mat(WARN, 0.4);
+  const laserMat = mat(WARN, 0.9);
+  const ground = new THREE.Mesh(flat(new THREE.PlaneGeometry(1, h.w)), groundMat);
+  const laser = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.06), laserMat);
+  const mark = decal(mat(WARN, 0.85, fxTex.edge));
+  mark.scale.setScalar(0.8);
+  group.add(ground, laser, mark);
+  let tx = h.tx;
+  let tz = h.tz;
+  return {
+    group,
+    sync(x) {
+      h = x as AimHazard;
+    },
+    update(t) {
+      // Glides after the target between snapshots; the shot's own line jumps straight to where it went.
+      const glide = h.fired ? 1 : 0.4;
+      tx += (h.tx - tx) * glide;
+      tz += (h.tz - tz) * glide;
+      const dx = tx - h.x;
+      const dz = tz - h.z;
+      const len = Math.max(0.01, Math.hypot(dx, dz));
+      for (const [m, y] of [[ground, Y], [laser, 1.4]] as const) {
+        m.position.set(h.x + dx / 2, y, h.z + dz / 2);
+        m.scale.x = len;
+        m.rotation.y = -Math.atan2(dz, dx);
+      }
+      mark.position.set(tx, Y + 0.01, tz);
+      mark.visible = !h.fired;
+      const blink = !h.fired && t >= h.flash && Math.sin(t * 45) > 0;
+      const color = h.fired ? '#ffe9a0' : blink ? '#ffffff' : WARN;
+      groundMat.color.set(color);
+      laserMat.color.set(color);
+      const after = h.fired ? Math.max(0, 1 - (t - h.hit) / Math.max(0.01, h.end - h.hit)) : 1;
+      groundMat.opacity = (h.fired ? 0.9 : t >= h.flash ? 0.65 : 0.35) * after;
+      laserMat.opacity = after;
+      laser.scale.y = laser.scale.z = h.fired ? 3 : 1;
+    },
+  };
+}
+
 const MAKE: { [K in Hazard['k']]: (h: Extract<Hazard, { k: K }>) => View } = {
   shell: shellView, curse: curseView, fog: fogView, ink: inkView, suction: suctionView, sweep: sweepView,
   meteor: meteorView, ring: ringView, beams: beamsView, blast: blastView,
   vial: vialView, pool: poolView, grasp: graspView, hex: hexView,
+  broadside: broadsideView, barrel: barrelView, swing: swingView, cutlass: cutlassView, aim: aimView,
 };
 
 function disposeGroup(g: THREE.Object3D): void {

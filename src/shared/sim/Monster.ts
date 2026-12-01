@@ -30,7 +30,7 @@ const WAVE_RING_ON_SIDE = 0.4;
 const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
-const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'keg', 'tentacle']);
+const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle']);
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
@@ -174,8 +174,10 @@ export class Monster extends Unit {
   hasteT = 0;
   /** Max HP set outright instead of from the def (the parrot's, /admin captain.parrotHp × keys). */
   hpOverride: number | null = null;
-  /** The parrot's HP ran out: its captain's brain takes it down for a while instead of it dying. */
+  /** The parrot's or a rolling keg's HP ran out: its captain's brain takes it down (the parrot) or blows it up (the keg). */
   knockedDown = false;
+  /** Who set off a rolling keg. */
+  knockedBy: Player | null = null;
   /** The Ghost Captain's moves (def.brain). Made on first use, so only the server has them. */
   ghostCaptain: GhostCaptainBrain | null = null;
   /** A ghost sailor's or siren's own move (sim/graveMoves.ts). */
@@ -516,13 +518,14 @@ export class Monster extends Unit {
       return;
     }
     this.moving = false;
-    // A powder-keg prisoner's last run, and the captain's parrot (his brain moves it): nothing else (sim/coveMoves.ts, peglegCaptain.ts).
+    // A powder-keg prisoner's last run, and the captain's parrot and rolling kegs (his brain moves them): nothing else
+    // (sim/coveMoves.ts, peglegCaptain.ts, captainMoves.ts).
     if (this.keg) {
       this.tickStatus(dt, sim.terrain);
       kegTick(dt, sim, this);
       return;
     }
-    if (this.def.move === 'parrot') return;
+    if (this.def.move === 'parrot' || this.def.move === 'barrel') return;
     // Never moves (the kraken and its tentacles round a whirlpool): no knockback, no chase, no walking home.
     if (this.def.anchored) {
       this.kbx = this.kbz = 0;
