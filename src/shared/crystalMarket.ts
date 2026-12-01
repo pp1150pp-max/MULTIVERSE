@@ -1,45 +1,53 @@
-// The crystal market at the crystal merchant (docs/systems/crystal-economy.md, owner 2026-12-01): players
-// sell sellable crystals (คริสตัลมิติ) to each other for gold. Rules, /admin settings and message types shared
-// by the server and the browser. No imports: balance.ts builds its code values from here while loading.
+// The crystal market at the crystal merchant (docs/systems/crystal-economy.md, owner 2026-12-02): an exchange
+// where players trade sellable crystals (คริสตัลมิติ) for gold with buy and sell orders, matched best price first.
+// Rules, /admin settings, message types and the chart's numbers shared by the server and the browser.
+// No imports: balance.ts builds its code values from here while loading.
 
 export interface CrystalMarketConfig {
-  /** Off = the market can be looked at, but nothing new is listed or bought (cancel and claim still work). */
+  /** Off = the board can be looked at, but no new order is taken (cancel and claim still work). */
   on: boolean;
-  /** Taken from the gold of each sale, rounded down; it leaves the game. */
+  /** Buying / selling at once at the board's prices. */
+  instant: boolean;
+  /** The price chart. */
+  chart: boolean;
+  /** Taken from the seller's gold on each match, rounded down; it leaves the game. */
   taxPct: number;
-  /** Gold per crystal a listing may ask. */
+  /** Gold per crystal a price order may ask. */
   priceMin: number;
   priceMax: number;
-  /** Fewest crystals in one listing. */
+  /** Fewest crystals in one price order (buying or selling at once may be 1). */
   minLot: number;
-  /** Listings one account may have up at once. */
+  /** Open orders one account may have, buy and sell together. */
   slots: number;
-  /** How long a listing stays up. */
+  /** How long an order stays on the board. */
   hours: number;
-  /** Lowest character level that may list or buy. */
+  /** Price levels shown on each side of the board. */
+  depth: number;
+  /** Lowest character level that may send orders. */
   minLevel: number;
 }
 export type CrystalMarketTuning = Partial<CrystalMarketConfig>;
 
 export const codeCrystalMarket = (): CrystalMarketConfig => ({
-  on: false, taxPct: 15, priceMin: 1, priceMax: 100_000, minLot: 10, slots: 10, hours: 48, minLevel: 20,
+  on: false, instant: true, chart: true, taxPct: 15, priceMin: 1, priceMax: 100_000, minLot: 10, slots: 10, hours: 48, depth: 5, minLevel: 20,
 });
 
-type NumKey = Exclude<keyof CrystalMarketConfig, 'on'>;
+export const CMK_FLAGS = ['on', 'instant', 'chart'] as const;
+type Flag = (typeof CMK_FLAGS)[number];
+type NumKey = Exclude<keyof CrystalMarketConfig, Flag>;
 /** Allowed range of each number (whole numbers). */
 export const CMK_RANGE: Record<NumKey, [number, number]> = {
-  taxPct: [0, 50], priceMin: [1, 100_000_000], priceMax: [1, 100_000_000], minLot: [1, 100_000], slots: [1, 50], hours: [1, 720], minLevel: [1, 80],
+  taxPct: [0, 50], priceMin: [1, 100_000_000], priceMax: [1, 100_000_000], minLot: [1, 100_000], slots: [1, 50], hours: [1, 720], depth: [1, 20], minLevel: [1, 80],
 };
 export const CMK_NAME: Record<keyof CrystalMarketConfig, string> = {
-  on: 'เปิดตลาดคริสตัล', taxPct: 'ภาษีทอง %', priceMin: 'ราคาต่ำสุดต่อเม็ด (G)', priceMax: 'ราคาสูงสุดต่อเม็ด (G)',
-  minLot: 'ขั้นต่ำต่อรายการ (เม็ด)', slots: 'รายการต่อบัญชี', hours: 'เวลาวางขาย (ชม.)', minLevel: 'เลเวลขั้นต่ำ',
+  on: 'เปิดตลาดคริสตัล', instant: 'ซื้อ/ขายทันที', chart: 'แสดงกราฟราคา', taxPct: 'ภาษีทองผู้ขาย %', priceMin: 'ราคาต่ำสุดต่อเม็ด (G)',
+  priceMax: 'ราคาสูงสุดต่อเม็ด (G)', minLot: 'ขั้นต่ำคำสั่งตั้งราคา (เม็ด)', slots: 'คำสั่งค้างต่อบัญชี', hours: 'อายุคำสั่ง (ชม.)',
+  depth: 'ระดับราคาต่อฝั่ง', minLevel: 'เลเวลขั้นต่ำ',
 };
 const NUM_KEYS = Object.keys(CMK_RANGE) as NumKey[];
 
-/** Most crystals one listing or one purchase may carry (keeps every total a safe whole number). */
+/** Most crystals one order may carry (keeps every total a safe whole number). */
 export const CMK_QTY_MAX = 10_000_000;
-/** Listings per page. */
-export const CMK_PAGE = 20;
 
 export const mergeCrystalMarket = (t: CrystalMarketTuning | undefined): CrystalMarketConfig => ({ ...codeCrystalMarket(), ...t });
 
@@ -53,15 +61,17 @@ export function checkCrystalMarket(x: unknown, strict: boolean): { tuning: Cryst
   if (!x || typeof x !== 'object' || Array.isArray(x)) return bad('ค่าไม่ถูกต้อง');
   const o = x as Record<string, unknown>;
   if (strict) {
-    const extra = Object.keys(o).find((k) => k !== 'on' && !(NUM_KEYS as string[]).includes(k));
+    const extra = Object.keys(o).find((k) => !(CMK_FLAGS as readonly string[]).includes(k) && !(NUM_KEYS as string[]).includes(k));
     if (extra) return bad(`ไม่รู้จักค่า "${extra.slice(0, 20)}"`);
   }
   const code = codeCrystalMarket();
   const out: CrystalMarketTuning = {};
-  if (o.on !== undefined) {
-    if (typeof o.on !== 'boolean') {
-      if (strict) return bad(`${CMK_NAME.on} ต้องเป็นเปิด/ปิด`);
-    } else if (o.on !== code.on) out.on = o.on;
+  for (const k of CMK_FLAGS) {
+    const v = o[k];
+    if (v === undefined) continue;
+    if (typeof v !== 'boolean') {
+      if (strict) return bad(`${CMK_NAME[k]} ต้องเป็นเปิด/ปิด`);
+    } else if (v !== code[k]) out[k] = v;
   }
   for (const k of NUM_KEYS) {
     const v = o[k];
@@ -84,58 +94,158 @@ export function checkCrystalMarket(x: unknown, strict: boolean): { tuning: Cryst
 
 export function crystalMarketChanges(a: CrystalMarketConfig, b: CrystalMarketConfig): string[] {
   const show = (v: boolean | number) => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : v.toLocaleString('en-US'));
-  return (['on', ...NUM_KEYS] as (keyof CrystalMarketConfig)[]).filter((k) => a[k] !== b[k])
+  return ([...CMK_FLAGS, ...NUM_KEYS] as (keyof CrystalMarketConfig)[]).filter((k) => a[k] !== b[k])
     .map((k) => `ตลาดคริสตัล (${CMK_NAME[k]}) ${show(a[k])} → ${show(b[k])}`);
 }
 
-/** Tax on a sale of `total` gold. */
+/** Tax on a match worth `total` gold. */
 export const crystalTax = (total: number, taxPct: number): number => Math.floor((total * taxPct) / 100);
 
-/** One listing as the browser sees it. */
-export interface CrystalRow {
-  id: number;
-  seller: string;
-  /** Crystals still for sale. */
-  qty: number;
-  /** Gold per crystal. */
-  unit: number;
-  createdAt: number;
-  expiresAt: number;
-  /** The viewer's own account listed it. */
-  mine?: boolean;
+export type CrystalSide = 'buy' | 'sell';
+
+/** One price on the board: every open order there added together (no names anywhere, owner). */
+export interface CrystalLevel { price: number; qty: number }
+
+/** A finished match, for the chart. */
+export interface CrystalPrint { price: number; qty: number; at: number }
+
+// ------------------------------------------------------------ chart and 24-hour numbers
+
+export type CrystalInterval = 'h' | 'd';
+/** Candle length and how many are shown. Days are cut at Thai midnight. */
+export const CMK_CANDLES: Record<CrystalInterval, { ms: number; n: number }> = {
+  h: { ms: 3_600_000, n: 48 },
+  d: { ms: 86_400_000, n: 30 },
+};
+const THAI_OFFSET = 7 * 3_600_000;
+
+export interface CrystalCandle {
+  /** Start of the candle (ms). */
+  t: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  vol: number;
 }
 
-/** Gold waiting in the viewer's claim box (one sale each). */
-export interface CrystalSaleRow {
+/** Start of the first candle shown at `now`. */
+export function candleFrom(now: number, iv: CrystalInterval): number {
+  const { ms, n } = CMK_CANDLES[iv];
+  return (Math.floor((now + THAI_OFFSET) / ms) - (n - 1)) * ms - THAI_OFFSET;
+}
+
+/**
+ * The candles up to now from the matches since candleFrom (oldest first); `before` = the last price before them. A span
+ * with no match is flat at the price before it; spans before the first ever match are left out.
+ */
+export function crystalCandles(prints: readonly CrystalPrint[], before: number | null, now: number, iv: CrystalInterval): CrystalCandle[] {
+  const { ms, n } = CMK_CANDLES[iv];
+  const from = candleFrom(now, iv);
+  const out: CrystalCandle[] = [];
+  let last = before;
+  let k = 0;
+  while (k < prints.length && prints[k].at < from) last = prints[k++].price;
+  for (let i = 0; i < n; i++) {
+    const t = from + i * ms;
+    let c: CrystalCandle | null = null;
+    // The last candle also takes anything stamped past it (a clock stepping back).
+    while (k < prints.length && (prints[k].at < t + ms || i === n - 1)) {
+      const p = prints[k++];
+      if (!c) c = { t, open: p.price, high: p.price, low: p.price, close: p.price, vol: p.qty };
+      else {
+        c.high = Math.max(c.high, p.price);
+        c.low = Math.min(c.low, p.price);
+        c.close = p.price;
+        c.vol += p.qty;
+      }
+    }
+    if (!c && last !== null) c = { t, open: last, high: last, low: last, close: last, vol: 0 };
+    if (c) {
+      last = c.close;
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+export interface CrystalStats {
+  /** Price of the latest match; null = never traded. */
+  last: number | null;
+  /** Percent against the last price before the past 24 hours; null = nothing to compare with. */
+  change: number | null;
+  high: number | null;
+  low: number | null;
+  /** Crystals matched in the past 24 hours. */
+  vol: number;
+}
+
+// ------------------------------------------------------------ messages
+
+/** One of the viewer's own open orders. */
+export interface CrystalOrder {
   id: number;
-  buyer: string;
+  side: CrystalSide;
+  price: number;
   qty: number;
-  unit: number;
-  /** Total the buyer paid, and the tax taken from it (the seller collects gold − tax). */
+  /** Still unmatched. */
+  left: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/** Gold waiting in the viewer's claim box. */
+export interface CrystalPayout {
+  id: number;
+  /** 'sale' = a resting sell order matched; 'refund' = a buy order cancelled or out of time. */
+  kind: 'sale' | 'refund';
+  qty: number;
+  price: number;
+  /** The viewer collects gold − tax. */
   gold: number;
   tax: number;
   at: number;
 }
 
 export interface CrystalView {
-  rows: CrystalRow[];
-  total: number;
-  page: number;
-  mine: CrystalRow[];
-  box: CrystalSaleRow[];
+  /** Buy side, highest price first. */
+  bids: CrystalLevel[];
+  /** Sell side, lowest price first. */
+  asks: CrystalLevel[];
+  stats: CrystalStats;
+  interval: CrystalInterval;
+  /** Empty while /admin hides the chart. */
+  candles: CrystalCandle[];
+  mine: CrystalOrder[];
+  box: CrystalPayout[];
+}
+
+/** What buying / selling at once would do now. */
+export interface CrystalQuote {
+  side: CrystalSide;
+  want: number;
+  /** How many can be matched. */
+  qty: number;
+  /** Total gold before tax. */
+  gold: number;
+  /** Tax taken from it (selling only). */
+  tax: number;
 }
 
 export type CrystalCall =
-  | { op: 'list'; page?: number }
-  | { op: 'sell'; qty: number; unit: number }
-  /** `unit` = the price per crystal the buyer saw. */
-  | { op: 'buy'; id: number; qty: number; unit: number; page?: number }
-  | { op: 'cancel'; id: number; page?: number }
+  | { op: 'view'; iv?: CrystalInterval }
+  /** A price order: it matches what it can at once, the rest waits on the board. */
+  | { op: 'place'; side: CrystalSide; price: number; qty: number; iv?: CrystalInterval }
+  | { op: 'quote'; side: CrystalSide; qty: number }
+  /** At once, exactly `qty`: refused unless it costs at most (buy) / pays at least (sell) `gold`, as quoted. */
+  | { op: 'instant'; side: CrystalSide; qty: number; gold: number; iv?: CrystalInterval }
+  | { op: 'cancel'; id: number; iv?: CrystalInterval }
   /** id -1 = every row. */
-  | { op: 'claim'; id: number; page?: number };
+  | { op: 'claim'; id: number; iv?: CrystalInterval };
 
 export interface CrystalReply {
   ok: boolean;
   msg?: string;
   view?: CrystalView;
+  quote?: CrystalQuote;
 }

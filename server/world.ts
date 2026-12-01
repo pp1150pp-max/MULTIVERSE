@@ -200,8 +200,9 @@ interface Session {
   lastChatAt: number;
   /** When this session last used the market (performance.now()), to keep searches from flooding the server. */
   lastMarketAt: number;
-  /** The same for the crystal market. */
+  /** The same for crystal market orders, and for looking at its board. */
   lastCrystalAt: number;
+  lastCrystalViewAt: number;
   /** The same for the mailbox. */
   lastMailAt: number;
   /** performance.now() of the last cash shop purchase (one per CASH_BUY_MS). */
@@ -916,7 +917,7 @@ export class GameWorld {
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
-      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastCrystalAt: -Infinity, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
+      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastCrystalAt: -Infinity, lastCrystalViewAt: -Infinity, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
       ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
@@ -2205,8 +2206,12 @@ export class GameWorld {
   private onCrystalMarket(s: Session, m: { req?: unknown; call?: unknown }): void {
     const req = num(m.req);
     const now = performance.now();
-    if (now - s.lastCrystalAt < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'กดเร็วเกินไป ลองอีกครั้ง' });
-    s.lastCrystalAt = now;
+    const c = (m.call ?? {}) as { op?: unknown; side?: unknown; id?: unknown; qty?: unknown; price?: unknown; gold?: unknown };
+    // The open tab asks for the board every few seconds: its own limit, so it never holds an order up.
+    const look = c.op === 'view';
+    if (now - (look ? s.lastCrystalViewAt : s.lastCrystalAt) < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'กดเร็วเกินไป ลองอีกครั้ง' });
+    if (look) s.lastCrystalViewAt = now;
+    else s.lastCrystalAt = now;
     if (s.preview) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ใช้ตลาดคริสตัลในโหมดพรีวิวไม่ได้' });
     let out;
     try {
@@ -2216,25 +2221,25 @@ export class GameWorld {
       return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ตลาดคริสตัลขัดข้อง ลองใหม่อีกครั้ง' });
     }
     this.send(s.ws, { t: 'cmk', req, ...out.reply });
-    // A request that went through is an object with checked values; only those are logged.
-    const c = (m.call ?? {}) as { op?: unknown; id?: unknown; qty?: unknown; unit?: unknown };
-    if (out.reply.ok && c.op !== 'list') console.log(`[crystal-market] ${s.username} (${s.player.name}) ${String(c.op)} id=${String(c.id ?? '-')} qty=${String(c.qty ?? '-')} unit=${String(c.unit ?? '-')}`);
-    for (const acc of out.crystalsChanged ?? []) this.crystalsChanged(acc);
-    if (out.sold) {
-      const online = [...this.sessions].filter((o) => o.accountId === out.sold!.seller_account);
-      if (online.length) {
-        const note = this.crystalMarket.note(out.sold);
-        for (const o of online) this.send(o.ws, { t: 'marketNote', ...note });
-        this.crystalMarket.markNotified([out.sold.id]);
-      }
+    // A request that went through carries checked values; only those are logged.
+    if (out.reply.ok && !look && c.op !== 'quote') {
+      console.log(`[crystal-market] ${s.username} (${s.player.name}) ${String(c.op)} ${String(c.side ?? '-')} id=${String(c.id ?? '-')} qty=${String(c.qty ?? '-')} price=${String(c.price ?? '-')} gold=${String(c.gold ?? '-')}`);
     }
+    for (const acc of out.crystalsChanged ?? []) this.crystalsChanged(acc);
+    for (const acc of out.filled ?? []) this.tellCrystal(acc);
     for (const acc of out.boxChanged ?? []) this.sendCrystalBox(acc);
+  }
+
+  /** Tells the account's characters online what matched of its resting orders; offline ones hear on joining. */
+  private tellCrystal(accountId: number): void {
+    const online = [...this.sessions].filter((o) => o.accountId === accountId && !o.guest);
+    if (!online.length) return;
+    for (const note of this.crystalMarket.tell(accountId)) for (const o of online) this.send(o.ws, { t: 'marketNote', ...note });
   }
 
   private crystalOnJoin(s: Session): void {
     try {
-      const note = this.crystalMarket.awayNote(s.accountId);
-      if (note) this.send(s.ws, { t: 'marketNote', ...note });
+      for (const note of this.crystalMarket.tell(s.accountId, true)) this.send(s.ws, { t: 'marketNote', ...note });
       const n = this.crystalMarket.boxCount(s.accountId);
       if (n) this.send(s.ws, { t: 'cmkBox', n });
     } catch (e) {
@@ -2249,19 +2254,21 @@ export class GameWorld {
     for (const o of online) this.send(o.ws, { t: 'cmkBox', n });
   }
 
-  /** Listings whose time is up: the crystals go back to the account; its characters online are told. */
+  /** Orders whose time is up: crystals go back to the account, gold to the claim box; its characters online are told. */
   private expireCrystals(): void {
     try {
       const ended = this.crystalMarket.expire();
       for (const e of ended) {
-        this.crystalsChanged(e.account);
-        for (const o of this.sessions) {
-          if (o.accountId === e.account) this.send(o.ws, { t: 'chat', name: '', text: `⌛ รายการในตลาดคริสตัลหมดเวลา — คืน ${e.qty.toLocaleString('en-US')} เม็ดเข้าบัญชี` });
-        }
+        if (e.side === 'sell') this.crystalsChanged(e.account);
+        else this.sendCrystalBox(e.account);
+        const text = e.side === 'sell'
+          ? `⌛ คำสั่งขายในตลาดคริสตัลหมดเวลา — คืน ${e.qty.toLocaleString('en-US')} เม็ดเข้าบัญชี`
+          : `⌛ คำสั่งซื้อในตลาดคริสตัลหมดเวลา — ทอง ${(e.qty * e.price).toLocaleString('en-US')} G อยู่ในกล่องรับเงิน`;
+        for (const o of this.sessions) if (o.accountId === e.account) this.send(o.ws, { t: 'chat', name: '', text });
       }
-      if (ended.length) console.log(`[crystal-market] ${ended.length} listing(s) expired`);
+      if (ended.length) console.log(`[crystal-market] ${ended.length} order(s) expired`);
     } catch (e) {
-      console.error('[crystal-market] expiring listings failed', e);
+      console.error('[crystal-market] expiring orders failed', e);
     }
   }
 

@@ -1,12 +1,19 @@
-// The "ตลาดคริสตัล" tab of the cash shop window (docs/systems/crystal-economy.md): the listings (cheapest first),
-// selling, my listings and the gold waiting in my claim box. It keeps its own element so what is typed stays while
-// the window around it redraws. The server checks and does everything (server/crystal-market.ts).
+// The "ตลาดคริสตัล" tab of the cash shop window (docs/systems/crystal-economy.md): an exchange screen with the
+// 24-hour numbers, a candle chart, the board (buy and sell prices, no names), the order form, my open orders and the
+// claim box. Its parts are built once and only filled again, so what is typed stays while the board refreshes.
+// The server checks and does everything (server/crystal-market.ts).
 import type { Game } from './Game';
 import { currentBalance } from '../shared/balance';
 import { CURRENCY } from '../shared/cashShop';
-import { CMK_PAGE, crystalTax, type CrystalCall, type CrystalRow, type CrystalView } from '../shared/crystalMarket';
+import {
+  crystalTax, type CrystalCall, type CrystalInterval, type CrystalLevel, type CrystalReply, type CrystalSide, type CrystalView,
+} from '../shared/crystalMarket';
 import { cashStateNow } from './cashData';
+import { candleAt, candleTime, drawCandles } from './crystalChart';
 import { playSound } from './audio/sfx';
+
+/** How often the open tab asks for the board again. */
+const REFRESH_MS = 5000;
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -24,16 +31,14 @@ function button(label: string, onClick: () => void, cls = '', disabled = false):
   return b;
 }
 
-function numInput(value: string, placeholder: string, onInput: (v: string) => void): HTMLInputElement {
+function numInput(onInput: () => void): HTMLInputElement {
   const i = el('input', 'cmk-input');
   i.type = 'number';
   i.min = '1';
   i.step = '1';
-  i.value = value;
-  i.placeholder = placeholder;
   // Keys typed here must not drive the game.
   i.addEventListener('keydown', (e) => e.stopPropagation());
-  i.addEventListener('input', () => onInput(i.value));
+  i.addEventListener('input', onInput);
   return i;
 }
 
@@ -48,206 +53,338 @@ function left(ms: number): string {
 export class CrystalMarketPane {
   readonly root = el('div', 'cmk');
   private view: CrystalView | null = null;
-  private msg: { text: string; ok: boolean } | null = null;
+  private iv: CrystalInterval = 'h';
+  private side: CrystalSide = 'buy';
+  private instant = false;
+  /** An order, cancel or claim is on its way. */
   private busy = false;
-  private page = 0;
-  private sellQty = '';
-  private sellUnit = '';
-  /** The listing whose buy row is open, and the amount typed there. */
-  private buying: { id: number; qty: string } | null = null;
-  /** What was last drawn from outside (balance, settings, level). */
+  private looking = false;
+  private askedAt = 0;
+  /** What was last drawn from outside (balance, settings, level, gold). */
   private seen = '';
   /** The claim box count last seen from the server. */
   private lastBox = 0;
+  private hover: number | null = null;
+  private drawnWidth = 0;
 
-  constructor(private readonly g: Game) {}
+  private readonly balance = el('div', 'cmk-balance');
+  private readonly note = el('div', 'cash-note');
+  private readonly warn = el('div', 'cmk-warn');
+  private readonly msg = el('div', 'cmk-msg');
+  private readonly retry = button('ลองใหม่', () => void this.refresh());
+  private readonly body = el('div', 'cmk-body');
+  private readonly stats = el('div', 'cmk-stats');
+  private readonly chartBox = el('div', 'cmk-sec');
+  private readonly ivButtons = el('div', 'cmk-row');
+  private readonly canvas = el('canvas', 'cmk-chart');
+  private readonly caption = el('div', 'cash-note cmk-caption');
+  private readonly bids = el('div', 'cmk-col buy');
+  private readonly asks = el('div', 'cmk-col sell');
+  private readonly sideButtons = el('div', 'cmk-row cmk-sides');
+  private readonly typeButtons = el('div', 'cmk-row');
+  private readonly priceInput: HTMLInputElement;
+  private readonly qtyInput: HTMLInputElement;
+  private readonly priceField = el('label', 'cmk-field');
+  private readonly summary = el('div', 'cash-note');
+  private readonly submit = button('', () => void this.send(), 'cmk-submit');
+  private readonly orders = el('div', 'cmk-sec');
+  private readonly box = el('div', 'cmk-sec');
 
-  /** The tab was opened: ask for the listings. */
+  constructor(private readonly g: Game) {
+    this.priceInput = numInput(() => this.drawForm());
+    this.qtyInput = numInput(() => this.drawForm());
+    this.priceField.append(el('span', '', 'เม็ดละ (G)'), this.priceInput);
+    const qtyField = el('label', 'cmk-field');
+    qtyField.append(el('span', '', 'จำนวน'), this.qtyInput);
+    this.canvas.addEventListener('pointermove', (e) => this.point(e.offsetX));
+    this.canvas.addEventListener('pointerdown', (e) => this.point(e.offsetX));
+    this.canvas.addEventListener('pointerleave', () => this.point(null));
+    this.chartBox.append(this.ivButtons, this.canvas, this.caption);
+    const board = el('div', 'cmk-board cmk-sec');
+    board.append(this.bids, this.asks);
+    const form = el('div', 'cmk-sec cmk-form');
+    const fields = el('div', 'cmk-row');
+    fields.append(this.priceField, qtyField);
+    form.append(this.sideButtons, this.typeButtons, fields, this.summary, this.submit);
+    this.body.append(this.stats, this.chartBox, board, form, this.orders, this.box);
+    this.root.append(el('div', 'cash-hero-title', 'ตลาดคริสตัล'), this.balance, this.note, this.warn, this.msg, this.retry, this.body);
+  }
+
+  /** The tab was opened: ask for the board. */
   open(): void {
     this.view = null;
-    this.msg = null;
-    this.buying = null;
-    this.page = 0;
+    this.hover = null;
+    this.say('', true);
     this.lastBox = this.g.backend.crystalBox;
-    void this.call({ op: 'list' });
+    this.draw();
+    void this.refresh();
   }
 
-  /** Every redraw of the window: follow the balance and settings, and ask again when the claim box changed. */
+  /** Every frame: follow the balance and settings, and ask for the board every few seconds or when the claim box moved. */
   update(): void {
-    // Only when the server's count moves (a sale arrived): a reply of ours already carries the box it changed.
     const box = this.g.backend.crystalBox;
-    if (box !== this.lastBox && !this.busy) {
+    const moved = box !== this.lastBox;
+    if (!this.busy && !this.looking && (moved || (this.view && Date.now() - this.askedAt >= REFRESH_MS))) {
       this.lastBox = box;
-      if (this.view && this.view.box.length !== box) void this.call({ op: 'list', page: this.page }, true);
+      if (!moved || this.view?.box.length !== box) void this.refresh();
     }
-    const key = JSON.stringify([cashStateNow().crystals, cashStateNow().bound, currentBalance().crystalMarket, this.g.player.level]);
-    if (key !== this.seen) this.draw();
+    if (this.outside() !== this.seen) this.draw();
+    else if (this.view && this.canvas.clientWidth !== this.drawnWidth) this.drawChart();
   }
 
-  /** `quiet` = our own refresh: a refusal (asked too soon) is not shown. */
-  private async call(c: CrystalCall, quiet = false): Promise<boolean> {
-    if (this.busy) return false;
+  private outside(): string {
+    const st = cashStateNow();
+    return JSON.stringify([st.crystals, st.bound, currentBalance().crystalMarket, this.g.player.level, this.g.player.gold]);
+  }
+
+  private say(text: string, ok: boolean): void {
+    this.msg.textContent = text;
+    this.msg.className = ok ? 'cmk-msg ok' : 'cmk-msg';
+    this.msg.classList.toggle('hidden', !text);
+  }
+
+  /** Asks for the board; a refusal shows only while there is no board yet (too far, the first time). */
+  private async refresh(): Promise<void> {
+    if (this.looking) return;
+    this.looking = true;
+    this.askedAt = Date.now();
+    const r = await this.g.backend.crystalMarket({ op: 'view', iv: this.iv });
+    this.looking = false;
+    if (r.view) {
+      if (!this.view) this.say('', true);
+      this.view = r.view;
+      // The interval was switched while this one was on its way.
+      if (r.view.interval !== this.iv) this.askedAt = 0;
+    } else if (!this.view) this.say(r.msg ?? '', false);
+    // Asked too soon (just after switching): try again shortly.
+    else this.askedAt = Date.now() - REFRESH_MS + 600;
+    this.draw();
+  }
+
+  private async call(c: CrystalCall): Promise<CrystalReply> {
     this.busy = true;
     this.draw();
     const r = await this.g.backend.crystalMarket(c);
     this.busy = false;
-    if (r.view) {
-      this.view = r.view;
-      this.page = r.view.page;
+    if (r.view) this.view = r.view;
+    if (r.msg) {
+      this.say(r.msg, r.ok);
+      this.g.hud.log(r.msg, r.ok ? '#7ae8ff' : '#ffcf6a');
     }
-    if (c.op !== 'list') {
-      this.msg = r.msg ? { text: r.msg, ok: r.ok } : null;
-      if (r.msg) this.g.hud.log(r.msg, r.ok ? '#7ae8ff' : '#ffcf6a');
-      if (r.ok) playSound('cash_buy');
-    } else if (!quiet) {
-      if (!r.ok) this.msg = { text: r.msg ?? '', ok: false };
-      else if (this.msg && !this.msg.ok) this.msg = null;
-    }
+    if (r.ok && c.op !== 'quote') playSound('cash_buy');
     this.draw();
-    return r.ok;
+    return r;
+  }
+
+  /** Why no new order can be sent, or ''. */
+  private reason(): string {
+    const cfg = currentBalance().crystalMarket;
+    if (!cfg.on) return 'ตลาดคริสตัลยังไม่เปิด ดูกระดานได้อย่างเดียว';
+    if (this.g.backend.guest) return 'Guest ใช้ตลาดคริสตัลไม่ได้ สมัครสมาชิกก่อน';
+    if (this.g.player.level < cfg.minLevel) return `ต้องเลเวล ${cfg.minLevel} ขึ้นไปจึงส่งคำสั่งได้`;
+    return '';
   }
 
   private draw(): void {
     const cfg = currentBalance().crystalMarket;
     const st = cashStateNow();
-    this.seen = JSON.stringify([st.crystals, st.bound, cfg, this.g.player.level]);
-    const sellable = st.crystals - st.bound;
-    const guest = this.g.backend.guest;
-    const reason = !cfg.on ? 'ตลาดคริสตัลยังไม่เปิด ดูรายการได้อย่างเดียว'
-      : guest ? 'Guest ใช้ตลาดคริสตัลไม่ได้ สมัครสมาชิกก่อน'
-        : this.g.player.level < cfg.minLevel ? `ต้องเลเวล ${cfg.minLevel} ขึ้นไปจึงลงขายหรือซื้อได้`
-          : '';
-    const out: HTMLElement[] = [
-      el('div', 'cash-hero-title', 'ตลาดคริสตัล'),
-      el('div', 'cmk-balance', `คริสตัลที่ขายได้ ${fmt(sellable)} · ผูกบัญชี ${fmt(st.bound)}`),
-      el('div', 'cash-note', `ซื้อขาย${CURRENCY}กับผู้เล่นคนอื่นด้วยทอง · ขายได้เฉพาะคริสตัลที่ขายได้ (จากการเติมหรือซื้อจากตลาด) · ภาษีทอง ${cfg.taxPct}% หักจากผู้ขาย · ต้องยืนใกล้พ่อค้าคริสตัล`),
-    ];
-    if (reason) out.push(el('div', 'cmk-warn', reason));
-    if (this.msg?.text) out.push(el('div', this.msg.ok ? 'cmk-msg ok' : 'cmk-msg', this.msg.text));
-    const v = this.view;
-    if (!v) {
-      out.push(button(this.busy ? 'กำลังโหลด…' : 'ลองใหม่', () => void this.call({ op: 'list' }), '', this.busy));
-      this.root.replaceChildren(...out);
+    this.seen = this.outside();
+    this.balance.textContent = `คริสตัลที่ขายได้ ${fmt(st.crystals - st.bound)} · ผูกบัญชี ${fmt(st.bound)} · ทอง ${fmt(this.g.player.gold)} G`;
+    this.note.textContent = `ซื้อขาย${CURRENCY}กับผู้เล่นคนอื่นด้วยทอง · ขายได้เฉพาะคริสตัลที่ขายได้ (จากการเติมหรือซื้อจากตลาด) · ภาษีทอง ${cfg.taxPct}% หักจากผู้ขาย · ต้องยืนใกล้พ่อค้าคริสตัล`;
+    const reason = this.reason();
+    this.warn.textContent = reason;
+    this.warn.classList.toggle('hidden', !reason);
+    this.retry.classList.toggle('hidden', !!this.view);
+    this.retry.disabled = this.looking;
+    this.retry.textContent = this.looking ? 'กำลังโหลด…' : 'ลองใหม่';
+    this.body.classList.toggle('hidden', !this.view);
+    if (!this.view) return;
+    this.drawStats(this.view);
+    this.drawChartBox(this.view);
+    this.drawSide(this.bids, 'buy', this.view.bids);
+    this.drawSide(this.asks, 'sell', this.view.asks);
+    this.drawForm();
+    this.drawOrders(this.view);
+    this.drawBox(this.view);
+  }
+
+  private drawStats(v: CrystalView): void {
+    const s = v.stats;
+    const stat = (name: string, value: string, cls = '') => {
+      const box = el('div', 'cmk-stat');
+      box.append(el('span', 'cmk-stat-name', name), el('b', cls, value));
+      return box;
+    };
+    const price = (n: number | null) => (n === null ? '—' : `${fmt(n)} G`);
+    const change = s.change === null ? '—' : `${s.change > 0 ? '▲ +' : s.change < 0 ? '▼ ' : ''}${s.change}%`;
+    this.stats.replaceChildren(
+      stat('ราคาล่าสุด', price(s.last), 'cmk-last'),
+      stat('24 ชม.', change, s.change === null || s.change === 0 ? '' : s.change > 0 ? 'cmk-up' : 'cmk-down'),
+      stat('สูงสุด 24 ชม.', price(s.high)),
+      stat('ต่ำสุด 24 ชม.', price(s.low)),
+      stat('ปริมาณ 24 ชม.', `${fmt(s.vol)} เม็ด`),
+    );
+  }
+
+  private drawChartBox(v: CrystalView): void {
+    const on = currentBalance().crystalMarket.chart;
+    this.chartBox.classList.toggle('hidden', !on);
+    if (!on) return;
+    this.ivButtons.replaceChildren(el('span', 'cmk-title cmk-grow', 'กราฟราคา'), ...(['h', 'd'] as const).map((iv) =>
+      button(iv === 'h' ? 'รายชั่วโมง' : 'รายวัน', () => {
+        if (this.iv === iv) return;
+        this.iv = iv;
+        this.hover = null;
+        this.askedAt = 0;
+        this.draw();
+      }, this.iv === iv ? 'ui-tab active' : 'ui-tab')));
+    const empty = !v.candles.length;
+    this.canvas.classList.toggle('hidden', empty);
+    if (empty) {
+      this.caption.textContent = 'ยังไม่มีการซื้อขาย';
       return;
     }
+    this.drawChart();
+  }
 
-    // Gold waiting for me.
-    if (v.box.length) {
-      const total = v.box.reduce((n, s) => n + s.gold - s.tax, 0);
-      const box = el('div', 'cmk-sec');
-      box.append(el('div', 'cmk-title', `กล่องรับเงิน (${v.box.length})`),
-        button(`รับทั้งหมด ${fmt(total)} G`, () => void this.call({ op: 'claim', id: -1, page: this.page }), 'primary', this.busy));
-      for (const s of v.box) {
-        const row = el('div', 'cmk-row');
-        row.append(el('span', 'cmk-grow', `ขาย ${fmt(s.qty)} เม็ด เม็ดละ ${fmt(s.unit)} G ให้ ${s.buyer} · ได้ ${fmt(s.gold - s.tax)} G (ภาษี ${fmt(s.tax)})`),
-          button('รับ', () => void this.call({ op: 'claim', id: s.id, page: this.page }), '', this.busy));
-        box.append(row);
-      }
-      out.push(box);
+  private drawChart(): void {
+    const v = this.view;
+    if (!v?.candles.length) return;
+    // Right after switching the interval the candles of the other one are still here: drawn as what they are.
+    this.drawnWidth = drawCandles(this.canvas, v.candles, v.interval, this.hover) ? this.canvas.clientWidth : 0;
+    const c = v.candles[this.hover ?? v.candles.length - 1] ?? v.candles[v.candles.length - 1];
+    this.caption.textContent = `${candleTime(c.t, v.interval)} · เปิด ${fmt(c.open)} · สูง ${fmt(c.high)} · ต่ำ ${fmt(c.low)} · ปิด ${fmt(c.close)} · ปริมาณ ${fmt(c.vol)}`;
+  }
+
+  private point(px: number | null): void {
+    const v = this.view;
+    if (!v?.candles.length) return;
+    this.hover = px === null ? null : candleAt(this.canvas, v.candles.length, v.interval, px);
+    this.drawChart();
+  }
+
+  /** One side of the board; clicking a price puts it in the form, on the other side. */
+  private drawSide(col: HTMLElement, side: CrystalSide, levels: readonly CrystalLevel[]): void {
+    const max = Math.max(1, ...levels.map((l) => l.qty));
+    const head = el('div', 'cmk-level head');
+    head.append(el('span', '', side === 'buy' ? 'เสนอซื้อ (G)' : 'เสนอขาย (G)'), el('span', '', 'จำนวน'));
+    const rows = levels.map((l) => {
+      const b = button('', () => {
+        this.side = side === 'buy' ? 'sell' : 'buy';
+        this.instant = false;
+        this.priceInput.value = String(l.price);
+        this.drawForm();
+      }, 'cmk-level');
+      b.style.setProperty('--fill', `${Math.round((l.qty / max) * 100)}%`);
+      b.append(el('span', 'cmk-price', fmt(l.price)), el('span', '', fmt(l.qty)));
+      return b;
+    });
+    col.replaceChildren(head, ...rows);
+    if (!rows.length) col.append(el('div', 'cash-note', side === 'buy' ? 'ยังไม่มีคนเสนอซื้อ' : 'ยังไม่มีคนเสนอขาย'));
+  }
+
+  private drawForm(): void {
+    const cfg = currentBalance().crystalMarket;
+    const st = cashStateNow();
+    if (!cfg.instant) this.instant = false;
+    this.sideButtons.replaceChildren(...(['buy', 'sell'] as const).map((s) => button(s === 'buy' ? 'ซื้อ' : 'ขาย', () => {
+      this.side = s;
+      this.drawForm();
+    }, `cmk-side ${s}${this.side === s ? ' on' : ''}`)));
+    this.typeButtons.classList.toggle('hidden', !cfg.instant);
+    this.typeButtons.replaceChildren(...[false, true].map((now) => button(now ? 'ทันที' : 'ตั้งราคา', () => {
+      this.instant = now;
+      this.drawForm();
+    }, this.instant === now ? 'ui-tab active' : 'ui-tab')));
+    this.priceField.classList.toggle('hidden', this.instant);
+    const qty = whole(this.qtyInput.value);
+    const price = whole(this.priceInput.value);
+    const total = qty * price;
+    const gold = this.g.player.gold;
+    const sellable = st.crystals - st.bound;
+    const buy = this.side === 'buy';
+    let ok = !this.busy && !this.reason() && qty >= 1 && (buy || qty <= sellable);
+    if (this.instant) {
+      this.summary.textContent = buy
+        ? `ซื้อที่ราคาถูกสุดบนกระดานไล่ขึ้นไป · ระบบบอกยอดให้ยืนยันก่อน · มีทอง ${fmt(gold)} G`
+        : `ขายที่ราคาเสนอซื้อสูงสุดไล่ลงมา · ระบบบอกยอดให้ยืนยันก่อน · ขายได้อีก ${fmt(sellable)} เม็ด`;
+    } else {
+      ok = ok && qty >= cfg.minLot && price >= cfg.priceMin && price <= cfg.priceMax && (!buy || total <= gold) && (this.view?.mine.length ?? 0) < cfg.slots;
+      this.summary.textContent = !total
+        ? `ขั้นต่ำ ${fmt(cfg.minLot)} เม็ด · เม็ดละ ${fmt(cfg.priceMin)}–${fmt(cfg.priceMax)} G · คำสั่งอยู่ ${cfg.hours} ชม.`
+        : buy
+          ? `พักทอง ${fmt(total)} G · มีทอง ${fmt(gold)} G`
+          : `ขายหมดได้ ${fmt(total - crystalTax(total, cfg.taxPct))} G (ภาษี ${fmt(crystalTax(total, cfg.taxPct))}) · ขายได้อีก ${fmt(sellable)} เม็ด`;
     }
+    this.submit.textContent = this.instant ? (buy ? 'ซื้อทันที' : 'ขายทันที') : buy ? 'ตั้งราคาซื้อ' : 'ตั้งราคาขาย';
+    this.submit.className = `cmk-submit ${this.side}`;
+    this.submit.disabled = !ok;
+  }
 
-    // The listings.
-    const list = el('div', 'cmk-sec');
-    const head = el('div', 'cmk-row');
-    head.append(el('span', 'cmk-title cmk-grow', `รายการขาย (${fmt(v.total)})`),
-      button('รีเฟรช', () => void this.call({ op: 'list', page: this.page }), '', this.busy));
-    list.append(head);
-    if (!v.rows.length) list.append(el('div', 'cash-empty', 'ยังไม่มีใครลงขาย'));
-    for (const r of v.rows) list.append(this.listing(r, !!reason));
-    const pages = Math.max(1, Math.ceil(v.total / CMK_PAGE));
-    if (pages > 1) {
-      const nav = el('div', 'cmk-row');
-      nav.append(button('◀', () => void this.call({ op: 'list', page: this.page - 1 }), '', this.busy || this.page <= 0),
-        el('span', '', `หน้า ${this.page + 1} / ${pages}`),
-        button('▶', () => void this.call({ op: 'list', page: this.page + 1 }), '', this.busy || this.page >= pages - 1));
-      list.append(nav);
+  private async send(): Promise<void> {
+    if (this.busy) return;
+    const qty = whole(this.qtyInput.value);
+    const side = this.side;
+    if (this.instant) {
+      const q = (await this.call({ op: 'quote', side, qty })).quote;
+      if (!q) return;
+      const short = q.qty < q.want ? `\nบนกระดานมีแค่ ${fmt(q.qty)} จาก ${fmt(q.want)} เม็ด ส่วนที่เหลือจะไม่ถูกส่ง` : '';
+      const text = side === 'buy'
+        ? `ซื้อทันที ${fmt(q.qty)} เม็ด จ่าย ${fmt(q.gold)} G?${short}`
+        : `ขายทันที ${fmt(q.qty)} เม็ด ได้ ${fmt(q.gold - q.tax)} G (ภาษี ${fmt(q.tax)})?${short}`;
+      if (!confirm(text)) return;
+      if ((await this.call({ op: 'instant', side, qty: q.qty, gold: q.gold, iv: this.iv })).ok) this.clearQty();
+      return;
     }
-    out.push(list);
+    const price = whole(this.priceInput.value);
+    const text = side === 'buy'
+      ? `ตั้งราคาซื้อ ${fmt(qty)} เม็ด เม็ดละ ${fmt(price)} G?\nพักทอง ${fmt(qty * price)} G`
+      : `ตั้งราคาขาย ${fmt(qty)} เม็ด เม็ดละ ${fmt(price)} G?`;
+    if (!confirm(text)) return;
+    if ((await this.call({ op: 'place', side, price, qty, iv: this.iv })).ok) this.clearQty();
+  }
 
-    // Selling.
-    const sell = el('div', 'cmk-sec');
-    sell.append(el('div', 'cmk-title', `ลงขาย (${v.mine.length} / ${cfg.slots} รายการ)`));
-    const hint = el('div', 'cash-note');
-    const sellBtn = button('ลงขาย', () => void this.doSell(), 'primary');
-    const check = () => {
-      const qty = whole(this.sellQty);
-      const unit = whole(this.sellUnit);
-      const total = qty * unit;
-      sellBtn.disabled = this.busy || !!reason || qty < cfg.minLot || qty > sellable || unit < cfg.priceMin || unit > cfg.priceMax || v.mine.length >= cfg.slots;
-      hint.textContent = qty && unit
-        ? `ราคารวม ${fmt(total)} G · ขายหมดได้ ${fmt(total - crystalTax(total, cfg.taxPct))} G`
-        : `ขั้นต่ำ ${fmt(cfg.minLot)} เม็ด · เม็ดละ ${fmt(cfg.priceMin)}–${fmt(cfg.priceMax)} G · วางขาย ${cfg.hours} ชม. ไม่หมดคืนเข้าบัญชี`;
-    };
-    const form = el('div', 'cmk-row');
-    form.append(
-      el('span', '', 'จำนวน'), numInput(this.sellQty, `${cfg.minLot}`, (x) => { this.sellQty = x; check(); }),
-      el('span', '', 'เม็ดละ (G)'), numInput(this.sellUnit, `${cfg.priceMin}`, (x) => { this.sellUnit = x; check(); }),
-      sellBtn,
-    );
-    check();
-    sell.append(form, hint);
-    for (const r of v.mine) {
+  private clearQty(): void {
+    this.qtyInput.value = '';
+    this.draw();
+  }
+
+  private drawOrders(v: CrystalView): void {
+    const cfg = currentBalance().crystalMarket;
+    this.orders.replaceChildren(el('div', 'cmk-title', `คำสั่งของฉัน (${v.mine.length} / ${cfg.slots} รายการ)`));
+    for (const o of v.mine) {
       const row = el('div', 'cmk-row');
-      row.append(el('span', 'cmk-grow', `เหลือ ${fmt(r.qty)} เม็ด · เม็ดละ ${fmt(r.unit)} G · ${left(r.expiresAt - Date.now())}`),
+      const buy = o.side === 'buy';
+      row.append(
+        el('b', buy ? 'cmk-up' : 'cmk-down', buy ? 'ซื้อ' : 'ขาย'),
+        el('span', 'cmk-grow', `เม็ดละ ${fmt(o.price)} G · เหลือ ${fmt(o.left)} จาก ${fmt(o.qty)} เม็ด · ${left(o.expiresAt - Date.now())}`),
         button('ยกเลิก', () => {
-          if (confirm(`ยกเลิกการขาย ${fmt(r.qty)} เม็ด? คริสตัลคืนเข้าบัญชี`)) void this.call({ op: 'cancel', id: r.id, page: this.page });
-        }, 'danger', this.busy));
-      sell.append(row);
+          const text = buy
+            ? `ยกเลิกคำสั่งซื้อ? ทอง ${fmt(o.left * o.price)} G เข้ากล่องรับเงิน`
+            : `ยกเลิกคำสั่งขาย? ${fmt(o.left)} เม็ดคืนเข้าบัญชี`;
+          if (confirm(text)) void this.call({ op: 'cancel', id: o.id, iv: this.iv });
+        }, 'danger', this.busy),
+      );
+      this.orders.append(row);
     }
-    out.push(sell);
-    this.root.replaceChildren(...out);
+    if (!v.mine.length) this.orders.append(el('div', 'cash-note', 'ไม่มีคำสั่งค้าง'));
   }
 
-  private listing(r: CrystalRow, blocked: boolean): HTMLElement {
-    const wrap = el('div', 'cmk-listing');
-    const row = el('div', 'cmk-row');
-    row.append(
-      el('span', 'cmk-price', `เม็ดละ ${fmt(r.unit)} G`),
-      el('span', 'cmk-grow', `เหลือ ${fmt(r.qty)} เม็ด · ${r.seller} · ${left(r.expiresAt - Date.now())}`),
+  private drawBox(v: CrystalView): void {
+    this.box.classList.toggle('hidden', !v.box.length);
+    if (!v.box.length) return;
+    const total = v.box.reduce((n, r) => n + r.gold - r.tax, 0);
+    this.box.replaceChildren(
+      el('div', 'cmk-title', `กล่องรับเงิน (${v.box.length})`),
+      button(`รับทั้งหมด ${fmt(total)} G`, () => void this.call({ op: 'claim', id: -1, iv: this.iv }), 'primary', this.busy),
     );
-    // A seller's name is typed by a player: never translated.
-    row.lastElementChild!.setAttribute('translate', 'no');
-    if (r.mine) row.append(el('span', 'cmk-mine', 'ของคุณ'));
-    else {
-      row.append(button('ซื้อ', () => {
-        this.buying = this.buying?.id === r.id ? null : { id: r.id, qty: String(r.qty) };
-        this.draw();
-      }, '', blocked || this.busy));
-    }
-    wrap.append(row);
-    if (this.buying?.id === r.id && !blocked && !r.mine) {
-      const b = this.buying;
-      const gold = this.g.player.gold;
-      const total = el('span', 'cmk-grow');
-      const ok = button('ยืนยันซื้อ', () => void this.doBuy(r, whole(b.qty)), 'primary');
-      const check = () => {
-        const n = whole(b.qty);
-        total.textContent = `จ่าย ${fmt(n * r.unit)} G · มีทอง ${fmt(gold)} G`;
-        ok.disabled = this.busy || n < 1 || n > r.qty || n * r.unit > gold;
-      };
-      const buyRow = el('div', 'cmk-row');
-      buyRow.append(el('span', '', 'จำนวน'), numInput(b.qty, '1', (x) => { b.qty = x; check(); }), total, ok);
-      check();
-      wrap.append(buyRow);
-    }
-    return wrap;
-  }
-
-  private async doSell(): Promise<void> {
-    const qty = whole(this.sellQty);
-    const unit = whole(this.sellUnit);
-    if (!confirm(`ลงขาย ${fmt(qty)} เม็ด เม็ดละ ${fmt(unit)} G?`)) return;
-    if (await this.call({ op: 'sell', qty, unit })) {
-      this.sellQty = '';
-      this.draw();
-    }
-  }
-
-  private async doBuy(r: CrystalRow, qty: number): Promise<void> {
-    if (!confirm(`ซื้อ ${fmt(qty)} เม็ด จ่าย ${fmt(qty * r.unit)} G?`)) return;
-    if (await this.call({ op: 'buy', id: r.id, qty, unit: r.unit, page: this.page })) {
-      this.buying = null;
-      this.draw();
+    for (const r of v.box) {
+      const row = el('div', 'cmk-row');
+      const text = r.kind === 'sale'
+        ? `ขาย ${fmt(r.qty)} เม็ด เม็ดละ ${fmt(r.price)} G · ได้ ${fmt(r.gold - r.tax)} G (ภาษี ${fmt(r.tax)})`
+        : `คืนทองคำสั่งซื้อ ${fmt(r.qty)} เม็ด เม็ดละ ${fmt(r.price)} G · ได้ ${fmt(r.gold)} G`;
+      row.append(el('span', 'cmk-grow', text), button('รับ', () => void this.call({ op: 'claim', id: r.id, iv: this.iv }), '', this.busy));
+      this.box.append(row);
     }
   }
 }
