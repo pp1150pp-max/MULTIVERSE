@@ -80,6 +80,7 @@
 #hud-buffs:empty { display: none; }
 #hud-buffs .buff { display: flex; align-items: center; gap: 3px; padding: 1px 6px 1px 2px; border-radius: 10px; background: rgba(10, 8, 6, 0.7); border: 1px solid var(--bc); font-size: 12px; color: #f2ead8; text-shadow: 0 0 3px #000; pointer-events: auto; }
 #hud-buffs .buff .gi { width: 20px; height: 20px; }
+#hud-buffs .buff .bic { display: flex; flex-direction: column; align-items: center; min-width: 28px; padding: 1px 0; }
 /* Quest tracker under the online line: dark panel, bronze edge, cream and gold text. Folds away. */
 #quest-tracker {
   margin-top: 6px; width: 236px; pointer-events: auto;

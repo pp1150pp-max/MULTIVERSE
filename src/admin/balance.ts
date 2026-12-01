@@ -1320,6 +1320,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const gfxOn = h('input', { type: 'checkbox', checked: a.gfxMenu, onchange: (e: Event) => { a.gfxMenu = (e.target as HTMLInputElement).checked; refresh(); } });
     const tabsOn = h('input', { type: 'checkbox', checked: a.settingsTabs, onchange: (e: Event) => { a.settingsTabs = (e.target as HTMLInputElement).checked; refresh(); } });
     const keyHintOn = h('input', { type: 'checkbox', checked: a.menuKeyHints, onchange: (e: Event) => { a.menuKeyHints = (e.target as HTMLInputElement).checked; refresh(); } });
+    const buffNumsOn = h('input', { type: 'checkbox', checked: a.buffTimeNums, onchange: (e: Event) => { a.buffTimeNums = (e.target as HTMLInputElement).checked; refresh(); } });
     const enhSmoothOn =h('input', { type: 'checkbox', checked: a.enhAuraSmooth, onchange: (e: Event) => { a.enhAuraSmooth = (e.target as HTMLInputElement).checked; refresh(); } });
     const enhFrontOn = h('input', { type: 'checkbox', checked: a.enhOrbGlowFront, onchange: (e: Event) => { a.enhOrbGlowFront = (e.target as HTMLInputElement).checked; refresh(); } });
     const nearOn = h('input', { type: 'checkbox', checked: a.orbsNearBar, onchange: (e: Event) => { a.orbsNearBar = (e.target as HTMLInputElement).checked; refresh(); } });
@@ -1332,6 +1333,9 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'row bal-line' }, flag(circlesOn, a.circles !== ca.circles, ' วงเวทบนพื้น (ใต้มอนติดดีบัฟ ใต้ผู้เล่นติดบัฟ และพื้นที่สกิลวงกว้าง)'), flag(zoneCirclesOn, a.zoneCircles !== ca.zoneCircles, ' สกิลวงกว้างเป็นวงเวทอย่างเดียว (ปิด = ภาพพื้นที่เดิม)'), num('circleGlow', 0.1)),
       h('div', { class: 'row bal-line' }, num('slashLift', 0.05), num('craterBack', 0.05)),
       h('div', { class: 'muted' }, 'ภาพค้างจริง = ค่านี้ × ความหนักของท่า (0–1) และไม่เกิน 120 ms · ตอนนี้เปิดชั้นเสริมให้พายุดาบท่าเดียวก่อน'),
+      h('h3', {}, 'เวลาที่เหลือของบัฟ'),
+      h('div', { class: 'row bal-line' }, flag(buffNumsOn, a.buffTimeNums !== ca.buffTimeNums, ' ตัวเลขเวลาที่เหลือใต้ไอคอนบัฟ')),
+      h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด): ใต้ไอคอนบัฟสกิล (เหนือกรอบสกิล และใต้หลอด HP/MP) กับป้ายบัฟมุมซ้ายบน · ต่ำกว่า 1 นาที = วินาที (45) ต่ำกว่า 1 ชม. = นาที:วินาที (2:30) นานกว่านั้น = ชั่วโมงเต็ม (4h) · ป้ายรวม EXP/ดรอป ใช้เวลาของใบคูณหรือศาลเจ้าอันที่หมดก่อน ป้ายที่มีแค่ VIP ไม่มีตัวเลข · ปิด = แบบเดิม · มีผลทันที'),
       h('h3', {}, 'อนุภาค three.quarks (ทดลอง)'),
       h('div', { class: 'row bal-line' }, flag(quarksOn, a.quarks !== ca.quarks, ' ใช้ three.quarks วาดอนุภาคของสกิล')),
       h('div', { class: 'row bal-line' }, num('quarksOthers', 0.05), num('quarksTouch', 0.05), num('quarksCap', 100)),
