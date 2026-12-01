@@ -5,6 +5,8 @@ import { finish, ok } from './check';
 import { ZONES } from '../src/shared/data/zones';
 import { applyBalance, mergeBalance } from '../src/shared/balance';
 import { AutoPlay } from '../src/shared/sim/autoplay';
+import { MONSTERS } from '../src/shared/data/monsters';
+import { moveSections } from '../src/shared/mobCatalog';
 import { Sim } from '../src/shared/sim/Sim';
 import type { Monster } from '../src/shared/sim/Monster';
 import type { Player } from '../src/shared/sim/Player';
@@ -143,6 +145,12 @@ const fins = (sim: Sim): number => sim.drainEvents().filter((e) => e.t === 'fx' 
   sim.drainEvents();
   ok(dive() && !finOnly(shark) && fins(sim) === 1 && shark.untargetable, 'switch off: drawn as before, still can\'t be hit');
   applyBalance({});
+}
+
+// ---- /admin: each new number is on its monster's own page
+{
+  const onPage = (id: string, key: string): boolean => moveSections(MONSTERS[id]).some((b) => b.keys.includes(key));
+  ok(onPage('seahorse_soldier', 'bubble.guard') && onPage('shark_knight', 'dive.hide'), '/admin: bubble.guard on the seahorse page, dive.hide on the shark page');
 }
 
 finish('maelstrom-fixes');
