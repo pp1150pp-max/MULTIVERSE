@@ -433,8 +433,8 @@ export class MonsterView {
       g.position.y = -m.deadT * 0.25;
       return;
     }
-    // A faded ghost (sim/graveMoves.ts, ghostCaptain.ts) shows as a faint shimmer.
-    const op = m.fade ? 0.18 : 1;
+    // A faded monster (a ghost, the Ghost Captain's warp, a diving shark or Kraken) shows as a faint shimmer.
+    const op = m.fade ? currentBalance().fxLayer.ghostAlpha : 1;
     if (op !== this.opacity) {
       this.opacity = op;
       this.actor.setOpacity(op);
