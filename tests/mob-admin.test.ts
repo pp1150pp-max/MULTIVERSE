@@ -24,6 +24,9 @@ ok(all.every((d) => moveSections(d).every((s) => s.keys.length === s.labels.leng
 ok(all.filter((d) => d.behavior === 'boss').every((d) => powerKeys(d)?.every((k) => k in MOVE_PARAMS)), 'every boss has HP and ATK multipliers');
 ok(moveSections(MONSTERS.cannon_crab).every((s) => s.keys.every((k) => !/(hp|atk)Mult$/.test(k))), "the multipliers are not repeated among a boss's moves");
 
+const kraken = moveSections(MONSTERS.kraken).map((s) => s.title.replace(/\s*\([^)]*\)$/, ''));
+ok(new Set(kraken).size === kraken.length, "a move's phase numbers share its block (the kraken's)");
+
 // ---------------------------------------------------------- the save part
 {
   const saved = checkBalance({ hpRegenMult: 0.5, bossSwitchSec: 20, mobPack: { emerald_forest: 2 }, fxLayer: { glow: 2, townEdge: 3 }, skills: { maxRank: 12 } }, true).tuning!;
