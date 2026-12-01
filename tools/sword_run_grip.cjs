@@ -172,6 +172,7 @@ async function splice(preview) {
   console.log(file);
 }
 
+// ONE-TIME step, already used to build the Codex input of the 2026-12-01 redraw: do not run it on the new run.png.
 // Codex's edit still left two frames with an empty fist (owner 2026-12-01): down_side frames 4 and 8 swing the sword
 // hand up in front, but the sword stayed low. `regrip` lifts only the sword (blade, guard, the bit of grip over the
 // background; inside `poly`, below the fist) by `move` and draws it BEHIND the body, so the hilt disappears into the fist.
