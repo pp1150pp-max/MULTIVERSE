@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { assetSources, fxSheets, fxTex, sheets } from './assets';
 import type { ShellHazard } from '../shared/sim/cannonCrab';
+import { ROCK_HEAVE, type BoulderHazard } from '../shared/sim/forestBear';
 import type { CurseHazard } from '../shared/sim/graveMoves';
 import type { FogHazard } from '../shared/sim/ghostCaptain';
 import type { InkHazard, SuctionHazard, SweepHazard } from '../shared/sim/kraken';
@@ -439,6 +440,34 @@ function shellView(h: ShellHazard): View {
   };
 }
 
+/** How high over its head the bear holds what it is about to throw, and how much higher the throw arcs. */
+const HELD_UP = 3.4;
+const LOB = 3.5;
+
+/** The Forest Bear's rock or log (sim/forestBear.ts): held up while it heaves, then lobbed onto the red circle. */
+function boulderView(h: BoulderHazard): View {
+  const group = new THREE.Group();
+  group.position.set(h.x, Y, h.z);
+  const fill = landing(group, h.r, WARN);
+  const thing = witchSprite(h.log ? 'stump' : 'rock_1', h.log ? 1.5 : 1.3, false);
+  group.add(thing);
+  return {
+    group,
+    update(t) {
+      const total = Math.max(0.01, h.hit - h.start);
+      fill(Math.min(1, Math.max(0, (t - h.start) / total)));
+      const heave = Math.min(ROCK_HEAVE, total * 0.6);
+      const u = Math.min(1, Math.max(0, (t - h.start - heave) / Math.max(0.01, total - heave)));
+      // Up off the ground into its paws, then the flight down.
+      const lift = Math.min(1, Math.max(0, (t - h.start) / Math.max(0.01, heave)));
+      const y = u > 0 ? HELD_UP + (0.5 - HELD_UP) * u + Math.sin(Math.PI * u) * LOB : 0.5 + (HELD_UP - 0.5) * lift;
+      thing.position.set((h.fromX - h.x) * (1 - u), y, (h.fromZ - h.z) * (1 - u));
+      thing.material.rotation = u * 9;
+      thing.visible = t < h.hit;
+    },
+  };
+}
+
 /** The Ghost Ship Graveyard: a ghost monkey's curse ring (paper fx_curse_ring, or a teal disc), fading out at its end. */
 function curseView(h: CurseHazard): View {
   const group = new THREE.Group();
@@ -562,7 +591,7 @@ function suctionView(h: SuctionHazard): View {
   };
 }
 
-/** The kraken's giant arm sweeping a fan from its corner (sim/kraken.ts): the fan fills red until it hits, then flashes. */
+/** A fan that is about to be struck (the kraken's giant arm from its corner, the bear's claws): it fills red until it hits, then flashes. */
 function sweepView(h: SweepHazard): View {
   const group = new THREE.Group();
   group.position.set(h.x, Y, h.z);
@@ -586,7 +615,7 @@ function sweepView(h: SweepHazard): View {
 
 const MAKE: { [K in Hazard['k']]: (h: Extract<Hazard, { k: K }>) => View } = {
   shell: shellView, curse: curseView, fog: fogView, ink: inkView, suction: suctionView, sweep: sweepView,
-  meteor: meteorView, ring: ringView, beams: beamsView, blast: blastView,
+  meteor: meteorView, ring: ringView, beams: beamsView, blast: blastView, boulder: boulderView,
   vial: vialView, pool: poolView, grasp: graspView, hex: hexView,
 };
 

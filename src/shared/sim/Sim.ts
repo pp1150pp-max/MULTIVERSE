@@ -914,7 +914,8 @@ export class Sim {
     m.deadT = 0;
     m.hp = 0;
     this.sfx(m.isBoss ? 'boss_die' : 'monster_die', m.x, m.z);
-    if (m.def.pattern || m.def.spells || m.def.brain) this.hazards = [];
+    if (m.def.pattern || m.def.spells || m.def.brain || m.def.extraMoves) this.hazards = [];
+    m.bear?.reset(this, m);
     m.spells?.reset(this, m);
     m.crab?.reset(this, m);
     m.captain?.remove(this);
@@ -3283,10 +3284,10 @@ export class Sim {
     }
   }
 
-  /** A monster standing in a player: pushed out (a dashing player goes through; the kraken never moves). */
+  /** A monster standing in a player: pushed out (a dashing player goes through; the kraken never moves, a rushing bear runs on). */
   private separateFromPlayers(m: Monster): void {
     for (const p of this.players) {
-      if (!p.alive || p.isDashing || m.def.anchored) continue;
+      if (!p.alive || p.isDashing || m.def.anchored || m.bear?.rushing) continue;
       const dx = m.x - p.x;
       const dz = m.z - p.z;
       const min = m.radius + p.radius;

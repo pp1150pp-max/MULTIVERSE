@@ -153,7 +153,9 @@ export type SfxName =
   | 'dashslash'
   // Bosses (owner 2026-11-22, docs/systems/audio.md)
   | 'boss_arrive' | 'boss_appear' | 'witch_cast' | 'witch_vial' | 'witch_grasp' | 'witch_hex'
-  | 'heart_meteor' | 'heart_ring' | 'heart_beam' | 'heart_charge' | 'heart_phase';
+  | 'heart_meteor' | 'heart_ring' | 'heart_beam' | 'heart_charge' | 'heart_phase'
+  // The Forest Bear's own moves (owner 2026-12-01)
+  | 'bear_rush' | 'bear_crash' | 'bear_throw' | 'bear_rise';
 
 export type FxEvent = { [K in FxName]: { t: 'fx'; name: K; args: Parameters<FxApi[K]> } }[FxName];
 
