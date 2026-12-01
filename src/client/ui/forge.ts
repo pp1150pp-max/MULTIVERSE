@@ -4,7 +4,7 @@ import {
   maxPlus, pityStep, pityBonus, plusOf, rateFor, stonesNeeded, successRate,
 } from '../../shared/data/enhance';
 import { REROLL_STONE, STONE_NAME } from '../../shared/data/stones';
-import { critCapOn, lineRanges, rerollBlock, statRerollOdds } from '../../shared/data/items';
+import { critCapOn, lineRanges, rerollBlock, statRerollDup, statRerollOdds } from '../../shared/data/items';
 import { REROLL_NAME, rerollCost, type RerollKind } from '../../shared/data/reroll';
 import { currentBalance } from '../../shared/balance';
 import { isItem, EQUIP_SLOTS, RARITY_COLOR, SLOT_LABEL, STAT_LABEL, type BagEntry, type Item, type StatLine, type StoneKind, type StatKey } from '../../shared/types';
@@ -771,16 +771,20 @@ export class ForgeWindow {
     const forItem = !!item && !!lineRanges(item);
     let html = `<div class="odds-sub">${odds.mainOnly ? 'สเตตัสหลักที่อาจถูกสุ่ม' : 'ชนิดสเตตัสที่อาจได้'}${forItem ? ' (ชิ้นนี้)' : ''}</div>` +
       '<table class="odds-stats"><tr><th>สเตตัส</th><th>โอกาส</th></tr>';
+    const dup = statRerollDup();
     for (const s of odds.stats) {
-      html += `<tr class="${s.chance > 0 ? '' : 'off'}"><td>${STAT_LABEL[s.stat]}</td><td>${s.chance > 0 ? pct(s.chance) : 'ซ้ำบรรทัดอื่น'}</td></tr>`;
+      // 0%: while repeats are allowed only a weight of 0 does that.
+      html += `<tr class="${s.chance > 0 ? '' : 'off'}"><td>${STAT_LABEL[s.stat]}</td><td>${s.chance > 0 ? pct(s.chance) : dup ? 'ไม่ออก' : 'ซ้ำบรรทัดอื่น'}</td></tr>`;
     }
     html += '</table><div class="odds-sub">โอกาสได้แต่ละ tier</div><table><tr>' +
       odds.tiers.map((_, i) => `<th><span class="tier t${i + 1}">T${i + 1}</span></th>`).join('') + '</tr><tr>' +
       odds.tiers.map((c) => `<td>${pct(c)}</td>`).join('') + '</tr></table>';
+    const place = forItem ? '' : ' · วางอุปกรณ์เพื่อดูโอกาสของชิ้นนั้น';
     const note = odds.mainOnly
       ? 'ชิ้นนี้ไม่มีสเตตัสเสริม: สุ่มแค่ tier และค่าของสเตตัสหลัก 1 บรรทัด ชนิดไม่เปลี่ยน'
-      : 'สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ไม่ซ้ำกับสเตตัสเสริมบรรทัดอื่น · สเตตัสหลักไม่เปลี่ยน' +
-        (forItem ? '' : ' · วางอุปกรณ์เพื่อดูโอกาสของชิ้นนั้น');
+      : dup
+        ? `สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ซ้ำกับสเตตัสเสริมบรรทัดอื่นได้ · สเตตัสหลักไม่เปลี่ยน${place}`
+        : `สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ไม่ซ้ำกับสเตตัสเสริมบรรทัดอื่น · สเตตัสหลักไม่เปลี่ยน${place}`;
     return html + `<div class="hint">${note}</div>`;
   }
 
