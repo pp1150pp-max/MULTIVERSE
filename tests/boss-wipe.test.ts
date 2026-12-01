@@ -1,5 +1,6 @@
 // Boss room, whole group down (owner 2026-11-17): the boss keeps its HP and waits (no walking home, healing or
-// reset), so a phoenix-feather revive meets the same fight. Switch off = the old behaviour (walks home, heals).
+// reset), so a phoenix-feather revive meets the same fight. Switch off (and bossRoomKeepHp, tests/boss-room-hunt) = the
+// old behaviour (walks home, heals).
 import { applyBalance, balanceChanges, checkBalance, mergeBalance } from '../src/shared/balance';
 import { BOSS_ROOMS } from '../src/shared/data/zones';
 import { Sim } from '../src/shared/sim/Sim';
@@ -59,7 +60,7 @@ const run = (sim: Sim, sec: number) => { for (let i = 0; i < sec * 30; i++) { si
   ok(boss.state === 'chase' && boss.hp <= hp && boss.hp > hp * 0.9, `on: it fights on with the same HP (${hp} → ${boss.hp})`);
 }
 {
-  applyBalance({ bossWipeKeepHp: false });
+  applyBalance({ bossWipeKeepHp: false, bossRoomKeepHp: false });
   const { sim, p, boss } = setup();
   const hp = boss.hp;
   p.alive = false;

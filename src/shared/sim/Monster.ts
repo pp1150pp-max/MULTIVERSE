@@ -404,6 +404,22 @@ export class Monster extends Unit {
       currentBalance().bossWipeKeepHp;
   }
 
+  /**
+   * A boss in a boss room with someone up in it never loses them (owner 2026-12-01): no walking home for distance, giving
+   * up or not seeing them (someone who got up far away). Balance switch `bossRoomHunt`.
+   */
+  huntsRoom(sim: Sim): boolean {
+    return this.isBoss && !!sim.zone.roomOf && !sim.cleared && sim.players.some((p) => p.alive) && currentBalance().bossRoomHunt;
+  }
+
+  /**
+   * A boss in a boss room with players in it (up or down) heals nothing back and keeps its fight (enrage, damage shares)
+   * however the fight breaks off (owner 2026-12-01). An empty room: as before. Balance switch `bossRoomKeepHp`.
+   */
+  keepsRoomHp(sim: Sim): boolean {
+    return this.isBoss && !!sim.zone.roomOf && sim.players.length > 0 && currentBalance().bossRoomKeepHp;
+  }
+
   /** Walking home (leash or hurt after a fight): with the Balance switch on, hits no longer turn it around (owner 2026-11-17). */
   private get ignoresHits(): boolean {
     return this.state === 'return' && currentBalance().mobReturnIgnoreHits;
@@ -612,6 +628,13 @@ export class Monster extends Unit {
       this.wandering = false;
       return;
     }
+    const hunts = this.huntsRoom(sim);
+    if (hunts) {
+      // Lost its target: the nearest one up, however far. Who it stays on is then switchTarget's rule as usual.
+      if (!this.target) this.target = this.nearestPlayer(sim)?.p ?? null;
+      this.aggroT = Math.max(this.aggroT, 4);
+      if (this.state === 'return') this.state = 'idle';
+    }
     this.switchTarget(dt, sim);
     if (this.hunter) {
       // Wave monsters: the nearest living player, always (owner 2026-11-21: they wandered instead of chasing).
@@ -696,7 +719,7 @@ export class Monster extends Unit {
       }
     } else {
       const leash = Math.hypot(this.x - this.area.x, this.z - this.area.z);
-      if (!this.hunter && this.state !== 'return' && leash > (this.isBoss ? 18 : 22 + 2 * this.area.radius * (this.spread - 1))) {
+      if (!this.hunter && !hunts && this.state !== 'return' && leash > (this.isBoss ? 18 : 22 + 2 * this.area.radius * (this.spread - 1))) {
         this.state = 'return';
         this.aggroT = 0;
         this.target = null;
@@ -705,12 +728,15 @@ export class Monster extends Unit {
         const hx = this.area.x - this.x;
         const hz = this.area.z - this.z;
         const hd = Math.hypot(hx, hz);
-        this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25 * dt);
+        const keeps = this.keepsRoomHp(sim);
+        if (!keeps) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25 * dt);
         if (hd < 1) {
           this.state = 'idle';
-          this.enraged = false;
-          this.vanished = false;
-          this.resetFight();
+          if (!keeps) {
+            this.enraged = false;
+            this.vanished = false;
+            this.resetFight();
+          }
         } else {
           mx = hx / hd;
           mz = hz / hd;
@@ -778,7 +804,9 @@ export class Monster extends Unit {
             mz = st ? st.z : dz / d;
             spd = this.chaseSpeed();
           }
-        } else if (!this.hunter && (this.hp < this.maxHp || this.enraged)) {
+        } else if (!this.hunter && (this.hp < this.maxHp || this.enraged) &&
+          // Kept its HP and already home (keepsRoomHp): it stays hurt, so it idles there instead of walking home again.
+          !(this.keepsRoomHp(sim) && leash <= this.area.radius * this.spread + 1)) {
           // The fight is over (everyone died, left or stopped hitting it) but it is still hurt:
           // walk home like a leashed monster, healing on the way, then reset fully (HP, enrage, damage shares).
           this.state = 'return';

@@ -7,7 +7,7 @@ import type { BalanceTuning } from './balance';
 export const MOB_KEYS = [
   'monsters', 'mobPack', 'spawnRadius', 'farmSpots',
   'mobGiveUpSec', 'mobReturnIgnoreHits', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach',
-  'bossSwitchSec', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec',
+  'bossSwitchSec', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec',
   'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax',
   'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach',
   'moves', 'bossShout', 'hubChannels', 'simPerf',

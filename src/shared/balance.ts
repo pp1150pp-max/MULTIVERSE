@@ -145,6 +145,10 @@ export const CODE_CHAT_LINKS = true;
 export const CODE_HUB_CHANNELS = true;
 /** Boss room: the boss keeps its HP and waits when the whole group is down (owner 2026-11-17); off = it walks home and heals. */
 export const CODE_BOSS_WIPE_KEEP_HP = true;
+/** Boss room: while anyone is up in it the boss goes after them however far (owner 2026-12-01); off = it walks home as on a map. */
+export const CODE_BOSS_ROOM_HUNT = true;
+/** Boss room with players in it: a boss that breaks off the fight heals nothing back (owner 2026-12-01); off = it heals on the way home. */
+export const CODE_BOSS_ROOM_KEEP_HP = true;
 /** Seconds a boss-room group that is all down has to get someone up with a feather (owner: 5). */
 export const CODE_ROOM_WIPE_SECONDS = 5;
 /** Volcano Heart big blast (owner 2026-11-22): safe spots scattered over the arena, away from players but reachable; off = the old ring around the boss. */
@@ -362,6 +366,10 @@ export interface Balance {
   hubChannels: boolean;
   /** Boss room: when every player is down the boss keeps its HP and waits (no walking home, healing or reset); off = the old behaviour. */
   bossWipeKeepHp: boolean;
+  /** Boss room: with anyone up in it the boss never loses them for distance or time and never walks home. */
+  bossRoomHunt: boolean;
+  /** Boss room with players in it: walking home or restarting its moves, the boss keeps its HP, enrage and damage shares. */
+  bossRoomKeepHp: boolean;
   /** Seconds a boss-room group that is all down has to revive someone before it has lost. */
   roomWipeSec: number;
   /** Seconds a boss room counts down before its boss appears. */
@@ -552,6 +560,10 @@ export interface BalanceTuning {
   hubChannels?: boolean;
   /** Boss keeps its HP when the group is all down, when not the code's (on). */
   bossWipeKeepHp?: boolean;
+  /** Boss goes after whoever is up in its room, when not the code's (on). */
+  bossRoomHunt?: boolean;
+  /** Boss keeps its HP in a room with players, when not the code's (on). */
+  bossRoomKeepHp?: boolean;
   /** Wipe revive seconds, when not the code's. */
   roomWipeSec?: number;
   /** Boss countdown seconds, when not the code's. */
@@ -740,6 +752,8 @@ export function codeBalance(): Balance {
     chatLinks: CODE_CHAT_LINKS,
     hubChannels: CODE_HUB_CHANNELS,
     bossWipeKeepHp: CODE_BOSS_WIPE_KEEP_HP,
+    bossRoomHunt: CODE_BOSS_ROOM_HUNT,
+    bossRoomKeepHp: CODE_BOSS_ROOM_KEEP_HP,
     roomWipeSec: CODE_ROOM_WIPE_SECONDS,
     roomBossDelay: CODE_ROOM_BOSS_DELAY,
     roomLoadWait: CODE_ROOM_LOAD_WAIT,
@@ -831,6 +845,8 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mobGiveUpSec !== undefined) b.mobGiveUpSec = t.mobGiveUpSec;
   if (t.mobRoamReach !== undefined) b.mobRoamReach = t.mobRoamReach;
   if (t.bossWipeKeepHp !== undefined) b.bossWipeKeepHp = t.bossWipeKeepHp;
+  if (t.bossRoomHunt !== undefined) b.bossRoomHunt = t.bossRoomHunt;
+  if (t.bossRoomKeepHp !== undefined) b.bossRoomKeepHp = t.bossRoomKeepHp;
   if (t.roomWipeSec !== undefined) b.roomWipeSec = t.roomWipeSec;
   if (t.roomBossDelay !== undefined) b.roomBossDelay = t.roomBossDelay;
   if (t.roomLoadWait !== undefined) b.roomLoadWait = t.roomLoadWait;
@@ -1049,7 +1065,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'expNum', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1313,6 +1329,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์บอสไม่ฟื้นเลือดตอนทีมตายหมดต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.bossWipeKeepHp) out.bossWipeKeepHp = x;
+    return null;
+  };
+  const roomBoss = (key: 'bossRoomHunt' | 'bossRoomKeepHp', what: string): string | null => {
+    const x = o[key];
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? `สวิตช์${what}ต้องเป็นเปิด/ปิด` : null;
+    if (x !== CODE[key]) out[key] = x;
     return null;
   };
   const heartRandom = (): string | null => {
@@ -1912,6 +1935,8 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     chatLinks() ??
     hubChannels() ??
     wipeKeep() ??
+    roomBoss('bossRoomHunt', 'บอสรู้ตัวทั้งลาน') ??
+    roomBoss('bossRoomKeepHp', 'บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้') ??
     one('roomWipeSec', BALANCE_RANGE.roomWipeSec, 'เวลาชุบตอนตายหมดทีม (วินาที)') ??
     one('roomBossDelay', BALANCE_RANGE.roomBossDelay, 'นับถอยหลังก่อนบอสเกิด (วินาที)') ??
     one('roomLoadWait', BALANCE_RANGE.roomLoadWait, 'เวลารอผู้เล่นโหลดสูงสุด (วินาที)') ??
@@ -2073,6 +2098,8 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.bossSwitchSec !== b.bossSwitchSec) out.push(`บอสเปลี่ยนเป้าหมายทุก ${a.bossSwitchSec || 'ปิด'} → ${b.bossSwitchSec || 'ปิด'} วิ`);
   if (a.mobGiveUpSec !== b.mobGiveUpSec) out.push(`มอนธรรมดาเลิกไล่เมื่อไม่โดนตี ${a.mobGiveUpSec || 'ไม่เลิก'} → ${b.mobGiveUpSec || 'ไม่เลิก'} วิ`);
   if (a.bossWipeKeepHp !== b.bossWipeKeepHp) out.push(`บอสไม่ฟื้นเลือดตอนทีมตายหมด ${a.bossWipeKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossWipeKeepHp ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomHunt !== b.bossRoomHunt) out.push(`บอสในห้องไล่หาผู้เล่นทั้งลาน ${a.bossRoomHunt ? 'เปิด' : 'ปิด'} → ${b.bossRoomHunt ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomKeepHp !== b.bossRoomKeepHp) out.push(`บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้ ${a.bossRoomKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossRoomKeepHp ? 'เปิด' : 'ปิด'}`);
   if (a.roomWipeSec !== b.roomWipeSec) out.push(`เวลาชุบตอนตายหมดทีม ${a.roomWipeSec} → ${b.roomWipeSec} วิ`);
   if (a.roomBossDelay !== b.roomBossDelay) out.push(`นับถอยหลังก่อนบอสเกิด ${a.roomBossDelay} → ${b.roomBossDelay} วิ`);
   if (a.roomLoadWait !== b.roomLoadWait) out.push(`เวลารอผู้เล่นโหลดสูงสุด ${a.roomLoadWait} → ${b.roomLoadWait} วิ`);
