@@ -5,7 +5,8 @@
 //
 // Owner 2026-12-01: two flaws in the back view redrawn with alternating legs (Codex): the empty hand is spread open in
 // frames 5 and 6 (a fist everywhere else), and the gun hand is much paler in frames 2, 3 and 6. Frame 1's fist goes on
-// 5 and 6, and the pale wrists take the colour of frame 5's dark glove.
+// 5 and 6, and the pale wrists take the colour of frame 5's dark glove. The back view's positions fit only the raws in
+// raw/gunslinger/legs/ (run_down.png, run_up.png): cut run.png with those, not run_down.png / run_up_fix2.png.
 const sharp = require('sharp');
 const SRC = [229, 218];
 const WRIST = { 2: [233, 216], 3: [229, 213], 4: [237, 199], 6: [238, 216], 7: [231, 215], 8: [234, 200] };
