@@ -89,6 +89,7 @@ const TESTS = [
   'tests/orb-items.test.ts',
   'tests/balance.test.ts',
   'tests/monster-balance.test.ts',
+  'tests/mob-admin.test.ts',
   'tests/mp-cost.test.ts',
   'tests/tutorial.test.ts',
   'tests/tutorial-travel-server.test.ts',

@@ -1,6 +1,8 @@
-// Numbers of floor 2's new monster and boss moves (plan 5, owner 2026-11-20), tunable in /admin (Balance tab, card
-// "ท่ามอนชั้น 2"). One flat table: each map's PR adds its group. Saved like the rest of the balance: only what differs
+// Per-monster numbers of monsters and bosses, tunable in /admin ("ปรับ มอน-บอส" menu): floor 2's new moves (plan 5, owner
+// 2026-11-20) and floor 1's bosses' HP / ATK multipliers (owner 2026-12-01). One flat table of groups. Saved like the rest of the balance: only what differs
 // from the code, every change in admin_audit. Read through currentBalance().moves (see mv in sim/beachMoves.ts).
+
+import { MONSTERS, type MonsterDef } from './data/monsters';
 
 export interface MoveParam {
   /** `<group>.<name>`, the key saved in BalanceTuning.moves. */
@@ -292,6 +294,26 @@ export const MOVE_GROUPS: MoveGroup[] = [
   },
 ];
 
+// Floor 1's bosses: the same two multipliers floor 2's have, in a group named by the boss's id (owner 2026-12-01).
+for (const def of Object.values(MONSTERS)) {
+  if (def.behavior !== 'boss' || def.brain) continue;
+  MOVE_GROUPS.push({
+    id: def.id, title: def.nameTh, params: [
+      p(`${def.id}.hpMult`, 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
+      p(`${def.id}.atkMult`, 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+    ],
+  });
+}
+
+/** Floor 2's bosses keep their multipliers inside their own group above, named by their brain. */
+const BRAIN_CARD: Record<string, string> = { cannon_crab: 'crab', pegleg_captain: 'captain', ghost_captain: 'ghost', kraken: 'kraken' };
+/**
+ * The key prefix of a boss's own HP / ATK multipliers (`<prefix>.hpMult`), null for anything that is not a boss.
+ * Monster.bossMults and Power both read this.
+ */
+export const bossCardKey = (def: MonsterDef): string | null =>
+  (def.behavior === 'boss' ? BRAIN_CARD[def.brain ?? ''] ?? def.id : null);
+
 export const MOVE_PARAMS: Record<string, MoveParam> = Object.fromEntries(MOVE_GROUPS.flatMap((g) => g.params.map((q) => [q.key, q])));
 
 /** Every move number in use, by key. */
@@ -317,12 +339,12 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
  */
 export function checkMoveTuning(x: unknown, strict: boolean): { tuning: MoveTuning | undefined } | { error: string } {
   if (x === undefined) return { tuning: undefined };
-  if (!isObj(x)) return strict ? { error: 'ค่าท่ามอนชั้น 2 ไม่ถูกต้อง' } : { tuning: undefined };
+  if (!isObj(x)) return strict ? { error: 'ค่าท่ามอน/บอสไม่ถูกต้อง' } : { tuning: undefined };
   const out: MoveTuning = {};
   for (const [k, v] of Object.entries(x)) {
     const q = MOVE_PARAMS[k];
     if (!q) {
-      if (strict) return { error: `ท่ามอนชั้น 2: ไม่รู้จัก "${k.slice(0, 30)}"` };
+      if (strict) return { error: `ท่ามอน/บอส: ไม่รู้จัก "${k.slice(0, 30)}"` };
       continue;
     }
     if (typeof v !== 'number' || !Number.isFinite(v) || v < q.min || v > q.max || (q.step >= 1 && !Number.isInteger(v))) {

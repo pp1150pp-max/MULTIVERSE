@@ -24,6 +24,7 @@ import { addInto, emptyStats } from './formulas';
 import { SLOTS, STAT_KEYS, type ClassId, type EquipSlot, type Item, type Rarity, type Stats } from './types';
 import type { CardId } from './data/cards';
 import type { PowerConfig } from './powerTuning';
+import { bossCardKey } from './moveTuning';
 
 const cfg = (b: Balance = currentBalance()): PowerConfig => b.power;
 /** Whether Power is shown at all (the /admin switch). */
@@ -150,12 +151,11 @@ function kindOf(z: ZoneDef): PowerKind | null {
   return 'farm';
 }
 
-/** A boss's own HP / ATK multipliers: floor 2's boss cards (moveTuning.ts, like Monster.bossMults); ×1 for the others. */
+/** A boss's own HP / ATK multipliers (moveTuning.ts, like Monster.bossMults); ×1 for anything else. */
 function bossHpAtk(def: MonsterDef, b: Balance): [number, number] {
-  const card = BOSS_CARD[def.brain ?? ''];
+  const card = bossCardKey(def);
   return card ? [b.moves[`${card}.hpMult`] ?? 1, b.moves[`${card}.atkMult`] ?? 1] : [1, 1];
 }
-const BOSS_CARD: Record<string, string> = { cannon_crab: 'crab', pegleg_captain: 'captain', ghost_captain: 'ghost', kraken: 'kraken' };
 
 /**
  * How strong a zone's monsters are, as HP × ATK at their top level (zone boost and /admin multipliers in, keys out): the
