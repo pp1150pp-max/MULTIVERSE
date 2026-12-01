@@ -106,9 +106,9 @@ ok(code['pegleg_captain.summon.count'] === 3 && code['cannon_crab.rage.at'] === 
   'floor 2: rage and speed-up where the boss walks, no slam, nothing for the kraken or the heart');
 const walkers = all.filter((d) => d.behavior === 'boss' && !d.anchored && !d.pattern);
 const bossMissing = walkers.flatMap((d) => [
-  'rage.at', 'ramp.step', 'ramp.max',
+  'rage.at', 'ramp.step', 'ramp.max', 'ramp.skillMax',
   ...(d.frenzy ? ['rage.speed', 'rage.skill'] : ['rage.atkcd', ...(d.enrageRamp ? [] : ['rage.speed'])]),
-  ...(d.enrageRamp ? ['ramp.skillMax', 'ramp.wait'] : []),
+  ...(d.enrageRamp ? ['ramp.wait'] : []),
   ...(d.summon ? ['summon.count', ...(d.summon.vanish ? ['summon.at', 'summon.away', 'summon.near'] : [])] : []),
   ...(d.brain ? [] : ['slam.cd', 'slam.warn', 'slam.radius', 'slam.mult', 'slam.stun', 'slam.kb', ...(d.frenzy ? [] : ['slam.cdRage'])]),
 ].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
@@ -119,6 +119,7 @@ ok(walkers.length === 6 && bossMissing.length === 0, `nothing a walking boss rea
   ok(bear.ramp === 1, 'no ramp before it misses');
   bear.rampT = 100;
   ok(bear.ramp === 6, 'the speed-up stops at the set maximum');
+  ok(bear.skillMult() === 1 / 3, "…while its attacks stop at their own cap (3x), however fast it runs");
   const kraken = mk('kraken');
   kraken.rampT = 100;
   ok(mk('kraken').skillMult() === 1, 'a boss with no speed-up numbers has none');

@@ -421,8 +421,9 @@ export class Monster extends Unit {
     if (this.def.move === 'shell') shellOnHit(sim, this);
     if (this.def.move === 'chainball') chainballOnHit(sim, this, attacker);
     if (this.def.pack) {
+      const range = this.own('pack.range');
       for (const m of sim.monsters) {
-        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < this.own('pack.range')) {
+        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < range) {
           m.aggroT = m.aggroTime;
           m.state = 'chase';
           if (!m.target?.alive) m.target = attacker;
@@ -905,7 +906,9 @@ export class Monster extends Unit {
 
   /** The ramp as it applies to attacks: wind-ups stay readable however fast it runs. */
   private get skillRamp(): number {
-    return this.def.enrageRamp ? Math.min(this.own('ramp.skillMax'), this.ramp) : this.ramp;
+    const r = this.ramp;
+    // Above 1 only for a walking boss, which has the number.
+    return r > 1 ? Math.min(this.own('ramp.skillMax'), r) : r;
   }
 
   private get ramping(): boolean {

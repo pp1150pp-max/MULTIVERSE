@@ -46,13 +46,10 @@ function walkingBossRows(def: MonsterDef): Row[] {
   out.push(
     ['ramp.step', ramp ? 'เร็วขึ้นเมื่อตีไม่โดน: ต่อวินาที (เฉพาะตอนคลั่ง)' : 'เร็วขึ้นเมื่อตีไม่โดน: ต่อวินาที', ramp ? 0.5 : 0.2, 0, 2, 0.05, '×'],
     ['ramp.max', 'เร็วขึ้นเมื่อตีไม่โดน: วิ่งเร็วได้สูงสุด', ramp ? 4 : 3, 1, 10, 0.1, '×'],
+    // Wind-ups stay readable however fast it runs: only running uses the part above this.
+    ['ramp.skillMax', 'เร็วขึ้นเมื่อตีไม่โดน: ออกท่าเร็วได้สูงสุด', 3, 1, 10, 0.1, '×'],
   );
-  if (ramp) {
-    out.push(
-      ['ramp.skillMax', 'เร็วขึ้นเมื่อตีไม่โดน: ออกท่าเร็วได้สูงสุด', 3, 1, 10, 0.1, '×'],
-      ['ramp.wait', 'เร็วขึ้นเมื่อตีไม่โดน: ตีโดนแล้วรอก่อนเร่งใหม่', 3, 0, 30, 0.5, 'วิ'],
-    );
-  }
+  if (ramp) out.push(['ramp.wait', 'เร็วขึ้นเมื่อตีไม่โดน: ตีโดนแล้วรอก่อนเร่งใหม่', 3, 0, 30, 0.5, 'วิ']);
   if (def.summon) {
     const who = MONSTERS[def.summon.monster].nameTh.replace(/\s*\(.*\)/, '');
     out.push(['summon.count', `เรียกลูกน้อง: จำนวน${who}${def.summon.vanish ? '' : ' (ตอนคลั่ง)'}`, def.summon.count, 0, 12, 1, 'ตัว']);
