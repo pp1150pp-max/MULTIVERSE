@@ -172,7 +172,73 @@ async function splice(preview) {
   console.log(file);
 }
 
+// ONE-TIME step, already used to build the Codex input of the 2026-12-01 redraw: do not run it on the new run.png.
+// Codex's edit still left two frames with an empty fist (owner 2026-12-01): down_side frames 4 and 8 swing the sword
+// hand up in front, but the sword stayed low. `regrip` lifts only the sword (blade, guard, the bit of grip over the
+// background; inside `poly`, below the fist) by `move` and draws it BEHIND the body, so the hilt disappears into the fist.
+const REGRIP = [
+  { dir: 'down_side', frame: 3, move: [-10, -29], poly: [[84, 282], [88, 262], [134, 227], [140, 220], [150, 216], [163, 214], [164, 228], [158, 236], [159, 252], [150, 258], [112, 284]] },
+  { dir: 'down_side', frame: 7, move: [-10, -27], poly: [[88, 280], [92, 262], [136, 225], [142, 219], [152, 215], [164, 214], [165, 228], [160, 234], [161, 250], [152, 256], [114, 282]] },
+];
+
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+async function regrip(preview) {
+  const run = await rawRGBA(RUN);
+  const out = Buffer.from(run.d);
+  for (const { dir, frame, move, poly } of REGRIP) {
+    const row = DIRS.indexOf(dir);
+    const at = (x, y) => ((row * CH + y) * run.w + frame * CW + x) * 4;
+    const sword = [];
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      const o = at(x, y);
+      if (!out[o + 3] || !inPoly(x + 0.5, y + 0.5, poly)) continue;
+      sword.push([x, y, Buffer.from(out.subarray(o, o + 4))]);
+      out.fill(0, o, o + 4);
+    }
+    // Behind the body: only show through where the frame is (partly) clear.
+    for (const [x, y, c] of sword) {
+      const nx = x + move[0];
+      const ny = y + move[1];
+      if (nx < 0 || ny < 0 || nx >= CW || ny >= CH) continue;
+      const o = at(nx, ny);
+      const da = out[o + 3] / 255;
+      const sa = (c[3] / 255) * (1 - da);
+      const a = da + sa;
+      if (!a) continue;
+      for (let k = 0; k < 3; k++) out[o + k] = Math.round((out[o + k] * da + c[k] * sa) / a);
+      out[o + 3] = Math.round(a * 255);
+    }
+    console.log(`${dir} frame ${frame + 1}: moved ${sword.length} sword pixels by ${move}`);
+  }
+  if (!preview) {
+    await sharp(out, { raw: { width: run.w, height: run.h, channels: 4 } }).png({ compressionLevel: 9 }).toFile(RUN);
+    return console.log(`wrote ${RUN}`);
+  }
+  // Before (top) and after (bottom) of the changed frames, 2x on grass green.
+  const file = process.env.PREVIEW || path.join(RAW, 'run_regrip_preview.png');
+  const parts = [];
+  for (const [i, { dir, frame }] of REGRIP.entries()) {
+    for (const [j, src] of [run.d, out].entries()) {
+      const cell = await sharp(src, { raw: { width: run.w, height: run.h, channels: 4 } })
+        .extract({ left: frame * CW, top: DIRS.indexOf(dir) * CH, width: CW, height: CH }).resize(CW * 2, CH * 2).png().toBuffer();
+      parts.push({ input: cell, left: i * CW * 2, top: j * CH * 2 });
+    }
+  }
+  await sharp({ create: { width: REGRIP.length * CW * 2, height: CH * 4, channels: 4, background: { r: 127, g: 176, b: 80, alpha: 1 } } }).composite(parts).png().toFile(file);
+  console.log(file);
+}
+
 const mode = process.argv[2];
 if (mode === 'inputs') makeInputs();
 else if (mode === 'splice') splice(process.argv.includes('--preview'));
-else console.log('usage: node tools/sword_run_grip.cjs inputs | splice [--preview]');
+else if (mode === 'regrip') regrip(process.argv.includes('--preview'));
+else console.log('usage: node tools/sword_run_grip.cjs inputs | splice [--preview] | regrip [--preview]');
