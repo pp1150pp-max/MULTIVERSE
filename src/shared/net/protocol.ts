@@ -29,6 +29,7 @@ import type { StashData } from '../sim/stash';
 import type { Hazard } from '../sim/volcanoHeart';
 import type { ChatLink, ChatLinkRef } from '../chatLinks';
 import type { MarketCall, MarketReply } from '../sim/market';
+import type { CrystalCall, CrystalReply } from '../crystalMarket';
 import type { MailCall, MailReply } from '../mail';
 import type { ReportCall, ReportReply } from '../reports';
 import type { PartyFound, PartySnap } from '../party';
@@ -170,6 +171,8 @@ export type ActionMsg =
   | { t: 'act'; a: 'stashGold'; amount: number }
   /** Market broker (consignment market). The server answers each with a `market` message of the same `req`. */
   | ({ t: 'act'; req: number } & MarketCall)
+  /** Crystal market at the crystal merchant (server/crystal-market.ts). Answered with a `cmk` message of the same `req`. */
+  | { t: 'act'; a: 'cmk'; req: number; call: CrystalCall }
   /** Mailbox (server/mail.ts). Answered with a `mail` message of the same `req`. */
   | ({ t: 'act'; req: number } & MailCall)
   /** Bug report / feedback (server/reports.ts). Answered with a `report` message of the same `req`. */
@@ -525,6 +528,10 @@ export type ServerMsg =
   | { t: 'marketNote'; text: string; sub?: string }
   /** How many listings wait in your claim box at the market broker (sent on joining and when it changes). */
   | { t: 'marketBox'; n: number }
+  /** The answer to a crystal market action with this `req`. */
+  | ({ t: 'cmk'; req: number } & CrystalReply)
+  /** How many sales wait in your claim box at the crystal merchant (sent on joining and when it changes). */
+  | { t: 'cmkBox'; n: number }
   | ({ t: 'mail'; req: number } & MailReply)
   /** Your unread mail count (badge), sent on joining and when mail arrives; `fresh` = mail you haven't been told about (a chat line and a sound). */
   | { t: 'mailNote'; unread: number; fresh: number }

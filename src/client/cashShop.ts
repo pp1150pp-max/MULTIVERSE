@@ -13,6 +13,7 @@ import { vipLeftText } from '../shared/vip';
 import type { StoneKind } from '../shared/types';
 import { cashCatalogNow, cashStateNow, cashVersion, redeemOnNow, topupNow } from './cashData';
 import { redeemForm } from './redeem';
+import { CrystalMarketPane } from './crystalMarket';
 import { bahtText, firstBonus, topupNewError, type TopupPending } from '../shared/topup';
 import { cosPicture } from './cosmetics';
 import { setTryOn, tryingOn, tryOnBlocked } from './cosLook';
@@ -21,8 +22,8 @@ import { imgUrl } from './img';
 import { playSound } from './audio/sfx';
 import type { CashLineKey } from '../shared/npcTalk';
 
-type Tab = 'featured' | 'cos' | 'use' | 'stone' | 'vip';
-const TABS: [Tab, string][] = [['featured', 'แนะนำ'], ['cos', 'ของแต่งตัว'], ['use', 'ของใช้'], ['stone', 'หิน'], ['vip', 'VIP']];
+type Tab = 'featured' | 'cos' | 'use' | 'stone' | 'vip' | 'market';
+const TABS: [Tab, string][] = [['featured', 'แนะนำ'], ['cos', 'ของแต่งตัว'], ['use', 'ของใช้'], ['stone', 'หิน'], ['vip', 'VIP'], ['market', 'ตลาดคริสตัล']];
 /** Side lists of the ของใช้ tab. */
 const USE_GROUPS: [string, string, string[]][] = [['scroll', 'ใบคูณ', ['exp_scroll', 'drop_scroll']], ['mega', 'โทรโข่ง', ['megaphone']]];
 const BOUND_KINDS = new Set(['exp_scroll', 'drop_scroll', 'megaphone']);
@@ -143,7 +144,12 @@ export class CashShopUI {
   /** The talk window's crystal merchant says something about what just happened (npcTalk.cash lines). */
   onTalk: ((key: CashLineKey, ...args: (string | number)[]) => void) | null = null;
 
+  /** The "ตลาดคริสตัล" tab (crystalMarket.ts); `marketShown` = it is on screen and has asked for the listings. */
+  private readonly market: CrystalMarketPane;
+  private marketShown = false;
+
   constructor(private readonly g: Game) {
+    this.market = new CrystalMarketPane(g);
     this.win = el('div', 'panel hidden');
     this.win.id = 'cash-win';
     const head = el('div', 'panel-head');
@@ -208,6 +214,7 @@ export class CashShopUI {
     if (show && !this.inTalk && this.g.npcDialog.cashInTalk) return this.g.npcDialog.openCash();
     if (!show) this.inTalk = false;
     this.win.classList.toggle('hidden', !show);
+    this.marketShown = false;
     this.setPeek(null);
     if (!show) this.closeModal();
     this.drawn = '';
@@ -218,6 +225,13 @@ export class CashShopUI {
   openInTalk(): void {
     this.inTalk = true;
     this.toggle(true);
+  }
+
+  /** The next time the window is shown it is on the crystal market tab (the crystal merchant's choice). */
+  showMarket(): void {
+    this.tab = 'market';
+    this.marketShown = false;
+    this.drawn = '';
   }
 
   /** Whether the shop sells now (else it can only be looked at). */
@@ -241,6 +255,7 @@ export class CashShopUI {
       this.drawn = '';
     }
     if (!this.open) return;
+    if (this.tab === 'market' && this.marketShown) this.market.update();
     const key = JSON.stringify([this.tab, this.sub, cashVersion(), this.g.backend.cosOwned, this.buying, this.vipBusy, this.packages, this.redeeming, this.topupBusy, this.topupMsg, qrVersion, Math.floor(Date.now() / 30_000)]);
     if (key === this.drawn) return;
     this.drawn = key;
@@ -259,13 +274,13 @@ export class CashShopUI {
     this.setLayout(!cat.oldLayout);
     const owned = new Set(this.g.backend.cosOwned);
     this.balance.innerHTML = `${CRYSTAL_ICON}<b>${fmt(st.crystals)}</b>`;
-    this.balance.title = CURRENCY;
+    this.balance.title = st.bound ? `${CURRENCY} · ขายได้ ${fmt(st.crystals - st.bound)} · ผูกบัญชี ${fmt(st.bound)}` : CURRENCY;
     this.redeemBtn.classList.toggle('hidden', !redeemOnNow());
     if (this.redeeming && !redeemOnNow()) this.redeeming = false;
     const vipLeft = vipLeftText(st.vipUntil, now);
     this.vipBadge.classList.toggle('hidden', !vipLeft);
     this.vipBadge.textContent = vipLeft ? `VIP · เหลือ ${vipLeft}` : '';
-    this.banner.classList.toggle('hidden', cat.open);
+    this.banner.classList.toggle('hidden', cat.open || this.tab === 'market');
     this.tabsEl.replaceChildren(...TABS.map(([t, label]) => button(label, () => {
       this.tab = t;
       this.update();
@@ -274,6 +289,17 @@ export class CashShopUI {
     const all = this.visible(now);
     let list: CashEntry[];
     const sides: [string, string][] = [];
+    if (this.tab !== 'market') this.marketShown = false;
+    if (this.tab === 'market') {
+      this.side.classList.add('hidden');
+      if (this.grid.firstChild !== this.market.root || this.grid.childNodes.length !== 1) this.grid.replaceChildren(this.market.root);
+      if (!this.marketShown) {
+        this.marketShown = true;
+        this.market.open();
+      }
+      this.drawModal(owned, now);
+      return;
+    }
     if (this.tab === 'vip') {
       this.side.classList.add('hidden');
       this.grid.replaceChildren(this.vipBox(vipLeft));

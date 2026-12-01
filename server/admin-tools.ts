@@ -206,7 +206,7 @@ export async function ownerToolsApi(
       });
       const stash = world.liveStash(id) ?? db.savedStash(id);
       const body: AdminAccountDetail = {
-        account: row, characters, stash: row.guest || !stash ? null : stash, cosmetics: row.guest ? null : db.cosmeticsOwned(id), crystals: row.guest ? null : db.crystals(id), vipUntil: row.guest ? null : db.vipUntil(id), cosHidden: cosHiddenIds(db.cosShop()), orbItems: db.orbItems().items,
+        account: row, characters, stash: row.guest || !stash ? null : stash, cosmetics: row.guest ? null : db.cosmeticsOwned(id), crystals: row.guest ? null : db.crystals(id), crystalsBound: row.guest ? null : db.crystalsBound(id), vipUntil: row.guest ? null : db.vipUntil(id), cosHidden: cosHiddenIds(db.cosShop()), orbItems: db.orbItems().items,
         album: row.guest ? null : (() => {
           const cards = db.loadAlbum(id);
           return { cards, bonus: albumBonus(cards) };
@@ -280,12 +280,16 @@ export async function ownerToolsApi(
       if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > ADMIN_CRYSTAL_MAX) {
         throw new HttpError(400, `จำนวนคริสตัลต้องเป็นเลขเต็ม ไม่ใช่ 0 และไม่เกิน ${ADMIN_CRYSTAL_MAX.toLocaleString()}`);
       }
-      const before = db.crystals(id);
-      const after = db.crystalsAdd(id, delta);
-      if (after === null) throw new HttpError(400, `คริสตัลไม่พอที่จะลด (มี ${before.toLocaleString()})`);
+      // Which pool (docs/systems/crystal-economy.md): bound unless the staff ask for sellable ones.
+      const pool = body.pool ?? 'bound';
+      if (pool !== 'bound' && pool !== 'sell') throw new HttpError(400, 'กองคริสตัลไม่ถูกต้อง');
+      const poolName = pool === 'sell' ? 'ขายได้' : 'ผูกบัญชี';
+      const before = pool === 'sell' ? db.crystals(id) : db.crystalsBound(id);
+      const after = pool === 'sell' ? db.crystalsAdd(id, delta) : db.crystalsBoundAdd(id, delta);
+      if (after === null) throw new HttpError(400, `คริสตัล${poolName}ไม่พอที่จะลด (มี ${before.toLocaleString()})`);
       world.crystalsChanged(id);
-      log(db, a, delta > 0 ? 'crystal-give' : 'crystal-take', `${row.username} (#${id})`, `${before} → ${after} (${delta > 0 ? '+' : ''}${delta})`);
-      send(res, 200, { msg: `${delta > 0 ? 'ให้' : 'ลด'}คริสตัลมิติ ${Math.abs(delta).toLocaleString()} แก่ ${row.username} (เหลือ ${after.toLocaleString()})` });
+      log(db, a, delta > 0 ? 'crystal-give' : 'crystal-take', `${row.username} (#${id})`, `กอง${poolName} ${before} → ${after} (${delta > 0 ? '+' : ''}${delta})`);
+      send(res, 200, { msg: `${delta > 0 ? 'ให้' : 'ลด'}คริสตัลมิติ${poolName} ${Math.abs(delta).toLocaleString()} แก่ ${row.username} (กองนี้เหลือ ${after.toLocaleString()})` });
       return true;
     }
 

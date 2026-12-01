@@ -489,8 +489,9 @@ export interface AdminAccountDetail {
   stash: { size: number; gold: number; items: (BagEntry | null)[] } | null;
   /** Cosmetic ids the account owns (src/shared/data/cosmetics.ts); null for a guest. */
   cosmetics: string[] | null;
-  /** The account's cash shop crystals (คริสตัลมิติ); null for a guest. Look only. */
+  /** The account's sellable and bound cash shop crystals (คริสตัลมิติ); null for a guest. Look only. */
   crystals?: number | null;
+  crystalsBound?: number | null;
   /** When the account's VIP ends (ms, 0 = never had it); null for a guest. */
   vipUntil?: number | null;
   /** Cosmetic ids hidden from the in-game window (may still be given; marked on the sheet). */

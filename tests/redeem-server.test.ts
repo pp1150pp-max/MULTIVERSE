@@ -159,7 +159,8 @@ async function run(): Promise<void> {
 
   const db = new DatabaseSync(DB_FILE);
   const acc = (u: string) => (db.prepare('SELECT id FROM accounts WHERE username = ?').get(u) as { id: number }).id;
-  const crystals = (u: string) => Number((db.prepare('SELECT crystals FROM accounts WHERE username = ?').get(u) as { crystals: number }).crystals);
+  // Redeem codes give bound crystals (docs/systems/crystal-economy.md).
+  const crystals = (u: string) => Number((db.prepare('SELECT crystals_bound AS n FROM accounts WHERE username = ?').get(u) as { n: number }).n);
   const mails = (u: string) => Number((db.prepare("SELECT COUNT(*) AS n FROM mail_box b JOIN mail_sends s ON s.id = b.send_id WHERE s.sender_name = 'โค้ดแจกของ' AND b.account_id = ?").get(acc(u)) as { n: number }).n);
   const uses = (code: string) => Number((db.prepare('SELECT COUNT(*) AS n FROM redeem_uses u JOIN redeem_codes c ON c.id = u.code_id WHERE c.code = ?').get(code) as { n: number }).n);
 

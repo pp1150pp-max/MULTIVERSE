@@ -242,6 +242,40 @@
 #cash-win .cash-vip-pack { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; padding: 10px 14px; }
 #cash-win .cash-vip-pack span { display: inline-flex; align-items: center; gap: 4px; }
 #cash-win .cash-vip-pack .cry-ico { width: 16px; height: 16px; }
+/* The crystal market tab (src/client/crystalMarket.ts): an exchange screen. */
+#cash-win .cmk { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; border: 1px solid #4a3c28; background: rgba(20, 14, 32, 0.8); color: #e8f6ff; font-size: 13px; }
+#cash-win .cmk-balance { font-size: 15px; color: #ffd98a; }
+#cash-win .cmk-warn { color: #ffcf6a; }
+#cash-win .cmk-msg { color: #ff8a6a; }
+#cash-win .cmk-msg.ok { color: #7ae8ff; }
+#cash-win .cmk-body { display: flex; flex-direction: column; gap: 8px; }
+#cash-win .cmk-sec { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid #4a3c28; }
+#cash-win .cmk-title { font-weight: bold; color: #ffd98a; }
+#cash-win .cmk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#cash-win .cmk-grow { flex: 1 1 140px; }
+#cash-win .cmk-up { color: #4cd07a; }
+#cash-win .cmk-down { color: #ff6b5e; }
+#cash-win .cmk-stats { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 8px; border-top: 1px solid #4a3c28; }
+#cash-win .cmk-stat { display: flex; flex-direction: column; gap: 2px; }
+#cash-win .cmk-stat-name { font-size: 11px; color: var(--ink-dim); }
+#cash-win .cmk-last { font-size: 18px; color: #ffd98a; }
+#cash-win .cmk-chart { display: block; width: 100%; height: 180px; touch-action: pan-y; }
+#cash-win .cmk-caption { min-height: 1.4em; }
+#cash-win .cmk-board { flex-direction: row; flex-wrap: wrap; gap: 6px 14px; }
+#cash-win .cmk-col { flex: 1 1 200px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#cash-win .cmk-level { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 2px; color: #e8f6ff; font-size: 13px; }
+#cash-win .cmk-level.head { color: var(--ink-dim); font-size: 11px; padding-block: 0; }
+#cash-win .cmk-col.buy button.cmk-level { background: linear-gradient(to left, rgba(76, 208, 122, 0.28) var(--fill), rgba(76, 208, 122, 0.07) var(--fill)); }
+#cash-win .cmk-col.sell button.cmk-level { background: linear-gradient(to left, rgba(255, 107, 94, 0.28) var(--fill), rgba(255, 107, 94, 0.07) var(--fill)); }
+#cash-win .cmk-col.buy .cmk-price { color: #4cd07a; }
+#cash-win .cmk-col.sell .cmk-price { color: #ff6b5e; }
+#cash-win .cmk-sides button { flex: 1; font-weight: bold; opacity: 0.55; }
+#cash-win .cmk-sides button.on { opacity: 1; }
+#cash-win .cmk-side.buy.on, #cash-win .cmk-submit.buy { background: #1f6b3c; border-color: #4cd07a; color: #fff; }
+#cash-win .cmk-side.sell.on, #cash-win .cmk-submit.sell { background: #7a2a24; border-color: #ff6b5e; color: #fff; }
+#cash-win .cmk-submit:disabled { opacity: 0.45; }
+#cash-win .cmk-field { display: flex; align-items: center; gap: 6px; }
+#cash-win .cmk-input { width: 100px; }
 
 /* Redeem codes (owner 2026-11-29, src/client/redeem.ts): the "ใส่โค้ด" button beside the crystals, both layouts. */
 #cash-win .cash-head-right .cash-redeem, #cash-win .cash-head-right .cash-redeem:hover {

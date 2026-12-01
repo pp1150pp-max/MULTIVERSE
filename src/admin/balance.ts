@@ -52,6 +52,7 @@ import { MONSTERS } from '../shared/data/monsters';
 import { CARD_FX, CARD_FX_NAME, type CardFx } from '../shared/data/cards';
 import { COSMETICS } from '../shared/data/cosmetics';
 import { CLAIM_PLACES, CLAIM_PLACE_NAME } from '../shared/claimWinTuning';
+import { CMK_FLAGS, CMK_NAME, CMK_RANGE } from '../shared/crystalMarket';
 import { BOUND_FLAGS, BOUND_FLAG_NAME, BOUND_KINDS, BOUND_KIND_NAME, BOUND_SELL_MAX } from '../shared/boundTuning';
 import { BAG_EXPAND_FLAG_NAME, BAG_EXPAND_NUMS, BAG_TAB_START } from '../shared/bagTabs';
 
@@ -933,6 +934,14 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         h('input', { type: 'checkbox', checked: draft.claimWin[k], onchange: (e: Event) => { draft.claimWin[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
         ` ${CLAIM_PLACE_NAME[k]}`))),
       h('div', { class: 'muted' }, 'เปิด = หลังกดรับจดหมาย (รวม "รับทั้งหมด") รับของจากกล่องรับของตลาด หรือเปิดกล่องปริศนา และตอนหีบคะแนนเควสรายสัปดาห์ส่งรางวัลเอง จะเด้งหน้าต่างบอกว่าได้อะไร ผู้เล่นกดปิดเอง · ปิด = ไม่เด้ง มีแค่ข้อความแบบเดิม'),
+      // The crystal market (owner 2026-12-01, docs/systems/crystal-economy.md).
+      h('h3', {}, 'ตลาดคริสตัล'),
+      h('div', { class: 'muted' }, 'กระดานซื้อขายคริสตัลมิติ "ขายได้" (จากเติมเงิน) กับทอง ที่พ่อค้าคริสตัล ราคามาจากผู้เล่นล้วนๆ · ปิด = ดูกระดานได้แต่ส่งคำสั่งใหม่ไม่ได้ (ยกเลิกและรับทองยังได้) · ภาษีทองหักจากผู้ขายและหายจากเกม · ช่วงราคากันตั้งราคาบ้าๆ เพื่อโอนทองให้ตัวสำรอง · เปลี่ยนช่วงราคา คำสั่งเดิมยังอยู่ · คริสตัลผูกบัญชี (โค้ดแลกของ, กิจกรรม) ขายไม่ได้'),
+      h('div', { class: 'row bal-line' }, ...CMK_FLAGS.map((k) => h('label', { title: `ค่าในโค้ด: ${code.crystalMarket[k] ? 'เปิด' : 'ปิด'}` },
+        h('input', { type: 'checkbox', checked: draft.crystalMarket[k], onchange: (e: Event) => { draft.crystalMarket[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${CMK_NAME[k]}`))),
+      h('div', { class: 'row bal-line' }, ...(Object.keys(CMK_RANGE) as (keyof typeof CMK_RANGE)[]).map((k) =>
+        h('label', {}, `${CMK_NAME[k]} `, numBox(() => draft.crystalMarket[k], (n) => { draft.crystalMarket[k] = Math.round(n); }, code.crystalMarket[k], ...CMK_RANGE[k], 1, updateSummary)))),
       // Shop and chat switches (owner 2026-11-24: moved here from the Auto Play card, same save as before).
       h('h3', {}, 'ร้านพ่อค้าและแชท'),
       h('div', { class: 'row bal-line' },

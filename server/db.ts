@@ -135,6 +135,24 @@ export const GUEST_TTL_MS = GUEST_TTL_HOURS * 60 * 60 * 1000;
 export interface AdminCharacterRow { id: number; accountId: number; username: string; guest: boolean; name: string; data: CharacterData }
 interface CharacterRow { id: number; account_id: number; name: string; class_id: string; data: string }
 
+/** A crystal market order as stored. */
+export interface CrystalOrderDbRow {
+  id: number; account_id: number; side: 'buy' | 'sell'; price: number; qty: number; qty_left: number;
+  created_at: number; expires_at: number; status: string;
+}
+
+/** One crystal market match as stored. */
+export interface CrystalTradeDbRow {
+  id: number; buy_account: number; sell_account: number; price: number; qty: number; tax: number; taker: 'buy' | 'sell';
+  at: number; maker_told_at: number | null;
+}
+
+/** Gold waiting in a crystal market claim box (until claimed_at). */
+export interface CrystalPayoutDbRow {
+  id: number; account_id: number; kind: 'sale' | 'refund'; qty: number; price: number; gold: number; tax: number;
+  at: number; claimed_at: number | null;
+}
+
 export class Db {
   private readonly db: DatabaseSync;
 
@@ -520,6 +538,9 @@ export class Db {
     if (!cols.includes('ban_reason')) this.db.exec('ALTER TABLE accounts ADD COLUMN ban_reason TEXT');
     // Cash shop currency (คริสตัลมิติ, src/shared/cashShop.ts), per account. Old accounts start with 0.
     if (!cols.includes('crystals')) this.db.exec('ALTER TABLE accounts ADD COLUMN crystals INTEGER NOT NULL DEFAULT 0');
+    // Two pools (owner 2026-12-01, docs/systems/crystal-economy.md): `crystals` = sellable (paid for; may go to the crystal
+    // market), `crystals_bound` = free ones (codes, activities, admin default): cash shop only. Old balances stay sellable.
+    if (!cols.includes('crystals_bound')) this.db.exec('ALTER TABLE accounts ADD COLUMN crystals_bound INTEGER NOT NULL DEFAULT 0');
     // VIP end time (ms, src/shared/vip.ts; 0 = never had it) and the trades finished on Thai day `trade_day` (src/shared/trade.ts tradeDay).
     if (!cols.includes('vip_until')) this.db.exec('ALTER TABLE accounts ADD COLUMN vip_until INTEGER NOT NULL DEFAULT 0');
     if (!cols.includes('trade_day')) this.db.exec('ALTER TABLE accounts ADD COLUMN trade_day INTEGER NOT NULL DEFAULT 0');
@@ -536,6 +557,48 @@ export class Db {
     if (!(this.db.prepare('PRAGMA table_info(market_listings)').all() as { name: string }[]).some((c) => c.name === 'unit_price')) {
       this.db.exec('ALTER TABLE market_listings ADD COLUMN unit_price INTEGER');
     }
+    // The crystal market (server/crystal-market.ts): buy and sell orders (a sell order holds its crystals, a buy order
+    // price × qty_left gold), every match (the chart is made from these), and gold waiting in claim boxes.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS crystal_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        side TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        qty INTEGER NOT NULL,
+        qty_left INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS crystal_orders_book ON crystal_orders(status, side, price, id);
+      CREATE INDEX IF NOT EXISTS crystal_orders_account ON crystal_orders(account_id, status);
+      CREATE TABLE IF NOT EXISTS crystal_trades (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        buy_account INTEGER NOT NULL,
+        sell_account INTEGER NOT NULL,
+        price INTEGER NOT NULL,
+        qty INTEGER NOT NULL,
+        tax INTEGER NOT NULL,
+        taker TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        maker_told_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS crystal_trades_at ON crystal_trades(at, id);
+      CREATE INDEX IF NOT EXISTS crystal_trades_untold ON crystal_trades(maker_told_at) WHERE maker_told_at IS NULL;
+      CREATE TABLE IF NOT EXISTS crystal_payouts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        qty INTEGER NOT NULL,
+        price INTEGER NOT NULL,
+        gold INTEGER NOT NULL,
+        tax INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        claimed_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS crystal_payouts_account ON crystal_payouts(account_id, claimed_at);
+    `);
     // Every cash shop purchase (also what the per-account limits count).
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS cash_purchases (
@@ -1446,16 +1509,38 @@ export class Db {
 
   // ------------------------------------------------------------ cash shop (server/cashShop.ts)
 
-  /** The account's crystals (0 for an unknown account). */
+  /** The account's sellable crystals (0 for an unknown account). */
   crystals(accountId: number): number {
     const r = this.db.prepare('SELECT crystals FROM accounts WHERE id = ?').get(accountId) as { crystals: number } | undefined;
     return r ? Number(r.crystals) : 0;
   }
 
-  /** Takes `n` crystals if the account has that many (one statement, so two buyers can't both spend them); false = not enough. */
+  /** The account's bound crystals (cash shop only, never sold on the crystal market). */
+  crystalsBound(accountId: number): number {
+    const r = this.db.prepare('SELECT crystals_bound FROM accounts WHERE id = ?').get(accountId) as { crystals_bound: number } | undefined;
+    return r ? Number(r.crystals_bound) : 0;
+  }
+
+  /**
+   * Spends `n` crystals in the cash shop, bound ones first, if the two pools together have that many (one statement,
+   * so two buyers can't both spend them); false = not enough. Every right-hand side reads the row as it was before.
+   */
   crystalsSpend(accountId: number, n: number): boolean {
+    const r = this.db.prepare(`UPDATE accounts SET crystals_bound = crystals_bound - MIN(crystals_bound, ?),
+      crystals = crystals - MAX(0, ? - crystals_bound) WHERE id = ? AND crystals + crystals_bound >= ?`).run(n, n, accountId, n);
+    return Number(r.changes) > 0;
+  }
+
+  /** Takes `n` sellable crystals (a crystal market listing) if the account has that many; false = not enough. */
+  crystalsTakeSellable(accountId: number, n: number): boolean {
     const r = this.db.prepare('UPDATE accounts SET crystals = crystals - ? WHERE id = ? AND crystals >= ?').run(n, accountId, n);
     return Number(r.changes) > 0;
+  }
+
+  /** Adds `delta` (negative = take) to the bound crystals, never below 0; returns the new bound total, or null. */
+  crystalsBoundAdd(accountId: number, delta: number): number | null {
+    const r = this.db.prepare('UPDATE accounts SET crystals_bound = crystals_bound + ? WHERE id = ? AND crystals_bound + ? >= 0').run(delta, accountId, delta);
+    return Number(r.changes) > 0 ? this.crystalsBound(accountId) : null;
   }
 
   // ------------------------------------------------------------ VIP and the daily trade count (src/shared/vip.ts, server/trade.ts)
@@ -1486,7 +1571,7 @@ export class Db {
     this.db.prepare('UPDATE accounts SET crystals = ? WHERE id = ?').run(n, accountId);
   }
 
-  /** Adds `delta` (negative = take) to an account's crystals, never below 0; returns the new total, or null if the account is unknown or has too few to take. */
+  /** Adds `delta` (negative = take) to an account's sellable crystals, never below 0; returns the new total, or null if the account is unknown or has too few to take. */
   crystalsAdd(accountId: number, delta: number): number | null {
     const r = this.db.prepare('UPDATE accounts SET crystals = crystals + ? WHERE id = ? AND crystals + ? >= 0').run(delta, accountId, delta);
     return Number(r.changes) > 0 ? this.crystals(accountId) : null;
@@ -2438,6 +2523,118 @@ export class Db {
   marketSetNotified(ids: readonly number[], now: number): void {
     const upd = this.db.prepare('UPDATE market_listings SET notified_at = ? WHERE id = ?');
     for (const id of ids) upd.run(now, id);
+  }
+
+  // ------------------------------------------------------------ crystal market (server/crystal-market.ts)
+
+  crystalOrderInsert(o: { accountId: number; side: string; price: number; qty: number; left: number; at: number; expiresAt: number }): number {
+    return Number(this.db.prepare(`INSERT INTO crystal_orders (account_id, side, price, qty, qty_left, created_at, expires_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'open')`).run(o.accountId, o.side, o.price, o.qty, o.left, o.at, o.expiresAt).lastInsertRowid);
+  }
+
+  crystalOrderGet(id: number): CrystalOrderDbRow | undefined {
+    return this.db.prepare('SELECT * FROM crystal_orders WHERE id = ?').get(id) as unknown as CrystalOrderDbRow | undefined;
+  }
+
+  /** The account's open orders, oldest first. */
+  crystalOrdersOf(accountId: number): CrystalOrderDbRow[] {
+    return this.db.prepare("SELECT * FROM crystal_orders WHERE account_id = ? AND status = 'open' ORDER BY id")
+      .all(accountId) as unknown as CrystalOrderDbRow[];
+  }
+
+  /**
+   * Orders on `side` that can be matched now, in matching order: best price first (highest buy, lowest sell), then
+   * the older first. `limit` = the worst price accepted (null = any).
+   */
+  crystalMatchable(side: 'buy' | 'sell', limit: number | null, now: number): CrystalOrderDbRow[] {
+    const buy = side === 'buy';
+    const sql = `SELECT * FROM crystal_orders WHERE status = 'open' AND side = ? AND expires_at > ?
+      ${limit === null ? '' : `AND price ${buy ? '>=' : '<='} ?`} ORDER BY price ${buy ? 'DESC' : 'ASC'}, id`;
+    const args = limit === null ? [side, now] : [side, now, limit];
+    return this.db.prepare(sql).all(...args) as unknown as CrystalOrderDbRow[];
+  }
+
+  /** The board's best `depth` prices on one side, each with every open order there added up. */
+  crystalLevels(side: 'buy' | 'sell', now: number, depth: number): { price: number; qty: number }[] {
+    const rows = this.db.prepare(`SELECT price, SUM(qty_left) AS qty FROM crystal_orders WHERE status = 'open' AND side = ? AND expires_at > ?
+      GROUP BY price ORDER BY price ${side === 'buy' ? 'DESC' : 'ASC'} LIMIT ?`).all(side, now, depth) as { price: number; qty: number }[];
+    return rows.map((r) => ({ price: Number(r.price), qty: Number(r.qty) }));
+  }
+
+  /** Takes `n` off an open order that still has that many (none left = 'filled'). False = it hadn't, nothing changed. */
+  crystalOrderTake(id: number, n: number, now: number): boolean {
+    return this.db.prepare(`UPDATE crystal_orders SET qty_left = qty_left - ?, status = CASE WHEN qty_left = ? THEN 'filled' ELSE status END
+      WHERE id = ? AND status = 'open' AND expires_at > ? AND qty_left >= ?`).run(n, n, id, now, n).changes === 1;
+  }
+
+  /** Ends the account's own open order (cancelled or out of time). False = not its order, or no longer open. */
+  crystalOrderEnd(id: number, accountId: number): boolean {
+    return this.db.prepare("UPDATE crystal_orders SET status = 'ended' WHERE id = ? AND account_id = ? AND status = 'open'")
+      .run(id, accountId).changes === 1;
+  }
+
+  /** Orders whose time is up (still 'open'); the caller ends each and gives back what it held. */
+  crystalOrdersDue(now: number): CrystalOrderDbRow[] {
+    return this.db.prepare("SELECT * FROM crystal_orders WHERE status = 'open' AND expires_at <= ?").all(now) as unknown as CrystalOrderDbRow[];
+  }
+
+  crystalTradeInsert(t: { buyAccount: number; sellAccount: number; price: number; qty: number; tax: number; taker: 'buy' | 'sell'; at: number }): number {
+    return Number(this.db.prepare(`INSERT INTO crystal_trades (buy_account, sell_account, price, qty, tax, taker, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(t.buyAccount, t.sellAccount, t.price, t.qty, t.tax, t.taker, t.at).lastInsertRowid);
+  }
+
+  /** Matches from `since` on, oldest first. */
+  crystalPrints(since: number): { price: number; qty: number; at: number }[] {
+    const rows = this.db.prepare('SELECT price, qty, at FROM crystal_trades WHERE at >= ? ORDER BY at, id').all(since) as { price: number; qty: number; at: number }[];
+    return rows.map((r) => ({ price: Number(r.price), qty: Number(r.qty), at: Number(r.at) }));
+  }
+
+  /** The price of the latest match before `before` (null = of all); null = none. */
+  crystalLastPrice(before: number | null = null): number | null {
+    const r = (before === null
+      ? this.db.prepare('SELECT price FROM crystal_trades ORDER BY at DESC, id DESC LIMIT 1').get()
+      : this.db.prepare('SELECT price FROM crystal_trades WHERE at < ? ORDER BY at DESC, id DESC LIMIT 1').get(before)) as { price: number } | undefined;
+    return r ? Number(r.price) : null;
+  }
+
+  /** High, low and volume of the matches from `since` on. */
+  crystalRange(since: number): { high: number | null; low: number | null; vol: number } {
+    const r = this.db.prepare('SELECT MAX(price) AS high, MIN(price) AS low, COALESCE(SUM(qty), 0) AS vol FROM crystal_trades WHERE at >= ?')
+      .get(since) as { high: number | null; low: number | null; vol: number };
+    return { high: r.high === null ? null : Number(r.high), low: r.low === null ? null : Number(r.low), vol: Number(r.vol) };
+  }
+
+  /** Matches of the account's resting orders it hasn't been told about. */
+  crystalUntold(accountId: number): CrystalTradeDbRow[] {
+    return this.db.prepare(`SELECT * FROM crystal_trades WHERE maker_told_at IS NULL
+      AND ((taker = 'buy' AND sell_account = ?) OR (taker = 'sell' AND buy_account = ?))`).all(accountId, accountId) as unknown as CrystalTradeDbRow[];
+  }
+
+  crystalSetTold(ids: readonly number[], now: number): void {
+    const upd = this.db.prepare('UPDATE crystal_trades SET maker_told_at = ? WHERE id = ?');
+    for (const id of ids) upd.run(now, id);
+  }
+
+  crystalPayoutInsert(r: { accountId: number; kind: 'sale' | 'refund'; qty: number; price: number; gold: number; tax: number; at: number }): void {
+    this.db.prepare('INSERT INTO crystal_payouts (account_id, kind, qty, price, gold, tax, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(r.accountId, r.kind, r.qty, r.price, r.gold, r.tax, r.at);
+  }
+
+  /** The account's claim box (oldest first). */
+  crystalBox(accountId: number): CrystalPayoutDbRow[] {
+    return this.db.prepare('SELECT * FROM crystal_payouts WHERE account_id = ? AND claimed_at IS NULL ORDER BY at, id')
+      .all(accountId) as unknown as CrystalPayoutDbRow[];
+  }
+
+  crystalBoxCount(accountId: number): number {
+    const r = this.db.prepare('SELECT COUNT(*) AS n FROM crystal_payouts WHERE account_id = ? AND claimed_at IS NULL').get(accountId) as { n: number };
+    return Number(r.n);
+  }
+
+  /** Marks a claim box row collected, only once. */
+  crystalPayoutClaim(id: number, accountId: number, now: number): boolean {
+    return this.db.prepare('UPDATE crystal_payouts SET claimed_at = ? WHERE id = ? AND account_id = ? AND claimed_at IS NULL')
+      .run(now, id, accountId).changes === 1;
   }
 
   // ------------------------------------------------------------ daily login (server/daily.ts)

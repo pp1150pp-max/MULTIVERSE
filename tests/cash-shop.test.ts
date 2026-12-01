@@ -256,11 +256,11 @@ async function run(): Promise<void> {
 
   // ---- the owner gives / takes crystals on the account sheet (feature crystalGrant)
   const before = crystals();
-  const give = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 300 }, ownerTok);
+  const give = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 300, pool: 'sell' }, ownerTok);
   ok(give.status === 200 && crystals() === before + 300, `owner gives 300 crystals (${give.status} ${give.data.error ?? ''})`);
-  const take = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -50 }, ownerTok);
+  const take = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -50, pool: 'sell' }, ownerTok);
   ok(take.status === 200 && crystals() === before + 250, 'owner takes 50 crystals');
-  ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -(before + 251) }, ownerTok)).status === 400 && crystals() === before + 250, 'taking more than the account has: refused, unchanged');
+  ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -(before + 251), pool: 'sell' }, ownerTok)).status === 400 && crystals() === before + 250, 'taking more than the account has: refused, unchanged');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 0 }, ownerTok)).status === 400, 'zero refused');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 1.5 }, ownerTok)).status === 400, 'fraction refused');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 1_000_001 }, ownerTok)).status === 400, 'over the limit refused');

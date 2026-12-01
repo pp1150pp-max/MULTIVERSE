@@ -317,8 +317,12 @@ export function cashCatalog(cfg: CashShopCfg, cosShop: CosShop, now: number, orb
 /** The badge on an item's card: the owner's, or "ลดราคา" for a sale. */
 export const cashBadge = (e: CashEntry): CashBadge | 'sale' | null => e.badge ?? (e.now < e.price ? 'sale' : null);
 
-/** What a buyer has: crystals, how many of each limited item the account bought, and when its VIP ends (ms, 0 = never had it). */
-export interface CashState { crystals: number; bought: Record<string, number>; vipUntil: number }
+/**
+ * What a buyer has: crystals (all of them; `bound` of those can't be sold on the crystal market, and the shop spends
+ * them first, docs/systems/crystal-economy.md), how many of each limited item the account bought, and when its VIP ends
+ * (ms, 0 = never had it).
+ */
+export interface CashState { crystals: number; bound: number; bought: Record<string, number>; vipUntil: number }
 
 /** Why a VIP package can't be bought, or null (the server asks with its own catalogue; the browser greys the button). */
 export function vipBuyError(cat: CashCatalog, days: unknown, price: unknown, st: Pick<CashState, 'crystals'>, guest: boolean): string | null {
