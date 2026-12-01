@@ -96,7 +96,7 @@ export class Monster extends Unit {
   deadT = 0;
   /** Called in by a boss: gives no EXP, gold or items, and never respawns. Set with markSummoned. */
   summoned = false;
-  /** The admin's multipliers in use for it (×1 for bosses; minions use their kind's), see retune. */
+  /** The admin's multipliers in use for it (bosses: their own HP, ATK and walking speed; minions: their kind's), see retune. */
   mult: Readonly<MonsterMults> = NO_MONSTER_MULT;
   /** Bosses: seconds of fighting since they last landed a hit. They speed up the longer it gets. */
   rampT = 0;
@@ -250,11 +250,14 @@ export class Monster extends Unit {
     if (this.alive && share > 0) this.hp = Math.max(1, Math.min(this.maxHp, share * this.maxHp));
   }
 
-  /** Bosses are not in the monster multipliers; each boss's own two numbers scale its HP and ATK (moveTuning.ts). */
+  /**
+   * Bosses are not in the monster multipliers; each boss's own numbers scale its HP, ATK and walking speed (moveTuning.ts).
+   * Speed covers every walk (chase, home, wander); dashes, leaps and warps have their own. A boss that never walks has none.
+   */
   private bossMults(): Readonly<MonsterMults> {
     const card = bossCardKey(this.def);
     if (!card) return NO_MONSTER_MULT;
-    return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult') };
+    return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult'), speed: mv(card + '.speedMult') ?? 1 };
   }
 
   /** One of this kind's own numbers (monsterParams.ts, /admin). Only ask for what its kind can do. */

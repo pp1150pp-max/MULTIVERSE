@@ -16,7 +16,7 @@ import { TIER_BAND_NAME, TIER_BANDS } from '../shared/data/items';
 import { DROP_GOLD_MULT, MONSTERS, type MonsterDef } from '../shared/data/monsters';
 import { FARM_IDS, NO_BOOST, ZONES } from '../shared/data/zones';
 import { FX_LAYER_NAME, FX_LAYER_RANGE } from '../shared/fxLayerTuning';
-import { homeMapId, mapMonsters, MOB_KIND_NAME, mobKind, moveSections, powerKeys, type MobKind } from '../shared/mobCatalog';
+import { bossKeys, homeMapId, mapMonsters, MOB_KIND_NAME, mobKind, moveSections, powerKeys, speedKey, type MobKind } from '../shared/mobCatalog';
 import { takeMobPart } from '../shared/mobPart';
 import { MOVE_PARAMS } from '../shared/moveTuning';
 import { SIM_PERF_FLAG_NAME, SIM_PERF_NUM_NAME, SIM_PERF_RANGE } from '../shared/simPerfTuning';
@@ -144,7 +144,10 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
     const boss = def.behavior === 'boss';
     const tough = def.ignoreTough ? 1 : (boost.tough ?? 1) * (boss ? 1 : boost.mobTough ?? 1);
     const power = powerKeys(def);
-    const m: Readonly<MonsterMults> = power ? { ...NO_MONSTER_MULT, hp: b.moves[power[0]], atk: b.moves[power[1]] } : monsterMults(def, b);
+    const walk = speedKey(def);
+    const m: Readonly<MonsterMults> = power
+      ? { ...NO_MONSTER_MULT, hp: b.moves[power[0]], atk: b.moves[power[1]], speed: walk ? b.moves[walk] : 1 }
+      : monsterMults(def, b);
     const spd = boost.speed * (def.speedMult ?? 1);
     const r1 = (n: number) => (Math.round(n * 10) / 10).toString();
     const gold = (n: number) => Math.round(n * DROP_GOLD_MULT * m.gold);
@@ -218,8 +221,7 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
   };
   /** How many of this monster's own numbers differ from the code. */
   const changedOf = (def: MonsterDef): number => {
-    const power = powerKeys(def);
-    const own = power ? power.filter((k) => draft.moves[k] !== code.moves[k]).length : Object.keys(draft.monsters.types?.[def.id] ?? {}).length;
+    const own = powerKeys(def) ? bossKeys(def).filter((k) => draft.moves[k] !== code.moves[k]).length : Object.keys(draft.monsters.types?.[def.id] ?? {}).length;
     return own + blocks(def).reduce((n, b) => n + b.changed(), 0);
   };
   const resetOne = (def: MonsterDef): void => {
@@ -227,7 +229,7 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
       delete draft.monsters.types[def.id];
       if (!Object.keys(draft.monsters.types).length) delete draft.monsters.types;
     }
-    for (const k of [...(powerKeys(def) ?? []), ...moveSections(def).flatMap((s) => s.keys)]) draft.moves[k] = code.moves[k];
+    for (const k of [...bossKeys(def), ...moveSections(def).flatMap((s) => s.keys)]) draft.moves[k] = code.moves[k];
     if (def.pattern === 'volcano_heart') {
       draft.heartBlastRandom = code.heartBlastRandom;
       draft.heartBlastSpots = code.heartBlastSpots;
@@ -273,8 +275,12 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
         return field(label, numBox(() => draft.moves[k], (n) => { draft.moves[k] = n; }, q.code, q.min, q.max, q.step), String(q.code), '×', realText(def, stat));
       };
       const now = realOf(def, code);
-      out.push(card('พลังบอส', fields(box1(power[0], 'ตัวคูณ HP บอส', 'hp'), box1(power[1], 'ตัวคูณ ATK บอส', 'atk')),
-        note(`ค่าจริงคิดที่กุญแจ 1 อัน (กุญแจมากขึ้น HP และ ATK คูณตาม) · DEF ${now.def} · EXP ${now.exp} · ทอง ${now.gold} · Power แนะนำของแมพและแท่นบอสคิดตามตัวคูณนี้ · บันทึกแล้วบอสที่อยู่ในเกมได้ค่าใหม่ทันที (HP คงสัดส่วนเดิม)`)));
+      const walk = speedKey(def);
+      out.push(card('พลังบอส', fields(box1(power[0], 'ตัวคูณ HP บอส', 'hp'), box1(power[1], 'ตัวคูณ ATK บอส', 'atk'), walk ? box1(walk, 'เดินเร็ว ×', 'speed') : null),
+        note(`ค่าจริงคิดที่กุญแจ 1 อัน (กุญแจมากขึ้น HP และ ATK คูณตาม) · DEF ${now.def} · EXP ${now.exp} · ทอง ${now.gold} · Power แนะนำของแมพและแท่นบอสคิดตามตัวคูณ HP และ ATK · บันทึกแล้วบอสที่อยู่ในเกมได้ค่าใหม่ทันที (HP คงสัดส่วนเดิม)`),
+        note(walk
+          ? 'เดินเร็ว: คูณทุกการเดินของบอส (ไล่ผู้เล่น เดินกลับ เดินวน) ซ้อนกับความเร็วตอนคลั่ง การเร่ง และตอนโดนทำให้ช้า · ท่าพุ่ง กระโดด วาร์ป เดินข้าง และดึง ไม่เปลี่ยน · ค่าจริงคือความเร็วเดินปกติ ยังไม่รวมคลั่งหรือเร่ง'
+          : 'บอสตัวนี้ไม่เดิน จึงไม่มีช่องเดินเร็ว')));
     } else {
       const mons = draft.monsters;
       const box1 = (k: MonsterStat) => field(MONSTER_STAT_NAME[k], numBox(() => mons.types?.[def.id]?.[k] ?? 1, (n) => {

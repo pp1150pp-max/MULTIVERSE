@@ -26,6 +26,9 @@ const p = (key: string, label: string, code: number, min: number, max: number, s
 const pick = (key: string, label: string, code: number, choices: string[]): MoveParam =>
   ({ key, label, code, min: 0, max: choices.length - 1, step: 1, choices });
 
+/** A walking boss's speed multiplier (owner 2026-12-01). Not for the volcano's heart or the kraken: they never walk. */
+const walk = (card: string): MoveParam => p(`${card}.speedMult`, 'เดินเร็ว ×', 1, 0.5, 3, 0.05, '×');
+
 /**
  * Every group, in /admin order. Shipwreck Beach (map 1): owner's numbers of 2026-11-20; Smugglers' Cove (map 2) after it, then the
  * Ghost Ship Graveyard (map 3), then the Kraken Maelstrom (map 4).
@@ -68,6 +71,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'crab', title: 'ปูยักษ์กระดองปืนใหญ่ (บอส)', params: [
       p('crab.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('crab.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('crab'),
       p('crab.cannonCd', 'ปืนใหญ่: คูลดาวน์', 6, 1, 60, 0.5, 'วิ'),
       p('crab.cannonShells', 'ปืนใหญ่: จำนวนลูก', 3, 1, 20, 1, 'ลูก'),
       p('crab.cannonRadius', 'ปืนใหญ่: รัศมีวง', 2.2, 0.5, 8, 0.1),
@@ -136,6 +140,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'captain', title: 'กัปตันขาไม้ (บอส)', params: [
       p('captain.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('captain.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('captain'),
       p('captain.anchorCd', 'ทอดสมอ: คูลดาวน์', 9, 1, 60, 0.5, 'วิ'),
       p('captain.anchorRange', 'ทอดสมอ: ระยะ', 10, 2, 20, 0.5),
       p('captain.anchorWindup', 'ทอดสมอ: ง้าง', 0.8, 0.1, 5, 0.1, 'วิ'),
@@ -190,6 +195,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'ghost', title: 'กัปตันผีเรือคนตาย (บอส)', params: [
       p('ghost.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('ghost.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('ghost'),
       p('ghost.fogCd', 'หมอกผี: คูลดาวน์', 22, 3, 120, 1, 'วิ'),
       p('ghost.fogSec', 'หมอกผี: นาน', 7, 1, 60, 0.5, 'วิ'),
       p('ghost.fogSight', 'หมอกผี: มองเห็นรอบตัว', 5, 1, 20, 0.5, 'หน่วย'),
@@ -295,13 +301,14 @@ export const MOVE_GROUPS: MoveGroup[] = [
   },
 ];
 
-// Floor 1's bosses: the same two multipliers floor 2's have, in a group named by the boss's id (owner 2026-12-01).
+// Floor 1's bosses: the same multipliers floor 2's have, in a group named by the boss's id (owner 2026-12-01).
 for (const def of Object.values(MONSTERS)) {
   if (def.behavior !== 'boss' || def.brain) continue;
   MOVE_GROUPS.push({
     id: def.id, title: def.nameTh, params: [
       p(`${def.id}.hpMult`, 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p(`${def.id}.atkMult`, 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      ...(def.pattern ? [] : [walk(def.id)]),
     ],
   });
 }
@@ -318,7 +325,7 @@ for (const def of Object.values(MONSTERS)) {
 /** Floor 2's bosses keep their multipliers inside their own group above, named by their brain. */
 const BRAIN_CARD: Record<string, string> = { cannon_crab: 'crab', pegleg_captain: 'captain', ghost_captain: 'ghost', kraken: 'kraken' };
 /**
- * The key prefix of a boss's own HP / ATK multipliers (`<prefix>.hpMult`), null for anything that is not a boss.
+ * The key prefix of a boss's own HP / ATK / speed multipliers (`<prefix>.hpMult`), null for anything that is not a boss.
  * Monster.bossMults and Power both read this.
  */
 export const bossCardKey = (def: MonsterDef): string | null =>

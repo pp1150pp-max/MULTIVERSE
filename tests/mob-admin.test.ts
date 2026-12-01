@@ -4,7 +4,7 @@
 import { applyBalance, checkBalance, mergeBalance } from '../src/shared/balance';
 import { MONSTERS } from '../src/shared/data/monsters';
 import { BOSS_ROOMS, FARM_IDS, NO_BOOST, type SpawnArea } from '../src/shared/data/zones';
-import { homeMapId, mapMonsters, moveSections, powerKeys } from '../src/shared/mobCatalog';
+import { bossKeys, homeMapId, mapMonsters, moveSections, powerKeys, speedKey } from '../src/shared/mobCatalog';
 import { takeMobPart } from '../src/shared/mobPart';
 import { MOVE_GROUPS, MOVE_PARAMS } from '../src/shared/moveTuning';
 import { monsterStrength } from '../src/shared/power';
@@ -18,12 +18,15 @@ const all = Object.values(MONSTERS);
 const homeless = all.filter((d) => !homeMapId(d)).map((d) => d.id);
 ok(homeless.length === 0, `every monster has a map to be picked on (${homeless.join() || 'none left out'})`);
 ok(FARM_IDS.flatMap((id) => mapMonsters(id)).length === all.length, 'each monster is listed on exactly one map');
-const shown = new Set(all.flatMap((d) => [...(powerKeys(d) ?? []), ...moveSections(d).flatMap((s) => s.keys)]));
+const shown = new Set(all.flatMap((d) => [...bossKeys(d), ...moveSections(d).flatMap((s) => s.keys)]));
 const hidden = Object.keys(MOVE_PARAMS).filter((k) => !shown.has(k));
 ok(hidden.length === 0, `every move number is on some monster's panel (${hidden.join() || 'none left out'})`);
 ok(all.every((d) => moveSections(d).every((s) => s.keys.length === s.labels.length && s.labels.every(Boolean))), 'every block has a label per number');
 ok(all.filter((d) => d.behavior === 'boss').every((d) => powerKeys(d)?.every((k) => k in MOVE_PARAMS)), 'every boss has HP and ATK multipliers');
-ok(moveSections(MONSTERS.cannon_crab).every((s) => s.keys.every((k) => !/(hp|atk)Mult$/.test(k))), "the multipliers are not repeated among a boss's moves");
+ok(moveSections(MONSTERS.cannon_crab).every((s) => s.keys.every((k) => !/(hp|atk|speed)Mult$/.test(k))), "the multipliers are not repeated among a boss's moves");
+const walking = all.filter((d) => speedKey(d)).map((d) => d.id).sort().join();
+ok(walking === 'bog_witch,cannon_crab,forest_bear,ghost_captain,pegleg_captain,yeti', `a walking speed multiplier for the bosses that walk, none for the heart or the kraken (${walking})`);
+ok(all.every((d) => !speedKey(d) || (MOVE_PARAMS[speedKey(d)!].code === 1 && moveSections(d).every((s) => !s.keys.includes(speedKey(d)!)))), '…×1 in the code, not repeated among its moves');
 
 const kraken = moveSections(MONSTERS.kraken).map((s) => s.title.replace(/\s*\([^)]*\)$/, ''));
 ok(new Set(kraken).size === kraken.length, "a move's phase numbers share its block (the kraken's)");
@@ -60,6 +63,9 @@ for (const id of ['forest_bear', 'bog_witch', 'yeti', 'volcano_heart']) {
 }
 applyBalance({});
 ok(checkBalance({ moves: { 'yeti.hpMult': 11 } }, true).error !== undefined, 'over ×10 refused');
+ok([0.4, 3.1].every((n) => checkBalance({ moves: { 'yeti.speedMult': n } }, true).error !== undefined), 'walking speed outside ×0.5–×3 refused');
+ok(checkBalance({ moves: { 'kraken.speedMult': 2 } }, true).error !== undefined, 'no walking speed for the kraken');
+ok(checkBalance({ moves: { 'yeti.speedMult': 1 } }, true).tuning!.moves === undefined, '×1 is the code: not saved');
 ok(checkBalance({ moves: { 'dragon.hpMult': 2 } }, true).error !== undefined, 'an unknown boss refused');
 
 // ---------------------------------------------------------- each monster's own move numbers (monsterParams.ts)

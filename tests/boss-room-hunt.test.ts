@@ -5,6 +5,7 @@ import { arenaRadius, BOSS_ROOMS, type ZoneDef } from '../src/shared/data/zones'
 import { Sim } from '../src/shared/sim/Sim';
 import type { Monster } from '../src/shared/sim/Monster';
 import type { Player } from '../src/shared/sim/Player';
+import { bossCardKey } from '../src/shared/moveTuning';
 import { finish, ok } from './check';
 
 const hero = (name: string) => ({ name, classId: 'sword' as const, level: 80, exp: 0, gold: 0, equipment: {}, bag: [] });
@@ -169,6 +170,45 @@ for (const room of Object.values(BOSS_ROOMS)) {
     seen ||= sim.hazards.length > 0;
   });
   ok(seen && boss.hp <= hp, `heart: attacks go on for a player at the room's rim (${hp} → ${boss.hp})`);
+}
+// ---------------------------------------------------------- the walking speed multiplier (owner 2026-12-01)
+for (const room of Object.values(BOSS_ROOMS)) {
+  /** How far the boss walks in half a second at a hero far off, and how far it got in a tick of walking home. */
+  const walked = (tuning: Parameters<typeof applyBalance>[0], saveLater = false) => {
+    applyBalance(saveLater ? {} : tuning);
+    const { sim, p, boss } = setup(room);
+    if (saveLater) {
+      applyBalance(tuning);
+      boss.retune();
+    }
+    apart(boss, p);
+    // No move of its own in the way: only the plain walk is measured.
+    const quiet = { reset: () => {}, tick: () => {}, act: () => false } as never;
+    if (boss.def.brain === 'cannon_crab') boss.crab = quiet;
+    if (boss.def.brain === 'pegleg_captain') boss.captain = quiet;
+    if (boss.def.brain === 'ghost_captain') boss.ghostCaptain = quiet;
+    Object.assign(boss, { stunT: 0, windupT: 0, slamCd: 999, thrownCd: 999 });
+    if (boss.spells) boss.spells.cd = 999;
+    boss.target = p;
+    const x = boss.x;
+    const z = boss.z;
+    run(sim, 0.5, () => keepUp(p));
+    return Math.hypot(boss.x - x, boss.z - z);
+  };
+  const def = new Sim(room, { keys: 1, bossDelay: 0 });
+  def.addPlayer(hero('A'));
+  run(def, 0.1);
+  const boss = def.monsters.find((m) => m.isBoss) as Monster;
+  if (!walks(boss)) continue;
+  const key = `${bossCardKey(boss.def)}.speedMult`;
+  const one = walked({});
+  const same = walked({ moves: { [key]: 1 } });
+  const two = walked({ moves: { [key]: 2 } });
+  const half = walked({ moves: { [key]: 0.5 } });
+  const late = walked({ moves: { [key]: 2 } }, true);
+  ok(one > 0.3 && Math.abs(same - one) < 0.05, `${room.id}: ×1 walks as the code does (${one.toFixed(2)} / ${same.toFixed(2)})`);
+  ok(Math.abs(two / one - 2) < 0.15 && Math.abs(half / one - 0.5) < 0.08, `${room.id}: ×2 walks twice as far, ×0.5 half (${half.toFixed(2)} < ${one.toFixed(2)} < ${two.toFixed(2)})`);
+  ok(Math.abs(late - two) < 0.05, `${room.id}: a boss already out takes a saved speed at once (${late.toFixed(2)})`);
 }
 applyBalance({});
 finish('boss-room-hunt');
