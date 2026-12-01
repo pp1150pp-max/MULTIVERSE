@@ -399,7 +399,9 @@ export class MonsterView {
 
   constructor(readonly m: Monster, private readonly scene: THREE.Scene) {
     const scale = drawScale(m);
-    this.actor = new SpriteActor(sheets[m.def.id], m.def.height * scale, m.def.radius * 1.1 * scale);
+    // A keg the captain kicks is drawn with the cove's powder keg picture (a map prop, one view).
+    const sheet = sheets[m.def.move === 'barrel' ? 'powder_keg' : m.def.id];
+    this.actor = new SpriteActor(sheet, m.def.height * scale, m.def.radius * 1.1 * scale);
     // Over its own skill pictures (Effects: `under`), which go after the ground layer.
     if (m.isBoss) this.actor.sprite.renderOrder = BOSS_ORDER;
     this.debuffFx = new DebuffFx(this.actor.group);
