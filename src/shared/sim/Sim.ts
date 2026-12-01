@@ -19,7 +19,7 @@ import {
   announceFrom, bannerFrom, dropsOnFail, forgeCd, enhanceCost, itemName, maxPlus, plusOf, rollEnhance, stonesNeeded, type EnhanceResult,
 } from '../data/enhance';
 import { dropPotionSize, entryName, pctDropChance, PCT_SIZE, potionName, potionPrice, shopSells, stackLimit } from '../data/potions';
-import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
+import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
 import { NPC_USE_RANGE, npcLook, type NpcId } from '../data/npcs';
 import { pick, rand, randInt, type Rng } from '../rng';
 import { splitExp } from '../party';
@@ -30,7 +30,7 @@ import { cleanPickup } from '../autoTuning';
 import { vipDropMult, vipExp } from '../vip';
 import { COS_SLOT_NAME, cosById, MOUNT_CALM } from '../data/cosmetics';
 import {
-  isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
+  isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
   BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPots, petFilterOf, Player, sortEntries,
@@ -55,6 +55,7 @@ import { GEAR_PART_NAME, gearKills, gearOn, gearReward, gearRow } from '../gearQ
 import { TUT_ACCEPT_GOLD, TUT_ACCEPT_STONES, TUT_NPC, TUT_STEPS, TUT_STEP_NAME, TUT_TASKS, TUT_TASK_NAME, tutRows, tutTurnInReward, type TutStep, type TutTask } from '../tutorial';
 import { putAll, type MailAttach } from '../mail';
 import { addGotEntry, emptyGot } from '../claimGot';
+import { BOUND_ACTION_MSG, lockedFor, type BoundAction } from '../boundRules';
 import { freeSlot, nextExpand, TAB_FULL, TAB_NAME, tabOf, type BagSlots, type BagTab } from '../bagTabs';
 import { RARITY_COLOR } from '../types';
 import { passiveOnCrit, passiveDealMult, passiveTakenMult } from '../passives';
@@ -2142,19 +2143,19 @@ export class Sim {
     return true;
   }
 
-  /** A quest key would leave the bag: say why, and refuse. */
-  private refuseBound(p: Player): false {
-    this.log(BOUND_MSG, '#ff8a6a', p.id);
+  /** A bound item may not do this (boundRules.ts): say why, and refuse. */
+  private refuseBound(p: Player, action: BoundAction): false {
+    this.log(BOUND_ACTION_MSG[action], '#ff8a6a', p.id);
     return false;
   }
 
   /**
    * Throws a bag slot away for good (owner 2026-11-23: nothing is left on the ground; the browser asks first).
-   * Returns what was destroyed, or null (empty slot, or a quest key, which can't leave the bag).
+   * Returns what was destroyed, or null (empty slot, or a bound item that may not be thrown away).
    */
   dropFromBag(p: Player, i: number): BagEntry | null {
-    if (isBound(p.bag[i])) {
-      this.refuseBound(p);
+    if (lockedFor(p.bag[i], 'drop')) {
+      this.refuseBound(p, 'drop');
       return null;
     }
     const item = p.takeFromBag(i);
@@ -2481,7 +2482,7 @@ export class Sim {
   sellItem(p: Player, i: number, n?: number): number {
     const item = p.bag[i];
     if (!item || !this.near(p, 'merchant')) return 0;
-    if (isBound(item)) return this.refuseBound(p), 0;
+    if (lockedFor(item, 'sell')) return this.refuseBound(p, 'sell'), 0;
     if (isStone(item) && isOrbStone(item.stone)) return this.log('พ่อค้าไม่รับซื้อลูกแก้ว — เทรดหรือลงขายในตลาดแทน', '#ff8a6a', p.id), 0;
     if (n !== undefined && (!isStack(item) || !Number.isInteger(n) || n < 1 || n > item.count)) return 0;
     const part = n !== undefined && isStack(item) && n < item.count ? n : undefined;
@@ -2512,7 +2513,7 @@ export class Sim {
       const e = p.bag[i];
       if (!e) continue;
       const same = isItem(e) ? pk.uid === e.uid : pk.k === sellPickKey(e);
-      if (!same || isBound(e) || (isStone(e) && isOrbStone(e.stone))) {
+      if (!same || lockedFor(e, 'sell') || (isStone(e) && isOrbStone(e.stone))) {
         skipped++;
         continue;
       }
@@ -2561,7 +2562,7 @@ export class Sim {
     const st = p.stash;
     if (!this.near(p, 'keeper') || !validSlot(bagI, p.bag.length) || (to !== -1 && !validSlot(to, st.size))) return false;
     if (!p.bag[bagI]) return false;
-    if (isBound(p.bag[bagI])) return this.refuseBound(p);
+    if (lockedFor(p.bag[bagI], 'stash')) return this.refuseBound(p, 'stash');
     // A swap brings the stash entry back into this bag slot: only if it belongs in this tab.
     const back = to === -1 ? null : st.items[to];
     if (back && !sameStack(p.bag[bagI], back) && p.tabAt(bagI) !== tabOf(back)) return false;
@@ -2583,6 +2584,8 @@ export class Sim {
     if (!a) return false;
     // Onto a bag slot: only one of the tab it belongs in (a swap sends the bag entry to the stash, which takes anything).
     if (to !== -1 && p.tabAt(to) !== tabOf(a)) return false;
+    // A swap (another kind in that bag slot) sends the bag entry into the stash: only if it may go there.
+    if (to !== -1 && !sameStack(a, p.bag[to]) && lockedFor(p.bag[to], 'stash')) return this.refuseBound(p, 'stash');
     const ok = to === -1 ? fillInto(st.items, i, p.bag, p.bagSlots) : dropOnto(st.items, i, p.bag, to);
     if (!ok) {
       this.log(TAB_FULL[tabOf(a)], '#ff8a6a', p.id);
@@ -2608,7 +2611,7 @@ export class Sim {
     const a = list(from);
     const b = list(to);
     if (!a || !b) return false;
-    if (from === 'bag' && to === 'stash' && isBound(a[i])) return this.refuseBound(p);
+    if (from === 'bag' && to === 'stash' && lockedFor(a[i], 'stash')) return this.refuseBound(p, 'stash');
     if (to === 'bag' && p.tabAt(j) !== 'use') return false;
     if (!splitInto(a, i, b, j, n)) return false;
     if (from === 'bag' && to === 'stash') this.tutTask(p, 'stashItem');

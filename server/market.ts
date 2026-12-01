@@ -16,11 +16,12 @@ import { plusOf } from '../src/shared/data/enhance';
 import { isItem, isStone, type Item, type StoneStack } from '../src/shared/types';
 import { upgradeItem } from '../src/shared/data/items';
 import {
-  cleanQuery, listingClass, listingFee, marketKind, marketSellable, saleTax, searchStats, soldGets,
+  cleanQuery, listingClass, listingFee, marketKind, marketListable, marketSellable, saleTax, searchStats, soldGets,
   MARKET_MS, MARKET_PAGE, MARKET_PRICE_MAX, MARKET_PRICE_MIN, MARKET_SLOTS,
   type MarketCall, type MarketMine, type MarketQuery, type MarketReply, type MarketRow,
 } from '../src/shared/sim/market';
 import { addGotEntry, emptyGot } from '../src/shared/claimGot';
+import { BOUND_ACTION_MSG, lockedFor } from '../src/shared/boundRules';
 import { SearchBuckets, SearchCache, SEARCH_THROTTLE_MSG } from './market-throttle';
 
 /** Who is using the market: an online character (the world's session). */
@@ -52,7 +53,7 @@ function parseEntry(json: string): Item | StoneStack | null {
   try {
     const e = JSON.parse(json) as Item | StoneStack;
     // Listings made before the current tier tables show and come back with today's tiers (values kept).
-    return marketSellable(e) ? upgradeItem(e) : null;
+    return marketListable(e) ? upgradeItem(e) : null;
   } catch {
     return null;
   }
@@ -160,7 +161,10 @@ export class Market {
     const p = a.player;
     if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= p.bag.length) return fail('ช่องกระเป๋าไม่ถูกต้อง');
     const slotEntry = p.bag[i];
-    if (!marketSellable(slotEntry)) return fail(slotEntry ? 'ยาลงขายในตลาดไม่ได้ (ขายให้พ่อค้าแทน)' : 'ช่องนี้ว่าง');
+    if (!marketSellable(slotEntry)) {
+      if (lockedFor(slotEntry, 'market')) return fail(BOUND_ACTION_MSG.market);
+      return fail(slotEntry ? 'ยาลงขายในตลาดไม่ได้ (ขายให้พ่อค้าแทน)' : 'ช่องนี้ว่าง');
+    }
     // Part of a stone stack: n must be 1..count (n = count is the whole stack). The listing holds a copy of n stones.
     if (n !== undefined && (!isStone(slotEntry) || typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > slotEntry.count)) {
       return fail('จำนวนไม่ถูกต้อง');

@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { lockedFor } from '../../shared/boundRules';
 import { sellValue } from '../../shared/data/enhance';
 import { POTION_SIZE_LABEL, potionPrice, SHOP_POTION_SIZES, potionName, potionSellPrice, entryName } from '../../shared/data/potions';
 import { RETURN_SCROLL_PRICE, STONE_COLOR, STONE_DESC, STONE_NAME, useStack, stoneSellPrice, stoneStackValue, stoneUnit, PHOENIX_PRICE } from '../../shared/data/stones';
@@ -227,6 +228,8 @@ export class ShopWindow {
       g.backend.sell(i);
       this.afterTrade();
     };
+    // Bound and not for sale: no question, the server refuses and says why.
+    if (lockedFor(item, 'sell')) return sell();
     // A stack of 2+: ask how many to sell (the whole stack is the default).
     if (isStack(item) && item.count > 1) {
       const each = isPotion(item) ? potionSellPrice(item.potion, item.size) : stoneSellPrice(item.stone);

@@ -56,6 +56,7 @@ import { CARD_FX, CARD_FX_NAME, type CardFx } from '../shared/data/cards';
 import { COSMETICS } from '../shared/data/cosmetics';
 import { CLAIM_PLACES, CLAIM_PLACE_NAME } from '../shared/claimWinTuning';
 import { CMK_NAME, CMK_RANGE } from '../shared/crystalMarket';
+import { BOUND_FLAGS, BOUND_FLAG_NAME, BOUND_KINDS, BOUND_KIND_NAME, BOUND_SELL_MAX } from '../shared/boundTuning';
 import { BAG_EXPAND_FLAG_NAME, BAG_EXPAND_NUMS, BAG_TAB_START } from '../shared/bagTabs';
 
 type Kids = (Node | string | null | undefined | false)[];
@@ -1282,6 +1283,19 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
           ' ลิงก์ไอเทมในแชท'),
       ),
       h('div', { class: 'muted' }, 'ลิงก์ไอเทมในแชท: Ctrl+คลิกไอเทมในกระเป๋า/ชุดที่ใส่/คลัง/ร้านพ่อค้า = ใส่ [ชื่อไอเทม] ในช่องแชท (หรือโทรโข่งถ้าเปิดอยู่) ข้อความละไม่เกิน 3 ชิ้น · คนที่เห็นคลิกชื่อ (สีตามความหายาก) เปิดหน้าต่างข้อมูลของชิ้นนั้นตอนส่ง (+ตีบวก ค่าที่สุ่มได้) · server หาของจริงในตัวผู้ส่งเอง ปลอมไม่ได้ · ปิด = server ไม่ส่งลิงก์ (ชื่อเป็นข้อความธรรมดา) และ Ctrl+คลิกไม่ทำอะไร'),
+      // What character-bound items may still do (src/shared/boundTuning.ts, owner 2026-12-01).
+      h('h3', {}, 'ของผูกตัว'),
+      h('div', { class: 'muted' }, 'โทรโข่งและใบคูณผูกกับตัวละคร · ติ๊กสิ่งที่ผู้เล่นทำได้ ราคาขายพ่อค้า 0 = ขายไม่ได้ · ฝากคลัง = ตัวละครอื่นในบัญชีเดียวกันเบิกไปใช้ได้ · ⚠ เปิดเทรดหรือลงตลาด = ส่งต่อของจากแคชช็อป ล็อกอินรายวัน และจดหมาย ให้ผู้เล่นอื่นได้ · ปิดทีหลัง: ของที่อยู่ในคลังยังเบิกออกได้ ของที่ลงตลาดไว้แล้วยังขายต่อจนหมดเวลา · มีผลทันที'),
+      ...BOUND_KINDS.map((k) => {
+        const rule = draft.boundItems[k];
+        const base = code.boundItems[k];
+        return h('div', { class: 'row bal-line' },
+          h('b', {}, BOUND_KIND_NAME[k]),
+          ...BOUND_FLAGS.map((f) => h('label', { title: `ค่าในโค้ด: ${base[f] ? 'เปิด' : 'ปิด'}` },
+            h('input', { type: 'checkbox', checked: rule[f], onchange: (e: Event) => { rule[f] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+            ` ${BOUND_FLAG_NAME[f]}`)),
+          h('label', {}, 'ราคาขายพ่อค้า (G) ', numBox(() => rule.sell, (n) => { rule.sell = Math.round(n); }, base.sell, 0, BOUND_SELL_MAX, 100, updateSummary)));
+      }),
     );
     refresh();
   };

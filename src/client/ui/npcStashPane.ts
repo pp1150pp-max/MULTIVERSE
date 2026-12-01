@@ -4,7 +4,7 @@
 // stash keeps its detail sheet). Switch: currentBalance().npcTalk.stashPane (off = the old window). Browser only.
 import type { Game } from '../Game';
 import { entryName } from '../../shared/data/potions';
-import { isBound } from '../../shared/types';
+import { lockedFor } from '../../shared/boundRules';
 import { isTouchMode } from '../touch/device';
 import { NpcHostPane, type HostPaneSpec } from './npcHostPane';
 
@@ -17,9 +17,9 @@ export function npcStashPane(g: Game, say: (text: string) => void): NpcHostPane 
     views: [['gear', 'กระเป๋า'], ['use', 'ประเภทใช้งาน']],
     hint: (touch) => `${touch ? 'แตะ' : 'คลิก'}ของในกระเป๋า = ฝากเข้าคลัง · ${touch ? 'แตะของในคลังเพื่อดู/ย้าย' : 'คลิกของในคลัง = ย้ายเข้ากระเป๋า'}`,
     designW: 560,
-    cell: (e) => (isBound(e) ? { usable: false, tip: 'ของผูกตัว ฝากคลังไม่ได้' } : { usable: true, tip: 'คลิก: ฝากเข้าคลัง' }),
+    cell: (e) => (lockedFor(e, 'stash') ? { usable: false, tip: 'ของผูกตัว ฝากคลังไม่ได้' } : { usable: true, tip: 'คลิก: ฝากเข้าคลัง' }),
     click(e, _view, i) {
-      if (isBound(e)) return pane.line('bound');
+      if (lockedFor(e, 'stash')) return pane.line('bound');
       g.backend.stashPut(i, -1);
       g.hud.markInventory();
       pane.line('put', entryName(e));
