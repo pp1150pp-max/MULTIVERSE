@@ -71,8 +71,6 @@ import { albumOn, albumPageOf } from '../cardAlbum';
 import { CARD_RARITY_NAME, cardName, isCardId, type CardId } from '../data/cards';
 
 /** Gear of this rarity that "sell all" may take: never potions or enhanced items. */
-/** Seconds of warning before a freshly summoned minion pounces. */
-const MINION_POUNCE_WINDUP = 0.35;
 /** Hub spawn: random distance from the fountain centre, between these (fountain blocks ~1.7, rest range 4.5). */
 // Outside the fountain and its benches (HUB_FOUNTAIN_RADIUS), within its rest range (REST_RANGE.fountain).
 export const HUB_SPAWN_RING: [number, number] = [4.4, 6.1];
@@ -904,7 +902,7 @@ export class Sim {
       // They pounce at once, with only a short warning line. Leapers mark their landing spot instead.
       if (m.target?.alive) {
         if (def.leap) m.startLeap(this, m.target.x, m.target.z);
-        else m.startCharge(this, m.target.x, m.target.z, MINION_POUNCE_WINDUP);
+        else m.startCharge(this, m.target.x, m.target.z, m.own('pounce.warn'), 'pounce');
       }
       this.monsters.push(m);
       minions.push(m);

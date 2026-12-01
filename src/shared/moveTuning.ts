@@ -3,6 +3,7 @@
 // from the code, every change in admin_audit. Read through currentBalance().moves (see mv in sim/beachMoves.ts).
 
 import { MONSTERS, type MonsterDef } from './data/monsters';
+import { monsterParams } from './monsterParams';
 
 export interface MoveParam {
   /** `<group>.<name>`, the key saved in BalanceTuning.moves. */
@@ -303,6 +304,15 @@ for (const def of Object.values(MONSTERS)) {
       p(`${def.id}.atkMult`, 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
     ],
   });
+}
+
+// Every monster's own numbers (monsterParams.ts, owner 2026-12-01), added to its group (one is made when it has none).
+for (const def of Object.values(MONSTERS)) {
+  const params = monsterParams(def);
+  if (!params.length) continue;
+  const g = MOVE_GROUPS.find((x) => x.id === def.id);
+  if (g) g.params.push(...params);
+  else MOVE_GROUPS.push({ id: def.id, title: def.nameTh, params });
 }
 
 /** Floor 2's bosses keep their multipliers inside their own group above, named by their brain. */

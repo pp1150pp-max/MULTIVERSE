@@ -159,7 +159,7 @@ export async function renderMobBoss(view: HTMLElement, onSaved: (t: BalanceTunin
       exp: Math.round(def.exp * m.exp).toLocaleString(),
       gold: `${gold(def.gold[0])}–${gold(def.gold[1])}`,
       aggro: r1(Math.max(def.aggroRange * m.aggro, boost.aggro ?? 0)),
-      range: r1(def.attackRange * m.range) + (def.shot ? ` (ยิง ${r1(def.shot.range * m.range)})` : ''),
+      range: r1(def.attackRange * m.range) + (def.shot ? ` (ยิง ${r1(b.moves[def.move === 'spread' ? 'spread.range' : `${def.id}.shot.range`] * m.range)})` : ''),
     };
   };
   const realText = (def: MonsterDef, stat: MonsterStat) => (): string => {
