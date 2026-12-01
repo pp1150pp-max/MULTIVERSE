@@ -156,7 +156,8 @@ export class VolcanoHeartBrain {
   private hurtSince = -1;
 
   private inArena(sim: Sim, m: Monster, p: Player): boolean {
-    return p.alive && Math.hypot(p.x - m.x, p.z - m.z) <= arenaRadius(sim.zone);
+    // A room's floor reaches a little past the arena: whoever is up in the room is in the fight (Monster.huntsRoom).
+    return p.alive && (m.huntsRoom(sim) || Math.hypot(p.x - m.x, p.z - m.z) <= arenaRadius(sim.zone));
   }
 
   update(dt: number, sim: Sim, m: Monster): void {
@@ -207,13 +208,15 @@ export class VolcanoHeartBrain {
     this.active = [];
     this.timers = [];
     sim.hazards = [];
-    this.phase = 0;
-    this.setIndex = 0;
     this.nextSet = -1;
     this.fighting = false;
-    this.hurtSince = -1;
     this.idleT = 0;
     m.state = 'idle';
+    // In a boss room with players still in it, only its attacks stop: HP, phase and growth stay (Monster.keepsRoomHp).
+    if (m.keepsRoomHp(sim)) return;
+    this.phase = 0;
+    this.setIndex = 0;
+    this.hurtSince = -1;
     m.enraged = false;
     m.resetFight();
   }
