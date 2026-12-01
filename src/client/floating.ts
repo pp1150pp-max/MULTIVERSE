@@ -8,6 +8,7 @@ import { itemName } from '../shared/data/enhance';
 import { expGapMult } from '../shared/formulas';
 import { iconImg, skillIcon } from './icons';
 import { imgUrl, paperUiOn } from './img';
+import { buffTimeText } from '../shared/buffTime';
 import { PAPER_TITLES } from './paperTitles';
 import { questRows, seekerMark } from '../shared/quests';
 import { currentBalance } from '../shared/balance';
@@ -700,6 +701,11 @@ function setWidth(pl: Plate, pct: number): void {
   pl.fill.style.width = w;
 }
 
+/** Writes an element's text only when it changed. */
+function setText(el: Element | null | undefined, text: string): void {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
 /** A merged damage total written like the hit it came from: "-123" for hurt, "123!" for a crit. */
 function numText(value: number, like: string): string {
   return `${like.startsWith('-') ? '-' : like.startsWith('+') ? '+' : ''}${value}${like.endsWith('!') ? '!' : ''}`;
@@ -712,17 +718,21 @@ function headY(p: Player): number {
 
 /**
  * Paints a row of skill-buff icons (each darkening clockwise like a clock as its time runs out) and returns the row's
- * new signature. `at` = when the seconds in `list` came from the server; we count down from then.
+ * new signature. `at` = when the seconds in `list` came from the server; we count down from then. With the /admin
+ * switch `buffTimeNums` the time left is also written under each icon.
  */
 function paintBuffRow(row: HTMLElement, list: readonly { id: string; left: number; total: number }[], sig: string, at: number): string {
-  const next = list.map((b) => b.id).join(',');
-  if (next !== sig) row.innerHTML = list.map((b) => `<div class="vbuff" data-skill="${b.id}">${skillIcon(b.id)}<i></i></div>`).join('');
+  const timed = currentBalance().fxLayer.buffTimeNums;
+  const next = (timed ? 't:' : '') + list.map((b) => b.id).join(',');
+  if (next !== sig) row.innerHTML = list.map((b) => `<div class="vbuff${timed ? ' timed' : ''}" data-skill="${b.id}">${skillIcon(b.id)}<i></i>${timed ? '<b class="vbt"></b>' : ''}</div>`).join('');
   if (!list.length) return next;
   const gone = performance.now() / 1000 - at;
   list.forEach((b, i) => {
     const left = Math.max(0, b.left - gone);
     const done = b.total > 0 ? 1 - left / b.total : 1;
-    (row.children[i] as HTMLElement | undefined)?.style.setProperty('--gone', `${Math.min(360, Math.max(0, done * 360)).toFixed(1)}deg`);
+    const cell = row.children[i] as HTMLElement | undefined;
+    cell?.style.setProperty('--gone', `${Math.min(360, Math.max(0, done * 360)).toFixed(1)}deg`);
+    if (timed) setText(cell?.querySelector('.vbt'), buffTimeText(left));
   });
   return next;
 }

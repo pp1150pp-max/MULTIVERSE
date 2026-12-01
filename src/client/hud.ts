@@ -16,6 +16,7 @@ import {
   entryName, POTION_SIZE_LABEL, potionName, potionSellPrice, stackLimit,
 } from '../shared/data/potions';
 import { vipLeftText } from '../shared/vip';
+import { buffTimeText } from '../shared/buffTime';
 import { t } from './i18n';
 import { BUFF_LABEL, BUFF_MULT, CARD_HOW, MONSTER_STONES, RETURN_CAST, STONE_COLOR, STONE_DESC, STONE_NAME, stoneStackMax, useStack, stoneSellPrice, stoneUnit } from '../shared/data/stones';
 import { CARD_GROUP_NAME, CARD_RARITY_NAME, cardFxLines } from '../shared/data/cards';
@@ -27,7 +28,8 @@ import { MONSTERS } from '../shared/data/monsters';
 import { currentBalance } from '../shared/balance';
 import { SET_MAX_PIECES, setInfo } from '../shared/data/sets';
 import { ZONE_1 } from '../shared/data/zones';
-import { expToNext } from '../shared/formulas';
+import { expToNext, MAX_LEVEL } from '../shared/formulas';
+import { expLabels, ExpText } from './expText';
 import { blockingGate } from '../shared/data/bossGates';
 import {
   BUFF_SCROLLS, isBossKey, isBound, isBoundKind, isQuestKey, isBuffScroll, isCardStone, isConsumable, isOrbStone, isItem, isPotion, isStack, isStone, sameStack, RARITIES, RARITY_COLOR, RARITY_LABEL, EQUIP_SLOTS, EQUIP_SLOT_LABEL, SLOT_LABEL, STAT_KEYS, STAT_LABEL, wornPlaces,
@@ -126,6 +128,7 @@ export class Hud {
   /** The slot purchase settings last drawn (a new object = /admin changed the balance). */
   private bagExpandSeen: unknown = null;
   private bagOpen = false;
+  private readonly expText = new ExpText($('expbar'), $('exp-text'));
   /** Level the bag was last drawn for (gear above it is marked as locked). */
   private drawnLevel = 0;
   /** Last buff row drawn (redrawn only when a second ticks over). */
@@ -973,9 +976,11 @@ export class Hud {
     $('orb-hp-text').textContent = hpText;
     $('orb-mp-fill').style.height = mpShare;
     $('orb-mp-text').textContent = mpText;
-    $('exp-fill').style.width = `${Math.min(1, p.exp / need) * 100}%`; // /admin can lower the EXP needed below what is held
-    const gate = blockingGate(p.level, p.bossKills);
-    $('exp-text').textContent = gate ? `EXP เต็ม — ต้องลงบอส ${gate.nameTh}` : `EXP ${((p.exp / need) * 100).toFixed(1)}%`;
+    const maxed = currentBalance().expNum && p.level >= MAX_LEVEL;
+    $('exp-fill').style.width = `${maxed ? 100 : Math.min(1, p.exp / need) * 100}%`; // /admin can lower the EXP needed below what is held
+    // At the cap "MAX" wins over the Lv 80 gate: there is no level left for the boss to unlock.
+    const gate = maxed ? null : blockingGate(p.level, p.bossKills);
+    this.expText.show(gate ? [`EXP เต็ม — ต้องลงบอส ${gate.nameTh}`] : expLabels(p.level, p.exp, need));
     $('expbar').title = gate ? `ต้องลงบอส ${gate.nameTh} ก่อนถึงจะเลเวลเกิน ${gate.level} ได้ (EXP ที่เกินจะหายไป)` : '';
     $('hud-level').textContent = `Lv.${p.level} ${p.cls.name}`;
     this.drawHudPower();
@@ -1825,6 +1830,8 @@ export class Hud {
    * The buff chips under the online line. With the /admin switch `buffTotal` (owner 2026-11-25): one chip each for
    * the total EXP and drop bonus (scroll ×2 times VIP, as Sim counts them), the sources and their time left on hover.
    * Off: one chip per running scroll with its time left (h:mm:ss), VIP not shown.
+   * With `fxLayer.buffTimeNums` (owner 2026-12-01) a chip's time left is a number under its icon: on a total, whichever
+   * of the scroll and the shrine ends first (VIP is never counted, so a VIP-only chip has no number).
    */
   private drawBuffs(buffs: Buffs, shrineBuffs: Player['shrineBuffs']): void {
     const hms = (sec: number) => {
@@ -1833,7 +1840,15 @@ export class Hud {
     };
     const parts: string[] = [];
     const titles: string[] = [];
+    // The number under each chip's icon (undefined = none). Kept out of the html so a tick doesn't redraw the chips.
+    const times: (number | undefined)[] = [];
     const b = currentBalance();
+    const timed = b.fxLayer.buffTimeNums;
+    const chip = (color: string, icon: string, label: string, left: number | undefined) => {
+      const num = timed && left !== undefined;
+      times.push(num ? left : undefined);
+      parts.push(`<div class="buff" style="--bc:${color}">${num ? `<span class="bic">${icon}<b class="vbt"></b></span>` : icon}<span>${label}</span></div>`);
+    };
     if (b.buffTotal) {
       const vipLeft = vipLeftText(cashStateNow().vipUntil, Date.now());
       const rows: [BuffScroll, string, number][] = [['exp_scroll', 'EXP', b.vipExpPct], ['drop_scroll', 'ดรอป', b.vipDropPct]];
@@ -1847,7 +1862,8 @@ export class Hud {
         const mult = (scroll ? BUFF_MULT : 1) * (shrine ? 1 + shrine.pct / 100 : 1) * (vip ? 1 + vipPct / 100 : 1);
         const total = Math.round((mult - 1) * 100);
         const color = scroll ? STONE_COLOR[k] : '#ffd98a';
-        parts.push(`<div class="buff" style="--bc:${color}">${stoneIcon(k)}<span>${label} +${total}%</span></div>`);
+        const soonest = Math.min(scroll ? left : Infinity, shrine ? shrine.left : Infinity);
+        chip(color, stoneIcon(k), `${label} +${total}%`, soonest === Infinity ? undefined : soonest);
         const lines = [`${label} รวม +${total}% (×${Number(mult.toFixed(2))})`];
         if (scroll) lines.push(`• ${STONE_NAME[k]} ×${BUFF_MULT} (+${(BUFF_MULT - 1) * 100}%) · เหลือ ${hms(left)} (นับเฉพาะตอนออนไลน์)`);
         if (shrine) lines.push(`• ศาลเจ้า +${shrine.pct}% · เหลือ ${hms(shrine.left)}`);
@@ -1860,7 +1876,7 @@ export class Hud {
       for (const k of BUFF_SCROLLS) {
         const left = buffs[k];
         if (!left || left <= 0) continue;
-        parts.push(`<div class="buff" style="--bc:${STONE_COLOR[k]}">${stoneIcon(k)}<span>${BUFF_LABEL[k]} ${hms(left)}</span></div>`);
+        chip(STONE_COLOR[k], stoneIcon(k), timed ? BUFF_LABEL[k] : `${BUFF_LABEL[k]} ${hms(left)}`, left);
         titles.push(`${STONE_NAME[k]} — เวลาที่เหลือ (นับเฉพาะตอนออนไลน์)`);
       }
     }
@@ -1868,7 +1884,8 @@ export class Hud {
     for (const k of SHRINE_BUFFS) {
       const sb = shrineBuffs[k];
       if (!sb || sb.left <= 0 || (k === 'exp' && b.buffTotal)) continue;
-      parts.push(`<div class="buff" style="--bc:#f070c0"><img class="gi" src="${imgUrl(`assets/sprites/icons/shrine_buff_${k}.png`)}" alt="" draggable="false" onerror="this.outerHTML='${SHRINE_BUFF_ICON[k]}'"><span>${SHRINE_BUFF_NAME[k]} +${sb.pct}%</span></div>`);
+      const icon = `<img class="gi" src="${imgUrl(`assets/sprites/icons/shrine_buff_${k}.png`)}" alt="" draggable="false" onerror="this.outerHTML='${SHRINE_BUFF_ICON[k]}'">`;
+      chip('#f070c0', icon, `${SHRINE_BUFF_NAME[k]} +${sb.pct}%`, sb.left);
       titles.push([`พรจากศาลเจ้า: ${SHRINE_BUFF_NAME[k]} +${sb.pct}%`, `เหลือ ${hms(sb.left)} · หายเมื่อตาย`].map((l) => t(l)).join('\n'));
     }
     const box = $('hud-buffs');
@@ -1878,6 +1895,12 @@ export class Hud {
       this.drawnBuffTitles = [];
       box.innerHTML = html;
     }
+    times.forEach((left, i) => {
+      if (left === undefined) return;
+      const el = box.children[i]?.querySelector('.vbt');
+      const text = buffTimeText(left);
+      if (el && el.textContent !== text) el.textContent = text;
+    });
     // Titles carry the ticking times: set on the same chips, so a hover tip is not torn down every second.
     // Compared with what we set last, not the attribute (English mode's page translator rewrites that).
     titles.forEach((tt, i) => {

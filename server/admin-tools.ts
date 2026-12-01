@@ -34,6 +34,7 @@ import { checkOrbItems, checkOrbName, orbItemId, orbItemsChanges, ORB_ITEM_MAX, 
 import { COS_SLOT_NAME, cosById } from '../src/shared/data/cosmetics';
 import { balanceChanges, checkBalance, currentBalance, currentBalanceTuning, sameBalance, withHudLayout, withItemStatMult, withMenuLayout, withStatT1, type BalanceTuning } from '../src/shared/balance';
 import { STAT_T1_SETTING, statT1Key, upgradeSavedItems } from './itemRewrite';
+import { takeMobPart } from '../src/shared/mobPart';
 import { checkMenuLayoutTuning, freeBtnDomId } from '../src/shared/menuLayout';
 import { checkHudLayoutTuning, HOSHI_FRAME_PARTS, HUD_DEVICES, hudLayoutChanges, isFreeBtnPart, mergeHudLayout, withHoshiFrames, type HudLayoutTuning } from '../src/shared/hudLayout';
 import type { AdminBalance, AdminHudLayout, AdminMenuLayout } from '../src/shared/admin';
@@ -705,16 +706,18 @@ export async function ownerToolsApi(
     const body = await readJson(req);
     // `reset: true` = everything back to the code; otherwise `tuning` is the whole new set of changes.
     // `part` (owner 2026-11-19, the skills tab is its own page): 'skills' = only the skills come from the body (or the
-    // code on a reset) and the rest stays as saved; 'rest' = the other way round. No part = the whole tuning, as before.
+    // code on a reset) and the rest stays as saved. 'mob' (owner 2026-12-01, the "ปรับ มอน-บอส" menu) = the same for its
+    // keys (mobPart.ts). 'rest' (the balance tab) = everything but those two. No part = the whole tuning, as before.
     const part = body.part;
-    if (part !== undefined && part !== 'skills' && part !== 'rest') throw new HttpError(400, 'part ไม่ถูกต้อง');
+    if (part !== undefined && part !== 'skills' && part !== 'rest' && part !== 'mob') throw new HttpError(400, 'part ไม่ถูกต้อง');
     const c = body.reset === true ? { tuning: {} as BalanceTuning } : checkBalance(body.tuning, true);
     if (!c.tuning) throw new HttpError(400, c.error);
     const before = currentBalanceTuning();
     const { skills: bodySkills, ...bodyRest } = c.tuning;
     const { skills: savedSkills, ...savedRest } = before;
     const merged: BalanceTuning = part === 'skills' ? { ...savedRest, ...(bodySkills ? { skills: bodySkills } : {}) }
-      : part === 'rest' ? { ...bodyRest, ...(savedSkills ? { skills: savedSkills } : {}) }
+      : part === 'rest' ? takeMobPart({ ...bodyRest, ...(savedSkills ? { skills: savedSkills } : {}) }, before)
+      : part === 'mob' ? takeMobPart(before, c.tuning)
       : c.tuning;
     // The item stat multipliers are never changed here (not even by the reset): only the owner's confirm below does.
     // The menu layout and the HUD layout have their own saves below (their own switches), so this one never changes them either.
@@ -723,7 +726,10 @@ export async function ownerToolsApi(
     if (!sameBalance(before, next)) {
       db.setBalance(next);
       const changes = balanceChanges(before, next);
-      log(db, a, 'balance', part === 'skills' ? 'ระบบสกิล ทั้งเซิร์ฟ' : 'ปรับสมดุล ทั้งเซิร์ฟ', (body.reset === true ? (part === 'skills' ? 'คืนค่าในโค้ด (ระบบสกิล): ' : part === 'rest' ? 'คืนค่าในโค้ด (ยกเว้นระบบสกิล): ' : 'คืนค่าในโค้ด: ') : '') + (changes.length > 1500 ? changes.slice(0, 1500) + '…' : changes));
+      const [title, resetNote] = part === 'skills' ? ['ระบบสกิล ทั้งเซิร์ฟ', 'คืนค่าในโค้ด (ระบบสกิล): ']
+        : part === 'mob' ? ['ปรับ มอน-บอส ทั้งเซิร์ฟ', 'คืนค่าในโค้ด (ปรับ มอน-บอส): ']
+        : ['ปรับสมดุล ทั้งเซิร์ฟ', part === 'rest' ? 'คืนค่าในโค้ด (ยกเว้นระบบสกิลและปรับ มอน-บอส): ' : 'คืนค่าในโค้ด: '];
+      log(db, a, 'balance', title, (body.reset === true ? resetNote : '') + (changes.length > 1500 ? changes.slice(0, 1500) + '…' : changes));
       world.balanceChanged(next);
     }
     send(res, 200, { tuning: currentBalanceTuning() } satisfies AdminBalance);

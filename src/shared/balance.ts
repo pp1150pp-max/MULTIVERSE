@@ -108,6 +108,8 @@ export const CODE_MAP_ZOOM = true;
 export const CODE_MAP_ZOOM_MAX = 400;
 /** The full map's "whole floor" tab: pick a map of this floor and the character walks there through the portals. */
 export const CODE_MAP_FLOOR = true;
+/** The full map with a mouse: right click walks and left click pins (owner 2026-12-01); off = left walks, right pins. */
+export const CODE_MAP_RIGHT_WALK = true;
 /** Portals that need an unlock (PortalDef.requires, e.g. the way up to floor 2) let anyone through who has it; off = closed to everyone. Off in the code (owner 2026-11-24: floor 2 shut to players on main, admins go in with the /admin teleport) until the owner opens it in /admin. */
 export const CODE_FLOOR_GATE_OPEN = false;
 /** Those portals check the unlock (The Seeker's quest) (owner 2026-11-19: on); off = anyone at minLevel walks through. */
@@ -120,6 +122,8 @@ export const CODE_CONFIRM_KEYS = true;
 export const CODE_TOUCH_FIT = true;
 /** Touch screens: a small 💬 button by the chat log opens the chat box (there is no Enter key on a phone). */
 export const CODE_TOUCH_CHAT = true;
+/** The EXP bar says the amount held / needed next to the percent (off = the percent only; owner 2026-12-01). */
+export const CODE_EXP_NUM = true;
 /** The item tooltip in its tier-aware look (two sections, coloured T badges, quality bars, Shift panel; owner 2026-11-30). Browser side only. */
 export const CODE_ITEM_TIP = true;
 /** The players' starting choice (they can change it in the settings): the small quality bar at the end of each tooltip line. */
@@ -142,6 +146,10 @@ export const CODE_CHAT_LINKS = true;
 export const CODE_HUB_CHANNELS = true;
 /** Boss room: the boss keeps its HP and waits when the whole group is down (owner 2026-11-17); off = it walks home and heals. */
 export const CODE_BOSS_WIPE_KEEP_HP = true;
+/** Boss room: while anyone is up in it the boss goes after them however far (owner 2026-12-01); off = it walks home as on a map. */
+export const CODE_BOSS_ROOM_HUNT = true;
+/** Boss room with players in it: a boss that breaks off the fight heals nothing back (owner 2026-12-01); off = it heals on the way home. */
+export const CODE_BOSS_ROOM_KEEP_HP = true;
 /** Seconds a boss-room group that is all down has to get someone up with a feather (owner: 5). */
 export const CODE_ROOM_WIPE_SECONDS = 5;
 /** Volcano Heart big blast (owner 2026-11-22): safe spots scattered over the arena, away from players but reachable; off = the old ring around the boss. */
@@ -319,6 +327,8 @@ export interface Balance {
   mapZoomMax: number;
   /** The full map's "whole floor" tab (pick a map, walk there); off = this map only. */
   mapFloor: boolean;
+  /** The full map with a mouse: right click walks, left click pins; off = the other way round. */
+  mapRightWalk: boolean;
   /** Portals with an unlock (PortalDef.requires) open at all; off = closed to everyone (src/shared/floors.ts). */
   floorGateOpen: boolean;
   /** Those portals need the unlock (quest done); off = level only. */
@@ -335,6 +345,8 @@ export interface Balance {
   touchFit: boolean;
   /** Touch screens: the 💬 chat button by the chat log. Browser side only. */
   touchChat: boolean;
+  /** The EXP bar shows held / needed numbers (src/client/expText.ts). Browser side only. */
+  expNum: boolean;
   /** Item tooltip with tier badges, sections and the Shift panel (docs/systems/items-and-forge.md). Off = the old tooltip. Browser side only. */
   itemTip: boolean;
   /** Starting value of the players' "quality bar" choice. */
@@ -355,6 +367,10 @@ export interface Balance {
   hubChannels: boolean;
   /** Boss room: when every player is down the boss keeps its HP and waits (no walking home, healing or reset); off = the old behaviour. */
   bossWipeKeepHp: boolean;
+  /** Boss room: with anyone up in it the boss never loses them for distance or time and never walks home. */
+  bossRoomHunt: boolean;
+  /** Boss room with players in it: walking home or restarting its moves, the boss keeps its HP, enrage and damage shares. */
+  bossRoomKeepHp: boolean;
   /** Seconds a boss-room group that is all down has to revive someone before it has lost. */
   roomWipeSec: number;
   /** Seconds a boss room counts down before its boss appears. */
@@ -511,6 +527,8 @@ export interface BalanceTuning {
   mapZoomMax?: number;
   /** Full map whole-floor tab, when not the code's (on). */
   mapFloor?: boolean;
+  /** Full map right-click walking, when not the code's (on). */
+  mapRightWalk?: boolean;
   /** Unlock portals open, when not the code's (on). */
   floorGateOpen?: boolean;
   /** Unlock portals check the quest, when not the code's (on). */
@@ -526,6 +544,8 @@ export interface BalanceTuning {
   touchFit?: boolean;
   /** Touch chat button, when not the code's (on). */
   touchChat?: boolean;
+  /** EXP numbers on the bar, when not the code's (on). */
+  expNum?: boolean;
   /** Item tooltip look, when not the code's (on). */
   itemTip?: boolean;
   itemTipBar?: boolean;
@@ -543,6 +563,10 @@ export interface BalanceTuning {
   hubChannels?: boolean;
   /** Boss keeps its HP when the group is all down, when not the code's (on). */
   bossWipeKeepHp?: boolean;
+  /** Boss goes after whoever is up in its room, when not the code's (on). */
+  bossRoomHunt?: boolean;
+  /** Boss keeps its HP in a room with players, when not the code's (on). */
+  bossRoomKeepHp?: boolean;
   /** Wipe revive seconds, when not the code's. */
   roomWipeSec?: number;
   /** Boss countdown seconds, when not the code's. */
@@ -712,6 +736,7 @@ export function codeBalance(): Balance {
     mapZoom: CODE_MAP_ZOOM,
     mapZoomMax: CODE_MAP_ZOOM_MAX,
     mapFloor: CODE_MAP_FLOOR,
+    mapRightWalk: CODE_MAP_RIGHT_WALK,
     floorGateOpen: CODE_FLOOR_GATE_OPEN,
     floorGateQuest: CODE_FLOOR_GATE_QUEST,
     floorGate: codeFloorGate(),
@@ -720,6 +745,7 @@ export function codeBalance(): Balance {
     confirmKeys: CODE_CONFIRM_KEYS,
     touchFit: CODE_TOUCH_FIT,
     touchChat: CODE_TOUCH_CHAT,
+    expNum: CODE_EXP_NUM,
     itemTip: CODE_ITEM_TIP,
     itemTipBar: CODE_ITEM_TIP_BAR,
     itemTipHint: CODE_ITEM_TIP_HINT,
@@ -730,6 +756,8 @@ export function codeBalance(): Balance {
     chatLinks: CODE_CHAT_LINKS,
     hubChannels: CODE_HUB_CHANNELS,
     bossWipeKeepHp: CODE_BOSS_WIPE_KEEP_HP,
+    bossRoomHunt: CODE_BOSS_ROOM_HUNT,
+    bossRoomKeepHp: CODE_BOSS_ROOM_KEEP_HP,
     roomWipeSec: CODE_ROOM_WIPE_SECONDS,
     roomBossDelay: CODE_ROOM_BOSS_DELAY,
     roomLoadWait: CODE_ROOM_LOAD_WAIT,
@@ -822,6 +850,8 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mobGiveUpSec !== undefined) b.mobGiveUpSec = t.mobGiveUpSec;
   if (t.mobRoamReach !== undefined) b.mobRoamReach = t.mobRoamReach;
   if (t.bossWipeKeepHp !== undefined) b.bossWipeKeepHp = t.bossWipeKeepHp;
+  if (t.bossRoomHunt !== undefined) b.bossRoomHunt = t.bossRoomHunt;
+  if (t.bossRoomKeepHp !== undefined) b.bossRoomKeepHp = t.bossRoomKeepHp;
   if (t.roomWipeSec !== undefined) b.roomWipeSec = t.roomWipeSec;
   if (t.roomBossDelay !== undefined) b.roomBossDelay = t.roomBossDelay;
   if (t.roomLoadWait !== undefined) b.roomLoadWait = t.roomLoadWait;
@@ -851,6 +881,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mapZoom !== undefined) b.mapZoom = t.mapZoom;
   if (t.mapZoomMax !== undefined) b.mapZoomMax = t.mapZoomMax;
   if (t.mapFloor !== undefined) b.mapFloor = t.mapFloor;
+  if (t.mapRightWalk !== undefined) b.mapRightWalk = t.mapRightWalk;
   if (t.floorGateOpen !== undefined) b.floorGateOpen = t.floorGateOpen;
   if (t.floorGateQuest !== undefined) b.floorGateQuest = t.floorGateQuest;
   b.floorGate = mergeFloorGate(t.floorGate);
@@ -859,6 +890,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.confirmKeys !== undefined) b.confirmKeys = t.confirmKeys;
   if (t.touchFit !== undefined) b.touchFit = t.touchFit;
   if (t.touchChat !== undefined) b.touchChat = t.touchChat;
+  if (t.expNum !== undefined) b.expNum = t.expNum;
   if (t.itemTip !== undefined) b.itemTip = t.itemTip;
   if (t.itemTipBar !== undefined) b.itemTipBar = t.itemTipBar;
   if (t.itemTipHint !== undefined) b.itemTipHint = t.itemTipHint;
@@ -1039,7 +1071,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1198,7 +1230,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x !== CODE.questWalk) out.questWalk = x;
     return null;
   };
-  const mapFlag = (key: 'mapZoom' | 'mapFloor', name: string) => (): string | null => {
+  const mapFlag = (key: 'mapZoom' | 'mapFloor' | 'mapRightWalk', name: string) => (): string | null => {
     const x = o[key];
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? `สวิตช์${name}ต้องเป็นเปิด/ปิด` : null;
@@ -1240,6 +1272,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์ปุ่มแชทบนจอสัมผัสต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.touchChat) out.touchChat = x;
+    return null;
+  };
+  const expNum = (): string | null => {
+    const x = o.expNum;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์ตัวเลขบนแถบ EXP ต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.expNum) out.expNum = x;
     return null;
   };
   const itemTip = (): string | null => {
@@ -1296,6 +1335,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์บอสไม่ฟื้นเลือดตอนทีมตายหมดต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.bossWipeKeepHp) out.bossWipeKeepHp = x;
+    return null;
+  };
+  const roomBoss = (key: 'bossRoomHunt' | 'bossRoomKeepHp', what: string): string | null => {
+    const x = o[key];
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? `สวิตช์${what}ต้องเป็นเปิด/ปิด` : null;
+    if (x !== CODE[key]) out[key] = x;
     return null;
   };
   const heartRandom = (): string | null => {
@@ -1883,6 +1929,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     questWalk() ??
     mapFlag('mapZoom', 'ซูมแผนที่')() ??
     mapFlag('mapFloor', 'แผนที่ทั้งชั้น')() ??
+    mapFlag('mapRightWalk', 'คลิกขวาเดินบนแผนที่')() ??
     one('mapZoomMax', BALANCE_RANGE.mapZoomMax, 'ซูมแผนที่สูงสุด') ??
     gateOpen() ??
     gateQuest() ??
@@ -1892,6 +1939,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     confirmKeys() ??
     touchFit() ??
     touchChat() ??
+    expNum() ??
     itemTip() ??
     loginLook() ??
     tryOnTown() ??
@@ -1899,6 +1947,8 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     chatLinks() ??
     hubChannels() ??
     wipeKeep() ??
+    roomBoss('bossRoomHunt', 'บอสรู้ตัวทั้งลาน') ??
+    roomBoss('bossRoomKeepHp', 'บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้') ??
     one('roomWipeSec', BALANCE_RANGE.roomWipeSec, 'เวลาชุบตอนตายหมดทีม (วินาที)') ??
     one('roomBossDelay', BALANCE_RANGE.roomBossDelay, 'นับถอยหลังก่อนบอสเกิด (วินาที)') ??
     one('roomLoadWait', BALANCE_RANGE.roomLoadWait, 'เวลารอผู้เล่นโหลดสูงสุด (วินาที)') ??
@@ -2061,6 +2111,8 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.bossSwitchSec !== b.bossSwitchSec) out.push(`บอสเปลี่ยนเป้าหมายทุก ${a.bossSwitchSec || 'ปิด'} → ${b.bossSwitchSec || 'ปิด'} วิ`);
   if (a.mobGiveUpSec !== b.mobGiveUpSec) out.push(`มอนธรรมดาเลิกไล่เมื่อไม่โดนตี ${a.mobGiveUpSec || 'ไม่เลิก'} → ${b.mobGiveUpSec || 'ไม่เลิก'} วิ`);
   if (a.bossWipeKeepHp !== b.bossWipeKeepHp) out.push(`บอสไม่ฟื้นเลือดตอนทีมตายหมด ${a.bossWipeKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossWipeKeepHp ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomHunt !== b.bossRoomHunt) out.push(`บอสในห้องไล่หาผู้เล่นทั้งลาน ${a.bossRoomHunt ? 'เปิด' : 'ปิด'} → ${b.bossRoomHunt ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomKeepHp !== b.bossRoomKeepHp) out.push(`บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้ ${a.bossRoomKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossRoomKeepHp ? 'เปิด' : 'ปิด'}`);
   if (a.roomWipeSec !== b.roomWipeSec) out.push(`เวลาชุบตอนตายหมดทีม ${a.roomWipeSec} → ${b.roomWipeSec} วิ`);
   if (a.roomBossDelay !== b.roomBossDelay) out.push(`นับถอยหลังก่อนบอสเกิด ${a.roomBossDelay} → ${b.roomBossDelay} วิ`);
   if (a.roomLoadWait !== b.roomLoadWait) out.push(`เวลารอผู้เล่นโหลดสูงสุด ${a.roomLoadWait} → ${b.roomLoadWait} วิ`);
@@ -2086,6 +2138,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.shopNoEquip !== b.shopNoEquip) out.push(`ห้ามถอด/สวมขณะเปิดร้าน ${a.shopNoEquip ? 'เปิด' : 'ปิด'} → ${b.shopNoEquip ? 'เปิด' : 'ปิด'}`);
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);
   if (a.touchChat !== b.touchChat) out.push(`ปุ่มแชทบนจอสัมผัส ${a.touchChat ? 'เปิด' : 'ปิด'} → ${b.touchChat ? 'เปิด' : 'ปิด'}`);
+  if (a.expNum !== b.expNum) out.push(`ตัวเลขบนแถบ EXP ${a.expNum ? 'เปิด' : 'ปิด'} → ${b.expNum ? 'เปิด' : 'ปิด'}`);
   if (a.itemTip !== b.itemTip) out.push(`tooltip ไอเทมแบบใหม่ ${a.itemTip ? 'เปิด' : 'ปิด'} → ${b.itemTip ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipBar !== b.itemTipBar) out.push(`tooltip: แถบความดี (ค่าเริ่มต้นผู้เล่น) ${a.itemTipBar ? 'เปิด' : 'ปิด'} → ${b.itemTipBar ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipHint !== b.itemTipHint) out.push(`tooltip: ข้อความบอกให้กด Shift + ป้าย ⇧ ${a.itemTipHint ? 'เปิด' : 'ปิด'} → ${b.itemTipHint ? 'เปิด' : 'ปิด'}`);
@@ -2096,6 +2149,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.mapZoom !== b.mapZoom) out.push(`ซูม/เลื่อนแผนที่ใหญ่ ${a.mapZoom ? 'เปิด' : 'ปิด'} → ${b.mapZoom ? 'เปิด' : 'ปิด'}`);
   if (a.mapZoomMax !== b.mapZoomMax) out.push(`ซูมแผนที่ใหญ่สูงสุด ${a.mapZoomMax}% → ${b.mapZoomMax}%`);
   if (a.mapFloor !== b.mapFloor) out.push(`แผนที่ทั้งชั้น (กดแมพแล้วเดินไปเอง) ${a.mapFloor ? 'เปิด' : 'ปิด'} → ${b.mapFloor ? 'เปิด' : 'ปิด'}`);
+  if (a.mapRightWalk !== b.mapRightWalk) out.push(`คลิกขวาเดิน/ซ้ายปักหมุดบนแผนที่ใหญ่ ${a.mapRightWalk ? 'เปิด' : 'ปิด'} → ${b.mapRightWalk ? 'เปิด' : 'ปิด'}`);
   if (a.questWalk !== b.questWalk) out.push(`เดินไปจุดเควส (📍 ในตัวติดตามเควส) ${a.questWalk ? 'เปิด' : 'ปิด'} → ${b.questWalk ? 'เปิด' : 'ปิด'}`);
   if (a.walkHidden !== b.walkHidden) out.push(`เดินต่อเมื่อสลับแท็บ ${a.walkHidden ? 'เปิด' : 'ปิด'} → ${b.walkHidden ? 'เปิด' : 'ปิด'}`);
   if (a.floorGateOpen !== b.floorGateOpen) out.push(`ประตูที่ต้องทำเควส (ทางขึ้นชั้น 2) ${a.floorGateOpen ? 'เปิด' : 'ปิด'} → ${b.floorGateOpen ? 'เปิด' : 'ปิด'}`);
