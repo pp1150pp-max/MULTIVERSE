@@ -147,8 +147,12 @@ function frames(img, label) {
   return out.map((o) => ({ px: o.px, x0: o.x0, y0: o.y0, x1: o.x1 + 1, y1: o.y1 + 1, cx: o.sx / o.px.length }));
 }
 
-/** Height of a figure without thin parts sticking up (a raised weapon): its foot to the top of its core. */
-function coreHeight(img, f) {
+/**
+ * A figure's body core, without the thin parts (a weapon, a trailing cape end): its height from the foot to the core's top
+ * and the core's centre x in the sheet. The centre is the frame's anchor (the mass centre of the whole figure drifts with a
+ * swung sword and made the loop jump from frame 8 back to frame 1).
+ */
+function coreInfo(img, f) {
   const w = f.x1 - f.x0;
   const h = f.y1 - f.y0;
   const R = Math.max(3, Math.round(img.w / 180));
@@ -159,13 +163,19 @@ function coreHeight(img, f) {
     S[(y + 1) * (w + 1) + x + 1] = mine[y * w + x] + S[y * (w + 1) + x + 1] + S[(y + 1) * (w + 1) + x] - S[y * (w + 1) + x];
   }
   const full = (2 * R + 1) ** 2;
+  let top = -1, sx = 0, n = 0;
   for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
     const a = S[(y - R) * (w + 1) + x - R], b = S[(y - R) * (w + 1) + x + R + 1];
     const c = S[(y + R + 1) * (w + 1) + x - R], d = S[(y + R + 1) * (w + 1) + x + R + 1];
-    if (d - b - c + a === full) return h - Math.max(0, y - R);
+    if (d - b - c + a === full) {
+      if (top < 0) top = Math.max(0, y - R);
+      sx += x;
+      n++;
+    }
   }
-  return h;
+  return { height: top < 0 ? h : h - top, cx: n ? f.x0 + sx / n : (f.x0 + f.x1) / 2 };
 }
+const coreHeight = (img, f) => coreInfo(img, f).height;
 
 function alone(img, f) {
   const w = f.x1 - f.x0;
@@ -233,7 +243,8 @@ async function main() {
     // The cell fits the widest / tallest frame of the whole animation.
     let half = 0, up = 0, down = 0;
     for (const { r, k, ground } of rows) for (const f of r.figs) {
-      half = Math.max(half, (f.cx - f.x0) * k, (f.x1 - f.cx) * k);
+      const ax = coreInfo(r.img, f).cx;
+      half = Math.max(half, (ax - f.x0) * k, (f.x1 - ax) * k);
       up = Math.max(up, (ground - f.y0) * k);
       down = Math.max(down, (f.y1 - ground) * k);
     }
@@ -250,7 +261,7 @@ async function main() {
         const w = Math.max(1, Math.round(a.w * k));
         const h = Math.max(1, Math.round(a.h * k));
         const png = await sharp(a.buf, { raw: { width: a.w, height: a.h, channels: 4 } }).resize(w, h, { kernel: 'lanczos3' }).png().toBuffer();
-        let left = Math.round(i * cellW + cellW / 2 - (f.cx - f.x0) * k);
+        let left = Math.round(i * cellW + cellW / 2 - (coreInfo(r.img, f).cx - f.x0) * k);
         let top = Math.round(row * cellH + cellH - FEET_PX - (ground - f.y0) * k);
         const cx0 = Math.max(left, i * cellW);
         const cy0 = Math.max(top, row * cellH);
