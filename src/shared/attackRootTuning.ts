@@ -18,11 +18,17 @@ export interface AttackRootConfig {
   classes: Record<ClassId, AttackRootClass>;
   /** A skill holds still for the class's basicSec × this. */
   skillMult: number;
+  /**
+   * The browser asks for each skill cast itself (bug 2026-12-02, OnlineBackend.askCasts) so its stop starts with the
+   * server's; off = it sends the held keys as before (the server casts them as soon as its cooldown is up).
+   */
+  castAsk: boolean;
 }
 
 export interface AttackRootTuning {
   classes?: Partial<Record<ClassId, Partial<AttackRootClass>>>;
   skillMult?: number;
+  castAsk?: boolean;
 }
 
 export const ATTACK_ROOT_RANGE = { basicSec: [0, 1], skillMult: [0, 3] } as const satisfies Record<string, readonly [number, number]>;
@@ -51,7 +57,7 @@ export const NO_ATTACK_ROOT: ReadonlySet<string> = new Set([
 export function codeAttackRoot(): AttackRootConfig {
   const classes = {} as Record<ClassId, AttackRootClass>;
   for (const id of CLASS_IDS) classes[id] = { on: true, basicSec: CODE_BASIC_SEC[id] };
-  return { classes, skillMult: 1 };
+  return { classes, skillMult: 1, castAsk: true };
 }
 const CODE = codeAttackRoot();
 
@@ -60,6 +66,7 @@ export function mergeAttackRoot(t: AttackRootTuning | undefined): AttackRootConf
   if (!t) return c;
   for (const id of CLASS_IDS) Object.assign(c.classes[id], t.classes?.[id]);
   if (t.skillMult !== undefined) c.skillMult = t.skillMult;
+  if (t.castAsk !== undefined) c.castAsk = t.castAsk;
   return c;
 }
 
@@ -87,7 +94,7 @@ export function checkAttackRootTuning(x: unknown, strict: boolean): { tuning: At
   if (x === undefined) return { tuning: undefined };
   if (!isObj(x)) return strict ? { error: 'ค่าหยุดตอนโจมตีไม่ถูกต้อง' } : { tuning: undefined };
   if (strict) {
-    const extra = Object.keys(x).find((k) => k !== 'classes' && k !== 'skillMult');
+    const extra = Object.keys(x).find((k) => k !== 'classes' && k !== 'skillMult' && k !== 'castAsk');
     if (extra) return { error: `หยุดตอนโจมตี: ไม่รู้จักค่า "${extra.slice(0, 20)}"` };
   }
   const out: AttackRootTuning = {};
@@ -129,6 +136,11 @@ export function checkAttackRootTuning(x: unknown, strict: boolean): { tuning: At
       if (strict) return { error: `หยุดตอนโจมตี: ตัวคูณเวลาหยุดของสกิลต้องอยู่ระหว่าง ${lo}–${hi}` };
     } else if (round3(n) !== CODE.skillMult) out.skillMult = round3(n);
   }
+  if (x.castAsk !== undefined) {
+    if (typeof x.castAsk !== 'boolean') {
+      if (strict) return { error: 'หยุดตอนโจมตี: สวิตช์เบราว์เซอร์ขอร่ายสกิลไม่ถูกต้อง' };
+    } else if (x.castAsk !== CODE.castAsk) out.castAsk = x.castAsk;
+  }
   return { tuning: Object.keys(out).length ? out : undefined };
 }
 
@@ -142,5 +154,6 @@ export function attackRootChanges(a: AttackRootConfig, b: AttackRootConfig): str
     if (x.basicSec !== y.basicSec) out.push(`หยุดตอนตีธรรมดา ${className(id)} ${x.basicSec} → ${y.basicSec} วิ`);
   }
   if (a.skillMult !== b.skillMult) out.push(`ตัวคูณเวลาหยุดตอนใช้สกิล ×${a.skillMult} → ×${b.skillMult}`);
+  if (a.castAsk !== b.castAsk) out.push(`เบราว์เซอร์ขอร่ายสกิลเอง (กันกระตุกดึงกลับ) ${a.castAsk ? 'เปิด' : 'ปิด'} → ${b.castAsk ? 'เปิด' : 'ปิด'}`);
   return out;
 }

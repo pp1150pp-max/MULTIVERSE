@@ -318,6 +318,8 @@ export class OnlineBackend implements Backend {
    * seq): till then our copy of the cooldown is from before the cast, so the key isn't asked again.
    */
   private readonly castAsk = new Map<string, { seq: number; at: number }>();
+  /** With AttackRootConfig.castAsk off (the held keys go as before): when each skill may count again (performance.now ms). */
+  private readonly castLock = new Map<string, number>();
   /** The last input the server had read when it sent the latest snapshot (SnapshotMsg.me.ack). */
   private ackSeq = 0;
   private readonly walkTarget = new WalkTarget();
@@ -1396,9 +1398,14 @@ export class OnlineBackend implements Backend {
     const me = this.me;
     // The server moves us (dash, stun, mud...): it has our position, so the held keys go as they are.
     if (this.serverMoves) return it.skills;
+    const cfg = currentBalance().attackRoot;
+    // Switched off on /admin: the held keys as before, the stop guessed from our (late) cooldowns.
+    if (!cfg.castAsk) {
+      if (!it.dash && !this.settling) this.predictHeldRoot(it);
+      return it.skills;
+    }
     // A dash this message is done first and ends the turn on the server (no cast); never in town.
     if (!me.alive || it.dash || inSafeArea(this.zone, me.x, me.z)) return [];
-    const cfg = currentBalance().attackRoot;
     const anim = me.attackAnimDuration();
     const now = performance.now();
     const seq = this.seq + 1; // sendInput numbers this message next
@@ -1422,6 +1429,32 @@ export class OnlineBackend implements Backend {
     }
     this.atkRootT = Math.max(this.atkRootT, t);
     return out;
+  }
+
+  /**
+   * The stop as guessed before askCasts (AttackRootConfig.castAsk off): a held skill that is ready and affordable by our
+   * copy of the cooldowns, then locked for its cooldown; the basic attack once its timer is up; never in town.
+   */
+  private predictHeldRoot(it: Intent): void {
+    const me = this.me;
+    if (!me.alive || inSafeArea(this.zone, me.x, me.z)) return;
+    const cfg = currentBalance().attackRoot;
+    const anim = me.attackAnimDuration();
+    const now = performance.now();
+    let t = 0;
+    for (const slot of it.skills) {
+      const sk = me.skill(slot);
+      if (!sk || !me.skillReady(sk) || (this.castLock.get(sk.id) ?? 0) > now || me.mp < me.skillMp(sk)) continue;
+      // A charge skill is locked for the gap only (the next charge may be ready by then); the Land Mine never holds us still.
+      this.castLock.set(sk.id, now + Math.max(0.3, me.chargeMax(sk) ? currentBalance().skills.mineGap : me.skillCooldown(sk)) * 1000);
+      if (skipsAttackRoot(currentBalance().skills, sk.id)) continue;
+      t = Math.max(t, attackRootTime(cfg, me.cls.id, sk.id, anim));
+    }
+    if (it.basic && this.atkT <= 0) {
+      this.atkT = 1 / me.attackRate;
+      if (!me.hitRunOn()) t = Math.max(t, attackRootTime(cfg, me.cls.id, null, anim));
+    }
+    this.atkRootT = Math.max(this.atkRootT, t);
   }
 
   /** Walks our character right away (the same rules as the simulation). Returns the walk direction. */

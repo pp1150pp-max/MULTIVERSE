@@ -179,6 +179,13 @@ try {
     applyBalance({});
     ok(attackRootTime(codeAttackRoot(), 'sword', null, 0.2) === 0.2, 'a basic stop never outlasts the attack animation (fast attack speed)');
     ok(attackRootTime(codeAttackRoot(), 'sword', 'charge', 0.5) === 0, 'movement skills: no stop');
+    // The browser asking for each cast (bug 2026-12-02): on in the code, a switch on /admin.
+    ok(code.castAsk === true, 'code: the browser asks for each skill cast');
+    const off = checkBalance({ attackRoot: { castAsk: false } }, true);
+    ok(off.tuning?.attackRoot?.castAsk === false, 'castAsk off is saved');
+    ok(checkBalance({ attackRoot: { castAsk: true } }, true).tuning?.attackRoot === undefined, 'castAsk on (= the code) is not saved');
+    ok(!!checkBalance({ attackRoot: { castAsk: 1 } }, true).error, 'refused: castAsk not a switch');
+    ok(balanceChanges({}, off.tuning!).includes('เบราว์เซอร์ขอร่ายสกิลเอง (กันกระตุกดึงกลับ) เปิด → ปิด'), 'castAsk audit in Thai');
   }
 } finally {
   applyBalance({});

@@ -1658,6 +1658,11 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       })),
       h('div', { class: 'row bal-line' },
         h('label', {}, '× เวลาหยุดตอนใช้สกิล (เทียบกับตีธรรมดา) ', numBox(() => r.skillMult, (n) => { r.skillMult = n; }, cr.skillMult, ATTACK_ROOT_RANGE.skillMult[0], ATTACK_ROOT_RANGE.skillMult[1], 0.1, refresh))),
+      h('div', { class: 'row bal-line' },
+        h('label', { class: r.castAsk !== cr.castAsk ? 'bal-changed' : '', title: 'ค่าในโค้ด: เปิด' },
+          h('input', { type: 'checkbox', checked: r.castAsk, onchange: (e: Event) => { r.castAsk = (e.target as HTMLInputElement).checked; refresh(); drawRoot(); } }),
+          ' เบราว์เซอร์ขอร่ายสกิลเอง (กันตัวกระตุกดึงกลับตอนกดสกิลรัวพร้อมเดิน)')),
+      h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด): เบราว์เซอร์ส่งปุ่มสกิลเฉพาะตอนที่เห็นว่าคูลดาวน์หมด แล้วหยุดพร้อม server — ไม่ถูกดึงกลับ แต่กดค้าง/กดรัว สกิลออกช้าลงราว 1 ping ต่อครั้ง · ปิด: ส่งปุ่มที่กดค้างแบบเดิม server ร่ายทันทีที่คูลดาวน์หมด (ออกถี่สุด แต่ลดคูลดาวน์เยอะแล้วเดินไปด้วยจะกระตุกดึงกลับ) · มีผลกับคนที่เปิดเกมอยู่ทันที'),
       h('div', { class: 'muted' }, 'ตีธรรมดาหยุดไม่นานกว่าท่าโจมตี (ท่ายาว 0.95 ÷ ความเร็วตี ไม่เกิน 0.5 วิ: ดาบ/เวท ~0.5 ปืน ~0.37 ตีเร็วขึ้นท่าก็สั้นลง) · สกิลหยุด = เวลาตีธรรมดาของอาชีพ × ตัวคูณ · 0 = ไม่หยุด'),
       h('div', { class: 'muted' }, `สกิลที่ไม่หยุด (ท่าพุ่ง/กระโดดถอย/หายตัว และบัฟ): ${[...NO_ATTACK_ROOT].map(skillName).join(', ')} · สกิลที่ยืนเล็ง/ชาร์จเองอยู่แล้ว (ยิงหัว ยิงประณีต รางแม่เหล็ก เวทชาร์จ ปลดปล่อยพลัง) ใช้เวลาของสกิลนั้นแทน`),
     );
