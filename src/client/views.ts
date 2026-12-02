@@ -15,13 +15,13 @@ import { OrbRing } from './orbs';
 import { CosmeticRig, rideScale, ridePose } from './cosmeticViews';
 import { shownCos } from './cosLook';
 import { orbItemLook } from '../shared/orbItems';
-import { AnimatedActor, strideRate, type Actor } from './AnimatedActor';
+import { AnimatedActor, strideRate, type Actor, type AnimSet } from './AnimatedActor';
 import { RigActor, swordRigReady } from './rig/RigActor';
 import { paperSwordOn } from './rig/paperSwitch';
 import { rigLookOf } from '../shared/rigLookTuning';
 import { currentBalance } from '../shared/balance';
 import { finOnly } from '../shared/sim/maelstromMoves';
-import { animSets, decalTex, fxTex, sheets } from './assets';
+import { animSets, decalTex, fxTex, sheets, skinAnimSet } from './assets';
 import { BOSS_ORDER, PassiveAura, type Effects, type ShotSprite } from './effects';
 import type { ProjectileLike } from './backend';
 
@@ -83,7 +83,9 @@ function smoothGlow(): THREE.Texture {
 const GUARD_GOLD = '#ffd04a';
 
 export class PlayerView {
-  readonly actor: Actor;
+  actor: Actor;
+  /** The skin whose pictures the actor draws (its cosmetic id), or undefined for the class's own. */
+  private skinId: string | undefined;
   private aura: THREE.Mesh | null = null;
   /** One orb per worn item at +7 or higher (on top of the aura). */
   private readonly orbs: OrbRing;
@@ -104,16 +106,12 @@ export class PlayerView {
   private passiveAura: PassiveAura | null = null;
   private passiveId: string | undefined;
   /** A magic circle under the feet while a skill buff runs (magicCircles.ts). */
-  private readonly circle: MagicCircle;
+  private circle: MagicCircle;
   /** Gold light around the body while untouchable after a phoenix-feather revive (made on first use). */
   private guardGlow: THREE.Sprite | null = null;
 
   constructor(readonly p: Player, private readonly scene: THREE.Scene) {
-    const anim = animSets[p.cls.id];
-    const animated = anim ? new AnimatedActor(anim, 0.4) : null;
-    // The papercraft sword knight trial (rig/RigActor.ts): only in a browser with the switch on, once it has loaded.
-    const rig = animated && p.cls.id === 'sword' && paperSwordOn() ? swordRigReady() : null;
-    this.actor = rig && animated ? new RigActor(animated, rig) : (animated ?? new SpriteActor(sheets[p.cls.id], 1.9, 0.4));
+    this.actor = this.makeActor();
     scene.add(this.actor.group);
     this.circle = new MagicCircle(this.actor.group, 1.7);
     this.orbs = new OrbRing(scene, p.id * 3.7);
@@ -126,9 +124,46 @@ export class PlayerView {
     }
   }
 
+  /** The class's own pictures, or a worn skin's (`skin`, its missing animations already filled from the class). */
+  private makeActor(skin?: AnimSet): Actor {
+    const p = this.p;
+    const anim = skin ?? animSets[p.cls.id];
+    const animated = anim ? new AnimatedActor(anim, 0.4) : null;
+    // The papercraft sword knight trial (rig/RigActor.ts): only in a browser with the switch on, once it has loaded.
+    // Never over a skin: the rig would draw the knight's body on top.
+    const rig = animated && !skin && p.cls.id === 'sword' && paperSwordOn() ? swordRigReady() : null;
+    return rig && animated ? new RigActor(animated, rig) : (animated ?? new SpriteActor(sheets[p.cls.id], 1.9, 0.4));
+  }
+
+  /**
+   * A worn skin (docs/systems/cosmetics.md "สกิน"): its pictures replace the class's once loaded (the class's are drawn
+   * meanwhile). Yours includes the shop's try-on. Off on /admin (Balance.skinShow) = the class's own for everyone.
+   */
+  private updateSkin(): void {
+    const p = this.p;
+    const def = currentBalance().skinShow ? shownCos(p, 'skin') : undefined;
+    const set = def?.skinKey && def.cls === p.cls.id ? skinAnimSet(p.cls.id, def.skinKey) : undefined;
+    const id = set ? def!.id : undefined;
+    if (id === this.skinId) return;
+    this.skinId = id;
+    const old = this.actor;
+    const visible = old.group.visible;
+    this.scene.remove(old.group);
+    old.dispose();
+    this.actor = this.makeActor(set);
+    this.actor.group.visible = visible;
+    this.scene.add(this.actor.group);
+    this.circle.dispose();
+    this.circle = new MagicCircle(this.actor.group, 1.7);
+    this.sync();
+    // Lying dead: straight to the last frame, as when coming into view dead.
+    if (!p.alive) this.showDead(true);
+  }
+
   update(dt: number, fx: Effects): void {
     const p = this.p;
     this.clock += dt;
+    this.updateSkin();
     this.actor.face(p.faceX, p.faceZ);
     // The old dash's glow puffs; a worn dash cosmetic draws its own instead (the dash button only, not a skill's charge).
     if (p.isDashing && !(p.dashKind === 'dash' && fx.dashCosmeticShown(p.id)) && Math.random() < 0.7) fx.puff(p.x, 0.9, p.z, p.dashKind === 'charge' ? '#ffcf7a' : '#cfe8ff', 0.25, 1.1);

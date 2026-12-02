@@ -44,6 +44,8 @@ export interface AnimSet {
   textures: Record<string, THREE.Texture>;
   /** `class.art` of the per-facing fixes (src/shared/animTuning.ts) this set uses; none = never tuned. */
   tuneKey?: string;
+  /** Per animation, when it came from another set (a skin's missing animation drawn from its class): that set's tuneKey. */
+  tuneKeys?: Record<string, string>;
 }
 
 /** Common surface of SpriteActor and AnimatedActor so units can use either. */
@@ -103,6 +105,7 @@ export class AnimatedActor implements Actor {
   private readonly tex: Record<string, THREE.Texture> = {};
   private readonly m: CharManifest;
   private readonly tuneKey: string | undefined;
+  private readonly tuneKeys: Record<string, string> | undefined;
   private base = 'idle';
   private shown = '';
   private baseT = 0;
@@ -120,6 +123,7 @@ export class AnimatedActor implements Actor {
   constructor(set: AnimSet, shadowRadius: number) {
     this.m = set.manifest;
     this.tuneKey = set.tuneKey;
+    this.tuneKeys = set.tuneKeys;
     for (const [name, t] of Object.entries(set.textures)) {
       this.tex[name] = cloneShared(t);
     }
@@ -229,7 +233,8 @@ export class AnimatedActor implements Actor {
 
   /** This facing's fixes of animation `name` (src/shared/animTuning.ts), if any. */
   private tune(name: string): DirTune | undefined {
-    return this.tuneKey ? animTuneAt(`${this.tuneKey}.${name}`, this.sx, this.sy) : undefined;
+    const key = this.tuneKeys?.[name] ?? this.tuneKey;
+    return key ? animTuneAt(`${key}.${name}`, this.sx, this.sy) : undefined;
   }
 
   private applyUV(name: string, frame: number, tune: DirTune | undefined): void {
