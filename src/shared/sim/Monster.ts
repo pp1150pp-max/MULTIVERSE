@@ -12,7 +12,7 @@ import { chainStrike, chainWarn, mv, shellCounter, shellOnHit, stealGold, stealT
 import { chainballOnHit, chainballSpeed, comboCut, kegTick, spreadFire, spreadWarn, type KegRun } from './coveMoves';
 import { PeglegCaptainBrain } from './peglegCaptain';
 import { curseLand, ghostAct, type GhostMove } from './graveMoves';
-import { GhostCaptainBrain } from './ghostCaptain';
+import { GhostCaptainBrain, type GhostRush } from './ghostCaptain';
 import { bubbleStun, bubbleTrapped, seaAct, tentacleTick, type SeaMove } from './maelstromMoves';
 import { KrakenBrain } from './kraken';
 import type { WaveRole } from '../waveGame';
@@ -31,7 +31,7 @@ const WAVE_RING_ON_SIDE = 0.4;
 const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
-const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle']);
+const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle', 'shade']);
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
@@ -183,6 +183,8 @@ export class Monster extends Unit {
   knockedBy: Player | null = null;
   /** The Ghost Captain's moves (def.brain). Made on first use, so only the server has them. */
   ghostCaptain: GhostCaptainBrain | null = null;
+  /** A ghost sailor the Ghost Captain sent charging to blow up (sim/ghostCaptain.ts moves it): it does nothing else. */
+  ghostRush: GhostRush | null = null;
   /** A ghost sailor's or siren's own move (sim/graveMoves.ts). */
   ghost: GhostMove | null = null;
   /** Faded out (a ghost sailor, the Ghost Captain's warp): drawn see-through and can't be hit (noHit too). Sent as `inv`. */
@@ -529,6 +531,11 @@ export class Monster extends Unit {
       return;
     }
     if (this.def.move === 'parrot' || this.def.move === 'barrel') return;
+    // The Ghost Captain's shades and a sailor he sent charging (his brain walks them, sim/ghostCaptain.ts).
+    if (this.def.move === 'shade' || this.ghostRush) {
+      this.tickStatus(dt, sim.terrain);
+      return;
+    }
     // Never moves (the kraken and its tentacles round a whirlpool): no knockback, no chase, no walking home.
     if (this.def.anchored) {
       this.kbx = this.kbz = 0;

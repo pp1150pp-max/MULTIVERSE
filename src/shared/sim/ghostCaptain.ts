@@ -1,20 +1,48 @@
 // The Ghost Captain of the Dead Ship, the Ghost Ship Graveyard's boss (plan 5.3, owner 2026-11-24). He walks and slashes like
 // other bosses (no ground slam), and on top of that:
-//  - fog:  ghost fog over the whole arena for a while; each player sees only a small circle around themselves (drawn by the
-//          browser from a 'fog' hazard, so late joiners and reconnects see it too);
-//  - bell: rings his ship's bell and ghost sailors rise around him, as often as it comes round, up to a number alive at once;
-//  - warp: fades out, comes back behind his target and slashes around him after a short warning.
-// Its numbers are in src/shared/moveTuning.ts (/admin, card "กัปตันผีเรือคนตาย"). Damage is times his ATK, so keys make it
-// hit harder too.
+//  - fog:    ghost fog over the whole arena for a while; each player sees only a small circle around themselves (drawn by the
+//            browser from a 'fog' hazard, so late joiners and reconnects see it too). How dark and how soft its edge: /admin;
+//  - bell:   rings his ship's bell and ghost sailors rise around him, as often as it comes round, up to a number alive at once;
+//  - warp:   fades out, comes back behind his target and slashes around him after a short warning.
+// Five more (owner 2026-12-02):
+//  - shades: once his fog has closed, shades of him split off and walk at the players. One hit and a shade is gone; one that
+//            reaches a player stands, shows its ring and blows up;
+//  - drain:  while the fog is up, whoever is farther from him than a set distance loses HP bit by bit (no hiding at the edge).
+//            The line is drawn over the fog round him;
+//  - sword:  he plants a ghost sword and a curse ring opens under every player; whoever is still in one when it closes is hurt
+//            and can't drink a potion for a while;
+//  - crew:   he orders ghost sailors his bell called to charge a player and blow up on them; one killed first doesn't;
+//  - cannon: under a share of his HP he enrages, once: the dead ship's guns shell the arena in volleys of green fire (a ring
+//            under every player and more across the arena, each a while ahead), and all his moves come round faster, the fog
+//            most of all.
+// After a big move (warp, sword, crew, cannon) he waits a moment before the next, so their warnings never pile up; of the
+// ready ones the one that has waited longest goes first. Every move has its own switch and numbers in
+// src/shared/moveTuning.ts (/admin, card "กัปตันผีเรือคนตาย"). Damage is times his ATK, so keys make it hit harder too.
+// Everything after a warning runs on sim time from `tick`, so a stun doesn't freeze what is already on the ground.
 import { arenaRadius } from '../data/zones';
 import type { HazardBase } from './volcanoHeart';
 import type { Monster } from './Monster';
 import type { Player } from './Player';
 import type { Sim } from './Sim';
 import { mv } from './beachMoves';
+import { captainYell } from './peglegCaptain';
 
-/** Ghost fog over the arena from `hit` until `end`: each player sees `r` around themselves. Centred on the arena. */
-export interface FogHazard extends HazardBase { k: 'fog'; r: number; end: number }
+/**
+ * Ghost fog over the arena from `hit` until `end`: each player sees `r` around themselves. Centred on the arena. `dark` (0–1)
+ * and `edge` = how dark it is and how wide the soft edge of the clear circle (missing = the old look); `dr` = the soul drain's
+ * distance round the captain at (`bx`, `bz`), 0 = no drain.
+ */
+export interface FogHazard extends HazardBase { k: 'fog'; r: number; end: number; dark?: number; edge?: number; dr?: number; bx?: number; bz?: number }
+/**
+ * His other warnings on the ground, drawn over the fog: `sword` = a curse ring under a player; `ball` = a ghost cannonball
+ * falling from (`fromX`, `fromZ`); `rush` = the ring round a charging sailor (it follows them, no time on it yet); `blast` =
+ * a shade or a sailor about to blow up. Each lands at `hit` and stays drawn until `end`.
+ */
+export interface GhostMarkHazard extends HazardBase { k: 'gmark'; kind: 'sword' | 'ball' | 'rush' | 'blast'; r: number; end: number; fromX?: number; fromZ?: number }
+export type GhostHazard = FogHazard | GhostMarkHazard;
+
+/** A ghost sailor charging at a player to blow up (Monster.ghostRush): his brain moves it, Monster does nothing else. */
+export interface GhostRush { on: Player; left: number; fuse: number; mark: GhostMarkHazard }
 
 /** Seconds before his first fog, bell and warp of a fight. */
 const FIRST = { fog: 8, bell: 5, warp: 3 };
@@ -26,11 +54,25 @@ const BELL_WINDUP = 0.8;
 const WARP_BEHIND = 1.8;
 /** He only warps to targets at least this far (closer, he just hits). */
 const WARP_MIN = 2.5;
+/** He plants the sword over this long before the rings open; he orders the crew over this long. */
+const SWORD_PLANT = 0.4;
+const CREW_ORDER = 0.6;
+/** A shade or charging sailor stops this close (past both edges) to blow up. */
+const REACH = 0.6;
+/** How long a mark stays drawn after it lands. */
+const AFTER = 0.4;
+/** How far round a player may be from the arena's middle and still count (the walkable edge is ring + 1). */
+const EDGE = 2;
+/** Shades split off this far from him. */
+const SHADE_OUT = 2.5;
+
+type Move = 'warp' | 'sword' | 'crew' | 'cannon';
+interface Shade { s: Monster; on: Player | null; fuse: number; mark: GhostMarkHazard | null }
 
 export class GhostCaptainBrain {
   private fogCd = FIRST.fog;
   private bellCd = FIRST.bell;
-  private warpCd = FIRST.warp;
+  private cd: Record<Move, number> = this.first();
   private fog: FogHazard | null = null;
   private bellT = 0;
   /** The warp: hidden until `hideT` runs out, then winding up the slash for `slashT`. */
@@ -39,35 +81,74 @@ export class GhostCaptainBrain {
   private warpOn: Player | null = null;
   /** The ghost sailors his bell called (alive or not). */
   private crew: Monster[] = [];
+  /** Standing still for his sword's plant or his crew order. */
+  private castT = 0;
+  /** Warnings on the ground not landed yet, and landed ones still drawn. */
+  private marks: GhostMarkHazard[] = [];
+  /** Sword rings and cannonballs that have landed (drawn a moment longer). */
+  private readonly landed = new Set<GhostMarkHazard>();
+  /** Shades of this fog, and whether this fog has split them yet / when it next drains. */
+  private shades: Shade[] = [];
+  private splitDone = false;
+  private drainAt = 0;
+  /** Enraged under his cannon share (once a fight). */
+  private raging = false;
+  /** Sim time he may start his next big move. */
+  private freeAt = 0;
+  /** A big move he is in the middle of (its warnings still out): the gap starts when it is over. */
+  private bigUntil = 0;
+
+  private first(): Record<Move, number> {
+    return { warp: FIRST.warp, sword: mv('ghost.swordFirst'), crew: mv('ghost.crewFirst'), cannon: 0 };
+  }
 
   /** The fog, for tests. */
   get fogging(): boolean {
     return this.fog !== null;
   }
 
-  private publish(sim: Sim): void {
-    sim.hazards = this.fog ? [this.fog] : [];
+  /** Enraged (his cannon), for tests. */
+  get enraged(): boolean {
+    return this.raging;
   }
 
-  /** Fight over (home, reset): fog lifted, back in sight, next fight from the start. His crew stays until killed. */
+  /** Shades walking now, for tests. */
+  get shadeCount(): number {
+    return this.shades.length;
+  }
+
+  private publish(sim: Sim): void {
+    sim.hazards = [...(this.fog ? [this.fog] : []), ...this.marks];
+  }
+
+  /** Fight over (home, reset): fog lifted, back in sight, shades gone, nothing charging, next fight from the start. His crew stays until killed. */
   reset(sim: Sim, m: Monster): void {
-    if (this.fog) {
-      this.fog = null;
-      this.publish(sim);
-    }
+    const had = !!this.fog || this.marks.length > 0;
+    this.fog = null;
+    this.marks = [];
+    this.landed.clear();
+    this.clearShades(sim);
+    this.stopRushes();
+    if (had) this.publish(sim);
     this.unhide(m);
-    this.bellT = this.slashT = 0;
+    this.bellT = this.slashT = this.castT = 0;
     this.warpOn = null;
+    this.raging = false;
+    this.freeAt = this.bigUntil = 0;
     this.fogCd = FIRST.fog;
     this.bellCd = FIRST.bell;
-    this.warpCd = FIRST.warp;
+    this.cd = this.first();
   }
 
-  /** He is dead: the fog lifts and the crew he called fade away with him. */
+  /** He is dead: the fog lifts and the crew he called and his shades fade away with him. */
   remove(sim: Sim): void {
     this.fog = null;
+    this.marks = [];
+    this.landed.clear();
     this.publish(sim);
+    this.clearShades(sim);
     for (const c of this.crew) {
+      c.ghostRush = null;
       if (!c.alive) continue;
       c.alive = false;
       c.hp = 0;
@@ -77,12 +158,291 @@ export class GhostCaptainBrain {
     this.crew = [];
   }
 
-  /** Every tick, before anything can stop him (stuns): the fog still lifts on time. */
-  tick(_dt: number, sim: Sim, _m: Monster): void {
+  private clearShades(sim: Sim): void {
+    for (const { s } of this.shades) {
+      if (!s.alive) continue;
+      sim.fx('sprite', 'fx_spirit_puff', s.x, s.z, 2.2, 0.5);
+      this.take(s);
+    }
+    this.shades = [];
+    this.splitDone = false;
+  }
+
+  private stopRushes(): void {
+    for (const c of this.crew) c.ghostRush = null;
+  }
+
+  /** Off the field, no body. */
+  private take(u: Monster): void {
+    u.alive = false;
+    u.hp = 0;
+    u.deadT = 1;
+    u.gone = true;
+  }
+
+  /** Players alive in his arena. */
+  private inArena(sim: Sim, m: Monster): Player[] {
+    const edge = arenaRadius(sim.zone) + EDGE;
+    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.area.x, p.z - m.area.z) <= edge);
+  }
+
+  /** Every tick, before anything can stop him (stuns): the fog still lifts, and what is on the ground still lands, on time. */
+  tick(dt: number, sim: Sim, m: Monster): void {
+    let changed = false;
     if (this.fog && sim.time >= this.fog.end) {
       this.fog = null;
-      this.publish(sim);
+      this.clearShades(sim);
+      changed = true;
     }
+    if (this.fog) {
+      this.fog.bx = m.x;
+      this.fog.bz = m.z;
+      changed = this.tickFog(dt, sim, m) || changed;
+    }
+    changed = this.tickMarks(sim, m) || changed;
+    changed = this.tickRushes(dt, sim, m) || changed;
+    // Under his cannon share: the rage, once a fight.
+    if (!this.raging && mv('ghost.cannonOn') >= 1 && m.target && m.hp < m.maxHp * mv('ghost.cannonAt')) {
+      this.raging = true;
+      this.cd.cannon = 0;
+      sim.sfx('ghost_rage', m.x, m.z);
+      sim.shake(0.4, m);
+      sim.banner('คำสาปปืนใหญ่เรือผี!', 'ปืนใหญ่ผียิงทั่วลาน ดูวงเขียวแล้วหลบ!', m.x, m.z);
+      captainYell(sim, m, 'ghost.cannon');
+    }
+    if (changed) this.publish(sim);
+  }
+
+  /** Inside the fog: his shades split off and walk, and the soul drain takes whoever is too far from him. */
+  private tickFog(dt: number, sim: Sim, m: Monster): boolean {
+    const fog = this.fog!;
+    let changed = false;
+    if (!this.splitDone && sim.time >= fog.hit + mv('ghost.shadeDelay')) {
+      this.splitDone = true;
+      if (mv('ghost.shadeOn') >= 1) this.split(sim, m);
+    }
+    changed = this.tickShades(dt, sim, m) || changed;
+    if (fog.dr && sim.time >= this.drainAt && sim.time >= fog.hit + mv('ghost.drainGrace')) {
+      this.drainAt = sim.time + mv('ghost.drainEvery');
+      for (const p of this.inArena(sim, m)) {
+        if (Math.hypot(p.x - m.x, p.z - m.z) <= fog.dr) continue;
+        sim.fx('burst', p.x, 1.2, p.z, '#7fe0d0', 6, 2);
+        sim.text(p.x, p.topY + 0.6, p.z, 'วิญญาณถูกดูด!', 'info', 0.7, p.id);
+        sim.sfx('ghost_drain', p.x, p.z, p.id);
+        sim.hitPlayer(m, p, mv('ghost.drainMult'), {});
+      }
+    }
+    return changed;
+  }
+
+  /** His shades split off round him, each walking at a player (round the players in turn). */
+  private split(sim: Sim, m: Monster): void {
+    const players = this.inArena(sim, m);
+    if (!players.length) return;
+    const n = Math.max(1, Math.round(mv('ghost.shadeCount')));
+    const a0 = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * Math.PI * 2;
+      const s = sim.spawnSummon('ghost_shade', m.x + Math.cos(a) * SHADE_OUT, m.z + Math.sin(a) * SHADE_OUT, m.level);
+      if (!s) continue;
+      sim.terrain.resolve(s);
+      s.hpOverride = mv('ghost.shadeHp');
+      s.retune();
+      s.hp = s.maxHp;
+      s.face(m.faceX, m.faceZ);
+      sim.fx('sprite', 'fx_spirit_puff', s.x, s.z, 2.6, 0.6);
+      this.shades.push({ s, on: players[i % players.length], fuse: -1, mark: null });
+    }
+    sim.sfx('ghost_split', m.x, m.z);
+    sim.text(m.x, m.topY + 0.6, m.z, 'เงากัปตันแยกร่าง!', 'crit', 1.1);
+    captainYell(sim, m, 'ghost.shade', 1.2);
+  }
+
+  private tickShades(dt: number, sim: Sim, m: Monster): boolean {
+    let changed = false;
+    for (const sh of [...this.shades]) {
+      const s = sh.s;
+      // Hit once: gone, no blast.
+      if (!s.alive) {
+        this.shades.splice(this.shades.indexOf(sh), 1);
+        if (sh.mark) this.drop(sh.mark);
+        sim.fx('sprite', 'fx_spirit_puff', s.x, s.z, 2.2, 0.5);
+        changed = true;
+        continue;
+      }
+      if (sh.fuse >= 0) {
+        sh.fuse -= dt;
+        s.moving = false;
+        if (sh.fuse <= 0) {
+          this.blast(sim, m, s.x, s.z, mv('ghost.shadeRadius'), mv('ghost.shadeMult'));
+          this.drop(sh.mark!);
+          this.take(s);
+          this.shades.splice(this.shades.indexOf(sh), 1);
+          changed = true;
+        }
+        continue;
+      }
+      if (!sh.on?.alive || sim.inSafe(sh.on)) sh.on = this.nearest(sim, m, s);
+      const p = sh.on;
+      if (!p) continue;
+      const dx = p.x - s.x;
+      const dz = p.z - s.z;
+      const d = Math.hypot(dx, dz) || 0.001;
+      if (d <= s.radius + p.radius + REACH) {
+        sh.fuse = mv('ghost.shadeWarn');
+        sh.mark = this.mark(sim, 'blast', s.x, s.z, mv('ghost.shadeRadius'), sh.fuse);
+        sim.sfx('ghost_fuse', s.x, s.z);
+        changed = true;
+        continue;
+      }
+      const step = Math.min(d, mv('ghost.shadeSpeed') * dt);
+      s.x += (dx / d) * step;
+      s.z += (dz / d) * step;
+      sim.terrain.resolve(s);
+      s.face(dx, dz);
+      s.moving = true;
+    }
+    return changed;
+  }
+
+  private nearest(sim: Sim, m: Monster, u: { x: number; z: number }): Player | null {
+    let best: Player | null = null;
+    let bd = Infinity;
+    for (const p of this.inArena(sim, m)) {
+      const d = Math.hypot(p.x - u.x, p.z - u.z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** A warning on the ground, landing in `warn` seconds. */
+  private mark(sim: Sim, kind: GhostMarkHazard['kind'], x: number, z: number, r: number, warn: number, from?: { x: number; z: number }): GhostMarkHazard {
+    const h: GhostMarkHazard = { id: sim.nextHazardId(), k: 'gmark', kind, x, z, r, start: sim.time, hit: sim.time + warn, end: sim.time + warn + AFTER };
+    if (from) {
+      h.fromX = from.x;
+      h.fromZ = from.z;
+    }
+    this.marks.push(h);
+    return h;
+  }
+
+  /** A mark that will never land (its shade or sailor is gone). */
+  private drop(h: GhostMarkHazard): void {
+    this.marks = this.marks.filter((x) => x !== h);
+  }
+
+  /** A shade's or a sailor's blast: everyone in the ring. */
+  private blast(sim: Sim, m: Monster, x: number, z: number, r: number, mult: number): void {
+    sim.fx('ring', x, z, r, '#7fe0d0', 0.35);
+    sim.fx('sprite', 'fx_spirit_puff', x, z, r * 1.4, 0.5);
+    sim.fx('burst', x, 0.6, z, '#5affc0', 14, 5);
+    sim.sfx('ghost_pop', x, z);
+    sim.shake(0.25, { x, z });
+    for (const p of this.inArena(sim, m)) {
+      if (Math.hypot(p.x - x, p.z - z) <= r + p.radius) sim.hitPlayer(m, p, mult, { kb: 4, fromX: x, fromZ: z });
+    }
+  }
+
+  /** The sword's rings and the cannon's balls landing; landed marks drop off once drawn long enough. */
+  private tickMarks(sim: Sim, m: Monster): boolean {
+    let changed = false;
+    for (const h of this.marks) {
+      if ((h.kind !== 'sword' && h.kind !== 'ball') || sim.time < h.hit || this.landed.has(h)) continue;
+      this.landed.add(h);
+      changed = true;
+      if (h.kind === 'sword') this.swordLands(sim, m, h);
+      else this.ballLands(sim, m, h);
+    }
+    const keep = this.marks.filter((h) => !this.landed.has(h) || sim.time < h.end);
+    for (const h of this.landed) if (!keep.includes(h)) this.landed.delete(h);
+    if (keep.length !== this.marks.length) {
+      this.marks = keep;
+      changed = true;
+    }
+    return changed;
+  }
+
+  private swordLands(sim: Sim, m: Monster, h: GhostMarkHazard): void {
+    sim.fx('ring', h.x, h.z, h.r, '#5affc0', 0.35);
+    sim.fx('burst', h.x, 0.4, h.z, '#5affc0', 10, 4);
+    sim.sfx('ghost_curse', h.x, h.z);
+    const sec = mv('ghost.swordNoPot');
+    for (const p of this.inArena(sim, m)) {
+      if (Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
+      // A dodge (dash, guard) takes neither the hit nor the curse.
+      const lands = p.invulnT <= 0 && p.guardT <= 0;
+      sim.hitPlayer(m, p, mv('ghost.swordMult'), {});
+      if (!lands || !p.alive || sec <= 0) continue;
+      p.noPotUntil = Math.max(p.noPotUntil, sim.time + sec);
+      p.interruptPotions();
+      sim.text(p.x, p.topY + 0.8, p.z, 'ห้ามใช้ยา!', 'crit', 1, p.id);
+      sim.log(`คำสาปดาบผี! ใช้ยาไม่ได้ ${sec} วิ`, '#7fe0d0', p.id);
+    }
+  }
+
+  private ballLands(sim: Sim, m: Monster, h: GhostMarkHazard): void {
+    sim.fx('ring', h.x, h.z, h.r, '#5affc0', 0.3);
+    sim.fx('burst', h.x, 0.5, h.z, '#5affc0', 12, 5);
+    sim.sfx('ghost_boom', h.x, h.z);
+    for (const p of this.inArena(sim, m)) {
+      if (Math.hypot(p.x - h.x, p.z - h.z) <= h.r + p.radius) sim.hitPlayer(m, p, mv('ghost.cannonMult'), { kb: 3, fromX: h.x, fromZ: h.z });
+    }
+  }
+
+  /** Sailors charging at their player: run, stop and show the ring, blow up. One killed on the way blows nothing. */
+  private tickRushes(dt: number, sim: Sim, m: Monster): boolean {
+    let changed = false;
+    for (const c of this.crew) {
+      const r = c.ghostRush;
+      if (!r) continue;
+      if (!c.alive) {
+        c.ghostRush = null;
+        this.drop(r.mark);
+        changed = true;
+        continue;
+      }
+      if (r.fuse >= 0) {
+        r.fuse -= dt;
+        c.moving = false;
+        if (r.fuse <= 0) {
+          this.blast(sim, m, c.x, c.z, mv('ghost.crewRadius'), mv('ghost.crewMult'));
+          c.ghostRush = null;
+          this.drop(r.mark);
+          this.take(c);
+          changed = true;
+        }
+        continue;
+      }
+      r.left -= dt;
+      if (!r.on.alive || sim.inSafe(r.on)) r.on = this.nearest(sim, m, c) ?? r.on;
+      const p = r.on;
+      const dx = p.x - c.x;
+      const dz = p.z - c.z;
+      const d = Math.hypot(dx, dz) || 0.001;
+      if (d <= c.radius + p.radius + REACH || r.left <= 0 || !p.alive) {
+        r.fuse = mv('ghost.crewWarn');
+        r.mark.kind = 'blast';
+        r.mark.start = sim.time;
+        r.mark.hit = sim.time + r.fuse;
+        r.mark.end = r.mark.hit + AFTER;
+        sim.sfx('ghost_fuse', c.x, c.z);
+        changed = true;
+        continue;
+      }
+      if (c.stunT > 0) continue;
+      const step = Math.min(d, c.def.speed * mv('ghost.crewSpeed') * c.speedMult() * dt);
+      c.x += (dx / d) * step;
+      c.z += (dz / d) * step;
+      sim.terrain.resolve(c);
+      c.face(dx, dz);
+      c.moving = true;
+      r.mark.x = c.x;
+      r.mark.z = c.z;
+    }
+    return changed;
   }
 
   private unhide(m: Monster): void {
@@ -93,15 +453,22 @@ export class GhostCaptainBrain {
     }
   }
 
+  /** In the middle of a move: he does nothing else. */
+  private get busy(): boolean {
+    return this.hideT > 0 || this.slashT > 0 || this.bellT > 0 || this.castT > 0;
+  }
+
   /**
    * His own moves, once Monster has done the stun and wipe checks. True = he acted this tick (the usual chase and melee are
    * skipped); false = Monster goes on as for any boss.
    */
   act(dt: number, sim: Sim, m: Monster): boolean {
-    const t = dt * m.skillSpeed;
-    this.fogCd -= t;
+    // Enraged, everything comes round faster, the fog most of all.
+    const rage = this.raging ? mv('ghost.rageCd') : 1;
+    const t = (dt * m.skillSpeed) / rage;
+    this.fogCd -= this.raging ? t / mv('ghost.rageFog') : t;
     this.bellCd -= t;
-    this.warpCd -= t;
+    for (const k of Object.keys(this.cd) as Move[]) this.cd[k] -= t;
 
     if (this.hideT > 0) {
       this.hideT -= dt;
@@ -118,38 +485,155 @@ export class GhostCaptainBrain {
       if (this.bellT <= 0) this.ringBell(sim, m);
       return true;
     }
+    if (this.castT > 0) {
+      this.castT -= dt;
+      return true;
+    }
     const p = m.target;
     if (!p || m.state !== 'chase' || m.windupT > 0) return false;
 
-    if (this.fogCd <= 0 && !this.fog) {
+    if (this.fogCd <= 0 && !this.fog && mv('ghost.fogOn') >= 1) {
       this.fogCd = mv('ghost.fogCd');
-      const r = arenaRadius(sim.zone);
-      this.fog = { id: sim.nextHazardId(), k: 'fog', x: m.area.x, z: m.area.z, r: mv('ghost.fogSight'), start: sim.time, hit: sim.time + FOG_IN, end: sim.time + FOG_IN + mv('ghost.fogSec') };
-      this.publish(sim);
-      sim.fx('sprite', 'fx_mist', m.x, m.z, Math.max(4, r * 0.6), 1.2);
-      sim.text(m.x, m.topY + 0.6, m.z, 'หมอกผีปกคลุม!', 'crit', 1.1);
-      sim.log('หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว', '#8ae8e0');
+      this.castFog(sim, m);
       return false;
     }
-    if (this.bellCd <= 0 && this.crewAlive() < Math.round(mv('ghost.bellMax')) && Math.round(mv('ghost.bellCount')) > 0) {
+    if (this.bellCd <= 0 && mv('ghost.bellOn') >= 1 && this.crewAlive() < Math.round(mv('ghost.bellMax')) && Math.round(mv('ghost.bellCount')) > 0) {
       this.bellCd = mv('ghost.bellCd');
       this.bellT = BELL_WINDUP;
       sim.fx('sprite', 'fx_bell_waves', m.x, m.z, 3, BELL_WINDUP + 0.3, m.id);
       sim.anim(m.id, 'bell', { duration: BELL_WINDUP, fallback: 'attack' });
       return true;
     }
-    const d = Math.hypot(p.x - m.x, p.z - m.z);
-    if (this.warpCd <= 0 && d >= WARP_MIN) {
-      this.warpCd = mv('ghost.warpCd');
-      this.warpOn = p;
-      this.hideT = mv('ghost.warpHide');
-      m.fade = true;
-      m.noHit = true;
-      sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.6, 0.6);
-      sim.anim(m.id, 'vanish', { duration: this.hideT, fallback: 'attack' });
-      return true;
+    // A big move's warnings still out: the gap starts once they have landed.
+    if (sim.time < this.bigUntil) return false;
+    if (this.bigUntil > 0) {
+      this.freeAt = this.bigUntil + mv('ghost.moveGap');
+      this.bigUntil = 0;
     }
-    return false;
+    if (sim.time < this.freeAt) return false;
+    const next: { cd: number; go: () => boolean }[] = [];
+    const ready = (k: Move, on: string) => this.cd[k] <= 0 && mv(on) >= 1;
+    if (ready('warp', 'ghost.warpOn')) next.push({ cd: this.cd.warp, go: () => this.tryWarp(sim, m, p) });
+    if (ready('sword', 'ghost.swordOn')) next.push({ cd: this.cd.sword, go: () => this.trySword(sim, m) });
+    if (ready('crew', 'ghost.crewOn')) next.push({ cd: this.cd.crew, go: () => this.tryCrew(sim, m) });
+    if (this.raging && ready('cannon', 'ghost.cannonOn')) next.push({ cd: this.cd.cannon, go: () => this.tryCannon(sim, m) });
+    // The one that has waited longest first; one that can't be used now lets the next have it.
+    return next.sort((x, y) => x.cd - y.cd).some((c) => c.go());
+  }
+
+  /** A big move is out until `until` (its last warning lands); the gap is counted from then. */
+  private big(until: number): void {
+    this.bigUntil = Math.max(this.bigUntil, until);
+  }
+
+  private castFog(sim: Sim, m: Monster): void {
+    const r = arenaRadius(sim.zone);
+    const drain = mv('ghost.drainOn') >= 1 ? mv('ghost.drainDist') : 0;
+    this.fog = {
+      id: sim.nextHazardId(), k: 'fog', x: m.area.x, z: m.area.z, r: mv('ghost.fogSight'), start: sim.time, hit: sim.time + FOG_IN,
+      end: sim.time + FOG_IN + mv('ghost.fogSec'), dark: mv('ghost.fogDark') / 100, edge: mv('ghost.fogEdge'), dr: drain, bx: m.x, bz: m.z,
+    };
+    this.splitDone = false;
+    this.drainAt = 0;
+    this.publish(sim);
+    sim.fx('sprite', 'fx_mist', m.x, m.z, Math.max(4, r * 0.6), 1.2);
+    sim.sfx('ghost_fog', m.x, m.z);
+    sim.text(m.x, m.topY + 0.6, m.z, 'หมอกผีปกคลุม!', 'crit', 1.1);
+    sim.log(drain ? 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว อยู่ในวงเขียวรอบกัปตัน ห่างเกินจะโดนดูดวิญญาณ' : 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว', '#8ae8e0');
+  }
+
+  private tryWarp(sim: Sim, m: Monster, p: Player): boolean {
+    if (Math.hypot(p.x - m.x, p.z - m.z) < WARP_MIN) return false;
+    this.cd.warp = mv('ghost.warpCd');
+    this.warpOn = p;
+    this.hideT = mv('ghost.warpHide');
+    m.fade = true;
+    m.noHit = true;
+    sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.6, 0.6);
+    sim.anim(m.id, 'vanish', { duration: this.hideT, fallback: 'attack' });
+    this.big(sim.time + this.hideT + mv('ghost.warpWindup') * m.skillMult());
+    return true;
+  }
+
+  /** The ghost sword: a curse ring under every player in the arena, closing after its warning. */
+  private trySword(sim: Sim, m: Monster): boolean {
+    const players = this.inArena(sim, m);
+    if (!players.length) return false;
+    this.cd.sword = mv('ghost.swordCd');
+    const warn = mv('ghost.swordWarn');
+    const r = mv('ghost.swordRadius');
+    for (const p of players) this.mark(sim, 'sword', p.x, p.z, r, SWORD_PLANT + warn);
+    this.castT = SWORD_PLANT;
+    sim.anim(m.id, 'sword', { duration: SWORD_PLANT + warn, fallback: 'attack' });
+    sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.2, 0.5);
+    sim.sfx('ghost_sword', m.x, m.z);
+    captainYell(sim, m, 'ghost.sword');
+    sim.log('ดาบผีปักลงพื้น! ออกจากวงเขียวใต้เท้าก่อนปิด ไม่งั้นใช้ยาไม่ได้', '#7fe0d0');
+    this.big(sim.time + SWORD_PLANT + warn);
+    this.publish(sim);
+    return true;
+  }
+
+  /** Orders sailors his bell called to charge a player each and blow up on them. */
+  private tryCrew(sim: Sim, m: Monster): boolean {
+    this.crewAlive();
+    const free = this.crew.filter((c) => !c.ghostRush);
+    const players = this.inArena(sim, m);
+    if (!free.length || !players.length) return false;
+    this.cd.crew = mv('ghost.crewCd');
+    const n = Math.min(free.length, Math.max(1, Math.round(mv('ghost.crewCount'))));
+    // The nearest to him go.
+    free.sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
+    for (let i = 0; i < n; i++) {
+      const c = free[i];
+      const on = players[Math.floor(Math.random() * players.length)];
+      // Out of its own fade, in sight and open to hits.
+      c.ghost = null;
+      c.fade = false;
+      c.noHit = false;
+      c.windupT = 0;
+      c.ghostRush = { on, left: mv('ghost.crewRun'), fuse: -1, mark: this.mark(sim, 'rush', c.x, c.z, mv('ghost.crewRadius'), 99) };
+      sim.text(c.x, c.topY + 0.4, c.z, 'พุ่งระเบิด!', 'crit', 0.9);
+      sim.fx('burst', c.x, 1, c.z, '#5affc0', 8, 3);
+    }
+    this.castT = CREW_ORDER;
+    sim.anim(m.id, 'order', { duration: CREW_ORDER, fallback: 'attack' });
+    sim.sfx('ghost_order', m.x, m.z);
+    captainYell(sim, m, 'ghost.crew');
+    this.big(sim.time + CREW_ORDER);
+    this.publish(sim);
+    return true;
+  }
+
+  /** The dead ship's guns: a ring under every player and more across the arena, green fire falling on them. */
+  private tryCannon(sim: Sim, m: Monster): boolean {
+    const players = this.inArena(sim, m);
+    if (!players.length) return false;
+    this.cd.cannon = mv('ghost.cannonCd');
+    const warn = mv('ghost.cannonWarn');
+    const r = mv('ghost.cannonRadius');
+    const cx = m.area.x;
+    const cz = m.area.z;
+    const ring = arenaRadius(sim.zone);
+    // Each from somewhere past the arena's edge (the dead ship's side), lobbed in.
+    const from = (): { x: number; z: number } => {
+      const a = Math.random() * Math.PI * 2;
+      return { x: cx + Math.cos(a) * (ring + 6), z: cz + Math.sin(a) * (ring + 6) };
+    };
+    for (const p of players) this.mark(sim, 'ball', p.x, p.z, r, warn, from());
+    const n = Math.round(mv('ghost.cannonBalls'));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * ring;
+      this.mark(sim, 'ball', cx + Math.cos(a) * d, cz + Math.sin(a) * d, r, warn + (i % 3) * 0.15, from());
+    }
+    this.castT = 0.5;
+    sim.anim(m.id, 'cannon', { duration: 0.5, fallback: 'attack' });
+    sim.sfx('ghost_cannon', m.x, m.z);
+    captainYell(sim, m, 'ghost.cannon');
+    this.big(sim.time + warn + 0.3);
+    this.publish(sim);
+    return true;
   }
 
   private crewAlive(): number {

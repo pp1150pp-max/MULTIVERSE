@@ -6,7 +6,7 @@ import type { ShellHazard } from '../shared/sim/cannonCrab';
 import { ROCK_HEAVE, type BoulderHazard } from '../shared/sim/forestBear';
 import type { CurseHazard } from '../shared/sim/graveMoves';
 import { SWING_HEIGHT, type AimHazard, type BarrelHazard, type BroadsideHazard, type CutlassHazard, type SwingHazard } from '../shared/sim/captainMoves';
-import type { FogHazard } from '../shared/sim/ghostCaptain';
+import type { FogHazard, GhostMarkHazard } from '../shared/sim/ghostCaptain';
 import type { InkHazard, SuctionHazard, SweepHazard } from '../shared/sim/kraken';
 import { imgUrl } from './img';
 import { bossFxOn } from './bossFx';
@@ -497,29 +497,138 @@ const fogCentre = { x: 0, z: 0 };
 /** How far out the fog reaches past the clear circle (past any arena). */
 const FOG_OUTER = 90;
 
+/** Drawn over the fog (it covers everything else), so a warning out in the fog is still seen. */
+const OVER_FOG = 950;
+/** The old fog's darkness and soft edge, for a fog cast before those were sent. */
+const FOG_OLD = { dark: 0.88, edge: 1.6 };
+/** Thin rings making the soft edge of the clear circle. */
+const FOG_STEPS = 10;
+const GHOST_GREEN = '#5affc0';
+
+/** Draws a mesh over the whole scene, above the fog when `order` says so. */
+function onTop<T extends THREE.Mesh | THREE.Sprite>(o: T, order: number): T {
+  (o.material as THREE.Material).depthTest = false;
+  o.renderOrder = order;
+  return o;
+}
+
 /**
  * The Ghost Captain's fog: dark mist over everything but a circle around this browser's own player, drawn over the
- * whole scene (no depth test), closing in until `hit` and lifting over its last half second.
+ * whole scene (no depth test), closing in until `hit` and lifting over its last half second. How dark it is and how wide
+ * its soft edge come with it (/admin); the soul drain's line round the captain is drawn over it.
  */
 function fogView(h: FogHazard): View {
   const group = new THREE.Group();
-  const soft = new THREE.Mesh(arc(h.r, h.r + 1.6, 0, Math.PI * 2), mat('#0c1a20', 0.5));
-  const thick = new THREE.Mesh(arc(h.r + 1.6, FOG_OUTER, 0, Math.PI * 2), mat('#0c1a20', 0.88));
-  for (const o of [soft, thick]) {
-    (o.material as THREE.MeshBasicMaterial).depthTest = false;
-    o.renderOrder = 900;
-    group.add(o);
+  const dark = Math.min(1, Math.max(0, h.dark ?? FOG_OLD.dark));
+  const edge = Math.max(0, h.edge ?? FOG_OLD.edge);
+  const fog = new THREE.Group();
+  fog.position.y = 0.2;
+  group.add(fog);
+  const mats: { m: THREE.MeshBasicMaterial; full: number }[] = [];
+  const ring = (inner: number, outer: number, opacity: number) => {
+    const o = onTop(new THREE.Mesh(arc(inner, outer, 0, Math.PI * 2), mat('#05090c', opacity)), 900);
+    mats.push({ m: o.material as THREE.MeshBasicMaterial, full: opacity });
+    fog.add(o);
+  };
+  // The soft edge: from clear to the full darkness, smoothly.
+  const steps = edge > 0 ? FOG_STEPS : 0;
+  for (let i = 0; i < steps; i++) {
+    const u = (i + 0.5) / steps;
+    ring(h.r + (edge * i) / steps, h.r + (edge * (i + 1)) / steps, dark * u * u * (3 - 2 * u));
   }
-  group.position.y = 0.2;
-  const mats = [soft.material as THREE.MeshBasicMaterial, thick.material as THREE.MeshBasicMaterial];
-  const full = mats.map((m) => m.opacity);
+  ring(h.r + edge, FOG_OUTER, dark);
+  // The soul drain's line: stay inside it (round the captain) or lose HP.
+  let drain: THREE.Mesh | null = null;
+  if (h.dr) {
+    drain = onTop(new THREE.Mesh(arc(h.dr - 0.15, h.dr + 0.15, 0, Math.PI * 2), mat(GHOST_GREEN, 0.7, null, true)), OVER_FOG);
+    drain.position.y = 0.25;
+    group.add(drain);
+  }
+  let bx = h.bx ?? h.x;
+  let bz = h.bz ?? h.z;
   return {
     group,
+    sync(x) {
+      h = x as FogHazard;
+    },
     update(t) {
-      group.position.x = fogCentre.x;
-      group.position.z = fogCentre.z;
+      fog.position.x = fogCentre.x;
+      fog.position.z = fogCentre.z;
       const k = Math.min(1, Math.max(0, (t - h.start) / Math.max(0.01, h.hit - h.start))) * Math.min(1, Math.max(0, (h.end - t) / 0.5));
-      mats.forEach((m, i) => (m.opacity = full[i] * k));
+      for (const { m, full } of mats) m.opacity = full * k;
+      if (drain) {
+        bx += ((h.bx ?? h.x) - bx) * 0.35;
+        bz += ((h.bz ?? h.z) - bz) * 0.35;
+        drain.position.x = bx;
+        drain.position.z = bz;
+        (drain.material as THREE.MeshBasicMaterial).opacity = (0.45 + 0.3 * Math.sin(t * 5)) * k;
+      }
+    },
+  };
+}
+
+/**
+ * The Ghost Captain's other warnings (sim/ghostCaptain.ts), all drawn over his fog: a curse ring under a player (his sword), a
+ * green fireball lobbed onto its ring (his cannon), the ring round a charging sailor, and a shade's or sailor's blast ring.
+ */
+function gmarkView(h0: GhostMarkHazard): View {
+  let h = h0;
+  const group = new THREE.Group();
+  group.position.set(h.x, Y + 0.02, h.z);
+  const rim = onTop(decal(mat(GHOST_GREEN, 0.85, fxTex.edge)), OVER_FOG);
+  const fill = onTop(decal(mat(GHOST_GREEN, 0.32, fxTex.disc)), OVER_FOG);
+  group.add(rim, fill);
+  const curseTex = paperFx('fx_curse_ring');
+  const curse = onTop(decal(mat(curseTex ? '#ffffff' : GHOST_GREEN, curseTex ? 0.85 : 0.25, curseTex ?? fxTex.disc)), OVER_FOG + 1);
+  group.add(curse);
+  const ball = onTop(new THREE.Sprite(new THREE.SpriteMaterial({ map: fxTex.glow, color: GHOST_GREEN, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })), OVER_FOG + 2);
+  ball.scale.setScalar(1.8);
+  group.add(ball);
+  const rimMat = rim.material as THREE.MeshBasicMaterial;
+  const fillMat = fill.material as THREE.MeshBasicMaterial;
+  const curseMat = curse.material as THREE.MeshBasicMaterial;
+  const curseFull = curseMat.opacity;
+  const follow = follower(group);
+  return {
+    group,
+    sync(x) {
+      h = x as GhostMarkHazard;
+      follow.sync(h);
+    },
+    update(t) {
+      follow.step();
+      const blast = h.kind === 'blast';
+      const color = blast ? WARN : GHOST_GREEN;
+      rimMat.color.set(color);
+      fillMat.color.set(color);
+      rim.scale.setScalar(h.r);
+      const k = Math.min(1, Math.max(0, (t - h.start) / Math.max(0.01, h.hit - h.start)));
+      const landed = t >= h.hit;
+      const fade = landed ? Math.max(0, 1 - (t - h.hit) / Math.max(0.01, h.end - h.hit)) : 1;
+      if (h.kind === 'rush') {
+        // A charging sailor: its blast ring pulses round it as it comes; nothing fills yet.
+        fill.visible = false;
+        rimMat.opacity = 0.55 + 0.35 * Math.sin(t * 9);
+      } else {
+        fill.visible = true;
+        fill.scale.setScalar(h.r * (landed ? 1 : Math.max(0.01, k)));
+        fillMat.opacity = (landed ? 0.6 : 0.32) * fade;
+        rimMat.opacity = (blast && !landed && Math.sin(t * 30) > 0 ? 1 : 0.85) * fade;
+      }
+      curse.visible = h.kind === 'sword';
+      if (curse.visible) {
+        curse.scale.setScalar(h.r * Math.min(1, (t - h.start) / 0.25 + 0.05));
+        curse.rotation.y = t * 1.2;
+        curseMat.opacity = curseFull * fade;
+      }
+      ball.visible = h.kind === 'ball' && !landed && h.fromX !== undefined;
+      if (ball.visible) {
+        // Lobbed in high from the dead ship's side, landing on its ring as it fills.
+        const gx = group.position.x;
+        const gz = group.position.z;
+        ball.position.set(((h.fromX ?? gx) - gx) * (1 - k), 0.6 + Math.sin(Math.PI * k) * 9 * (1 - k * 0.5), ((h.fromZ ?? gz) - gz) * (1 - k));
+        ball.material.rotation = t * 5;
+      }
     },
   };
 }
@@ -779,7 +888,7 @@ function aimView(first: AimHazard): View {
 }
 
 const MAKE: { [K in Hazard['k']]: (h: Extract<Hazard, { k: K }>) => View } = {
-  shell: shellView, curse: curseView, fog: fogView, ink: inkView, suction: suctionView, sweep: sweepView,
+  shell: shellView, curse: curseView, fog: fogView, gmark: gmarkView, ink: inkView, suction: suctionView, sweep: sweepView,
   meteor: meteorView, ring: ringView, beams: beamsView, blast: blastView, boulder: boulderView,
   vial: vialView, pool: poolView, grasp: graspView, hex: hexView,
   broadside: broadsideView, barrel: barrelView, swing: swingView, cutlass: cutlassView, aim: aimView,

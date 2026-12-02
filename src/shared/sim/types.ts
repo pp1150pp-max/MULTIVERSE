@@ -165,6 +165,8 @@ export type SfxName =
   // The Peg-Leg Captain's deck moves (owner 2026-12-02, sim/captainMoves.ts)
   | 'captain_order' | 'captain_broadside' | 'captain_kick' | 'captain_barrel' | 'captain_swing' | 'captain_land' | 'captain_sweep'
   | 'captain_cock' | 'captain_aim' | 'captain_shot'
+  | 'ghost_fog' | 'ghost_split' | 'ghost_fuse' | 'ghost_pop' | 'ghost_drain' | 'ghost_sword' | 'ghost_curse' | 'ghost_order'
+  | 'ghost_rage' | 'ghost_cannon' | 'ghost_boom'
   // The Forest Bear's own moves (owner 2026-12-01)
   | 'bear_rush' | 'bear_crash' | 'bear_throw' | 'bear_rise';
 

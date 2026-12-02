@@ -29,9 +29,10 @@ export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot' | 'ba
 /**
  * The Ghost Ship Graveyard's monster moves (sim/graveMoves.ts, plan 5.3): curse = its thrown skull leaves a ring that slows ·
  * phase = walks through props, fades out (can't be hit) and comes back beside its target with a strike · song = sings, and
- * players in the circle are made to walk to it (a dash breaks it) · split = breaks into small ones when killed.
+ * players in the circle are made to walk to it (a dash breaks it) · split = breaks into small ones when killed · shade = a
+ * shade the Ghost Captain splits off in his fog (sim/ghostCaptain.ts walks it).
  */
-export type GraveMove = 'curse' | 'phase' | 'song' | 'split';
+export type GraveMove = 'curse' | 'phase' | 'song' | 'split' | 'shade';
 
 /**
  * The Kraken Maelstrom's monster moves (sim/maelstromMoves.ts, plan 5.4): dive = sinks out of reach (only its fin shows), slides
@@ -442,6 +443,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hp: 2190, atk: 427, def: 98, speed: 2.6, exp: 0, gold: [0, 0],
     aggroRange: 8, attackRange: 1.2, attackCooldown: 1.5, height: 1.1, radius: 0.4,
     behavior: 'aggressive', summonOnly: true, itemChance: 0, potionChance: 0,
+  },
+  // A shade the Ghost Captain splits off in his fog (sim/ghostCaptain.ts, owner 2026-12-02): drawn as him, his brain walks it at a
+  // player; one hit and it is gone, reaching them it blows up. No rewards. Its HP is the /admin card's (moveTuning ghost.shadeHp).
+  ghost_shade: {
+    id: 'ghost_shade', name: 'Ghost Captain Shade', nameTh: 'เงากัปตันผี', levels: [70, 70],
+    hp: 1, atk: 0, def: 0, speed: 3, exp: 0, gold: [0, 0],
+    aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 4.4, radius: 1.1,
+    behavior: 'passive', move: 'shade', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
   },
   // Its id is fixed by the Lv70 gate (BOSS_GATES); its picture is the cut sheet ghost_captain (walk, slash, bell, vanish).
   ghost_captain: {
