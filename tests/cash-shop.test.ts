@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { finish, ok } from './check';
 import { cashBuyError, cashCatalog, checkCashShop, emptyCashShop, CASH_STONE_PRICE } from '../src/shared/cashShop';
+import { checkCosShop } from '../src/shared/cosShop';
 
 // ------------------------------------------------------------ pure checks
 
@@ -67,6 +68,12 @@ import { cashBuyError, cashCatalog, checkCashShop, emptyCashShop, CASH_STONE_PRI
   ok(skinCat.items.some((i) => i.id === 'cos:skin_pirate_captain' && i.now === 300 && i.limit === 1), 'a priced skin is listed, once per account');
   ok(!skinCat.items.some((i) => i.id === 'cos:skin_flame_dragon' || i.id === 'cos:skin_neon_cyber'), 'a hidden or unpriced skin stays out of the shop');
   ok(cashBuyError(skinCat, 'cos:skin_pirate_captain', 1, 300, { crystals: 300, bought: {} }, [], false, now) === null, 'a priced skin is buyable');
+  {
+    const ids = ['skin_pirate_captain', 'skin_flame_dragon', 'skin_neon_cyber'];
+    const good = checkCosShop(Object.fromEntries(ids.map((id) => [id, { price: 5000 }])), true);
+    ok(!good.error && ids.every((id) => good.shop?.[id]?.price === 5000), '/admin accepts price 5000 for all 3 skins');
+    ok(!!checkCosShop({ skin_pirate_captain: { price: 0 } }, true).error && !!checkCosShop({ skin_pirate_captain: { price: 1_000_001 } }, true).error, 'skin price outside 1-1,000,000 is rejected');
+  }
   ok(cashBuyError(skinCat, 'cos:skin_pirate_captain', 1, 300, { crystals: 300, bought: {} }, ['skin_pirate_captain'], false, now) !== null, 'an owned skin is refused');
 }
 
