@@ -6,7 +6,7 @@ import { HUB_ID, ZONES, ZONE_HARBOR, ZONE_HUB } from '../src/shared/data/zones';
 import { applyBalance, checkBalance, balanceChanges, mergeBalance } from '../src/shared/balance';
 import { FLOOR2_UNLOCK } from '../src/shared/floorGate';
 import { floorAccess, warpFloors } from '../src/shared/floors';
-import { checkWarpGate } from '../src/shared/warpGate';
+import { checkWarpGate, WARP_GATE_ART } from '../src/shared/warpGate';
 import { MapRegistry } from '../src/shared/mapRegistry';
 import { Sim } from '../src/shared/sim/Sim';
 import { Terrain } from '../src/shared/sim/terrain';
@@ -29,6 +29,15 @@ for (const z of [ZONE_HUB, ZONE_HARBOR]) {
   ok(t.warpGate!.x === f.x && t.warpGate!.z === f.z, 'the gate stands on that spot');
 }
 ok(!new Terrain(ZONES.emerald_forest).warpGate, 'a farm map has none');
+
+// ---- a layout's old fountain prop is drawn as the gate: its own height, its foot on the plaza's middle
+for (const [z, key] of [[ZONE_HUB, 'town_fountain'], [ZONE_HARBOR, 'hb_wheel_fountain']] as const) {
+  const t = new Terrain(z);
+  const p = t.props.find((q) => q.key === key)!;
+  const art = WARP_GATE_ART[key];
+  const d = (art.height * art.foot) / 0.716 / Math.SQRT2;
+  ok(!!p && p.height === art.height && Math.abs(p.x - (t.warpGate!.x + d)) < 1e-9 && Math.abs(p.z - (t.warpGate!.z + d)) < 1e-9, `${z.id}: the gate's picture stands on the plaza's middle`);
+}
 
 // ---- floorAccess: one rule for the gate, The Seeker and the server
 {

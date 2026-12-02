@@ -410,7 +410,7 @@ export const SHEET_SPECS: Record<string, SheetSpec> = {
     ...['main_back', 'wing_front', 'wing_back', 'table', 'wagon', 'strongbox', 'chests', 'rugs'].map((n) => `mr_${n}`),
     'mk_goods_stall', 'mk_auction_booth', 'mk_veg_stall', 'mk_wagon', 'mk_handcart', 'mk_sacks', 'mk_potion_table', 'mk_tag_table',
     'town_statue', 'town_wall_a', 'town_wall_a_broken', 'town_wall_b', 'town_wall_b_broken', 'town_wall_end',
-  ].map((k) => [k, single(`paper/props/${k === 'town_statue' ? 'ruin_statue' : k}.png`, () => drawRock(0))])),
+  ].map((k) => [k, single(`paper/props/${k === 'town_statue' ? 'ruin_statue' : k === 'town_fountain' ? 'warp_gate_town' : k}.png`, () => drawRock(0))])),
   // Floor 2's Shipwreck Beach props and move effects: paper pictures only.
   ...Object.fromEntries(BEACH_PROPS.map((k) => [k, single(`paper/props/${k}.png`, () => drawRock(0))])),
   ...Object.fromEntries(BEACH_FX.map((k) => [k, single(`paper/fx/${k}.png`, () => drawRunestone())])),
@@ -424,7 +424,8 @@ export const SHEET_SPECS: Record<string, SheetSpec> = {
   ...Object.fromEntries(MAELSTROM_PROPS.map((k) => [k, single(`paper/props/${k}.png`, () => drawRock(0))])),
   ...Object.fromEntries(MAELSTROM_FX.map((k) => [k, single(`paper/fx/${k}.png`, () => drawRunestone())])),
   // Floor 2's harbour town (Terrain.placeHarbor, tools/cut_papercraft.cjs floor2_hub): paper pictures only.
-  ...Object.fromEntries(HARBOR_PROPS.map((k) => [k, single(`paper/props/${k}.png`, () => drawRock(0))])),
+  // The ship's-wheel fountain's key now draws the harbour's warp gate (owner 2026-12-01; layouts keep the old key).
+  ...Object.fromEntries(HARBOR_PROPS.map((k) => [k, single(`paper/props/${k === 'hb_wheel_fountain' ? 'warp_gate_harbor' : k}.png`, () => drawRock(0))])),
   // The harbour's NPCs and the navigator (also in nexus_city): paper sheets (src/shared/data/npcs.ts npcLook).
   hb_supply_merchant: sheet('npc/supply_merchant.png', () => makeSheet(32, drawMerchant())),
   hb_dock_keeper: sheet('npc/dock_keeper.png', () => makeSheet(32, drawKeeper())),

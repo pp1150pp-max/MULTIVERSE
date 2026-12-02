@@ -354,8 +354,8 @@ export class Floating {
     el.classList.toggle('hidden', !s.on);
     el.style.transform = `translate(${s.sx}px, ${s.sy}px) translate(-50%, -100%)`;
   }
-  /** World height of the gate's badge: on the dais, in front of the portal. */
-  static readonly GATE_BADGE_Y = 2.2;
+  /** World height of the gate's badge: low on the dais, under the portal. */
+  static readonly GATE_BADGE_Y = 0.4;
 
   private portalEls: HTMLDivElement[] = [];
   /**

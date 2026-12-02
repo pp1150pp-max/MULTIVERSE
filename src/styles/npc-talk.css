@@ -339,14 +339,15 @@ body:has(#npc-talk.shop:not(.hidden)) :is(#tooltip, #confirm, #amount) { z-index
 #warp-win .ww-sub { color: #e8d6a8; font-size: 13px; margin-bottom: 10px; }
 #warp-win .ww-list { display: flex; flex-direction: column; gap: 8px; }
 #warp-win .ww-row {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; text-align: left; font: inherit;
-  background: #f4e6c4; color: #3a2614; border: 2px solid #b8862e; cursor: pointer;
+  position: relative; display: flex; align-items: flex-end; height: 132px; padding: 0; border-radius: 8px; text-align: left; font: inherit; overflow: hidden;
+  background: #3a2614 center / cover no-repeat; color: #fff; border: 2px solid #b8862e; cursor: pointer;
 }
-#warp-win .ww-row:hover:not(:disabled) { background: #fff3d6; border-color: #f2c654; }
-#warp-win .ww-row:disabled { cursor: default; background: #6a5a44; color: #cbbd9e; border-color: #5a4a34; }
-#warp-win .ww-here:disabled { background: #3f6a6a; color: #e6fbff; border-color: #8fdcff; }
-#warp-win .ww-floor { font-weight: 700; min-width: 52px; }
-#warp-win .ww-name { flex: 1; }
-#warp-win .ww-note { font-size: 12px; font-weight: 700; }
-#warp-win .ww-go .ww-note { color: #2a7a4a; }
+#warp-win .ww-info { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 12px; text-shadow: 0 1px 3px #000, 0 0 4px #000; }
+#warp-win .ww-row:hover:not(:disabled) { border-color: #f2c654; filter: brightness(1.1); }
+#warp-win .ww-row:disabled { cursor: default; filter: grayscale(0.85) brightness(0.65); border-color: #5a4a34; }
+#warp-win .ww-here:disabled { filter: none; border-color: #8fdcff; }
+#warp-win .ww-floor { font-weight: 700; font-size: 16px; color: #f2c654; }
+#warp-win .ww-name { flex: 1; font-weight: 700; font-size: 15px; }
+#warp-win .ww-note { font-size: 12px; font-weight: 700; text-align: right; max-width: 45%; }
+#warp-win .ww-go .ww-note { color: #9fffb0; }
 #warp-win .ww-off { color: #ffb38a; padding: 12px; }

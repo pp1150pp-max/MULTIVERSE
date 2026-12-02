@@ -12,6 +12,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
   return e;
 }
 
+/** One picture per floor's town (tools/cut_warp_gate.cjs writes floor_<n>.webp; CODEX_WARP_GATE.md items 3–4). */
+const FLOOR_PICS = '/assets/sprites/paper/ui/warp/';
+
 interface Who { level: number; bossKills: readonly string[]; unlocks: readonly string[] }
 
 export class WarpGateWin {
@@ -55,7 +58,11 @@ export class WarpGateWin {
       for (const r of rows) {
         const row = el('button', `ww-row ww-${r.state}`);
         const hub = ZONES[FLOOR_HUBS[r.f]];
-        row.append(el('span', 'ww-floor', `ชั้น ${r.f}`), el('span', 'ww-name', hub?.nameTh ?? ''), el('span', 'ww-note', r.state === 'go' ? 'วาร์ป ➜' : r.reason));
+        // The town's picture fills the card (a floor added later without a picture gets the plain card).
+        row.style.backgroundImage = `linear-gradient(to top, rgba(30,18,8,0.88) 0%, rgba(30,18,8,0.15) 55%), url(${FLOOR_PICS}floor_${r.f}.webp)`;
+        const info = el('span', 'ww-info');
+        info.append(el('span', 'ww-floor', `ชั้น ${r.f}`), el('span', 'ww-name', hub?.nameTh ?? ''), el('span', 'ww-note', r.state === 'go' ? 'วาร์ป ➜' : r.reason));
+        row.append(info);
         row.disabled = r.state !== 'go';
         if (r.state === 'go') row.onclick = () => {
           this.close();

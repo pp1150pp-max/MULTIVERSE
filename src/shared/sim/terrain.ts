@@ -9,6 +9,7 @@ import {
 import { mulberry32, pick, rand, type Rng } from '../rng';
 import type { Vec2 } from '../types';
 import { currentBalance } from '../balance';
+import { WARP_GATE_ART } from '../warpGate';
 import { MapRegistry } from '../mapRegistry';
 import { pointInPolygon, ROOM_EDGE, type MapData, type Pt } from '../mapSchema';
 
@@ -337,7 +338,10 @@ export class Terrain {
     for (const line of map ? map.paths.map((p) => p.pts) : [zone.path, ...zone.branches]) {
       for (let i = 1; i < line.length; i++) this.segs.push([line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]]);
     }
-    if (map) this.loadMap(map);
+    if (map) {
+      this.loadMap(map);
+      this.restyleGate(map);
+    }
     else if (zone.town === 'harbor') this.placeHarbor(mulberry32(zone.seed + 1));
     else this.placeProps(mulberry32(zone.seed + 1));
     for (const id of NPC_IDS) {
@@ -347,6 +351,24 @@ export class Terrain {
     const gate = this.restSpots.findIndex((r) => r.kind === 'fountain');
     this.warpGate = gate < 0 ? null : { x: this.restSpots[gate].x, z: this.restSpots[gate].z };
     for (let i = this.restSpots.length - 1; i >= 0; i--) if (this.restSpots[i].kind === 'fountain') this.restSpots.splice(i, 1);
+  }
+
+  /**
+   * A layout names the gate's picture as the old fountain prop at the old height; stand the gate's own picture on the same
+   * spot (placeTown/placeHarbor's formula: the picture's foot lands on the plaza's middle). Only layouts: the generators
+   * (tools/bake_maps.ts) keep the fountain prop, so a baked file stays what it was.
+   */
+  private restyleGate(map: MapData): void {
+    const f = map.rest.find((r) => r.kind === 'fountain');
+    if (!f) return;
+    for (const p of this.props) {
+      const art = WARP_GATE_ART[p.key];
+      if (!art) continue;
+      const d = (art.height * art.foot) / 0.716 / Math.SQRT2;
+      p.x = f.x + d;
+      p.z = f.z + d;
+      p.height = art.height;
+    }
   }
 
   /** Terrain from a layout file: the props, colliders, NPCs and rest spots the generators made when it was baked. */

@@ -35,8 +35,8 @@ import { cloneShared } from './texShare';
 
 /** Size of the picture the maps are cut from, and of the ground rendered for it. */
 const MAP_SIZE = 1400;
-/** Height of the warp gate's portal glow over its middle (on the placeholder fountain picture, over its basin). */
-const WARP_GLOW_Y = 2;
+/** Height of the warp gate's portal glow over its middle (the portal's middle, above the dais). */
+const WARP_GLOW_Y = 3.8;
 const MAP_GROUND_SIZE = 1024;
 /** Trees and buildings are drawn smaller than life on the map; anything shorter is left out as clutter. */
 const MAP_PROP_SCALE = 0.7;

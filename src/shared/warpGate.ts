@@ -19,6 +19,16 @@ export const WARP_FLOOR_MAX = 20;
 /** How close (world units) a player must stand to the gate's middle to use it (the fountain's rest range it replaced). */
 export const WARP_GATE_REACH = 6.5;
 
+/**
+ * The gates' pictures (art: CODEX_WARP_GATE.md, tools/cut_warp_gate.cjs). A layout (in the repo or published in /admin) still names
+ * the old fountain props at the gate's spot; Terrain swaps in the gate's own size and stance (the picture stands on its dais's
+ * middle, `foot` = how far that is above the picture's bottom edge as a share of its height, 150/640 and 168/768 px).
+ */
+export const WARP_GATE_ART: Record<string, { height: number; foot: number }> = {
+  town_fountain: { height: 13.5, foot: 168 / 768 },
+  hb_wheel_fountain: { height: 11.25, foot: 150 / 640 },
+};
+
 export function mergeWarpGate(t: WarpGateTuning | undefined): WarpGateConfig {
   const c = codeWarpGate();
   if (t?.on !== undefined) c.on = t.on;
