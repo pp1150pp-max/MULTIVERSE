@@ -2,7 +2,7 @@
 // the art is keyed off its flat background, trimmed, scaled so its widest part (the round dais) is DAIS px wide, then
 // placed so the dais's middle lands on FOOT. Every gate is 57 px per world unit, like the town fountain it replaced.
 // Writes public/assets/sprites/paper/props/warp_gate_<town|harbor>.png.
-// The two town pictures (floor_town_<n>_nogate.png, 16:9, no gate in them) become the window's cards: sprites/paper/ui/warp/floor_<n>.webp, 640x360.
+// The two town pictures (floor_town_<n>_small.png, or _nogate.png; 16:9) become the window's cards: sprites/paper/ui/warp/floor_<n>.webp, 640x360.
 // Usage: node tools/cut_warp_gate.cjs [art_templates folder]   (default: this checkout's art_templates)
 const path = require('path');
 const sharp = require('sharp');
@@ -21,8 +21,9 @@ const GATES = [
 
 async function main() {
   for (const n of [1, 2]) {
-    const src = path.join(ART, 'warp_gate/raw', `floor_town_${n}_nogate.png`);
-    if (!require('fs').existsSync(src)) continue;
+    // Owner 2026-12-02: the gate stays in the town picture, 40% smaller (CODEX_WARP_TOWN_EDIT.md); _small wins over _nogate.
+    const src = ['small', 'nogate'].map((v) => path.join(ART, 'warp_gate/raw', `floor_town_${n}_${v}.png`)).find((f) => require('fs').existsSync(f));
+    if (!src) continue;
     await sharp(src).resize(640, 360, { fit: 'cover' }).webp({ quality: 85 }).toFile(path.join(ROOT, `public/assets/sprites/paper/ui/warp/floor_${n}.webp`));
     console.log(`floor_${n}.webp 640x360`);
   }
