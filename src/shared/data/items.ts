@@ -231,6 +231,8 @@ const AFFIXES: { stat: StatKey; min: number; max: number; per: number }[] = [
   { stat: 'cdr', min: 0.3, max: 0.6, per: 0.0112 },
   { stat: 'buffDur', min: 0.3, max: 0.6, per: 0.0112 },
   { stat: 'armorPen', min: 0.3, max: 0.6, per: 0.0112 },
+  // Owner 2026-12-02: twice the other mods (it only helps damage over time).
+  { stat: 'dotRate', min: 0.6, max: 1.2, per: 0.0224 },
 ];
 
 /**
@@ -691,7 +693,7 @@ export function rollTier(stat: StatKey, level: number, r: Rng, boss = false): St
 }
 
 /** Stats stored with one decimal (regen and the % stats); the rest are whole numbers. */
-const DECIMAL: ReadonlySet<StatKey> = new Set<StatKey>(['hpRegen', 'mpRegen', 'crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'buffDur', 'armorPen']);
+const DECIMAL: ReadonlySet<StatKey> = new Set<StatKey>(['hpRegen', 'mpRegen', 'crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'buffDur', 'armorPen', 'dotRate']);
 
 /** The smallest step a stat's value moves in (0.1 for decimal stats, else 1). */
 export const statStep = (k: StatKey): number => (DECIMAL.has(k) ? 0.1 : 1);

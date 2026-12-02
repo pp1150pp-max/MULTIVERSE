@@ -41,6 +41,8 @@ export const CODE_T1: Readonly<Record<T1Group, Readonly<Partial<Record<T1Row, re
     cdr: [1.9, 2.2, 2.6, 3, 3.4, 3.7, 4.1, 4.5],
     buffDur: [1.9, 2.2, 2.6, 3, 3.4, 3.7, 4.1, 4.5],
     armorPen: [1.9, 2.2, 2.6, 3, 3.4, 3.7, 4.1, 4.5],
+    // Owner 2026-12-02: twice the other mods.
+    dotRate: [3.8, 4.4, 5.2, 6, 6.8, 7.4, 8.2, 9],
   },
   weapon: {
     atk: [70, 199, 393, 652, 882, 1254, 1691, 2192],
@@ -97,7 +99,7 @@ export const T1_RARITY_NAME = ['ธรรมดา', 'ไม่ธรรมด�
 export const T1_RANGE = { cell: [0.1, 1_000_000], rarity: [1, 100] } as const;
 
 /** Stats kept with one decimal (as items store them, data/items.ts DECIMAL); the rest whole numbers. */
-const DECIMAL_STATS: ReadonlySet<StatKey> = new Set<StatKey>(['hpRegen', 'mpRegen', 'crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'buffDur', 'armorPen']);
+const DECIMAL_STATS: ReadonlySet<StatKey> = new Set<StatKey>(['hpRegen', 'mpRegen', 'crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'buffDur', 'armorPen', 'dotRate']);
 export const t1Decimal = (row: T1Row): boolean => DECIMAL_STATS.has(t1RowStat(row));
 /** A cell value rounded like its stat (0.1 or whole). */
 export const roundT1 = (row: T1Row, v: number): number => (t1Decimal(row) ? Math.round(v * 10) / 10 : Math.round(v));
