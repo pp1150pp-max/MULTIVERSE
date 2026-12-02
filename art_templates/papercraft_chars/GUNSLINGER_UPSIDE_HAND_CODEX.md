@@ -23,3 +23,4 @@ Edit the attached image. Keep everything EXACTLY as it is: the same 8 figures, p
 
 - ผล (2026-11-29): **ไม่สำเร็จ** ภาพ `run_up_side_fix2.png` ที่ได้ยังมีห่วงครบทุกเฟรม ไม่ได้ใช้
 - เจ้าของเลือกแก้ด้วยสคริปต์แทน: `node tools/gunner_back_hand.cjs` เอากำปั้นเฟรม 5 ไปใส่เฟรม 2, 3, 4, 6, 7, 8 ของ `run.png` (ตัด `run.png` ใหม่ครั้งไหน ต้องรันสคริปต์นี้ซ้ำ)
+- 2026-12-02: มุมข้างของ `run.png` ภาพดิบหัวอยู่ระดับเดียวทุกเฟรม (ไม่ย่อขึ้นลง) เจ้าของเลือกเลื่อนเฟรมด้วยสคริปต์: `node tools/gunner_side_bob.cjs` (รันหลัง `gunner_back_hand.cjs` ทุกครั้งที่ตัด `run.png` ใหม่ รันซ้ำแล้วไม่เลื่อนซ้ำ)

@@ -16,6 +16,28 @@
     <meta property="og:image:height" content="1200" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://play.multiverse-game.com/og-image-2.jpg" />
+    <!-- CSS guard (docs/systems/server-ops.md "หน้าไม่มี CSS"): hide #app on a dark background until the main
+         stylesheet sets --mv-css; if it never does (server restarting, old page pointing at a deleted build file),
+         reload up to 3 times, then show the page as it is. Runs before the game, so nothing here comes from /admin. -->
+    <style>html,body{margin:0;background:#0d140c}#app{visibility:var(--mv-css,hidden)}html.mv-css-fail{--mv-css:visible}</style>
+    <script>
+      (function () {
+        var KEY = 'mvCssRetry', MAX = 3, WAIT = 1500;
+        function ok() { return getComputedStyle(document.documentElement).getPropertyValue('--mv-css').trim() === 'visible'; }
+        function forget() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+        function run() {
+          setTimeout(function () {
+            if (ok()) return forget();
+            var n = MAX;
+            try { n = +(sessionStorage.getItem(KEY) || 0); sessionStorage.setItem(KEY, String(n + 1)); } catch (e) {}
+            if (n < MAX) return location.reload();
+            forget();
+            document.documentElement.classList.add('mv-css-fail');
+          }, WAIT);
+        }
+        if (document.readyState === 'complete') run(); else addEventListener('load', run);
+      })();
+    </script>
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

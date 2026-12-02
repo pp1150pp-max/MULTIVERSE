@@ -541,7 +541,9 @@ async function fetchAnimSet(key: string, dir: string, game = false): Promise<Ani
   }
   for (const name of Object.keys(manifest.animations)) if (!textures[name]) delete manifest.animations[name];
   // Which per-facing fixes apply (src/shared/animTuning.ts): `class.old` or `class.paper`.
-  return { manifest, textures, tuneKey: `${key}.${dir.includes('paper/') ? 'paper' : 'old'}` };
+  // A skin's folder (`paper/player/<class>_skin_<key>`) has its own fixes: `class.skin_<key>`.
+  const skin = /_skin_(\w+)$/.exec(dir);
+  return { manifest, textures, tuneKey: `${key}.${skin ? `skin_${skin[1]}` : dir.includes('paper/') ? 'paper' : 'old'}` };
 }
 
 /** Repeating ground textures. A zone falls back to its code-painted ground if one is missing. */

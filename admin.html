@@ -5,6 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Multiverse Admin</title>
+    <!-- CSS guard (docs/systems/server-ops.md "หน้าไม่มี CSS"): hide #admin on a dark background until the main
+         stylesheet sets --mv-css; if it never does (server restarting, old page pointing at a deleted build file),
+         reload up to 3 times, then show the page as it is. Runs before the game, so nothing here comes from /admin. -->
+    <style>html,body{margin:0;background:#0f0d0a}#admin{visibility:var(--mv-css,hidden)}html.mv-css-fail{--mv-css:visible}</style>
+    <script>
+      (function () {
+        var KEY = 'mvCssRetry', MAX = 3, WAIT = 1500;
+        function ok() { return getComputedStyle(document.documentElement).getPropertyValue('--mv-css').trim() === 'visible'; }
+        function forget() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+        function run() {
+          setTimeout(function () {
+            if (ok()) return forget();
+            var n = MAX;
+            try { n = +(sessionStorage.getItem(KEY) || 0); sessionStorage.setItem(KEY, String(n + 1)); } catch (e) {}
+            if (n < MAX) return location.reload();
+            forget();
+            document.documentElement.classList.add('mv-css-fail');
+          }, WAIT);
+        }
+        if (document.readyState === 'complete') run(); else addEventListener('load', run);
+      })();
+    </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23f2d58a'/><circle cx='8' cy='8' r='3' fill='%23fff8e0'/></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
