@@ -7,7 +7,7 @@
 export const ANIM_CLASSES = ['sword', 'gunslinger', 'mage'] as const;
 export type AnimClass = (typeof ANIM_CLASSES)[number];
 /** The picture sets: the old pixel art, the papercraft art (#316), the sword knight's 2D bone rig (#302). */
-export const ANIM_ARTS = ['old', 'paper', 'rig'] as const;
+export const ANIM_ARTS = ['old', 'paper', 'rig', 'skin_pirate', 'skin_flame', 'skin_cyber'] as const;
 export type AnimArt = (typeof ANIM_ARTS)[number];
 export const ANIM_NAMES = ['idle', 'run', 'run_attack', 'attack', 'attack_2', 'attack_3', 'death', 'ride', 'ride_board'] as const;
 export type AnimName = (typeof ANIM_NAMES)[number];
@@ -49,7 +49,16 @@ const NUM_DEFAULT: Record<NumField, number> = { rate: 1, x: 0, y: 0, scale: 1 };
 const RIG_FIELDS: readonly (keyof DirTune)[] = ['rate'];
 
 export const CLASS_NAME: Record<AnimClass, string> = { sword: 'นักดาบ', gunslinger: 'มือปืน', mage: 'จอมเวท' };
-export const ART_NAME: Record<AnimArt, string> = { old: 'ภาพเดิม', paper: 'ภาพกระดาษ', rig: 'นักดาบกระดูก' };
+export const ART_NAME: Record<AnimArt, string> = {
+  old: 'ภาพเดิม', paper: 'ภาพกระดาษ', rig: 'นักดาบกระดูก',
+  skin_pirate: 'สกิน กัปตันโจรสลัด', skin_flame: 'สกิน จอมเวทมังกรเพลิง', skin_cyber: 'สกิน ไซเบอร์สาวนีออน',
+};
+/** The gender-swap skins' picture sets: the class that wears each, and its folder `sprites/paper/player/<dir>`. */
+export const SKIN_ARTS: Partial<Record<AnimArt, { cls: AnimClass; dir: string }>> = {
+  skin_pirate: { cls: 'sword', dir: 'sword_skin_pirate' },
+  skin_flame: { cls: 'mage', dir: 'mage_skin_flame' },
+  skin_cyber: { cls: 'gunslinger', dir: 'gunslinger_skin_cyber' },
+};
 export const ANIM_NAME: Record<AnimName, string> = {
   idle: 'ยืน', run: 'วิ่ง', run_attack: 'โจมตีขณะวิ่ง', attack: 'โจมตี 1', attack_2: 'โจมตี 2', attack_3: 'โจมตี 3',
   death: 'ตาย', ride: 'ขี่สัตว์', ride_board: 'ขี่บอร์ด',
@@ -116,7 +125,7 @@ export function checkAnimTuning(v: unknown, strict: boolean): { tuning?: AnimTun
   const out: AnimTuning = {};
   for (const key of Object.keys(v as object).sort()) {
     const [cls, art, anim, extra] = key.split('.');
-    if (!isIn(ANIM_CLASSES, cls) || !isIn(ANIM_ARTS, art) || !isIn(ANIM_NAMES, anim) || extra !== undefined || (art === 'rig' && cls !== 'sword')) {
+    if (!isIn(ANIM_CLASSES, cls) || !isIn(ANIM_ARTS, art) || !isIn(ANIM_NAMES, anim) || extra !== undefined || (art === 'rig' && cls !== 'sword') || (SKIN_ARTS[art as AnimArt] && SKIN_ARTS[art as AnimArt]?.cls !== cls)) {
       if (strict) return { error: `ไม่รู้จักท่า "${key}"` };
       continue;
     }
