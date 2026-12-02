@@ -2,6 +2,8 @@
 // 1) Terrain from JSON == Terrain from the old generators (props, colliders, NPCs, rest spots, spawns, portals, bounds).
 // 2) Turned solid boxes and blocker polygons collide (isBlocked / resolve) and the client's pathfinder walks round them.
 import { ok, finish } from './check';
+import { WARP_GATE_ART } from '../src/shared/warpGate';
+import type { PropSpec } from '../src/shared/sim/terrain';
 import { ZONES, GENERATED_ZONES, GENERATED_ROOMS, BOSS_ROOMS } from '../src/shared/data/zones';
 import { Terrain, boxHit } from '../src/shared/sim/terrain';
 import { MapRegistry } from '../src/shared/mapRegistry';
@@ -23,7 +25,9 @@ for (const id of [...MAP_IDS, ...BOSS_ROOM_IDS]) {
   const gen = new Terrain(generated, null);
   const json = new Terrain(live(id));
   ok(canon(live(id)) === canon(generated), `${id}: the zone the game runs (layout from JSON) equals the generated zone, spawns (${live(id).spawns.length}) and portals (${live(id).portals.length}) included`);
-  ok(canon(json.props) === canon(gen.props), `${id}: props (${gen.props.length}) equal, in order`);
+  // The layout's old fountain prop is drawn as the warp gate (Terrain.restyleGate, owner 2026-12-01): same prop, its own height and spot.
+  const asGate = (props: readonly PropSpec[]) => props.map((q) => (WARP_GATE_ART[q.key] ? { ...q, x: 0, z: 0, height: 0 } : q));
+  ok(canon(asGate(json.props)) === canon(asGate(gen.props)), `${id}: props (${gen.props.length}) equal, in order`);
   ok(canon([...json.colliders].sort(cmp)) === canon([...gen.colliders].sort(cmp)), `${id}: colliders (${gen.colliders.length}) equal as a set`);
   ok(json.boxes.length === 0 && json.blockers.length === 0, `${id}: no boxes or blockers yet`);
   ok(json.roomEdge === gen.roomEdge && json.mapRev === 0, `${id}: room edge equal, built from rev 0`);
