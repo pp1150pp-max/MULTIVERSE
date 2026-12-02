@@ -9,7 +9,7 @@ import { LANDING_API, LANDING_NEWS, cleanLanding, toThaiInput, type AdminLanding
 
 export function landingView(db: Db): LandingView {
   const c = db.landingConfig();
-  return { start: c.start, end: c.end, news: c.news ? db.newsVisible(LANDING_NEWS) : [], english: currentBalance().english };
+  return { start: c.start, end: c.end, news: c.news ? db.newsVisible(LANDING_NEWS) : [], gallery: c.gallery, english: currentBalance().english };
 }
 
 /** GET /api/landing: no login, readable from another site (the page may live on its own domain), cached 30 s. */
@@ -44,10 +44,10 @@ export async function landingAdminApi(req: IncomingMessage, res: ServerResponse,
   const c = cleanLanding(await readJson(req));
   if ('error' in c) throw new HttpError(400, c.error);
   const before = db.landingConfig();
-  if (before.start !== c.start || before.end !== c.end || before.news !== c.news || before.apex !== c.apex) {
+  if (before.start !== c.start || before.end !== c.end || before.news !== c.news || before.apex !== c.apex || before.gallery !== c.gallery) {
     db.setLandingConfig(c);
     const t = (at: number) => toThaiInput(at).replace('T', ' ');
-    log(db, a, 'landing', 'หน้าแนะนำเกม', `${t(before.start)} – ${t(before.end)} → ${t(c.start)} – ${t(c.end)} · ข่าว ${before.news ? 'เปิด' : 'ปิด'} → ${c.news ? 'เปิด' : 'ปิด'} · โดเมนหลัก ${before.apex ? 'เปิด' : 'ปิด'} → ${c.apex ? 'เปิด' : 'ปิด'}`);
+    log(db, a, 'landing', 'หน้าแนะนำเกม', `${t(before.start)} – ${t(before.end)} → ${t(c.start)} – ${t(c.end)} · ข่าว ${before.news ? 'เปิด' : 'ปิด'} → ${c.news ? 'เปิด' : 'ปิด'} · โดเมนหลัก ${before.apex ? 'เปิด' : 'ปิด'} → ${c.apex ? 'เปิด' : 'ปิด'} · แกลเลอรี ${before.gallery ? 'เปิด' : 'ปิด'} → ${c.gallery ? 'เปิด' : 'ปิด'}`);
   }
   send(res, 200, { config: db.landingConfig(), canEdit: true } satisfies AdminLanding);
   return true;
