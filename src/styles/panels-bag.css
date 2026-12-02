@@ -151,15 +151,15 @@ html.paper-ui .eq-ring2 { left: 61.5%; top: 37.2%; width: 6.6%; height: 4.4%; }
 .bag-more { position: absolute; right: 8.4%; top: 86.9%; height: 3.4%; display: flex; align-items: center; gap: 4px; z-index: 1; font-size: clamp(10px, calc(var(--inv-w) * 0.022), 12px); }
 .bag-more button { height: 100%; padding: 0 6px; font-size: inherit; }
 .bag-more.hidden, #inventory.fashion .bag-more { display: none; }
-/* The fashion page has its own window art (inventory_fashion.png, owner 2026-11-18, papercraft style): 6 frames with
-   name plates on top, 30 slots below. Positions are measured from that art (see the constants in fashionBag.ts). */
-#inventory.fashion .inv-window { background-image: url(/assets/sprites/ui/inventory_fashion.png); }
-#inventory.fashion .inv-title { left: 25.3%; top: 4.9%; width: 49.4%; height: 4.1%; }
-#inventory.fashion #inv-close { left: 89.3%; top: 4%; width: 9.3%; height: 6.2%; }
-#inventory.fashion .inv-foot { left: 31.2%; top: 91.8%; width: 35.8%; height: 3.5%; }
+/* The fashion page has its own window art (inventory_fashion_v2.png, owner 2026-12-02, papercraft style): a tall skin frame,
+   6 square frames and 2 small ones with name plates on top, 30 slots below. Positions are measured from that art (see the constants in fashionBag.ts). */
+#inventory.fashion .inv-window { background-image: url(/assets/sprites/ui/inventory_fashion_v2.png); }
+#inventory.fashion .inv-title { left: 22.5%; top: 4.4%; width: 53.6%; height: 3.9%; }
+#inventory.fashion #inv-close { left: 87.5%; top: 3.8%; width: 10.3%; height: 6.2%; }
+#inventory.fashion .inv-foot { left: 32.1%; top: 88.6%; width: 36%; height: 3%; }
 #fashion-grid {
-  position: absolute; left: 7.12%; top: 67.5%; width: 86.01%; height: 19.61%;
-  display: none; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(3, 1fr); column-gap: 1.14%; row-gap: 4.2%;
+  position: absolute; left: 8.59%; top: 65.4%; width: 82.9%; height: 18.5%;
+  display: none; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(3, 1fr); column-gap: 1.4%; row-gap: 5%;
 }
 #fashion-worn { position: absolute; inset: 0; display: none; pointer-events: none; }
 #fashion-worn > * { position: absolute; box-sizing: border-box; }
@@ -184,8 +184,6 @@ html.paper-ui .eq-ring2 { left: 61.5%; top: 37.2%; width: 6.6%; height: 4.4%; }
 #fashion-grid .cell.worn::after { content: '✓'; position: absolute; right: 2px; top: 0; font-size: 10px; color: var(--gold-hi); text-shadow: 0 0 2px #000; }
 #fashion-detail .idt-top > .cell { width: 72px; height: 56px; flex: none; }
 /* The seventh worn slot (level-up effect, owner 2026-11-25): a small frame drawn in code like the painted ones. */
-.fashion-extra-frame { border: 3px solid #d8973a; border-radius: 9px; background: rgba(20, 14, 8, 0.55); box-shadow: inset 0 0 0 1px #7a4a14, 0 0 0 1px #5a3410; }
-.fashion-extra-plate { background: linear-gradient(#e6a64e, #c47f2c); border: 1px solid #7a4a14; border-radius: 4px; }
 #aset-pots { margin: 6px 0 0; font-size: 13px; color: var(--ink); }
 /* Tick-box table shared by every filter group (built with chkRow() in ui/hudShared.ts): row title in a fixed left column,
    ticks in equal columns; a long row wraps back to the first tick column, never under the title. */
