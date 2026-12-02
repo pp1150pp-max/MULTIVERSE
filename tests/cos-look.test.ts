@@ -23,7 +23,7 @@ let proc: ChildProcess | null = null;
 // ---------------------------------------------------------- checks (no server)
 for (const c of COSMETICS) {
   const d = cosTuneDefaults(c.id);
-  if (c.slot === 'title' || c.slot === 'orb') {
+  if (c.slot === 'title' || c.slot === 'orb' || c.slot === 'skin') {
     ok(d === undefined, `${c.id}: a title set or orb look has no tuning`);
     continue;
   }

@@ -5,6 +5,7 @@
 // when the owner opened top-up, a package makes a PromptPay request and its QR shows here until the owner
 // confirms it (docs/systems/topup.md). The server checks and does every purchase (server/cashShop.ts).
 import type { Game } from './Game';
+import { CLASSES } from '../shared/data/classes';
 import { COS_SLOTS, COS_SLOT_NAME, cosById, cosPerk, type CosSlot } from '../shared/data/cosmetics';
 import { STONE_DESC, STONE_NAME } from '../shared/data/stones';
 import { CASH_BADGE_NAME, CASH_QTY_MAX, cashBadge, cashBuyError, CURRENCY, vipBuyError, vipItemId, type CashEntry, type VipPackage } from '../shared/cashShop';
@@ -412,6 +413,8 @@ export class CashShopUI {
       : e.limit !== undefined ? `ซื้อได้ ${fmt(bought)}/${fmt(e.limit)}` : 'ไม่จำกัดจำนวน';
     info.append(el('div', owned && e.kind === 'cos' ? 'cash-lim own' : 'cash-lim', lim));
     if (e.end !== undefined) info.append(el('div', 'cash-time', timeLeft(e.end - now)));
+    const skinCls = e.kind === 'cos' ? cosById(e.ref)?.cls : undefined;
+    if (skinCls) info.append(el('div', 'cash-note', `สำหรับ${CLASSES[skinCls].nameTh}`));
     card.append(well, el('div', 'cash-name', entryName(e)), info, priceBar(e));
     if (badge) {
       const rib = el('span', `cash-ribbon ${badge}`);
@@ -526,7 +529,9 @@ export class CashShopUI {
       row.append(el('span', '', 'จำนวน'), sel);
     } else {
       const c = cosById(e.ref)!;
-      row.append(button(this.trying ? 'ถอดที่ลอง' : 'ลองสวม', () => {
+      // A skin is for one class: only that class can try it on (the server also refuses wearing it).
+      const wrongCls = !!c.cls && c.cls !== this.g.player.cls.id;
+      const tryBtn = button(wrongCls ? `สำหรับ${CLASSES[c.cls!].nameTh}` : this.trying ? 'ถอดที่ลอง' : 'ลองสวม', () => {
         const why = this.trying ? null : tryOnBlocked(this.g.zone, this.g.player);
         if (why) return this.g.hud.log(why, '#ffcf6a');
         this.trying = !this.trying;
@@ -542,7 +547,9 @@ export class CashShopUI {
         if (this.trying && c.slot === 'dash') this.g.fx.dashDemo(c.id, this.g.player);
         this.drawn = '';
         this.update();
-      }, this.trying ? 'on' : ''));
+      }, this.trying ? 'on' : '');
+      tryBtn.disabled = wrongCls;
+      row.append(tryBtn);
       if (c.slot === 'orb') row.append(el('span', 'cash-note', 'เห็นเมื่อสวมของ +7 ขึ้นไป'));
       if (c.slot === 'levelup') row.append(el('span', 'cash-note', 'เห็นตอนเลเวลอัป คนรอบ ๆ เห็นด้วย'));
       if (c.slot === 'dash') row.append(el('span', 'cash-note', 'เห็นตอนกดแดช คนรอบ ๆ เห็นด้วย'));

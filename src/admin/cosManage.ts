@@ -9,6 +9,7 @@
 // One "บันทึก" saves everything after a confirm listing every change (from → to).
 import { COS_PRICE_MAX, COS_PRICE_MIN, checkCosShop, cosShopChanges, type CosShop } from '../shared/cosShop';
 import { colorHex, colorNum, COS_TUNE_FIELDS, cosTuneOf, cosTuningChanges, pasteCosTuning, TUNED_SLOTS, type CosTuning, type TunedSlot, type TuneValues } from '../shared/cosTuning';
+import { CLASSES } from '../shared/data/classes';
 import { COSMETICS, COS_SLOTS, COS_SLOT_NAME } from '../shared/data/cosmetics';
 import { checkOrbName, orbItemsChanges, registerOrbItems, type OrbItems } from '../shared/orbItems';
 import { ORB_LOOK_RANGES, ORB_PALETTE_IDS, ORB_PALETTE_NAME, ORB_SHAPE_IDS, ORB_SHAPE_NAME, sameOrbLook, type OrbLook, type OrbLookNumber } from '../shared/orbLook';
@@ -142,7 +143,7 @@ export async function renderCosManage(view: HTMLElement, h: H, api: Api, openOrb
           };
           tick = t;
         }
-        const nameCell = slot === 'orb' ? orbNameCell(c.id) : h('td', {}, h('span', { style: `color:${c.color}` }, '■ '), c.name, ' ', h('span', { class: 'muted' }, c.id));
+        const nameCell = slot === 'orb' ? orbNameCell(c.id) : h('td', {}, h('span', { style: `color:${c.color}` }, '■ '), c.name, ' ', h('span', { class: 'muted' }, c.id), c.cls ? h('span', { class: 'muted' }, ` · อาชีพ: ${CLASSES[c.cls].nameTh}`) : '');
         table.append(h('tr', {},
           h('td', {}, tick),
           nameCell,
