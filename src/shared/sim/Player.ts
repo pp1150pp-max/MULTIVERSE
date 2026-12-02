@@ -946,6 +946,14 @@ export class Player extends Unit {
     return Math.round(rankedCooldown(sk, Math.max(1, this.skillRank(sk))) * (1 - cut) * 100) / 100;
   }
 
+  /**
+   * The "ความถี่ดาเมจต่อเนื่อง %" item stat as a fraction, capped by dotRateCap (owner 2026-12-02): 0.5 = damage-over-time
+   * ticks 50% more often in the same time (sim/skills.ts dotTicks).
+   */
+  dotRate(): number {
+    return Math.min(Math.max(0, this.stats.dotRate ?? 0), currentBalance().dotRateCap) / 100;
+  }
+
   /** How long a buff this player's skill gives lasts: `seconds` × (1 + the "เพิ่มเวลาบัฟ %" item stat). */
   buffTime(seconds: number): number {
     return seconds * (1 + Math.max(0, this.stats.buffDur ?? 0) / 100);

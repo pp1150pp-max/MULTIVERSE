@@ -47,6 +47,8 @@ export const STAT_KEYS = [
   'maxHp', 'maxMp', 'atk', 'def', 'crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'hpRegen', 'mpRegen',
   // Item-only mods (owner 2026-11-19): skill cooldown cut, own skill buffs last longer, monster DEF ignored.
   'cdr', 'buffDur', 'armorPen',
+  // Owner 2026-12-02: damage-over-time ticks come more often in the same time (total damage up with them).
+  'dotRate',
 ] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type Stats = Record<StatKey, number>;
@@ -64,9 +66,10 @@ export const STAT_LABEL: Record<StatKey, string> = {
   cdr: 'ลดคูลดาวน์สกิล %',
   buffDur: 'เพิ่มเวลาบัฟ %',
   armorPen: 'เจาะเกราะ %',
+  dotRate: 'ความถี่ดาเมจต่อเนื่อง %',
 };
 /** Stats only items give (owner 2026-11-19): classes have none of them, so the class tables on /admin leave them out. */
-export const ITEM_ONLY_STATS: readonly StatKey[] = ['cdr', 'buffDur', 'armorPen'];
+export const ITEM_ONLY_STATS: readonly StatKey[] = ['cdr', 'buffDur', 'armorPen', 'dotRate'];
 
 export interface Item {
   uid: string;

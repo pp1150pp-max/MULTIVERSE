@@ -45,7 +45,7 @@ export interface PowerTuning {
 /** Owner 2026-11-30 (the plan's table): attack and the % stats weigh most, MP least. */
 export const CODE_POWER_W: Readonly<Record<StatKey, number>> = {
   maxHp: 0.4, maxMp: 0.1, atk: 4, def: 3, crit: 6, critDmg: 1.5, atkSpeed: 5, moveSpeed: 2, hpRegen: 1, mpRegen: 0.5,
-  cdr: 6, buffDur: 2, armorPen: 6,
+  cdr: 6, buffDur: 2, armorPen: 6, dotRate: 3,
 };
 /** Per 1% of a card effect. EXP and gold don't make a character stronger. */
 export const CODE_POWER_CARD: Readonly<Record<CardFx, number>> = {

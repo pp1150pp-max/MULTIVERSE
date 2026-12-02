@@ -1537,7 +1537,7 @@ export class Hud {
     }).join('');
     this.renderBagMore(tab, pages);
     const fmt = (k: StatKey, v: number) =>
-      k === 'hpRegen' || k === 'mpRegen' || k === 'cdr' || k === 'buffDur' || k === 'armorPen' ? v.toFixed(1) : String(Math.round(v));
+      k === 'hpRegen' || k === 'mpRegen' || k === 'cdr' || k === 'buffDur' || k === 'armorPen' || k === 'dotRate' ? v.toFixed(1) : String(Math.round(v));
     // Move speed from items past the cap (owner 2026-11-26): "50 (เต็มเพดาน, ของ 190)".
     const moveRaw = itemMoveSpeed(p.equipment, p.cls.id);
     const moveNote = moveRaw > cappedItemMove(moveRaw)

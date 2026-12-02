@@ -139,6 +139,7 @@ export const EN_ITEMS: Record<string, string> = {
   'HP สูงสุด %': 'Max HP %',
   'MP สูงสุด %': 'Max MP %',
   'เจาะเกราะ %': 'Armour pierce %',
+  'ความถี่ดาเมจต่อเนื่อง %': 'Damage-over-time tick rate %',
   'ดูดเลือด %': 'Lifesteal %',
   'ลดดาเมจที่ได้รับ %': 'Damage reduction %',
   'ดาเมจต่อบอส %': 'Damage to bosses %',
