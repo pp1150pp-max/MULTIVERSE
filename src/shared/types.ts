@@ -158,9 +158,12 @@ export interface PotionStack {
   bound?: true;
 }
 
-/** Boss-only blacksmith materials: protection keeps the + level on a fail, enhance is needed from +11. */
-export type BlacksmithStone = 'protect' | 'enhance' | 'reroll_values' | 'reroll_stat' | 'drill';
-export const BLACKSMITH_STONES: BlacksmithStone[] = ['protect', 'enhance', 'reroll_values', 'reroll_stat', 'drill'];
+/**
+ * Boss-only blacksmith materials: protection keeps the + level on a fail, enhance is needed from +11, lock keeps the
+ * ticked lines through a reroll (owner 2026-12-02, lockTuning.ts).
+ */
+export type BlacksmithStone = 'protect' | 'enhance' | 'reroll_values' | 'reroll_stat' | 'drill' | 'lock';
+export const BLACKSMITH_STONES: BlacksmithStone[] = ['protect', 'enhance', 'reroll_values', 'reroll_stat', 'drill', 'lock'];
 /**
  * Boss keys (Artifacts): one per boss, put into its summoner to open the boss room. They stack, sell,
  * trade and go on the market exactly like stones, so they share the stone stack (see BOSS_KEY in data/stones).

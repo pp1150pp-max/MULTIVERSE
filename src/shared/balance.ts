@@ -44,6 +44,7 @@ import { checkSimPerfTuning, codeSimPerf, mergeSimPerf, simPerfChanges, type Sim
 import { checkWaveTuning, codeWaves, mergeWaves, waveChanges, type WaveConfig, type WaveTuning } from './waveGame';
 import { checkTreasureTuning, codeTreasure, mergeTreasure, treasureChanges, type TreasureConfig, type TreasureTuning } from './treasure';
 import { checkForgeTuning, codeForge, forgeChanges, mergeForge, type ForgeConfig, type ForgeTuning } from './forgeTuning';
+import { checkLockTuning, codeLock, lockChanges, mergeLock, type LockConfig, type LockTuning } from './lockTuning';
 import { checkSkillTuning, codeSkills, mergeSkills, skillChanges, type SkillConfig, type SkillTuning } from './skillTuning';
 import { addInto, emptyStats, setExpTune } from './formulas';
 import { STAT_KEYS, STAT_LABEL, type ClassId, type PotionKind, type PotionSize, type StatKey, type Stats } from './types';
@@ -332,6 +333,8 @@ export interface Balance {
   english: boolean;
   /** Blacksmith enhancement numbers: rates, costs, pity, drop/stone/announce levels, max, cooldown, orbs, aura (forgeTuning.ts). */
   forge: ForgeConfig;
+  /** The stat lock stone at the blacksmith's rerolls: switches, stones and gold by lines locked, boss drop (lockTuning.ts). */
+  lock: LockConfig;
   /** A clicked walk goes on while the tab is hidden (server walks to the spot); off = the character stops as before. */
   walkHidden: boolean;
   /** The quest tracker's 📍 (walk to the quest's spot) and its "go take a quest" rows; off = neither shows. */
@@ -542,6 +545,8 @@ export interface BalanceTuning {
   english?: boolean;
   /** Blacksmith enhancement numbers that differ from the code. */
   forge?: ForgeTuning;
+  /** Stat lock stone numbers that differ from the code. */
+  lock?: LockTuning;
   /** Walking on in a hidden tab, when not the code's (on). */
   walkHidden?: boolean;
   /** Quest tracker 📍 walk, when not the code's (on). */
@@ -762,6 +767,7 @@ export function codeBalance(): Balance {
     forgeAuto: CODE_FORGE_AUTO,
     english: CODE_ENGLISH,
     forge: codeForge(),
+    lock: codeLock(),
     walkHidden: CODE_WALK_HIDDEN,
     questWalk: CODE_QUEST_WALK,
     mapZoom: CODE_MAP_ZOOM,
@@ -912,6 +918,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.forgeAuto !== undefined) b.forgeAuto = t.forgeAuto;
   if (t.english !== undefined) b.english = t.english;
   b.forge = mergeForge(t.forge);
+  b.lock = mergeLock(t.lock);
   if (t.walkHidden !== undefined) b.walkHidden = t.walkHidden;
   if (t.questWalk !== undefined) b.questWalk = t.questWalk;
   if (t.mapZoom !== undefined) b.mapZoom = t.mapZoom;
@@ -1110,7 +1117,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1950,6 +1957,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.forge = c.tuning;
     return null;
   };
+  const lock = (): string | null => {
+    const c = checkLockTuning(o.lock, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.lock = c.tuning;
+    return null;
+  };
   const skills = (): string | null => {
     const c = checkSkillTuning(o.skills, strict);
     if ('error' in c) return c.error;
@@ -1993,6 +2006,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     forgeAuto() ??
     english() ??
     forge() ??
+    lock() ??
     walkHidden() ??
     questWalk() ??
     mapFlag('mapZoom', 'ซูมแผนที่')() ??
@@ -2202,6 +2216,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.reviveGuard !== b.reviveGuard) out.push(`อมตะหลังชุบด้วยขนนกฟีนิกซ์ ${a.reviveGuard ? 'เปิด' : 'ปิด'} → ${b.reviveGuard ? 'เปิด' : 'ปิด'}`);
   if (a.reviveGuardSec !== b.reviveGuardSec) out.push(`เวลาอมตะหลังชุบ ${a.reviveGuardSec} → ${b.reviveGuardSec} วิ`);
   out.push(...forgeChanges(a.forge, b.forge));
+  out.push(...lockChanges(a.lock, b.lock));
   if (a.english !== b.english) out.push(`ภาษาอังกฤษ ${a.english ? 'เปิด' : 'ปิด'} → ${b.english ? 'เปิด' : 'ปิด'}`);
   if (a.forgeAuto !== b.forgeAuto) out.push(`ตีบวก Auto ${a.forgeAuto ? 'เปิด' : 'ปิด'} → ${b.forgeAuto ? 'เปิด' : 'ปิด'}`);
   if (a.hubChannels !== b.hubChannels) out.push(`แบ่งห้องเมืองกลาง ${a.hubChannels ? 'เปิด' : 'ปิด'} → ${b.hubChannels ? 'เปิด' : 'ปิด'}`);

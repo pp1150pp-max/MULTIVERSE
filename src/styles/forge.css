@@ -106,6 +106,16 @@
 #forge-info .fd-line .up { color: #6cff7a; }
 #forge-info .fd-line .down { color: #ff6a6a; }
 #forge-info .fd-line.fixed { opacity: 0.6; }
+/* Stat lock stone (owner 2026-12-02): a 🔒 tick box in front of each line the reroll can keep. */
+#forge-info .fd-lock { flex: none; display: inline-flex; align-items: center; width: 13px; margin-right: -2px; cursor: pointer; opacity: 0.55; }
+#forge-info .fd-lock input { margin: 0; width: 12px; height: 12px; accent-color: #ff8fc8; cursor: pointer; }
+#forge-info .fd-lock.on { opacity: 1; }
+#forge-info .fd-lock.off, #forge-info .fd-lock.off input { cursor: not-allowed; opacity: 0.25; }
+#forge-info .fd-lock.none { visibility: hidden; }
+#forge-info .fd-line.locked .fd-stat { box-shadow: inset 2px 0 0 #ff8fc8; background: #ff8fc812; }
+#forge-info .lockrow span { color: #ffc0e0; }
+#forge-info .lockhint { color: var(--ink-dim); font-size: 10px; text-align: right; }
+#forge-info .fd-row b.dim { color: var(--ink-dim); }
 #forge-cost { border-top: 1px solid #4a3a20; padding-top: 6px; }
 #forge-cost:empty { display: none; }
 #forge-cost .fc-rate { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 6px; color: var(--ink-dim); font-size: 11px; cursor: help; }

@@ -10,7 +10,8 @@ import { DROP_GOLD_MULT, MONSTERS } from '../data/monsters';
 import { AUTO_EXP_MULT, expGapMult, expToNext, mitigate, MAX_LEVEL, MISS_GAP, outLevelled } from '../formulas';
 import { blockingGate, BOSS_GATE_IDS } from '../data/bossGates';
 import { lineRanges, rerollStat, rerollValues, rollItem } from '../data/items';
-import { REROLL_NAME, rerollCost, type RerollKind } from '../data/reroll';
+import { REROLL_NAME, type RerollKind } from '../data/reroll';
+import { checkLocks, lockConfig, lockedRerollCost, lockStones } from '../data/lockRules';
 import { arenaRadius, FARM_IDS, inWhirlpoolCircle, RIM_CLEAR, inBossArena, lairExitSpot, LAVA_BURN, LAVA_TICK, warpPadNear } from '../data/zones';
 import type { Hazard } from './volcanoHeart';
 import { stealReturn, thornsReflect } from './beachMoves';
@@ -2007,9 +2008,9 @@ export class Sim {
         this.spawnLoot(m, { type: 'potion', pot: 'hp', size: dropPotionSize(m.level), count: DROP_POTION_MULT }, owner, party);
         this.spawnLoot(m, { type: 'potion', pot: 'mp', size: dropPotionSize(m.level), count: DROP_POTION_MULT }, owner, party);
         // Every blacksmith stone kind can drop from a boss, each rolled on its own. The drill stone at its own rate
-        // (drillDropBoss on the /admin card tab, owner 2026-11-26).
+        // (drillDropBoss on the /admin card tab, owner 2026-11-26), the stat lock stone too (/admin card "หินกันเปลี่ยนสเตตัส").
         for (const stone of BLACKSMITH_STONES) {
-          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
+          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : stone === 'lock' ? lockConfig().bossPct / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
           if (chance(c)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
         }
         // Divine potion (owner 2026-11-29): one bottle, HP or MP, rolled once per key (pctBoss on the /admin card "ยา").
@@ -2778,26 +2779,31 @@ export class Sim {
   /**
    * A blacksmith reroll on gear the player owns (worn or in the bag, never the stash): `values` rerolls
    * every line inside its tier, `stat` turns one extra line into a new stat (see rerollStat). Gold is
-   * checked and taken here, with one stone of the reroll's kind. Returns the changed item, or null if nothing happened.
+   * checked and taken here, with one stone of the reroll's kind. `locks` = the lines kept by stat lock stones (owner
+   * 2026-12-02): checked by checkLocks, more lock stones and gold by how many. Returns the changed item, or null if nothing happened.
    */
-  reroll(p: Player, uid: string, kind: RerollKind): Item | null {
+  reroll(p: Player, uid: string, kind: RerollKind, locks?: unknown): Item | null {
     if (!this.near(p, 'blacksmith')) return null;
     if (this.time < p.forgeAt + forgeCd()) return null;
     const worn = Object.values(p.equipment).find((w) => w?.uid === uid);
     const item = worn ?? p.bag.find((w): w is Item => isItem(w) && w.uid === uid);
     if (!item || !lineRanges(item)) return null;
-    const cost = rerollCost(item, kind);
+    const kept = checkLocks(item, kind, locks);
+    if (!kept) return null;
+    const cost = lockedRerollCost(item, kind, kept.length);
     const stone = REROLL_STONE[kind];
-    if (p.gold < cost || p.stoneCount(stone) < 1) return null;
+    const lockNeed = lockStones(kept.length);
+    if (p.gold < cost || p.stoneCount(stone) < 1 || p.stoneCount('lock') < lockNeed) return null;
     p.forgeAt = this.time;
     p.gold -= cost;
     p.takeStones(stone, 1);
-    if (kind === 'values') rerollValues(item);
-    else rerollStat(item);
+    if (lockNeed) p.takeStones('lock', lockNeed);
+    if (kind === 'values') rerollValues(item, Math.random, kept);
+    else rerollStat(item, Math.random, kept);
     this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
     this.events.push({ t: 'quest', to: p.id, kind: 'forge' });
     if (worn) p.recompute();
-    this.log(`🔨 ${REROLL_NAME[kind]} ${itemName(item)} (−${cost.toLocaleString()} G)`, '#c9a8ff', p.id);
+    this.log(`🔨 ${REROLL_NAME[kind]} ${itemName(item)}${kept.length ? ` 🔒${kept.length}` : ''} (−${cost.toLocaleString()} G)`, '#c9a8ff', p.id);
     this.fx('burst', p.x, 1.2, p.z, '#c9a8ff', 12, 2.5);
     this.sfx('enhance_ok', p.x, p.z, p.id);
     this.afterChange(p);

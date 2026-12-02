@@ -5,7 +5,8 @@ import {
 } from '../../shared/data/enhance';
 import { REROLL_STONE, STONE_NAME } from '../../shared/data/stones';
 import { critCapOn, lineRanges, rerollBlock, statRerollDup, statRerollOdds } from '../../shared/data/items';
-import { REROLL_NAME, rerollCost, type RerollKind } from '../../shared/data/reroll';
+import { REROLL_NAME, type RerollKind } from '../../shared/data/reroll';
+import { lockable, lockConfig, lockedRerollCost, lockOn, lockStones, maxLocks } from '../../shared/data/lockRules';
 import { currentBalance } from '../../shared/balance';
 import { isItem, EQUIP_SLOTS, RARITY_COLOR, SLOT_LABEL, STAT_LABEL, type BagEntry, type Item, type StatLine, type StoneKind, type StatKey } from '../../shared/types';
 import { COIN_ICON, FORGE_ICON, itemIcon, stoneIcon } from '../icons';
@@ -67,6 +68,11 @@ export class ForgeWindow {
   private forgeAuto: ForgeAutoRun | null = null;
   /** Lines of the item before its last reroll, shown next to the new ones until another item is picked. */
   private rerollPrev: { uid: string; lines: StatLine[] } | null = null;
+  /**
+   * Lines ticked to keep with stat lock stones (owner 2026-12-02), for one item in one reroll menu. Kept after a reroll
+   * (rolling again with the same locks is the point); another item or menu starts with none (see curLocks).
+   */
+  private locks: { uid: string; mode: RerollKind; lines: number[] } | null = null;
   /** The cards in the fusion's 3 slots (repeats allowed). */
   private fuseSel: CardId[] = [];
   /** The talk window's blacksmith says something about what just happened (npcTalk.forge lines); null = nobody listens. */
@@ -92,6 +98,11 @@ export class ForgeWindow {
     $('forge-item').addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-fuse-card]')?.dataset.fuseCard;
       if (this.forgeMode === 'fuse' && isCardId(id)) this.addFuseCard(id);
+    });
+    // The 🔒 tick boxes in front of the lines (reroll menus).
+    $('forge-item').addEventListener('change', (e) => {
+      const box = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-lock]');
+      if (box) this.toggleLock(Number(box.dataset.lock), box.checked);
     });
     $('forge-menu').addEventListener('click', (e) => {
       const mode = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]')?.dataset.mode as typeof this.forgeMode | undefined;
@@ -245,12 +256,13 @@ export class ForgeWindow {
     if (hasRates) {
       const btn = mode === 'enhance' ? 'ตารางโอกาสสำเร็จ' : 'ตารางโอกาส';
       const title = mode === 'enhance' ? 'ตารางโอกาสสำเร็จ / โบนัส' : mode === 'drill' ? 'ตารางโอกาส — เจาะรู' : 'ตารางโอกาส — สุ่มสเตตัส';
-      const table = mode === 'enhance' ? this.rateTable() : mode === 'drill' ? this.drillOddsTable() : this.statOddsTable(item);
+      const table = mode === 'enhance' ? this.rateTable() : mode === 'drill' ? this.drillOddsTable() : this.statOddsTable(item, item ? this.curLocks(item, 'stat') : []);
       if ($('forge-rates-btn').textContent !== btn) $('forge-rates-btn').textContent = btn;
       if ($('forge-rates-title').textContent !== title) $('forge-rates-title').textContent = title;
       if ($('forge-table').innerHTML !== table) $('forge-table').innerHTML = table;
     }
-    const stones: StoneKind[] = mode === 'enhance' ? ['enhance', 'protect'] : mode === 'drill' ? ['drill'] : [REROLL_STONE[mode as RerollKind]];
+    const stones: StoneKind[] = mode === 'enhance' ? ['enhance', 'protect'] : mode === 'drill' ? ['drill']
+      : [REROLL_STONE[mode as RerollKind], ...(lockOn(mode as RerollKind) ? ['lock' as const] : [])];
     $('forge-foot').innerHTML = `<span class="ff-gold">${COIN_ICON} ${p.gold.toLocaleString()} G</span>` +
       stones.map((s) => `<span class="ff-stone" title="${STONE_NAME[s]}">${stoneIcon(s)} ${STONE_NAME[s]} ${p.stoneCount(s)}</span>`).join('');
 
@@ -398,6 +410,19 @@ export class ForgeWindow {
     const ranges = lineRanges(item);
     const hasExtra = !!ranges?.some((r) => !r.main);
     const prev = mode !== 'enhance' && this.rerollPrev?.uid === item.uid ? this.rerollPrev.lines : null;
+    // Stat lock stone tick boxes (owner 2026-12-02): on the lines this reroll can keep, while /admin has it on.
+    const kind = mode === 'enhance' ? null : mode;
+    const canLock = kind && lockOn(kind) && maxLocks(item, kind) > 0 ? new Set(lockable(item, kind)) : null;
+    const locked = kind ? this.curLocks(item, kind) : [];
+    const full = !!kind && locked.length >= maxLocks(item, kind);
+    const box = (i: number): string => {
+      if (!canLock) return '';
+      if (!canLock.has(i)) return '<span class="fd-lock none"></span>';
+      const on = locked.includes(i);
+      const dis = !on && full;
+      const tip = on ? 'ล็อกอยู่: แถวนี้จะไม่เปลี่ยน' : full ? 'ล็อกครบจำนวนที่ล็อกได้แล้ว (ต้องเหลือแถวที่สุ่มได้อย่างน้อย 1 แถว)' : 'ติ๊กเพื่อล็อกแถวนี้ไม่ให้เปลี่ยน (ใช้หินกันเปลี่ยนสเตตัส)';
+      return `<label class="fd-lock${on ? ' on' : ''}${dis ? ' off' : ''}" title="${tip}"><input type="checkbox" data-lock="${i}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
+    };
     return item.lines.map((l, i) => {
       const fixed = mode === 'stat' && hasExtra && !!ranges?.[i]?.main;
       const was = prev?.[i];
@@ -408,7 +433,9 @@ export class ForgeWindow {
         : changed && was.value !== l.value ? `<span class="${l.value > was.value ? 'up' : 'down'}">${l.value > was.value ? '+' : '−'}${fmtNum(Math.abs(l.value - was.value))}</span>`
         : changed ? '<span class="was">เท่าเดิม</span>'
         : prev ? '<span class="was">เท่าเดิม</span>' : '';
-      return `<div class="fd-line${fixed ? ' fixed' : ''}"><span class="fd-stat">${forgeLineHtml(l) ?? lineHtml(l)}</span>${note}</div>`;
+      const isLocked = locked.includes(i);
+      const tag = isLocked && !changed ? '<span class="was">🔒 ล็อก</span>' : note;
+      return `<div class="fd-line${fixed ? ' fixed' : ''}${isLocked ? ' locked' : ''}"><span class="fd-stat">${box(i)}${forgeLineHtml(l) ?? lineHtml(l)}</span>${tag}</div>`;
     }).join('');
   }
 
@@ -454,6 +481,25 @@ export class ForgeWindow {
     return p.gold < cost ? 'ทองไม่พอ' : haveEnh < need ? `${STONE_NAME.enhance}ไม่พอ` : '';
   }
 
+  /** The lines ticked to keep on this item in this reroll menu, still valid (another item or menu = none). */
+  private curLocks(item: Item, kind: RerollKind): number[] {
+    const l = this.locks;
+    if (!l || l.uid !== item.uid || l.mode !== kind || !lockOn(kind)) return [];
+    const can = new Set(lockable(item, kind));
+    return l.lines.filter((i) => can.has(i)).slice(0, maxLocks(item, kind));
+  }
+
+  /** A 🔒 tick box changed: lock or free that line (at most maxLocks, one line always left to change). */
+  private toggleLock(line: number, on: boolean): void {
+    const item = this.forgeItem();
+    const kind = this.forgeMode;
+    if (!item || (kind !== 'values' && kind !== 'stat') || this.enhancing) return;
+    const lines = this.curLocks(item, kind).filter((i) => i !== line);
+    if (on && lockable(item, kind).includes(line) && lines.length < maxLocks(item, kind)) lines.push(line);
+    this.locks = { uid: item.uid, mode: kind, lines: lines.sort((a, b) => a - b) };
+    this.renderForge();
+  }
+
   /** The reroll menus: what gets rerolled, the stone and the cost. Returns why it can't be done ('' = it can). */
   private renderRerollCost(item: Item, kind: RerollKind): string {
     const p = this.g.player;
@@ -469,14 +515,26 @@ export class ForgeWindow {
       : hasExtra
         ? 'สุ่ม 1 บรรทัดจากสเตตัสเสริม · สเตตัสหลักไม่เปลี่ยน'
         : 'ไม่มีสเตตัสเสริม: สุ่ม tier และค่าใหม่ให้สเตตัสหลัก 1 บรรทัด (ชนิดเดิม)';
-    const cost = rerollCost(item, kind);
+    const locks = this.curLocks(item, kind);
+    const cost = lockedRerollCost(item, kind, locks.length);
     const stone = REROLL_STONE[kind];
     const have = p.stoneCount(stone);
+    const needLock = lockStones(locks.length);
+    const haveLock = p.stoneCount('lock');
+    const most = maxLocks(item, kind);
+    const lockRow = !lockOn(kind) ? ''
+      : most < 1
+        ? `<div class="fd-row lockrow"><span>${stoneIcon('lock')} ล็อกแถว</span><b class="dim">ชิ้นนี้ล็อกไม่ได้</b></div>`
+        : `<div class="fd-row lockrow"><span>${stoneIcon('lock')} ล็อก ${locks.length}/${most} แถว</span>` +
+          `<b class="${haveLock < needLock ? 'bad' : ''}">${locks.length ? `ใช้ ${needLock} / ` : ''}มี ${haveLock}</b></div>` +
+          (locks.length ? '' : '<div class="lockhint">ติ๊ก 🔒 หน้าแถวเพื่อล็อกไม่ให้เปลี่ยน</div>');
+    const mult = locks.length ? lockConfig().gold[locks.length - 1] : 1;
     $('forge-cost').innerHTML =
       `<div class="safe">${what}${plusOf(item) ? ` · ระดับ +${plusOf(item)} ยังอยู่` : ''}</div>` +
       `<div class="fd-row"><span>${stoneIcon(stone)} ${STONE_NAME[stone]}</span><b class="${have < 1 ? 'bad' : ''}">ใช้ 1 / มี ${have}</b></div>` +
-      `<div class="fd-row"><span>ค่าบริการ</span><b class="${p.gold < cost ? 'bad' : ''}">${cost.toLocaleString()} G</b></div>`;
-    return have < 1 ? `ไม่มี${STONE_NAME[stone]}` : p.gold < cost ? 'ทองไม่พอ' : '';
+      lockRow +
+      `<div class="fd-row"><span>ค่าบริการ${locks.length ? ` (×${mult})` : ''}</span><b class="${p.gold < cost ? 'bad' : ''}">${cost.toLocaleString()} G</b></div>`;
+    return have < 1 ? `ไม่มี${STONE_NAME[stone]}` : haveLock < needLock ? `${STONE_NAME.lock}ไม่พอ` : p.gold < cost ? 'ทองไม่พอ' : '';
   }
 
   /** Asks first (the old values are gone for good), then rerolls the selected item. */
@@ -484,25 +542,29 @@ export class ForgeWindow {
     const item = this.forgeItems().find((w) => w.uid === this.forgeSel);
     const ranges = item && lineRanges(item);
     if (!item || !ranges || !item.lines || this.enhancing || this.forgeCooling()) return;
-    const over = item.lines.some((l) => l.value > l.max);
+    const locks = this.curLocks(item, kind);
+    // Locked lines stay exactly as they are: the warnings are about the others only.
+    const free = item.lines.filter((_, i) => !locks.includes(i));
+    const over = free.some((l) => l.value > l.max);
     // Old crit lines are rolled with the crit T1 top from now on (owner 2026-11-30): usually far lower.
     // "สุ่มสเตตัส" on an item with no extras (commons) rerolls one of its own lines in place, maybe the crit one.
-    const oldCrit = (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && item.lines.some((l) => l.stat === 'crit' && !l.cv);
+    const oldCrit = (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && free.some((l) => l.stat === 'crit' && !l.cv);
+    const lockText = locks.length ? ` + ${STONE_NAME.lock} ${lockStones(locks.length)} ก้อน (ล็อก ${locks.length} แถว)` : '';
     this.host.confirm(
-      `${REROLL_NAME[kind]} ${itemName(item)}?<br><small>ค่าบริการ ${rerollCost(item, kind).toLocaleString()} G + ${STONE_NAME[REROLL_STONE[kind]]} 1 ก้อน · ค่าเดิมจะหายไป ย้อนคืนไม่ได้` +
+      `${REROLL_NAME[kind]} ${itemName(item)}?<br><small>ค่าบริการ ${lockedRerollCost(item, kind, locks.length).toLocaleString()} G + ${STONE_NAME[REROLL_STONE[kind]]} 1 ก้อน${lockText} · ค่าเดิม${locks.length ? 'ของแถวที่ไม่ล็อก' : ''}จะหายไป ย้อนคืนไม่ได้` +
       `${over ? '<br>⚠ มีสเตตัสที่เกินช่วงปกติ จะกลับเข้าช่วงปกติ' : ''}` +
       `${oldCrit ? '<br>⚠ คริรุ่นเก่าจะสุ่มในช่วงคริแบบใหม่ (เพดาน T1) ค่ามักลดลงมาก' : ''}</small>`,
       REROLL_NAME[kind],
-      () => void this.reroll(item, kind),
+      () => void this.reroll(item, kind, locks),
     );
   }
 
-  private async reroll(item: Item, kind: RerollKind): Promise<void> {
+  private async reroll(item: Item, kind: RerollKind, locks: number[] = []): Promise<void> {
     if (this.enhancing || this.forgeCooling()) return;
     const before = (item.lines ?? []).map((l) => ({ ...l }));
     this.enhancing = true;
     this.startForgeCd();
-    const [out] = await Promise.all([this.g.backend.reroll(item.uid, kind), this.swingHammer(), this.forgeCdDone()])
+    const [out] = await Promise.all([this.g.backend.reroll(item.uid, kind, locks), this.swingHammer(), this.forgeCdDone()])
       .finally(() => (this.enhancing = false));
     if (!out) {
       this.forgeResult('fail', 'สุ่มไม่สำเร็จ');
@@ -765,8 +827,8 @@ export class ForgeWindow {
   }
 
   /** "สุ่มสเตตัส": which stats an extra line can become and the tier chances, for this item if one is placed. */
-  private statOddsTable(item: Item | undefined): string {
-    const odds = statRerollOdds(item);
+  private statOddsTable(item: Item | undefined, locks: number[] = []): string {
+    const odds = statRerollOdds(item, locks);
     const pct = (c: number) => `${Math.round(c * 1000) / 10}%`;
     const forItem = !!item && !!lineRanges(item);
     let html = `<div class="odds-sub">${odds.mainOnly ? 'สเตตัสหลักที่อาจถูกสุ่ม' : 'ชนิดสเตตัสที่อาจได้'}${forItem ? ' (ชิ้นนี้)' : ''}</div>` +

@@ -702,6 +702,8 @@ const GEM: Record<`stone_${BaseStoneKind}`, [string, string, string]> = {
   stone_reroll_values: ['#8a6a10', '#ffd34a', '#fff3b0'],
   stone_reroll_stat: ['#4a2a8a', '#b67cff', '#e8d4ff'],
   stone_drill: ['#1f5a54', '#7fd4c8', '#e0fff8'],
+  // Stat lock stone: rose with a silver shine until its painted icon exists (owner 2026-12-02).
+  stone_lock: ['#7a2a5a', '#ff8fc8', '#f4f4ff'],
   // Boss keys: drawn as an old key in the boss's colours until their painted icons exist.
   stone_key_bear: ['#3a5a1f', '#9ad86a', '#e0ffc0'],
   stone_key_witch: ['#1f5a4a', '#6fd8b0', '#d0fff0'],
