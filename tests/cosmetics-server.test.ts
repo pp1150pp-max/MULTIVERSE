@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finish, ok } from './check';
 import { openStep } from './open-step';
-import { cosById } from '../src/shared/data/cosmetics';
+import { COSMETICS, COS_SLOTS, cleanCosWorn, cosById, cosCodes, cosFromCodes } from '../src/shared/data/cosmetics';
 import { ZONE_HUB } from '../src/shared/data/zones';
 import { Terrain } from '../src/shared/sim/terrain';
 
@@ -259,6 +259,46 @@ async function run(): Promise<void> {
   A2.act({ a: 'cosWear', slot: 'dash', id: null });
   await sleep(300);
   ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([codes[0]]), 'dash effect taken off');
+
+  // ---- skins (owner 2026-12-02): a slot of their own, and only for the class they are made for
+  const skins = COSMETICS.filter((c) => c.slot === 'skin');
+  ok(COS_SLOTS[COS_SLOTS.length - 1] === 'skin' && skins.length === 3, 'three skins, in the last slot');
+  ok(skins.map((c) => c.code).join(',') === '129,130,131' && skins.every((c) => c.code < 1000), `snapshot codes 129–131, clear of the orb codes (${skins.map((c) => c.code)})`);
+  ok(skins.map((c) => `${c.id}:${c.cls}:${c.skinKey}`).join(',') === 'skin_pirate_captain:sword:pirate,skin_flame_dragon:mage:flame,skin_neon_cyber:gunslinger:cyber', 'class and art key per skin');
+  ok(JSON.stringify(cosFromCodes(cosCodes({ wings: 'wings_angel', skin: 'skin_flame_dragon' }))) === '{"wings":"wings_angel","skin":"skin_flame_dragon"}', 'a worn skin round-trips through the snapshot codes');
+  ok(JSON.stringify(cleanCosWorn({ wings: 'skin_neon_cyber', skin: 'wings_angel' })) === '{}', 'a skin in another slot is dropped');
+  const shopNow = (await api('GET', '/admin/cos-shop', undefined, owner.tok)).data;
+  ok(shopNow && !JSON.stringify(shopNow).includes('skin_'), `no skin has a price or a hidden mark: none for sale (${JSON.stringify(shopNow).slice(0, 80)})`);
+  const skinSwords = codes[0]; // the character is a Sword
+  A2.act({ a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords]), 'a skin not owned: not worn');
+  ok((await api('POST', `/admin/accounts/${accId}/cosmetics`, { id: 'skin_pirate_captain', give: true }, owner.tok)).status === 200, 'owner gives the pirate skin (admin give works)');
+  ok((await api('POST', `/admin/accounts/${accId}/cosmetics`, { id: 'skin_flame_dragon', give: true }, owner.tok)).status === 200, 'owner gives the mage skin too');
+  await sleep(300);
+  A2.act({ a: 'cosWear', slot: 'skin', id: 'skin_flame_dragon' });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords]) && A2.lines().some((l) => l.includes('อาชีพอื่น')), 'owned but for another class: refused by the server');
+  A2.act({ a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords, 129]), `the right class wears it (${JSON.stringify(A2.seen()?.cos)})`);
+  ok(JSON.stringify(B.seen(A2.you())?.cos) === JSON.stringify([skinSwords, 129]), 'others see the skin code');
+  A2.act({ a: 'cosWear', slot: 'skin', id: null });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords]), 'skin taken off');
+  ok((await hide({ skin_pirate_captain: { hidden: true } })).status === 200, 'owner hides the pirate skin');
+  await sleep(300);
+  A2.act({ a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords]), 'a hidden skin cannot be put on');
+  await hide({});
+  await sleep(300);
+  A2.act({ a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' });
+  await sleep(300);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords, 129]), 'shown again: worn');
+  ok((await api('POST', `/admin/accounts/${accId}/cosmetics`, { id: 'skin_pirate_captain', give: false }, owner.tok)).status === 200, 'taking the skin back');
+  await sleep(400);
+  ok(JSON.stringify(A2.seen()?.cos) === JSON.stringify([skinSwords]), 'taken back: off at once (keepToOwned)');
 
   // ---- guests
   G.act({ a: 'cosWear', slot: 'wings', id: 'wings_angel' });

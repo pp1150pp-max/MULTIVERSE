@@ -3515,6 +3515,11 @@ export class GameWorld {
     } else {
       const c = cosById(id);
       if (!c || c.slot !== key) return;
+      // A skin is for one class only: the character's own class decides, never the client.
+      if (c.cls && c.cls !== p.cls.id) {
+        this.send(s.ws, { t: 'chat', name: '', text: 'สกินนี้ใช้กับอาชีพอื่น สวมกับตัวละครนี้ไม่ได้' });
+        return;
+      }
       if (!s.cosOwned.includes(c.id)) {
         this.send(s.ws, { t: 'chat', name: '', text: s.guest ? 'Guest ใช้ Cosmetics ไม่ได้ สมัครสมาชิกเพื่อรับของ' : 'ยังไม่มี Cosmetics ชิ้นนี้' });
         return;
