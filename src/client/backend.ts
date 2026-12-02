@@ -151,8 +151,8 @@ export interface Backend {
   sellMany(picks: SellPick[]): void;
   /** `protect` = use a protection stone if a fail would drop the level. */
   enhance(uid: string, protect: boolean): Promise<EnhanceOutcome>;
-  /** Blacksmith reroll of worn or bag gear; resolves with the changed item, or null if refused. */
-  reroll(uid: string, kind: RerollKind): Promise<Item | null>;
+  /** Blacksmith reroll of worn or bag gear (`locks` = lines kept by stat lock stones); resolves with the changed item, or null if refused. */
+  reroll(uid: string, kind: RerollKind, locks?: number[]): Promise<Item | null>;
   /** Blacksmith drilling of worn or bag gear; resolves with the drilled item, or null if refused. */
   drill(uid: string): Promise<Item | null>;
   /** Puts a card from the bag into the first empty socket of worn or bag gear (anywhere). */

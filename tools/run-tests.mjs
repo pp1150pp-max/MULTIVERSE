@@ -216,6 +216,7 @@ const TESTS = [
   'tests/dot-rate.test.ts',
   'tests/dmg-meter.test.ts',
   'tests/dmg-meter-server.test.ts',
+  'tests/lock-stone.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

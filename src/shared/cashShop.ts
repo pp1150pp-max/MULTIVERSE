@@ -3,7 +3,7 @@
 // "เปิดขาย" in /admin players can only look.
 //
 // What is sold: cosmetics (their price is the one set on the "จัดการของแต่งตัว" tab, src/shared/cosShop.ts,
-// hidden or unpriced pieces are not sold) and seven stone-stack kinds (CASH_STONES, mailed to the account).
+// hidden or unpriced pieces are not sold) and eight stone-stack kinds (CASH_STONES, mailed to the account).
 // Saved as overrides only (settings key `cash_shop`): no row = closed, the code prices, no packages, so an
 // old database needs nothing. Pure data and checks, used by browser and server.
 import { COSMETICS, cosById } from './data/cosmetics';
@@ -17,11 +17,11 @@ export const CASH_SETTING = 'cash_shop';
 export const CURRENCY = 'คริสตัลมิติ';
 
 /** The stone-stack kinds on sale, in shop order. */
-export const CASH_STONES = ['exp_scroll', 'drop_scroll', 'megaphone', 'enhance', 'protect', 'reroll_values', 'reroll_stat'] as const satisfies readonly StoneKind[];
+export const CASH_STONES = ['exp_scroll', 'drop_scroll', 'megaphone', 'enhance', 'protect', 'reroll_values', 'reroll_stat', 'lock'] as const satisfies readonly StoneKind[];
 export type CashStone = (typeof CASH_STONES)[number];
-/** Owner 2026-11-15 ("ชุด ก"): crystals per one. */
+/** Owner 2026-11-15 ("ชุด ก"): crystals per one. The stat lock stone 350 (owner 2026-12-02). */
 export const CASH_STONE_PRICE: Record<CashStone, number> = {
-  exp_scroll: 50, drop_scroll: 50, megaphone: 30, enhance: 100, protect: 150, reroll_values: 80, reroll_stat: 80,
+  exp_scroll: 50, drop_scroll: 50, megaphone: 30, enhance: 100, protect: 150, reroll_values: 80, reroll_stat: 80, lock: 350,
 };
 const isCashStone = (k: string): k is CashStone => (CASH_STONES as readonly string[]).includes(k);
 

@@ -1532,9 +1532,9 @@ export class OnlineBackend implements Backend {
     });
   }
 
-  reroll(uid: string, kind: RerollKind): Promise<Item | null> {
+  reroll(uid: string, kind: RerollKind, locks?: number[]): Promise<Item | null> {
     const req = ++this.enhanceReq;
-    this.send({ t: 'act', a: 'reroll', uid, kind, req });
+    this.send({ t: 'act', a: 'reroll', uid, kind, req, ...(locks?.length ? { locks } : {}) });
     return this.waitItem(req);
   }
 

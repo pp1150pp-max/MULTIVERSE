@@ -1929,9 +1929,9 @@ export class GameWorld {
         if (typeof m.floor === 'number') sim.warpTravel(p, m.floor);
         break;
       case 'reroll': {
-        // Sim.reroll checks the NPC distance, ownership, the item's lines and gold itself.
+        // Sim.reroll checks the NPC distance, ownership, the item's lines, the locks (checkLocks), stones and gold itself.
         const kind = REROLL_KINDS.includes(m.kind) ? m.kind : null;
-        const item = typeof m.uid === 'string' && kind ? sim.reroll(p, m.uid, kind) : null;
+        const item = typeof m.uid === 'string' && kind ? sim.reroll(p, m.uid, kind, (m as { locks?: unknown }).locks) : null;
         this.send(s.ws, { t: 'rerolled', req: num(m.req), item });
         break;
       }

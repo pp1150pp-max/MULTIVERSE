@@ -153,7 +153,7 @@ export type ActionMsg =
   /** `protect` = use a protection stone if a fail would drop the level. */
   | { t: 'act'; a: 'enhance'; uid: string; protect?: boolean; req: number }
   /** Blacksmith reroll (see Sim.reroll); answered with `rerolled`. */
-  | { t: 'act'; a: 'reroll'; uid: string; kind: RerollKind; req: number }
+  | { t: 'act'; a: 'reroll'; uid: string; kind: RerollKind; req: number; /** Lines kept by stat lock stones (missing = none). */ locks?: number[] }
   /** Blacksmith drilling (see Sim.drill); answered with `drilled`. */
   | { t: 'act'; a: 'drill'; uid: string; req: number }
   /** A card from the bag into the first empty socket of worn or bag gear (Sim.socketCard), from anywhere. */

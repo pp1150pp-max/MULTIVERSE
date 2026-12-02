@@ -303,4 +303,7 @@ export const EN_ITEMS: Record<string, string> = {
   'รวมการ์ดไม่ได้: {0}': "Can't fuse cards: {0}",
   'รวมการ์ดไม่ได้: ช่องประเภทใช้งานเต็ม': "Can't fuse cards: the usable-items tab is full",
   '🃏 รวมการ์ดได้ {0}!{1}': '🃏 Fused into {0}!{1}',
+  'หินกันเปลี่ยนสเตตัส': 'Stat Lock Stone',
+  'ใช้ตอนสุ่มสเตตัส/สุ่มค่าตัวเลขที่ช่างตีเหล็ก: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน · ยิ่งล็อกหลายแถว ยิ่งใช้หินและทองมากขึ้นแบบทวีคูณ':
+    'Used at the blacksmith\'s Stat Reroll / Value Reroll: tick 🔒 beside the lines to keep · the more lines locked, the more stones and gold (doubling)',
 };

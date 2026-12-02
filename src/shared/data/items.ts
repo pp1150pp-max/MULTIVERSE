@@ -1048,12 +1048,13 @@ function relines(item: Item, lines: StatLine[]): void {
  * Rerolls the value of every line, each staying in its tier (the blacksmith's "สุ่มค่าตัวเลข"). Lines above
  * the normal range (admin-made) count as T1 and come back inside it. False if the item can't be rerolled.
  */
-export function rerollValues(item: Item, r: Rng = Math.random): boolean {
+export function rerollValues(item: Item, r: Rng = Math.random, locks: readonly number[] = []): boolean {
   // Every line is a new roll, so crit lines follow today's rules, old ones too (owner 2026-11-30).
   const cap = critCapOn();
   const ranges = item.lines?.length ? rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), cap) : null;
   if (!ranges || !item.lines) return false;
-  relines(item, item.lines.map((l, i) => marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap)));
+  // Locked lines (stat lock stone, owner 2026-12-02) stay exactly as they are: value, tier and crit marker.
+  relines(item, item.lines.map((l, i) => (locks.includes(i) ? { ...l } : marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap))));
   return true;
 }
 
@@ -1068,23 +1069,26 @@ function rerollPool(lines: readonly StatLine[], extras: readonly number[], at: n
  * The blacksmith's "สุ่มสเตตัส" (like Path of Exile's Chaos Orb): one random extra line becomes a new stat
  * (see rerollPool) with a new tier and value. The kind's own stats are never touched,
  * unless the item has no extras (commons): then one of them gets a new tier and value instead.
+ * Locked lines (stat lock stone, owner 2026-12-02) are never picked; the caller checks one is left (checkLocks).
  * Returns the index of the changed line, or -1 if the item can't be rerolled.
  */
-export function rerollStat(item: Item, r: Rng = Math.random): number {
+export function rerollStat(item: Item, r: Rng = Math.random, locks: readonly number[] = []): number {
   const ranges = lineRanges(item);
   const base = BASES.find((b) => b.id === item.baseId);
   if (!ranges || !item.lines || !base) return -1;
   const lines = [...item.lines];
   const extras = ranges.map((x, i) => (x.main ? -1 : i)).filter((i) => i >= 0);
+  const free = (extras.length ? extras : lines.map((_, i) => i)).filter((i) => !locks.includes(i));
+  if (!free.length) return -1;
   let at: number;
   if (extras.length) {
-    at = extras[Math.floor(r() * extras.length)];
+    at = free[Math.floor(r() * free.length)];
     const pool = rerollPool(lines, extras, at);
     const stat = pool[pickAffix(pool, r)].stat;
     // The new line follows today's crit rules; the other lines keep theirs (owner 2026-11-30).
     lines[at] = marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra', critCapOn()), r), critCapOn());
   } else {
-    at = Math.floor(r() * lines.length);
+    at = free[Math.floor(r() * free.length)];
     const own = lineCapped(item);
     own[at] = critCapOn();
     const nr = rowRanges(item.baseId, item.rarity, item.level, lines.map((l) => l.stat), own)![at];
@@ -1104,8 +1108,8 @@ export interface StatRerollOdds {
   mainOnly: boolean;
 }
 
-/** The odds rerollStat rolls with, exactly: for this item, or in general (no item, or one that can't be rerolled). */
-export function statRerollOdds(item?: Item | null): StatRerollOdds {
+/** The odds rerollStat rolls with, exactly: for this item (with these lines locked), or in general (no item, or one that can't be rerolled). */
+export function statRerollOdds(item?: Item | null, locks: readonly number[] = []): StatRerollOdds {
   // Tiers follow the item's level band (no item: the first band).
   const level = item?.level ?? 1;
   const ranges = item && lineRanges(item);
@@ -1117,15 +1121,17 @@ export function statRerollOdds(item?: Item | null): StatRerollOdds {
     affixChances(AFFIXES).forEach((c, i) => add(AFFIXES[i].stat, c));
   } else {
     const extras = ranges.map((x, i) => (x.main ? -1 : i)).filter((i) => i >= 0);
+    const free = (extras.length ? extras : lines.map((_, i) => i)).filter((i) => !locks.includes(i));
     if (!extras.length) {
-      // Same stat, new tier and value: each of its lines is equally likely.
+      // Same stat, new tier and value: each unlocked line is equally likely.
       mainOnly = true;
       chance.clear();
-      for (const l of lines) add(l.stat, 1 / lines.length);
-    }
-    for (const at of extras) {
-      const pool = rerollPool(lines, extras, at);
-      affixChances(pool).forEach((c, i) => add(pool[i].stat, c / extras.length));
+      for (const i of free) add(lines[i].stat, 1 / free.length);
+    } else {
+      for (const at of free) {
+        const pool = rerollPool(lines, extras, at);
+        affixChances(pool).forEach((c, i) => add(pool[i].stat, c / free.length));
+      }
     }
   }
   // Each stat rolls its tier from its own table (owner 2026-11-11): one row of all of them together.

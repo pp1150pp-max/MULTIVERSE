@@ -15,6 +15,7 @@ import { statT1Tuning } from '../shared/statT1Tuning';
 import { statT1Card } from './statT1';
 import { AUDIO_GAIN_RANGE, BOSS_SONG_NAME, BOSS_SONGS, ROOM_BOSS_NAME, ROOM_BOSSES, SFX_GROUP_NAME, SFX_GROUPS, type RoomSong } from '../shared/audioTuning';
 import { FORGE_RANGE, PLUS_CAP, PLUS_NEVER } from '../shared/forgeTuning';
+import { LOCK_RANGE, LOCK_ROWS } from '../shared/lockTuning';
 import { RIG_ARMOR_ITEMS, RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_ITEMS, RIG_WEAPON_NAME, RIG_WEAPONS } from '../shared/rigLookTuning';
 import {
   applyBalance, BALANCE_RANGE, expTuneOf, balanceChanges, checkBalance, classStatsAt, skillMpCost, codeBalance, currentBalanceTuning, hasParts, mergeBalance,
@@ -803,6 +804,54 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
           ' เปิดใช้ตีบวก Auto'),
       ),
       auraBox,
+    );
+    outs.forEach((fn) => fn());
+  };
+
+  // ---------------------------------------------------------- stat lock stone (lockTuning.ts, owner 2026-12-02)
+  const lockCard = h('div', { class: 'card' });
+  const drawLock = (): void => {
+    const c = draft.lock;
+    const cc = code.lock;
+    const outs: (() => void)[] = [];
+    const refresh = (): void => { outs.forEach((fn) => fn()); updateSummary(); };
+    const flag = (k: 'on' | 'stat' | 'values', label: string) =>
+      h('label', { title: `ค่าในโค้ด: ${cc[k] ? 'เปิด' : 'ปิด'}` },
+        h('input', { type: 'checkbox', checked: c[k], onchange: (e: Event) => { c[k] = (e.target as HTMLInputElement).checked; refresh(); } }),
+        ` ${label}`);
+    // Example prices: a legendary Lv40 / Lv80 "สุ่มสเตตัส" (plain price (15 + iLv × 6) × 6 × 5).
+    const plain = (lv: number) => Math.round((15 + lv * 6) * 6 * 5);
+    const rows: HTMLTableRowElement[] = [];
+    for (let n = 1; n <= LOCK_ROWS; n++) {
+      const out = h('td', { class: 'bal-out' });
+      outs.push(() => {
+        const g = c.gold[n - 1];
+        out.textContent = (n > c.maxLock ? 'เกินที่ล็อกได้ (ไม่ใช้) · ' : '') +
+          `สุ่มสเตตัส ตำนาน Lv40 ${Math.round(plain(40) * g).toLocaleString()} G / Lv80 ${Math.round(plain(80) * g).toLocaleString()} G`;
+      });
+      rows.push(h('tr', {},
+        h('td', {}, `${n} แถว`),
+        h('td', {}, numBox(() => c.stones[n - 1], (v) => { c.stones[n - 1] = Math.round(v); }, cc.stones[n - 1], ...LOCK_RANGE.stones, 1, refresh)),
+        h('td', {}, numBox(() => c.gold[n - 1], (v) => { c.gold[n - 1] = Math.round(v * 100) / 100; }, cc.gold[n - 1], ...LOCK_RANGE.gold, 0.5, refresh)),
+        out));
+    }
+    lockCard.replaceChildren(
+      h('h2', {}, 'หินกันเปลี่ยนสเตตัส'),
+      h('div', { class: 'muted' },
+        'ช่างตีเหล็ก เมนูสุ่มสเตตัส / สุ่มค่าตัวเลข: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน (เจ้าของ 2026-12-02) · ' +
+        'สุ่มสเตตัส ล็อกได้เฉพาะแถวค่าเสริม (ของธรรมดาที่ไม่มีค่าเสริม ล็อกค่าหลักได้ เพราะเมนูนี้สุ่มค่าหลักแทน) · สุ่มค่าตัวเลข ล็อกได้ทุกแถว (แถวที่ล็อกคงค่า+เทียร์เดิม) · ' +
+        'ต้องเหลือแถวที่สุ่มได้อย่างน้อย 1 แถวเสมอ · ต่อการสุ่ม 1 ครั้ง ใช้หินตามตาราง + ทองปกติ × ตัวคูณ (ยังใช้หินสุ่ม 1 ก้อนเหมือนเดิม) · ' +
+        'ไม่ติ๊ก = สุ่มแบบเดิม · ปิด = ไม่มีช่องติ๊ก และ server ไม่รับการล็อก · ดรอปเฉพาะบอส ต่อกุญแจ (ใบคูณดรอป ×2 มีผล) · ราคาในแคชช็อปตั้งที่แท็บแคชช็อป'),
+      h('div', { class: 'row bal-line' },
+        flag('on', 'เปิดระบบหินกันเปลี่ยนสเตตัส'),
+        flag('stat', 'ใช้กับสุ่มสเตตัส'),
+        flag('values', 'ใช้กับสุ่มค่าตัวเลข')),
+      h('div', { class: 'row bal-line' },
+        h('label', {}, 'ล็อกได้สูงสุด (แถว) ', numBox(() => c.maxLock, (v) => { c.maxLock = Math.round(v); }, cc.maxLock, ...LOCK_RANGE.maxLock, 1, refresh)),
+        h('label', {}, 'โอกาสบอสดรอป ต่อกุญแจ (%) ', numBox(() => c.bossPct, (v) => { c.bossPct = v; }, cc.bossPct, ...LOCK_RANGE.bossPct, 0.5, refresh))),
+      h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'ล็อก'), h('th', {}, 'หินกันเปลี่ยนสเตตัส (ก้อน)'), h('th', {}, 'ตัวคูณทอง ×'), h('th', { class: 'bal-out' }, 'ตัวอย่างค่าบริการ'))),
+        h('tbody', {}, ...rows))),
     );
     outs.forEach((fn) => fn());
   };
@@ -1942,6 +1991,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawPotions();
     drawBag();
     drawForge();
+    drawLock();
     drawSets();
     drawFloor();
     drawWarp();
@@ -2013,7 +2063,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // Category buttons + search box (owner 2026-11-22). Cards are only hidden with CSS (`.cat-hide`), never removed.
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
-    { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
+    { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
