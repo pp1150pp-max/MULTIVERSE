@@ -11,6 +11,10 @@ export const SHOUT_MOVES = [
   { id: 'captain.barrel', label: 'กัปตันขาไม้: เตะถังดินปืน', code: 'รับถังนี่ไป!' },
   { id: 'captain.swing', label: 'กัปตันขาไม้: โหนเชือก', code: 'ข้ามาแล้ว!' },
   { id: 'captain.duel', label: 'กัปตันขาไม้: ดวลปืน', code: 'ดวลกับข้าสิ!' },
+  { id: 'ghost.shade', label: 'กัปตันผี: เงาแยกร่างในหมอก', code: 'ข้าอยู่ทุกที่...' },
+  { id: 'ghost.sword', label: 'กัปตันผี: ปักดาบผีสิงร่าง', code: 'วิญญาณพวกเจ้าเป็นของข้า!' },
+  { id: 'ghost.crew', label: 'กัปตันผี: สั่งกะลาสีผีพุ่งระเบิด', code: 'ลูกเรือ ระเบิดตัวซะ!' },
+  { id: 'ghost.cannon', label: 'กัปตันผี: คำสาปปืนใหญ่เรือผี', code: 'ปืนใหญ่เรือผี ยิง!' },
 ] as const;
 export type ShoutId = (typeof SHOUT_MOVES)[number]['id'];
 /** The longest line /admin takes. */

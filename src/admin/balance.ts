@@ -1707,6 +1707,12 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       })),
       h('div', { class: 'row bal-line' },
         h('label', {}, '× เวลาหยุดตอนใช้สกิล (เทียบกับตีธรรมดา) ', numBox(() => r.skillMult, (n) => { r.skillMult = n; }, cr.skillMult, ATTACK_ROOT_RANGE.skillMult[0], ATTACK_ROOT_RANGE.skillMult[1], 0.1, refresh))),
+      h('div', { class: 'row bal-line' },
+        h('label', { class: r.castAsk !== cr.castAsk ? 'bal-changed' : '', title: 'ค่าในโค้ด: เปิด' },
+          h('input', { type: 'checkbox', checked: r.castAsk, onchange: (e: Event) => { r.castAsk = (e.target as HTMLInputElement).checked; refresh(); drawRoot(); } }),
+          ' เบราว์เซอร์ขอร่ายสกิลเอง (กันตัวกระตุกดึงกลับตอนกดสกิลรัวพร้อมเดิน)'),
+        h('label', {}, ' ขอร่ายล่วงหน้าได้ไม่เกิน (วิ) ', numBox(() => r.castEarly, (n) => { r.castEarly = n; }, cr.castEarly, ATTACK_ROOT_RANGE.castEarly[0], ATTACK_ROOT_RANGE.castEarly[1], 0.05, refresh))),
+      h('div', { class: 'muted' }, `เปิด (ค่าในโค้ด): เบราว์เซอร์ขอร่ายสกิลครั้งละข้อความ แล้วหยุดตัวพร้อม server ไม่ถูกดึงกลับ · ขอล่วงหน้าก่อนคูลดาวน์หมดได้เท่า ping ของผู้เล่น (+0.05 วิ) แต่ไม่เกินค่านี้ (ค่าในโค้ด ${cr.castEarly} วิ) server เก็บคำขอรอคูลดาวน์หมด (ค่านี้ +0.1 วิ) แล้วร่ายทันที = สกิลออกถี่เท่ากดค้างแบบเดิม · 0 = ขอเมื่อเห็นว่าคูลดาวน์หมดแล้วเท่านั้น (ช้าลงราว 1 ping ต่อครั้ง) · ปิด: ส่งปุ่มที่กดค้างแบบเดิม (ลดคูลดาวน์เยอะแล้วเดินไปด้วยจะกระตุกดึงกลับ) · มีผลกับคนที่เปิดเกมอยู่ทันที`),
       h('div', { class: 'muted' }, 'ตีธรรมดาหยุดไม่นานกว่าท่าโจมตี (ท่ายาว 0.95 ÷ ความเร็วตี ไม่เกิน 0.5 วิ: ดาบ/เวท ~0.5 ปืน ~0.37 ตีเร็วขึ้นท่าก็สั้นลง) · สกิลหยุด = เวลาตีธรรมดาของอาชีพ × ตัวคูณ · 0 = ไม่หยุด'),
       h('div', { class: 'muted' }, `สกิลที่ไม่หยุด (ท่าพุ่ง/กระโดดถอย/หายตัว และบัฟ): ${[...NO_ATTACK_ROOT].map(skillName).join(', ')} · สกิลที่ยืนเล็ง/ชาร์จเองอยู่แล้ว (ยิงหัว ยิงประณีต รางแม่เหล็ก เวทชาร์จ ปลดปล่อยพลัง) ใช้เวลาของสกิลนั้นแทน`),
     );

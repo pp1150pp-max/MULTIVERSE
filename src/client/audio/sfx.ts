@@ -40,6 +40,8 @@ const GROUP_OF: Record<BaseSound, SfxGroup> = {
   heart_meteor: 'boss', heart_ring: 'boss', heart_beam: 'boss', heart_charge: 'boss', heart_phase: 'boss',
   captain_order: 'boss', captain_broadside: 'boss', captain_kick: 'boss', captain_barrel: 'boss', captain_swing: 'boss',
   captain_land: 'boss', captain_sweep: 'boss', captain_cock: 'boss', captain_aim: 'boss', captain_shot: 'boss',
+  ghost_fog: 'boss', ghost_split: 'boss', ghost_fuse: 'boss', ghost_pop: 'boss', ghost_drain: 'boss', ghost_sword: 'boss',
+  ghost_curse: 'boss', ghost_order: 'boss', ghost_rage: 'boss', ghost_cannon: 'boss', ghost_boom: 'boss',
   bear_rush: 'boss', bear_crash: 'boss', bear_throw: 'boss', bear_rise: 'boss',
   hurt: 'player', death: 'player', revive: 'player', level_up: 'player', portal: 'player',
   pickup_gold: 'player', pickup_item: 'player', pickup_potion: 'player', drink: 'player', trade: 'player',
@@ -495,6 +497,111 @@ const BASE: Record<BaseSound, Omit<Sound, 'group'>> = {
       s.noise(5000, 300, 0.22, 0.6, 0, 0.6, 'lowpass');
       s.tone('square', 220, 45, 0.22, 0.28);
       s.noise(900, 240, 0.5, 0.18, 0.08, 0.7);
+    },
+  },
+  // ---------------- The Ghost Captain's moves (sim/ghostCaptain.ts, owner 2026-12-02)
+  ghost_fog: {
+    gap: 800,
+    always: true,
+    // A cold wind rolling in under a low moan.
+    make: (s) => {
+      s.noise(300, 900, 1.6, 0.3, 0, 0.8);
+      s.tone('sine', 140, 110, 1.4, 0.18, 0.1);
+      s.tone('sine', 147, 104, 1.4, 0.12, 0.25);
+    },
+  },
+  ghost_split: {
+    gap: 500,
+    always: true,
+    // Ghostly whispers fanning out: detuned glides.
+    make: (s) => {
+      [0, 0.08, 0.16].forEach((d, i) => s.tone('sine', 520 + i * 90, 260 + i * 40, 0.6, 0.12, d));
+      s.noise(2200, 600, 0.7, 0.14, 0, 1.2);
+    },
+  },
+  ghost_fuse: {
+    gap: 150,
+    always: true,
+    // A rising hiss: about to burst.
+    make: (s) => {
+      s.noise(800, 4200, 0.55, 0.25, 0, 1.5);
+      s.tone('square', 600, 1400, 0.5, 0.06);
+    },
+  },
+  ghost_pop: {
+    gap: 90,
+    // A spectral burst: a hollow thud and a shriek fading out.
+    make: (s) => {
+      s.tone('triangle', 160, 40, 0.35, 0.5);
+      s.noise(2600, 300, 0.4, 0.4, 0, 0.7, 'lowpass');
+      s.tone('sine', 900, 300, 0.4, 0.1, 0.05);
+    },
+  },
+  ghost_drain: {
+    gap: 400,
+    // The soul pulled out: a falling whine.
+    make: (s) => {
+      s.tone('sine', 700, 220, 0.45, 0.14);
+      s.noise(1800, 500, 0.35, 0.1, 0, 2);
+    },
+  },
+  ghost_sword: {
+    gap: 500,
+    always: true,
+    // The ghost sword driven into the planks, ringing.
+    make: (s) => {
+      s.tone('square', 260, 90, 0.12, 0.35);
+      s.noise(1200, 180, 0.3, 0.35, 0, 0.8, 'lowpass');
+      s.tone('triangle', 1900, 1850, 0.9, 0.09, 0.08);
+      s.tone('triangle', 2470, 2400, 0.8, 0.05, 0.1);
+    },
+  },
+  ghost_curse: {
+    gap: 150,
+    // The curse rings snapping shut.
+    make: (s) => {
+      s.tone('sawtooth', 420, 120, 0.3, 0.22);
+      s.noise(1500, 400, 0.25, 0.25, 0, 1.2);
+    },
+  },
+  ghost_order: {
+    gap: 500,
+    always: true,
+    // A hollow command echoing: two low barks.
+    make: (s) => {
+      s.tone('sawtooth', 180, 150, 0.22, 0.2);
+      s.tone('sawtooth', 170, 120, 0.3, 0.18, 0.26);
+      s.noise(500, 300, 0.5, 0.08, 0.1, 0.8);
+    },
+  },
+  ghost_rage: {
+    gap: 2000,
+    always: true,
+    // The dead ship wakes: a deep groan and a swelling howl.
+    make: (s) => {
+      s.tone('sawtooth', 70, 45, 1.6, 0.3);
+      s.tone('sine', 300, 600, 1.2, 0.14, 0.3);
+      s.noise(400, 1600, 1.5, 0.2, 0.2, 0.8);
+    },
+  },
+  ghost_cannon: {
+    gap: 500,
+    always: true,
+    // The ghost guns firing from afar: muffled booms in a row.
+    make: (s) => {
+      [0, 0.12, 0.27, 0.4].forEach((d, i) => {
+        s.tone('triangle', 95 - i * 6, 30, 0.5, 0.35, d);
+        s.noise(700, 80, 0.45, 0.25, d, 0.6, 'lowpass');
+      });
+    },
+  },
+  ghost_boom: {
+    gap: 90,
+    // A green fireball landing: a crackling burst.
+    make: (s) => {
+      s.tone('triangle', 120, 30, 0.4, 0.45);
+      s.noise(3600, 200, 0.4, 0.4, 0, 0.7, 'lowpass');
+      [0.05, 0.1].forEach((d) => s.noise(5000, 3000, 0.05, 0.12, d, 3));
     },
   },
   // ---------------- The Forest Bear's own moves (its claws, the rock landing and the roar are effects, bossSounds.ts)

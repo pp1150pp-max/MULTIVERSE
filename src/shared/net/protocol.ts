@@ -79,6 +79,13 @@ export interface InputMsg {
   aim: Vec2;
   basic: boolean;
   skills: SkillSlot[];
+  /**
+   * `skills` are asks for a cast (OnlineBackend.askCasts), each sent once and maybe a moment before the cooldown is up:
+   * the server keeps each until it casts or AttackRootConfig.castEarly + 0.1 s passes. Left out = held keys (as before).
+   */
+  ask?: boolean;
+  /** With `ask`: the asked slots the browser stood still for right away (the server's stop starts with this message). */
+  stop?: SkillSlot[];
   /** One-shot actions pressed since the last input message. */
   dash: boolean;
   potion: 'hp' | 'mp' | null;
