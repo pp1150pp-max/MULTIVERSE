@@ -67,8 +67,8 @@ function joinWorld(token: string, characterId: number) {
   const me = () => msgs.filter((m) => m.t === 'snap' && m.me).at(-1)?.me;
   const zone = () => msgs.filter((m) => m.t === 'welcome' || m.t === 'zone').at(-1)?.zone;
   let seq = 0;
-  const input = (skills: string[]) =>
-    ws.send(JSON.stringify({ t: 'input', seq: ++seq, epoch: me()?.epoch, move: null, aim: { x: 10, z: 0 }, basic: false, skills, dash: false, potion: null }));
+  const input = (skills: string[], ask?: { stop: string[] }, dash = false) =>
+    ws.send(JSON.stringify({ t: 'input', seq: ++seq, epoch: me()?.epoch, move: null, aim: { x: 10, z: 0 }, basic: false, skills, dash, potion: null, ...(ask ? { ask: true, stop: ask.stop } : {}) }));
   return { ws, ready, me, zone, input };
 }
 
@@ -104,17 +104,50 @@ async function run(): Promise<void> {
   ok(C.zone() === 'emerald_forest', `on the farm map (${C.zone()})`);
   ok(!(C.me()?.cd?.fireball > 0), 'Fireball ready to start with');
 
-  // The browser asks for a cast in one message only (OnlineBackend.askCasts); the next one, landing before the server's
-  // tick, has no key. The server keeps the key until its tick uses it (bug 2026-12-02: the second message wiped it).
+  // The browser asks for a cast in one message only (OnlineBackend.askCasts); the next ones, landing before the server's
+  // tick, have no key. The server keeps the ask until its tick casts it (bug 2026-12-02: the second message wiped it).
   let cast = 0;
   for (let i = 0; i < 5 && !cast; i++) {
-    C.input(['q']);
-    C.input([]);
-    C.input([]);
+    C.input(['q'], { stop: ['q'] });
+    C.input([], { stop: [] });
+    C.input([], { stop: [] });
     await sleep(400);
     if (C.me()?.cd?.fireball > 0) cast = i + 1;
   }
-  ok(cast === 1, `a key in one message followed at once by messages without it still casts, the first time (try ${cast})`);
+  ok(cast === 1, `an ask followed at once by messages without it still casts, the first time (try ${cast})`);
+
+  // Asked a little before the cooldown is up (castEarly, code 0.2 s): the server keeps it and casts once it's up.
+  let left = C.me()?.cd?.fireball ?? 0;
+  for (let i = 0; i < 200 && !(left > 0.08 && left < 0.16); i++) {
+    await sleep(10);
+    left = C.me()?.cd?.fireball ?? 0;
+  }
+  ok(left > 0.08 && left < 0.16, `caught the cooldown just before it's up (${left.toFixed(3)} s)`);
+  C.input(['q'], { stop: ['q'] });
+  for (let i = 0; i < 5; i++) {
+    await sleep(34);
+    C.input([], { stop: [] });
+  }
+  await sleep(300);
+  ok(C.me()?.cd?.fireball > 1.5, `an early ask is cast when the cooldown is up (cd now ${C.me()?.cd?.fireball})`);
+
+  // Asked far too early (the cooldown not up within the wait): dropped, not cast later by itself.
+  await sleep(300);
+  C.input(['q'], { stop: ['q'] });
+  await sleep(1500);
+  const before = C.me()?.cd?.fireball ?? 0;
+  await sleep(1200);
+  ok(before > 0 && (C.me()?.cd?.fireball ?? 0) <= 0, `an ask long before the cooldown is up is dropped (cd ${before.toFixed(2)} → ${(C.me()?.cd?.fireball ?? 0).toFixed(2)})`);
+
+  // An ask with a stop and a dash in the same message (only a modified browser sends that): the dash wins, the stop never
+  // starts, so the ask is dropped instead of casting afterwards with no stop at all.
+  C.input(['q'], { stop: ['q'] }, true);
+  for (let i = 0; i < 6; i++) {
+    await sleep(34);
+    C.input([], { stop: [] });
+  }
+  await sleep(300);
+  ok((C.me()?.cd?.fireball ?? 0) <= 0, `an ask whose stop a dash cut off is not cast (cd ${C.me()?.cd?.fireball})`);
 
   // The key held in every message (an older browser, or while the server moves us) still casts once per cooldown.
   await sleep(4000);

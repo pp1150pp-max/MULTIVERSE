@@ -21,6 +21,13 @@ export interface Intent {
    * distance is possible before passing it on; the simulation then uses it instead of `move`/`moveTo`.
    */
   pos?: Vec2 | null;
+  /**
+   * Online only (server/world.ts, OnlineBackend.askCasts): skill slots the browser asked for and stood still for as it
+   * asked, whose stop starts now (the cast itself may come a little later, when the cooldown is up).
+   */
+  stops?: SkillSlot[];
+  /** Online only: asked-for slots whose stop already started (`stops`), so casting them starts no second stop. */
+  stopped?: SkillSlot[];
 }
 
 export const IDLE_INTENT: Intent = { move: null, moveTo: null, aim: { x: 0, z: 0 }, basic: false, skills: [], dash: false, potion: null };

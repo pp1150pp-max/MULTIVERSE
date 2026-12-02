@@ -79,6 +79,10 @@ const CORRECT_DIST_NO_ACK = 3;
 const SENT_KEEP = 90;
 /** A skill asked for (OnlineBackend.askCasts) with no snapshot answering it this long (a stalled link) may be asked again. */
 const CAST_ASK_WAIT_MS = 1000;
+/** The server keeps an ask waiting AttackRootConfig.castEarly + this (server/world.ts ASK_MARGIN_S). */
+const ASK_MARGIN_S = 0.1;
+/** Asked this much earlier than our ping alone says (one input message apart + a little jitter), within castEarly. */
+const ASK_SLACK_S = 0.05;
 /** After the server stops moving us, we glide onto its position until this close, or for at most SETTLE_MAX seconds. */
 const SETTLE_DIST = 0.15;
 const SETTLE_MAX = 0.5;
@@ -1349,8 +1353,8 @@ export class OnlineBackend implements Backend {
       this.sendT = 1 / INPUT_HZ;
       // The server sees the attack keys only in this message, so the stop is guessed from here (after this frame's step,
       // as the server also lets the attack's own tick walk).
-      const skills = this.askCasts(it);
-      this.sendInput(moveDir, { ...it, skills }, true);
+      const ask = this.askCasts(it);
+      this.sendInput(moveDir, { ...it, skills: ask.skills }, true, ask.stop);
     }
 
     const out = this.events;
@@ -1363,7 +1367,7 @@ export class OnlineBackend implements Backend {
    * scroll for the next regular message. `to` = the clicked spot we're walking to, so the server can walk on
    * by itself if our inputs stop (hidden tab); it drops any it had when `to` is left out.
    */
-  private sendInput(moveDir: Vec2 | null, it: Intent, oneShots: boolean): void {
+  private sendInput(moveDir: Vec2 | null, it: Intent, oneShots: boolean, stop?: SkillSlot[]): void {
     const me = this.me;
     this.lastAim = it.aim;
     const seq = ++this.seq;
@@ -1376,6 +1380,8 @@ export class OnlineBackend implements Backend {
     const to = me.alive && me.moveTarget ? { x: me.moveTarget.x, z: me.moveTarget.z } : undefined;
     this.send({
       t: 'input', pos: ours ? { x: me.x, z: me.z } : undefined, seq, epoch: this.epoch, move: moveDir, aim: it.aim, basic: it.basic, skills: it.skills,
+      // `stop` given = `skills` are asks for a cast (askCasts), not held keys.
+      ...(stop ? { ask: true, ...(stop.length ? { stop } : {}) } : {}),
       dash: oneShots && this.pendingDash, potion: oneShots ? this.pendingPotion : null, recall: (oneShots && this.pendingRecall) || undefined, to,
     });
     if (!oneShots) return;
@@ -1386,40 +1392,54 @@ export class OnlineBackend implements Backend {
 
   /**
    * The skill keys this input asks the server to cast, and our stop on an attack (Player.update) for them and for the
-   * basic attack. While we walk ourselves the server casts a skill only when we ask (bug 2026-12-02): our copy of a
-   * cooldown is a round trip behind the server's, so with held keys the server cast as soon as it was ready, before we
-   * saw it, stood still where we didn't, and refused our walk until we were pulled back — the more often with lots of
-   * cooldown cut. Asking only when our copy says ready, the server (a round trip ahead) is ready too and casts in the
-   * tick that reads this message, so both stops start together. A key asked once waits for the snapshot answering it
-   * (then the cooldown there decides: cast = cooling down, not cast = ask again). Guessing a stop the server doesn't
-   * make only stands us still a moment; missing one would walk us ahead of it.
+   * basic attack. `stop` (the asks we stood still for) is left out when the keys go as held keys instead.
+   *
+   * Why asks (bug 2026-12-02): with held keys the server cast the moment its cooldown was up, but our copy of the cooldown
+   * is a round trip behind, so the server stood the character still where we didn't, refused our walk and pulled us back
+   * — the more often the more cooldown cut. Now the server stops when it reads our ask, as we stop when we send it, so
+   * both stops start together; the cast itself goes off when the server's cooldown is up. To cast as fast as a held key
+   * we ask up to our ping early (at most AttackRootConfig.castEarly): our copy of the cooldown is then at most that long,
+   * the server's already about done, and it keeps the ask waiting that long + a margin. A key asked waits for the
+   * snapshot answering it and for that wait to end (cast = cooling down there, not cast = ask again). Guessing a stop the
+   * server doesn't make only stands us still a moment; missing one would walk us ahead of it.
    */
-  private askCasts(it: Intent): SkillSlot[] {
+  private askCasts(it: Intent): { skills: SkillSlot[]; stop?: SkillSlot[] } {
     const me = this.me;
     // The server moves us (dash, stun, mud...): it has our position, so the held keys go as they are.
-    if (this.serverMoves) return it.skills;
+    if (this.serverMoves) return { skills: it.skills };
     const cfg = currentBalance().attackRoot;
     // Switched off on /admin: the held keys as before, the stop guessed from our (late) cooldowns.
     if (!cfg.castAsk) {
       if (!it.dash && !this.settling) this.predictHeldRoot(it);
-      return it.skills;
+      return { skills: it.skills };
     }
     // A dash this message is done first and ends the turn on the server (no cast); never in town.
-    if (!me.alive || it.dash || inSafeArea(this.zone, me.x, me.z)) return [];
+    if (!me.alive || it.dash || inSafeArea(this.zone, me.x, me.z)) return { skills: [], stop: [] };
     const anim = me.attackAnimDuration();
     const now = performance.now();
     const seq = this.seq + 1; // sendInput numbers this message next
+    // Our ping plus the wait for the next message and a little jitter, so the ask is there before the cooldown is up.
+    const lead = this.rtt === null ? 0 : Math.min(cfg.castEarly, this.rtt / 1000 + ASK_SLACK_S);
+    const waitMs = (cfg.castEarly + ASK_MARGIN_S) * 1000;
+    const left = (k: string): number => me.cd[k] ?? 0;
     const out: SkillSlot[] = [];
+    const stop: SkillSlot[] = [];
     let t = 0;
     for (const slot of it.skills) {
       const sk = me.skill(slot);
-      if (!sk || !me.skillReady(sk)) continue;
+      if (!sk) continue;
+      // Ready by the time this reaches the server (a charge skill: a charge in hand or coming, and its gap).
+      const soon = me.chargeMax(sk)
+        ? (me.chargesOf(sk) > 0 ? 0 : left(sk.id)) <= lead && left(sk.id + ':gap') <= lead
+        : left(sk.id) <= lead;
+      if (!soon) continue;
       const ask = this.castAsk.get(sk.id);
-      if (ask && ask.seq > this.ackSeq && now - ask.at < CAST_ASK_WAIT_MS) continue;
+      if (ask && ((ask.seq > this.ackSeq && now - ask.at < CAST_ASK_WAIT_MS) || now - ask.at < waitMs)) continue;
       this.castAsk.set(sk.id, { seq, at: now });
       out.push(slot);
       // Short of MP the server says so and doesn't cast; the Land Mine and moves/buffs never hold us still.
       if (me.mp < me.skillMp(sk) || skipsAttackRoot(currentBalance().skills, sk.id)) continue;
+      stop.push(slot);
       t = Math.max(t, attackRootTime(cfg, me.cls.id, sk.id, anim));
     }
     if (it.basic && this.atkT <= 0) {
@@ -1428,7 +1448,7 @@ export class OnlineBackend implements Backend {
       if (!me.hitRunOn()) t = Math.max(t, attackRootTime(cfg, me.cls.id, null, anim));
     }
     this.atkRootT = Math.max(this.atkRootT, t);
-    return out;
+    return { skills: out, stop };
   }
 
   /**

@@ -186,6 +186,29 @@ try {
     ok(checkBalance({ attackRoot: { castAsk: true } }, true).tuning?.attackRoot === undefined, 'castAsk on (= the code) is not saved');
     ok(!!checkBalance({ attackRoot: { castAsk: 1 } }, true).error, 'refused: castAsk not a switch');
     ok(balanceChanges({}, off.tuning!).includes('เบราว์เซอร์ขอร่ายสกิลเอง (กันกระตุกดึงกลับ) เปิด → ปิด'), 'castAsk audit in Thai');
+    ok(code.castEarly === 0.2, 'code: asks up to 0.2 s early');
+    ok(checkBalance({ attackRoot: { castEarly: 0.1 } }, true).tuning?.attackRoot?.castEarly === 0.1, 'castEarly 0.1 is saved');
+    ok(!!checkBalance({ attackRoot: { castEarly: 0.9 } }, true).error, 'refused: castEarly over 0.5 s');
+    // The Sim: an ask's stop starts at once (Intent.stops), and its cast a moment later starts no second one (Intent.stopped).
+    {
+      const { sim, p } = field('mage');
+      wear(p, 'fireball');
+      step(sim, { stops: ['q'], stopped: ['q'] });
+      const stopT = p.atkRootT;
+      ok(stopT > 0, `an ask's stop starts with it (${stopT.toFixed(2)})`);
+      for (let i = 0; i < 3; i++) step(sim, { skills: ['q'], stopped: ['q'] });
+      ok((p.cd.fireball ?? 0) > 0, 'the asked skill is cast');
+      ok(p.atkRootT < stopT - 0.05, `the cast starts no second stop (${p.atkRootT.toFixed(3)} < ${stopT.toFixed(2)})`);
+      const { sim: sim2, p: p2 } = field('mage');
+      wear(p2, 'fireball');
+      step(sim2, { skills: ['q'] });
+      ok(p2.atkRootT > 0 && p2.castSlots.includes('q'), 'an ask with no stop (the browser thought MP short) stops at the cast, as a held key');
+      // A dash in the same tick: the stop doesn't start, so it isn't reported (server/world.ts then drops the ask).
+      const { sim: sim3, p: p3 } = field('mage');
+      wear(p3, 'fireball');
+      step(sim3, { move: EAST, dash: true, stops: ['q'], stopped: ['q'] });
+      ok(!p3.stopSlots.includes('q'), "a stop that didn't start (a dash that tick) isn't reported as started");
+    }
   }
 } finally {
   applyBalance({});

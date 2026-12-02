@@ -150,6 +150,16 @@ interface Session {
   aim: Vec2;
   basic: boolean;
   skills: SkillSlot[];
+  /**
+   * Casts the browser asked for (InputMsg.ask, OnlineBackend.askCasts), each kept until the Player casts it or `until`
+   * (performance.now ms) passes: an ask may come a moment before the cooldown is up. `stop` = the browser stood still as
+   * it asked (the stop started then, not again at the cast).
+   */
+  asks: Map<SkillSlot, { until: number; stop: boolean }>;
+  /** Asked slots whose stop starts in the next tick (Intent.stops). */
+  stopsNew: SkillSlot[];
+  /** The stops handed to the last tick: an ask whose stop the Player didn't start there (dash, stun...) is dropped. */
+  stopsLast: SkillSlot[];
   dash: boolean;
   potion: 'hp' | 'mp' | null;
   /** One-shot: start a return-scroll cast on the next tick. */
@@ -362,6 +372,8 @@ function serverMoves(p: Player): boolean {
   return !p.alive || p.isDashing || p.stunT > 0 || p.rootT > 0 || p.snareT > 0 || p.charmT > 0 || Math.abs(p.kbx) + Math.abs(p.kbz) > 0.05;
 }
 
+/** An ask for a cast (InputMsg.ask) waits this much longer than the browser may ask early (AttackRootConfig.castEarly). */
+const ASK_MARGIN_S = 0.1;
 /** Input older than this is treated as "let go of everything" so a stalled client doesn't keep walking. */
 const INPUT_STALE_MS = 500;
 /** A server walk to a clicked spot (hidden tab) gives up when the character moved less than WALK_STUCK_DIST in this long (as src/client/walkTo.ts). */
@@ -929,7 +941,7 @@ export class GameWorld {
     if (fullMp) player.mp = player.stats.maxMp;
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
-      preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
+      preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], asks: new Map(), stopsNew: [], stopsLast: [], dash: false, potion: null, recall: false,
       auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
       ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
@@ -1053,6 +1065,9 @@ export class GameWorld {
     s.move = null;
     s.basic = false;
     s.skills = [];
+    s.asks.clear();
+    s.stopsNew = [];
+    s.stopsLast = [];
     console.log(`[world] ${s.username} (${s.player.name}) dropped (${why}) — Auto keeps farming up to ${fmtAgo(this.awayMs())} (${this.onlineText()})`);
   }
 
@@ -1399,9 +1414,21 @@ export class GameWorld {
     s.move = vec(m.move);
     s.aim = vec(m.aim) ?? s.aim;
     s.basic = m.basic === true;
-    // Skill keys add up until the next tick uses them (intentOf clears them), as the dash does: the browser asks for a
-    // cast in one message only (OnlineBackend.askCasts), so a second message landing before the tick mustn't wipe it.
-    if (Array.isArray(m.skills)) for (const k of SKILL_KEYS) if (m.skills.includes(k) && !s.skills.includes(k)) s.skills.push(k);
+    const keys = Array.isArray(m.skills) ? SKILL_KEYS.filter((k) => m.skills.includes(k)) : [];
+    if (m.ask === true) {
+      // Asks for a cast (OnlineBackend.askCasts), each sent once: kept until cast, or for the browser's lead + a margin.
+      const until = performance.now() + (currentBalance().attackRoot.castEarly + ASK_MARGIN_S) * 1000;
+      const stops = Array.isArray(m.stop) ? m.stop : [];
+      for (const k of keys) {
+        const stop = stops.includes(k);
+        s.asks.set(k, { until, stop });
+        if (stop && !s.stopsNew.includes(k)) s.stopsNew.push(k);
+      }
+    } else {
+      // Held keys add up until the next tick uses them (intentOf clears them), as the dash does: a second message landing
+      // before the tick mustn't wipe a key the first one had.
+      for (const k of keys) if (!s.skills.includes(k)) s.skills.push(k);
+    }
     if (m.dash === true) s.dash = true;
     if (m.potion === 'hp' || m.potion === 'mp') s.potion = m.potion;
     if (m.recall === true) s.recall = true;
@@ -2741,12 +2768,22 @@ export class GameWorld {
   private intentOf = (p: Player): Intent => {
     const s = this.byPlayer.get(p);
     if (!s) return IDLE_INTENT;
-    const fresh = performance.now() - s.lastInputAt < INPUT_STALE_MS;
+    const now = performance.now();
+    const fresh = now - s.lastInputAt < INPUT_STALE_MS;
+    // The browser's asks: what was cast last tick (or waited too long) is done; the rest are tried again.
+    for (const k of p.castSlots) s.asks.delete(k);
+    // A stop that didn't start (a dash or a stun that tick) must not let the cast go off later with no stop at all.
+    for (const k of s.stopsLast) if (!p.stopSlots.includes(k)) s.asks.delete(k);
+    s.stopsLast = s.stopsNew;
+    for (const [k, a] of s.asks) if (a.until < now) s.asks.delete(k);
+    const asked = [...s.asks.keys()];
     let it: Intent = {
       // Walking to a clicked spot for a hidden tab: the browser's walk keys from before it saw that don't stop it.
       move: fresh && !s.serverWalk ? s.move : null, moveTo: null, aim: s.aim,
-      basic: fresh && s.basic, skills: fresh ? s.skills : [],
+      basic: fresh && s.basic, skills: fresh ? [...new Set([...s.skills, ...asked])] : [],
       dash: s.dash, potion: s.potion, pos: s.pendingPos, recall: s.recall,
+      ...(s.stopsNew.length ? { stops: s.stopsNew } : {}),
+      ...(asked.length ? { stopped: asked.filter((k) => s.asks.get(k)!.stop) } : {}),
     };
     const walkTo = this.serverWalkTo(s, fresh);
     if (walkTo) it.moveTo = walkTo;
@@ -2784,6 +2821,7 @@ export class GameWorld {
     }
     s.dash = false;
     s.skills = [];
+    s.stopsNew = [];
     s.potion = null;
     s.recall = false;
     s.pendingPos = null;
@@ -2952,6 +2990,9 @@ export class GameWorld {
     s.move = null;
     s.basic = false;
     s.skills = [];
+    s.asks.clear();
+    s.stopsNew = [];
+    s.stopsLast = [];
     // The browser turns Auto off when the zone changes; match it.
     s.auto = null;
     s.pendingPos = null;

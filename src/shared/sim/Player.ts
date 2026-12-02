@@ -650,6 +650,10 @@ export class Player extends Unit {
    * casting and dashing (which ends it) still work. A clicked walk carries on afterwards. Never saved.
    */
   atkRootT = 0;
+  /** The skill slots cast in the last update (server/world.ts drops those from the browser's waiting asks). Never saved. */
+  castSlots: SkillSlot[] = [];
+  /** The asked slots whose stop started in the last update (Intent.stops); an ask whose stop didn't start is dropped. Never saved. */
+  stopSlots: SkillSlot[] = [];
   /** Where the stop began: a reported position (online) is taken only this close to it while stopped. */
   private atkRootX = 0;
   private atkRootZ = 0;
@@ -1591,6 +1595,8 @@ export class Player extends Unit {
   update(dt: number, it: Intent): void {
     const sim = this.sim;
     this.moving = false;
+    this.castSlots = [];
+    this.stopSlots = [];
     if (!this.alive) {
       this.potHeals = [];
       this.charmT = 0;
@@ -1737,6 +1743,15 @@ export class Player extends Unit {
 
     // No fighting in town; the dash above still works there.
     const peaceful = sim.inSafe(this);
+    // Skills the browser asked for (online): it stopped as it asked, so the stop starts now, even if the cooldown has a
+    // moment left (the cast then goes off when it's up, server/world.ts) — both stops start and end together.
+    if (!peaceful) for (const slot of it.stops ?? []) {
+      const sk = this.skill(slot);
+      if (sk && this.dashT <= 0 && this.rootT <= 0 && !skipsAttackRoot(currentBalance().skills, sk.id)) {
+        this.startAttackRoot(sk.id);
+        this.stopSlots.push(slot);
+      }
+    }
     for (const slot of peaceful ? [] : it.skills) {
       const sk = this.skill(slot);
       if (!sk || !this.skillReady(sk)) continue;
@@ -1763,7 +1778,8 @@ export class Player extends Unit {
         sim.onPlayerSkill(this);
         this.faceLockT = 0.3;
         // Movement skills and buffs don't stop the player, nor do ones that already stand them still (Headshot...).
-        if (this.dashT <= 0 && this.rootT <= 0 && !skipsAttackRoot(currentBalance().skills, sk.id)) this.startAttackRoot(sk.id);
+        this.castSlots.push(slot);
+        if (this.dashT <= 0 && this.rootT <= 0 && !skipsAttackRoot(currentBalance().skills, sk.id) && !it.stopped?.includes(slot)) this.startAttackRoot(sk.id);
       }
       if (this.dashT > 0 || this.rootT > 0) return;
     }
