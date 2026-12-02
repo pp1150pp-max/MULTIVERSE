@@ -77,6 +77,8 @@ const CORRECT_DIST = 2.5;
 const CORRECT_DIST_NO_ACK = 3;
 /** Positions we sent and the server hasn't answered yet; older ones are dropped (about 3 s). */
 const SENT_KEEP = 90;
+/** A skill asked for (OnlineBackend.askCasts) with no snapshot answering it this long (a stalled link) may be asked again. */
+const CAST_ASK_WAIT_MS = 1000;
 /** After the server stops moving us, we glide onto its position until this close, or for at most SETTLE_MAX seconds. */
 const SETTLE_DIST = 0.15;
 const SETTLE_MAX = 0.5;
@@ -307,12 +309,17 @@ export class OnlineBackend implements Backend {
   private faceLockT = 0;
   /**
    * Our guess of the server's stop on an attack (Player.atkRootT, attackRootTuning.ts), so we stand still with it
-   * instead of walking on and being pulled back. `atkT` mirrors the server's basic attack timer, `castLock` keeps a
-   * held skill key from counting again before the server's cooldown reaches us.
+   * instead of walking on and being pulled back. `atkT` mirrors the server's basic attack timer.
    */
   private atkRootT = 0;
   private atkT = 0;
-  private readonly castLock = new Map<string, number>();
+  /**
+   * The input that asked the server to cast each skill (askCasts), until a snapshot answers it (`ackSeq` reaches its
+   * seq): till then our copy of the cooldown is from before the cast, so the key isn't asked again.
+   */
+  private readonly castAsk = new Map<string, { seq: number; at: number }>();
+  /** The last input the server had read when it sent the latest snapshot (SnapshotMsg.me.ack). */
+  private ackSeq = 0;
   private readonly walkTarget = new WalkTarget();
   private sendT = 0;
   private seq = 0;
@@ -1196,6 +1203,7 @@ export class OnlineBackend implements Backend {
     this.statsJson = JSON.stringify(me.stats) + JSON.stringify(me.buffBonus);
     if (statsWas && this.statsJson !== statsWas && !pv.inv) this.events.push({ t: 'inventory', to: me.id });
     me.cd = { ...pv.cd };
+    if (typeof pv.ack === 'number') this.ackSeq = pv.ack;
     me.charges = pv.ch ? { ...pv.ch } : {};
     if (pv.skills) me.skillBook = cleanSkillBook(me.cls.id, pv.skills);
     me.potCd = pv.potCd;
@@ -1339,8 +1347,8 @@ export class OnlineBackend implements Backend {
       this.sendT = 1 / INPUT_HZ;
       // The server sees the attack keys only in this message, so the stop is guessed from here (after this frame's step,
       // as the server also lets the attack's own tick walk).
-      if (!it.dash) this.predictAttackRoot(it);
-      this.sendInput(moveDir, it, true);
+      const skills = this.askCasts(it);
+      this.sendInput(moveDir, { ...it, skills }, true);
     }
 
     const out = this.events;
@@ -1375,23 +1383,36 @@ export class OnlineBackend implements Backend {
   }
 
   /**
-   * Starts our stop on an attack when the server will start one for the keys we're about to send (Player.update):
-   * a skill that is ready and affordable, or the basic attack once its timer is up; never in town. Guessing a stop
-   * the server doesn't make only stands us still a moment; missing one would walk us ahead of it.
+   * The skill keys this input asks the server to cast, and our stop on an attack (Player.update) for them and for the
+   * basic attack. While we walk ourselves the server casts a skill only when we ask (bug 2026-12-02): our copy of a
+   * cooldown is a round trip behind the server's, so with held keys the server cast as soon as it was ready, before we
+   * saw it, stood still where we didn't, and refused our walk until we were pulled back — the more often with lots of
+   * cooldown cut. Asking only when our copy says ready, the server (a round trip ahead) is ready too and casts in the
+   * tick that reads this message, so both stops start together. A key asked once waits for the snapshot answering it
+   * (then the cooldown there decides: cast = cooling down, not cast = ask again). Guessing a stop the server doesn't
+   * make only stands us still a moment; missing one would walk us ahead of it.
    */
-  private predictAttackRoot(it: Intent): void {
+  private askCasts(it: Intent): SkillSlot[] {
     const me = this.me;
-    if (!me.alive || this.serverMoves || this.settling || inSafeArea(this.zone, me.x, me.z)) return;
+    // The server moves us (dash, stun, mud...): it has our position, so the held keys go as they are.
+    if (this.serverMoves) return it.skills;
+    // A dash this message is done first and ends the turn on the server (no cast); never in town.
+    if (!me.alive || it.dash || inSafeArea(this.zone, me.x, me.z)) return [];
     const cfg = currentBalance().attackRoot;
     const anim = me.attackAnimDuration();
     const now = performance.now();
+    const seq = this.seq + 1; // sendInput numbers this message next
+    const out: SkillSlot[] = [];
     let t = 0;
     for (const slot of it.skills) {
       const sk = me.skill(slot);
-      if (!sk || !me.skillReady(sk) || (this.castLock.get(sk.id) ?? 0) > now || me.mp < me.skillMp(sk)) continue;
-      // A charge skill is locked for the gap only (the next charge may be ready by then); the Land Mine never holds us still.
-      this.castLock.set(sk.id, now + Math.max(0.3, me.chargeMax(sk) ? currentBalance().skills.mineGap : me.skillCooldown(sk)) * 1000);
-      if (skipsAttackRoot(currentBalance().skills, sk.id)) continue;
+      if (!sk || !me.skillReady(sk)) continue;
+      const ask = this.castAsk.get(sk.id);
+      if (ask && ask.seq > this.ackSeq && now - ask.at < CAST_ASK_WAIT_MS) continue;
+      this.castAsk.set(sk.id, { seq, at: now });
+      out.push(slot);
+      // Short of MP the server says so and doesn't cast; the Land Mine and moves/buffs never hold us still.
+      if (me.mp < me.skillMp(sk) || skipsAttackRoot(currentBalance().skills, sk.id)) continue;
       t = Math.max(t, attackRootTime(cfg, me.cls.id, sk.id, anim));
     }
     if (it.basic && this.atkT <= 0) {
@@ -1400,6 +1421,7 @@ export class OnlineBackend implements Backend {
       if (!me.hitRunOn()) t = Math.max(t, attackRootTime(cfg, me.cls.id, null, anim));
     }
     this.atkRootT = Math.max(this.atkRootT, t);
+    return out;
   }
 
   /** Walks our character right away (the same rules as the simulation). Returns the walk direction. */

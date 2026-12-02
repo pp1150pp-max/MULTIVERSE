@@ -1399,7 +1399,9 @@ export class GameWorld {
     s.move = vec(m.move);
     s.aim = vec(m.aim) ?? s.aim;
     s.basic = m.basic === true;
-    s.skills = Array.isArray(m.skills) ? SKILL_KEYS.filter((k) => m.skills.includes(k)) : [];
+    // Skill keys add up until the next tick uses them (intentOf clears them), as the dash does: the browser asks for a
+    // cast in one message only (OnlineBackend.askCasts), so a second message landing before the tick mustn't wipe it.
+    if (Array.isArray(m.skills)) for (const k of SKILL_KEYS) if (m.skills.includes(k) && !s.skills.includes(k)) s.skills.push(k);
     if (m.dash === true) s.dash = true;
     if (m.potion === 'hp' || m.potion === 'mp') s.potion = m.potion;
     if (m.recall === true) s.recall = true;
@@ -2781,6 +2783,7 @@ export class GameWorld {
       }
     }
     s.dash = false;
+    s.skills = [];
     s.potion = null;
     s.recall = false;
     s.pendingPos = null;
