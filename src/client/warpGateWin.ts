@@ -71,6 +71,6 @@ export class WarpGateWin {
         list.append(row);
       }
     }
-    this.win.replaceChildren(shut, el('div', 'ww-title', '🌀 ประตูวาร์ป'), el('div', 'ww-sub', 'เลือกชั้นที่จะไป'), list);
+    this.win.replaceChildren(shut, el('div', 'ww-title', 'ประตูวาร์ป'), el('div', 'ww-sub', 'เลือกชั้นที่จะไป'), list);
   }
 }

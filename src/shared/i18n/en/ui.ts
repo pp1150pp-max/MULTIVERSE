@@ -270,7 +270,7 @@ export const EN_UI: Record<string, string> = {
   'เรือพร้อมออกเสมอสำหรับผู้กล้า': 'The ship is always ready for the brave.',
   'แต่งตัวสวย ๆ ออกผจญภัยกัน!': 'Dress up and go adventuring!',
   // The warp gate (src/client/warpGateWin.ts, floors.ts floorAccess, owner 2026-12-01).
-  '🌀 ประตูวาร์ป': '🌀 Warp Gate',
+  'ประตูวาร์ป': 'Warp Gate',
   'เลือกชั้น · {0}': 'Choose a floor · {0}',
   'เลือกชั้นที่จะไป': 'Choose the floor to go to',
   'ประตูวาร์ปปิดอยู่ชั่วคราว': 'The warp gate is closed for now',

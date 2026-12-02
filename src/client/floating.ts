@@ -344,7 +344,7 @@ export class Floating {
       this.gateEl = el;
     }
     const el = this.gateEl;
-    const role = '🌀 ประตูวาร์ป';
+    const role = 'ประตูวาร์ป';
     const name = `เลือกชั้น · ${isTouchMode() ? 'แตะ' : `กด ${keyHint('talk')}`}`;
     const roleEl = el.querySelector('.npc-role')!;
     const nameEl = el.querySelector('.npc-name')!;
