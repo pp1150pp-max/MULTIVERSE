@@ -507,8 +507,11 @@ export function preloadClass(key: string): Promise<void> {
   return preloadGroup(animGroup(key));
 }
 
-/** `game`: the game's own set, which the low-memory mode may shrink and load late (not the /admin benches). */
-async function fetchAnimSet(key: string, dir: string, game = false): Promise<AnimSet | null> {
+/**
+ * `game`: the game's own set, which the low-memory mode may shrink and load late (not the /admin benches).
+ * `group`: the low-memory mode's group its pictures load and free with (a class's own by default).
+ */
+async function fetchAnimSet(key: string, dir: string, game = false, group = animGroup(key)): Promise<AnimSet | null> {
   let manifest: CharManifest;
   try {
     const res = await fetch(`${dir}/sprite.json`);
@@ -522,7 +525,7 @@ async function fetchAnimSet(key: string, dir: string, game = false): Promise<Ani
     Object.entries(manifest.animations).map(async ([name, def]) => {
       try {
         // UVs are fractions of the picture, so a half copy draws the same.
-        const tex = game ? (await loadTextureMaybeLazy(`${dir}/${def.file}`, animGroup(key))).tex : await loadTexture(`${dir}/${def.file}`);
+        const tex = game ? (await loadTextureMaybeLazy(`${dir}/${def.file}`, group)).tex : await loadTexture(`${dir}/${def.file}`);
         // High-res painted art is drawn smaller than its source size, so it needs mipmaps
         // when shrunk, or they shimmer. Up close they keep hard pixels like everything else.
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -544,6 +547,57 @@ async function fetchAnimSet(key: string, dir: string, game = false): Promise<Ani
   // A skin's folder (`paper/player/<class>_skin_<key>`) has its own fixes: `class.skin_<key>`.
   const skin = /_skin_(\w+)$/.exec(dir);
   return { manifest, textures, tuneKey: `${key}.${skin ? `skin_${skin[1]}` : dir.includes('paper/') ? 'paper' : 'old'}` };
+}
+
+// ------------------------------------------------------------ skins
+
+/** A skin's set by `<class>:<skinKey>`: undefined until loaded, null when its folder failed. */
+const skinSets = new Map<string, AnimSet | null>();
+const skinLoads = new Set<string>();
+const skinGroup = (cls: string, skinKey: string): string => `anim:${cls}:${skinKey}`;
+
+/**
+ * The animation set of a worn skin (paper/player/<class>_skin_<key>, docs/systems/cosmetics.md "สกิน"), or undefined
+ * while it loads (the class's own set is drawn meanwhile). Only fetched the first time someone on screen wears it,
+ * never at start-up; in the low-memory mode it is the half copy, loaded when seen and freed like a class. An animation
+ * the skin has no picture for (ride_board) is the class's own, with the class's per-facing fixes.
+ */
+export function skinAnimSet(cls: string, skinKey: string): AnimSet | undefined {
+  const id = `${cls}:${skinKey}`;
+  const got = skinSets.get(id);
+  if (got !== undefined) return got ?? undefined;
+  if (!skinLoads.has(id)) {
+    skinLoads.add(id);
+    const group = skinGroup(cls, skinKey);
+    void fetchAnimSet(cls, `${BASE}paper/player/${cls}_skin_${skinKey}`, true, group)
+      // Low-memory mode: its pictures start empty; fill them before swapping, or the character would blink out.
+      .then(async (set) => (set && (await preloadGroup(group), set)))
+      .catch(() => null)
+      .then((set) => skinSets.set(id, set && withClassFallback(set, animSets[cls])));
+  }
+  return undefined;
+}
+
+/** `skin` plus every animation only `base` has. The six folders share their top-level manifest values. */
+function withClassFallback(skin: AnimSet, base: AnimSet | undefined): AnimSet {
+  if (!base) return skin;
+  const manifest = { ...skin.manifest, animations: { ...skin.manifest.animations } };
+  const textures = { ...skin.textures };
+  const tuneKeys: Record<string, string> = {};
+  for (const [name, def] of Object.entries(base.manifest.animations)) {
+    if (name in textures || !base.textures[name]) continue;
+    // Spelled out, so the base's own defaults still apply if the skin's top-level values ever differ.
+    manifest.animations[name] = {
+      ...def,
+      directions: def.directions ?? base.manifest.directions,
+      frameWidth: def.frameWidth ?? base.manifest.frameWidth,
+      frameHeight: def.frameHeight ?? base.manifest.frameHeight,
+      feet: def.feet ?? base.manifest.feet,
+    };
+    textures[name] = base.textures[name];
+    if (base.tuneKey) tuneKeys[name] = base.tuneKey;
+  }
+  return { manifest, textures, tuneKey: skin.tuneKey, tuneKeys };
 }
 
 /** Repeating ground textures. A zone falls back to its code-painted ground if one is missing. */
