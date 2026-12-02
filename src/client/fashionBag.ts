@@ -38,14 +38,32 @@ const PLATE_H = 21;
 /** Shorter names where COS_SLOT_NAME doesn't fit on a plate (owner 2026-11-18); the full name stays in the tooltip. */
 const PLATE_NAME: Partial<Record<CosSlot, string>> = { title: 'กรอบชื่อ/แชท', levelup: 'เลเวลอัป', dash: 'แดช', skin: 'สกิน' };
 /**
- * The art has six frames; the seventh slot (the level-up effect, owner 2026-11-25) gets a small frame drawn in code
- * on the dark area right of the heading, its name plate just above it. The eighth (the dash effect, 2026-11-26)
- * the same, mirrored left of the heading.
+ * Where each slot sits on the window art (one table, so a new window picture only needs this table, HEAD, NOTE and the
+ * CSS image swapped). `cell`: where the worn piece is drawn; `plate`: its name plate (null = none); `frame`: a frame
+ * drawn in code because the art has none there. inventory_fashion.png (#331) has six painted frames (3 x 2); the level-up
+ * effect (2026-11-25) and dash effect (2026-11-26) get small code frames beside the heading, the skin (2026-12-02) a small
+ * one above it with no plate, saying "สกิน" inside while empty. The owner's new 9-slot window art (a tall skin frame in the
+ * middle, 2026-12-02) replaces this table with positions measured from the real picture.
  */
-const EXTRA_FRAMES: Box[] = [[604, 140, 108, 94], [103, 140, 108, 94], [353, 108, 108, 56]];
-/** The ninth (the skin, 2026-12-02): a small frame above the heading, no plate (no room until the owner's new window
- * art with a skin slot replaces inventory_fashion.png); empty it says "สกิน" inside. */
-const EXTRA_PLATES: (Box | null)[] = [[604, 114, 108, 22], [103, 114, 108, 22], null];
+interface SlotBox { cell: Box; plate: Box | null; frame: Box | null }
+const PAINTED_ORDER: CosSlot[] = ['wings', 'mount', 'pet', 'aura', 'title', 'orb'];
+const SLOT_BOXES: Record<CosSlot, SlotBox> = (() => {
+  const t = {} as Record<CosSlot, SlotBox>;
+  PAINTED_ORDER.forEach((s, i) => {
+    const x = FRAME_X[i % 3];
+    const y = FRAME_Y[Math.floor(i / 3)];
+    t[s] = {
+      cell: [x + FRAME_IN, y + FRAME_IN, FRAME_W - FRAME_IN * 2, FRAME_H - FRAME_IN * 2],
+      plate: [x + PLATE_DX, PLATE_Y[Math.floor(i / 3)], PLATE_W, PLATE_H],
+      frame: null,
+    };
+  });
+  const small = (frame: Box, plate: Box | null): SlotBox => ({ cell: [frame[0] + 6, frame[1] + 6, frame[2] - 12, frame[3] - 12], plate, frame });
+  t.levelup = small([604, 140, 108, 94], [604, 114, 108, 22]);
+  t.dash = small([103, 140, 108, 94], [103, 114, 108, 22]);
+  t.skin = small([353, 108, 108, 56], null);
+  return t;
+})();
 /** The heading plate, and the line of help text under the frames: [left, top, width, height]. */
 const HEAD: Box = [268, 172, 288, 30];
 const NOTE: Box = [90, 607, 635, 26];
@@ -242,10 +260,9 @@ export class FashionBag {
       this.pager.replaceChildren(prev, el('span', '', `${this.page + 1} / ${pages}`), next);
     }
 
-    // What is worn, on the six painted frames of inventory_fashion.png (3 x 2), each with its name plate; the
-    // seventh and eighth slots in small frames drawn in code (EXTRA_FRAMES).
+    // What is worn: each slot's cell, name plate and (where the art has none) code-drawn frame from SLOT_BOXES.
     const parts: HTMLElement[] = [place(el('div', 'fashion-head', 'ของแต่งตัวที่สวมอยู่'), HEAD)];
-    COS_SLOTS.forEach((s, i) => {
+    for (const s of COS_SLOTS) {
       const c = cosById(worn[s]);
       const cell = el('div', c ? 'cell fashion-cell worn' : 'cell empty');
       if (c) {
@@ -253,24 +270,16 @@ export class FashionBag {
         cell.style.setProperty('--rc', c.color);
         cell.append(cosPicture(c).cloneNode(true));
       }
-      if (i >= 6) {
-        const frame = EXTRA_FRAMES[i - 6];
-        if (!frame) return;
-        const [fx, fy, fw, fh] = frame;
+      const box = SLOT_BOXES[s];
+      const name = PLATE_NAME[s] ?? COS_SLOT_NAME[s];
+      if (box.frame) {
         cell.title = COS_SLOT_NAME[s];
-        const plate = EXTRA_PLATES[i - 6];
-        if (!c && !plate) cell.textContent = PLATE_NAME[s] ?? COS_SLOT_NAME[s];
-        parts.push(place(el('div', 'fashion-extra-frame'), frame), place(cell, [fx + 6, fy + 6, fw - 12, fh - 12]));
-        if (plate) parts.push(place(el('div', 'fashion-slot-name fashion-extra-plate', PLATE_NAME[s] ?? COS_SLOT_NAME[s]), plate));
-        return;
+        parts.push(place(el('div', 'fashion-extra-frame'), box.frame));
       }
-      const x = FRAME_X[i % 3];
-      const y = FRAME_Y[Math.floor(i / 3)];
-      parts.push(
-        place(cell, [x + FRAME_IN, y + FRAME_IN, FRAME_W - FRAME_IN * 2, FRAME_H - FRAME_IN * 2]),
-        place(el('div', 'fashion-slot-name', PLATE_NAME[s] ?? COS_SLOT_NAME[s]), [x + PLATE_DX, PLATE_Y[Math.floor(i / 3)], PLATE_W, PLATE_H]),
-      );
-    });
+      if (!c && !box.plate) cell.textContent = name;
+      parts.push(place(cell, box.cell));
+      if (box.plate) parts.push(place(el('div', box.frame ? 'fashion-slot-name fashion-extra-plate' : 'fashion-slot-name', name), box.plate));
+    }
     this.note.textContent = this.g.backend.guest
       ? 'Guest รับ Cosmetics ไม่ได้ สมัครสมาชิกเพื่อรับของ'
       : !list.length
