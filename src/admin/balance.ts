@@ -1462,6 +1462,8 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const postOn = h('input', { type: 'checkbox', checked: a.shPost, onchange: (e: Event) => { a.shPost = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } });
     const shaftsOn = h('input', { type: 'checkbox', checked: a.shShafts, onchange: (e: Event) => { a.shShafts = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } });
     const windOn = h('input', { type: 'checkbox', checked: a.shWind, onchange: (e: Event) => { a.shWind = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } });
+    const memFlag = (k: 'memHalf' | 'memLazy' | 'memSlowUpload', label: string) =>
+      flag(h('input', { type: 'checkbox', checked: a[k], onchange: (e: Event) => { a[k] = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } }), a[k] !== ca[k], label);
     const moveFlag = (k: 'shLightMove' | 'lmShaft' | 'lmCloud' | 'lmFlicker' | 'lmTone', label: string) =>
       flag(h('input', { type: 'checkbox', checked: a[k], onchange: (e: Event) => { a[k] = (e.target as HTMLInputElement).checked; refresh(); drawFx(); } }), a[k] !== ca[k], label);
     // Each map's tone, mist and shafts (sceneGrade.ts): the draft keeps only what differs from the code.
@@ -1488,6 +1490,14 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'row bal-line' }, flag(shaderOn, a.shader !== ca.shader, ' เปิดเอฟเฟกต์ shader (ปิด = ทุกคนเห็นภาพแบบเดิม)'), flag(waterOn, a.shWater !== ca.shWater, ' น้ำและทะเลเมฆขยับ')),
       h('div', { class: 'row bal-line' }, shaderPick('shaderDefault', 'เริ่มต้นบนคอม'), shaderPick('shaderTouchDefault', 'เริ่มต้นบนจอสัมผัส'), shaderPick('shaderMax', 'สูงสุดที่เลือกได้')),
       h('div', { class: 'muted' }, 'ผู้เล่นเลือกเองในเมนู → ตั้งค่า → กราฟิก แถว "น้ำ ลม และแสง" (เก็บในเครื่องผู้เล่น) ไม่เกิน "สูงสุดที่เลือกได้" · คนที่ยังไม่เคยเลือกใช้ค่าเริ่มต้นของจอแบบนั้น · แถวนี้อยู่ในแท็บกราฟิก ถ้าซ่อนเมนูกราฟิก ทุกคนใช้ค่าเริ่มต้น · เบราว์เซอร์ที่วาดด้วย CPU ถูกบังคับปิด · มีผลทันที'),
+      h('h3', {}, 'โหมดประหยัดแรม (มือถือ)'),
+      h('div', { class: 'row bal-line' }, h('label', { class: a.memMode !== ca.memMode ? 'bal-changed' : '' }, 'ใช้กับ ',
+        h('select', { onchange: (e: Event) => { a.memMode = Number((e.target as HTMLSelectElement).value); refresh(); drawFx(); } },
+          ...['ไม่มีใคร (ปิด)', 'จอสัมผัส (มือถือ แท็บเล็ต)', 'ทุกคน'].map((t, i) => h('option', { value: String(i), selected: a.memMode === i }, t))))),
+      h('div', { class: 'row bal-line' }, memFlag('memHalf', ' ภาพครึ่งขนาด'), num('memHalfMin', 64)),
+      h('div', { class: 'row bal-line' }, memFlag('memLazy', ' โหลดมอนและคลาสเมื่อเห็นบนจอ คืนแรมเมื่อไม่เห็น'), num('memFreeSec', 5)),
+      h('div', { class: 'row bal-line' }, memFlag('memSlowUpload', ' ไม่ส่งภาพทั้งหมดขึ้นการ์ดจอตอนโหลดเสร็จ')),
+      h('div', { class: 'muted' }, 'iPhone 11 เด้งออกหลังโหลดถึง 100% เพราะเกมโหลดภาพทุกชั้นรวม ~1.6 GB (ตอนแตกเป็นพิกเซล) แล้วส่งขึ้นการ์ดจอทีเดียว เกินที่ Safari ให้ 1 แท็บใช้ · ภาพครึ่งขนาด: ตัวละคร มอน เอฟเฟกต์สกิล และพื้น ที่ด้านยาวตั้งแต่ค่าที่ตั้ง ใช้ไฟล์ครึ่งกว้างครึ่งสูงที่ build ทำไว้ (กินแรม ¼) · โหลดเมื่อเห็น: มอนและคลาสของคนอื่นโหลดตอนโผล่บนจอครั้งแรก (หายไปครู่หนึ่งก่อนภาพมา) คลาสของตัวเองโหลดก่อนเข้าเกม · มีผลตอนผู้เล่นเปิดหน้าเกมใหม่ (อ่านก่อนล็อกอิน) · ตอน npm run dev ไม่มีไฟล์ครึ่งขนาด จึงไม่ย่อและไม่โหลดเมื่อเห็น'),
       h('h3', {}, 'ทะเลเมฆชั้น 2 และน้ำท่าเรือ'),
       h('div', { class: 'row bal-line' }, num('cloudDrift', 0.1), num('waterSpeed', 0.1), num('waterWave', 0.1), num('waterFoam', 0.1)),
       h('div', { class: 'muted' }, 'ต่ำ: ภาพเมฆเลื่อนเอง น้ำ 2 ชั้นเลื่อนคนละทิศ · สูง: + เมฆมีก้อนลอยซ้อนอีกชั้นและขอบบิดเบา ๆ น้ำมีคลื่น เส้นฟองขาวรอบแพ และประกาย · ปิด: ฟ้าวาดด้วยโค้ดแบบเดิม'),
