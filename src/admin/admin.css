@@ -1,4 +1,7 @@
 /* Admin page: the game's dark iron and gold, plain and readable on a phone. */
+/* Tells the CSS guard in the page head that this stylesheet arrived: it shows the page (docs/systems/server-ops.md). */
+:root { --mv-css: visible; }
+
 :root {
   --top-h: 56px;
   --side-w: 220px;
