@@ -60,19 +60,50 @@ async function readSheet(file) {
   }
   const med = (c) => samples.map((s) => s[c]).sort((a, b) => a - b)[samples.length >> 1];
   const bg = [med(0), med(1), med(2)];
+  // Soft key (same as the art session's keyer): alpha ramps with the colour distance from the background, edge pixels
+  // are un-mixed from it; the figure's pieces (mask) still come from a hard distance so the cut by pieces is unchanged.
+  const T0 = 45, T1 = 150;
   for (let k = 0; k < n; k++) {
     const i = k * 4;
     const dr = data[i] - bg[0];
     const dg = data[i + 1] - bg[1];
     const db = data[i + 2] - bg[2];
-    const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-    mask[k] = dist > KEY_DIST ? 1 : 0;
-    const a = Math.max(0, Math.min(1, (dist - 55) / (120 - 55)));
+    mask[k] = Math.sqrt(dr * dr + dg * dg + db * db) > KEY_DIST ? 1 : 0;
+    const d = Math.abs(dr) + Math.abs(dg) + Math.abs(db);
+    let a = (d - T0) / (T1 - T0);
+    a = a <= 0 ? 0 : a >= 1 ? 1 : a;
+    a = a * a * (3 - 2 * a);
     alpha[k] = Math.round(a * 255);
     if (a > 0 && a < 1) {
-      // Take the background's share out of the edge pixel so no magenta / green fringe is left.
       for (let c = 0; c < 3; c++) data[i + c] = Math.max(0, Math.min(255, Math.round((data[i + c] - (1 - a) * bg[c]) / a)));
     }
+  }
+  // Despill: the background colour left in the opaque pixels within 2 px of a see-through one (green: cap G at the
+  // larger of R and B; magenta: pull R and B down toward G).
+  const green = bg[1] > bg[0] && bg[1] > bg[2];
+  const near = new Uint8Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = y * w + x;
+    if (alpha[k] < 128) continue;
+    let e = false;
+    for (let dy = -2; dy <= 2 && !e; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && alpha[ny * w + nx] < 128) { e = true; break; }
+    }
+    near[k] = e ? 1 : 0;
+  }
+  for (let k = 0; k < n; k++) {
+    if (!alpha[k] || (!near[k] && alpha[k] === 255)) continue;
+    const i = k * 4;
+    let r = data[i], g = data[i + 1], bl = data[i + 2];
+    if (green) {
+      const m = Math.max(r, bl);
+      if (g > m) g = m + (g - m) * 0.1;
+    } else {
+      const m = Math.min(r, bl);
+      if (m > g) { const ex = (m - g) * 0.9; r -= ex; bl -= ex; }
+    }
+    data[i] = Math.max(0, r); data[i + 1] = Math.max(0, g); data[i + 2] = Math.max(0, bl);
   }
   return { w, h, d: data, mask, alpha };
 }
