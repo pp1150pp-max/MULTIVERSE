@@ -22,6 +22,7 @@ import { shownCos } from './cosLook';
 import { isTouchMode } from './touch/device';
 import { rideScale, seatOf } from './cosmeticViews';
 import { keyHint } from './keybinds';
+import { finOnly } from '../shared/sim/maelstromMoves';
 
 interface Num {
   el: HTMLDivElement; x: number; y: number; z: number; t: number; life: number; height: number; dx: number; dy: number; pop: number;
@@ -490,7 +491,7 @@ export class Floating {
       // A debuffed monster shows its plate too, for the debuff icons (owner 2026-11-15).
       // The element mark rides along in the same key (bits 8+), so the icons row redraws when either changes.
       const shownDebuffs = debuffsOn() ? m.debuffs | (m.elemShown << 8) : 0;
-      if (!m.alive || !(m === g.hovered || m.hp < m.maxHp || m.isBoss || shownDebuffs)) continue;
+      if (!m.alive || finOnly(m) || !(m === g.hovered || m.hp < m.maxHp || m.isBoss || shownDebuffs)) continue;
       const s = g.toScreen(m.x, m.topY + 0.3, m.z);
       if (!s.on) continue;
       seen.add(m);

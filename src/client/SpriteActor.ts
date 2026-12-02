@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { currentBalance } from '../shared/balance';
 import { fxTex, type SheetInfo } from './assets';
 import type { Actor, PlayOpts } from './AnimatedActor';
 import { cloneShared } from './texShare';
@@ -43,6 +44,23 @@ export function shadowFade(shadow: THREE.Mesh, o: number): THREE.MeshBasicMateri
 /** Frees a shadow's own material (never the shared one). */
 export function disposeShadow(shadow: THREE.Mesh): void {
   if (shadow.material !== shadowMat) (shadow.material as THREE.Material).dispose();
+}
+
+/**
+ * Sets a character picture's opacity: see-through (`see`) below 1, sharp again (cut at half alpha) at 1. three.js compiles
+ * a material that isn't transparent with its alpha forced to 1 and doesn't notice `transparent` changing, so the material
+ * is flagged whenever that flips. /admin fxLayer.realFade off = never flagged, as before 2026-12-01: a picture first drawn
+ * solid stays solid.
+ */
+export function setPictureOpacity(mat: THREE.Material, o: number, see = o < 1): void {
+  // Compared with the last flag rather than `transparent`, which the switch-off look changes without one.
+  if (currentBalance().fxLayer.realFade && (mat.userData.seeThrough ?? false) !== see) {
+    mat.userData.seeThrough = see;
+    mat.needsUpdate = true;
+  }
+  mat.transparent = see;
+  mat.alphaTest = see ? 0.02 : 0.5;
+  mat.opacity = o;
 }
 
 /** A camera-facing sprite standing on the ground (Ragnarok-style), with a blob shadow. */
@@ -191,9 +209,8 @@ export class SpriteActor implements Actor {
   }
 
   setOpacity(o: number): void {
-    this.mat.transparent = true;
-    this.mat.alphaTest = 0.02;
-    this.mat.opacity = o;
+    // With real fading off this stays see-through even at 1, as it always did.
+    setPictureOpacity(this.mat, o, o < 1 || !currentBalance().fxLayer.realFade);
     shadowFade(this.shadow, o);
   }
 

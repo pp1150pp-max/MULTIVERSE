@@ -7,7 +7,7 @@
 import { checkDodgeTuning, codeDodge, dodgeChanges, mergeDodge, type DodgeConfig, type DodgeTuning } from './dodgeTuning';
 import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
-  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
+  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, CODE_STAT_REROLL_DUP, setAffixWeights, setStatRerollDup, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
 import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
@@ -312,6 +312,8 @@ export interface Balance {
   mapFromDb: boolean;
   /** "เพิ่มเวลาบัฟ %" counts for summons too (turret, drone, land mine lifetime); off = only buffs. */
   buffDurSummons: boolean;
+  /** "สุ่มสเตตัส" may repeat an extra stat the item already has, with no limit (owner 2026-12-02); off = extras stay different. Drops never repeat. */
+  statRerollDup: boolean;
   /** Blacksmith Auto enhance button shown (owner 2026-11-18); off = hidden and a running Auto stops. Browser side only. */
   forgeAuto: boolean;
   /** "ภาษาอังกฤษ": players may switch the game to English (docs/systems/i18n.md); off = Thai for everyone, no language button. */
@@ -514,6 +516,8 @@ export interface BalanceTuning {
   mapFromDb?: boolean;
   /** Buff-time stat on summons, when not the code's (on). */
   buffDurSummons?: boolean;
+  /** Repeated extras from "สุ่มสเตตัส", when not the code's (on). */
+  statRerollDup?: boolean;
   /** Blacksmith Auto enhance, when not the code's (on). */
   forgeAuto?: boolean;
   /** English allowed, when not the code's (on). */
@@ -732,6 +736,7 @@ export function codeBalance(): Balance {
     mobRoamReach: CODE_MOB_ROAM_REACH,
     mapFromDb: CODE_MAP_FROM_DB,
     buffDurSummons: CODE_BUFF_DUR_SUMMONS,
+    statRerollDup: CODE_STAT_REROLL_DUP,
     forgeAuto: CODE_FORGE_AUTO,
     english: CODE_ENGLISH,
     forge: codeForge(),
@@ -878,6 +883,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mobRoam !== undefined) b.mobRoam = t.mobRoam;
   if (t.mapFromDb !== undefined) b.mapFromDb = t.mapFromDb;
   if (t.buffDurSummons !== undefined) b.buffDurSummons = t.buffDurSummons;
+  if (t.statRerollDup !== undefined) b.statRerollDup = t.statRerollDup;
   if (t.forgeAuto !== undefined) b.forgeAuto = t.forgeAuto;
   if (t.english !== undefined) b.english = t.english;
   b.forge = mergeForge(t.forge);
@@ -947,6 +953,7 @@ export function applyBalance(t: BalanceTuning): void {
   setTierTables((stat, band) => statTierTable(b, stat, band));
   setItemStatMult(b.itemStatMult);
   setAffixWeights(b.affixWeight);
+  setStatRerollDup(b.statRerollDup);
   setMoveGrowth(b.moveGrowth);
   setCritRange(b.critRange);
   setStatT1(b.statT1);
@@ -1077,7 +1084,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1206,6 +1213,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์เวลาบัฟนับ summon ต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.buffDurSummons) out.buffDurSummons = x;
+    return null;
+  };
+  const statRerollDup = (): string | null => {
+    const x = o.statRerollDup;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์สุ่มสเตตัสซ้ำได้ต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.statRerollDup) out.statRerollDup = x;
     return null;
   };
   const forgeAuto = (): string | null => {
@@ -1934,6 +1948,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     dropOnSafe() ??
     mapFromDb() ??
     buffDurSummons() ??
+    statRerollDup() ??
     forgeAuto() ??
     english() ??
     forge() ??
@@ -2168,6 +2183,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.floorGateOpen !== b.floorGateOpen) out.push(`ประตูที่ต้องทำเควส (ทางขึ้นชั้น 2) ${a.floorGateOpen ? 'เปิด' : 'ปิด'} → ${b.floorGateOpen ? 'เปิด' : 'ปิด'}`);
   if (a.floorGateQuest !== b.floorGateQuest) out.push(`ต้องทำเควสก่อนผ่านประตู ${a.floorGateQuest ? 'เปิด' : 'ปิด'} → ${b.floorGateQuest ? 'เปิด' : 'ปิด'}`);
   if (a.buffDurSummons !== b.buffDurSummons) out.push(`เพิ่มเวลาบัฟนับ summon (ป้อมปืน โดรน กับระเบิด) ${a.buffDurSummons ? 'เปิด' : 'ปิด'} → ${b.buffDurSummons ? 'เปิด' : 'ปิด'}`);
+  if (a.statRerollDup !== b.statRerollDup) out.push(`สุ่มสเตตัสซ้ำค่าเสริมได้ ${a.statRerollDup ? 'เปิด' : 'ปิด'} → ${b.statRerollDup ? 'เปิด' : 'ปิด'}`);
   if (a.mobDropOnSafe !== b.mobDropOnSafe) out.push(`มอนเลิกไล่เมื่อผู้เล่นเข้าเมือง/safe zone ${a.mobDropOnSafe ? 'เปิด' : 'ปิด'} → ${b.mobDropOnSafe ? 'เปิด' : 'ปิด'}`);
   if (a.mapFromDb !== b.mapFromDb) out.push(`ใช้แมพจาก DB ${a.mapFromDb ? 'เปิด' : 'ปิด'} → ${b.mapFromDb ? 'เปิด' : 'ปิด'}`);
   if (a.mobRoamReach !== b.mobRoamReach) out.push(`ระยะที่จุดเกิดมอนย้ายได้จากจุดเดิม ${a.mobRoamReach} → ${b.mobRoamReach}`);

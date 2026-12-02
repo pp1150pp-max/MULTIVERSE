@@ -255,6 +255,20 @@ function affixChances(pool: readonly { stat: StatKey }[]): number[] {
   return total > 0 ? w.map((x) => x / total) : pool.map(() => 1 / pool.length);
 }
 
+/**
+ * Whether the blacksmith's "สุ่มสเตตัส" may give an extra line a stat another extra already has, with no limit
+ * (owner 2026-12-02, like PoE's Chaos Orb: every extra can end up crit). Off = the extras stay different from each
+ * other. Drops never repeat an extra either way. Code: on; the /admin "ปรับสมดุล" tab can change it
+ * (src/shared/balance.ts calls setStatRerollDup).
+ */
+export const CODE_STAT_REROLL_DUP = true;
+let REROLL_DUP = CODE_STAT_REROLL_DUP;
+export const statRerollDup = (): boolean => REROLL_DUP;
+/** Uses this repeat rule from now on. Items that already have repeated extras keep them. */
+export function setStatRerollDup(on: boolean): void {
+  REROLL_DUP = on;
+}
+
 /** Index into `pool` of an extra line picked by affixWeight. */
 function pickAffix(pool: readonly { stat: StatKey }[], r: Rng): number {
   const c = affixChances(pool);
@@ -1041,9 +1055,16 @@ export function rerollValues(item: Item, r: Rng = Math.random): boolean {
   return true;
 }
 
+/** The stats "สุ่มสเตตัส" can give the extra line `at`: all of AFFIXES, or without the other extras' while repeats are off. */
+function rerollPool(lines: readonly StatLine[], extras: readonly number[], at: number): typeof AFFIXES {
+  if (REROLL_DUP) return AFFIXES;
+  const taken = new Set(extras.filter((i) => i !== at).map((i) => lines[i].stat));
+  return AFFIXES.filter((a) => !taken.has(a.stat));
+}
+
 /**
  * The blacksmith's "สุ่มสเตตัส" (like Path of Exile's Chaos Orb): one random extra line becomes a new stat
- * (not one of the item's other extras) with a new tier and value. The kind's own stats are never touched,
+ * (see rerollPool) with a new tier and value. The kind's own stats are never touched,
  * unless the item has no extras (commons): then one of them gets a new tier and value instead.
  * Returns the index of the changed line, or -1 if the item can't be rerolled.
  */
@@ -1056,8 +1077,7 @@ export function rerollStat(item: Item, r: Rng = Math.random): number {
   let at: number;
   if (extras.length) {
     at = extras[Math.floor(r() * extras.length)];
-    const taken = new Set(extras.filter((i) => i !== at).map((i) => lines[i].stat));
-    const pool = AFFIXES.filter((a) => !taken.has(a.stat));
+    const pool = rerollPool(lines, extras, at);
     const stat = pool[pickAffix(pool, r)].stat;
     // The new line follows today's crit rules; the other lines keep theirs (owner 2026-11-30).
     lines[at] = marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, 'extra', critCapOn()), r), critCapOn());
@@ -1102,8 +1122,7 @@ export function statRerollOdds(item?: Item | null): StatRerollOdds {
       for (const l of lines) add(l.stat, 1 / lines.length);
     }
     for (const at of extras) {
-      const taken = new Set(extras.filter((i) => i !== at).map((i) => lines[i].stat));
-      const pool = AFFIXES.filter((a) => !taken.has(a.stat));
+      const pool = rerollPool(lines, extras, at);
       affixChances(pool).forEach((c, i) => add(pool[i].stat, c / extras.length));
     }
   }

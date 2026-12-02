@@ -46,11 +46,24 @@ const shellBarrage: Timeline = (pic, d) => {
 /** Going under (fading, burrowing, sinking) over `d`, held on the third picture: it stays hidden after the event. */
 const goUnder = (move: string): Timeline => (pic, d) => [pic(move, 0, d / 3), pic(move, 1, d / 3), pic(move, 2, d / 3 + TAIL)];
 
+/** The bear's gallop along its rush: low, then gathering itself, over and over. */
+const GALLOP = 0.09;
+const gallop: Timeline = (pic, d) =>
+  Array.from({ length: Math.max(1, Math.ceil(d / GALLOP - 1e-6)) }, (_, i) => pic('attack', i % 2 ? 0 : 2, Math.min(GALLOP, d - i * GALLOP)));
+
 /**
- * The floor 2 bosses' own moves, and a few field monsters', by paper sheet name then Sim event name (sim/cannonCrab.ts,
+ * The bosses' own moves, and a few field monsters', by paper sheet name then Sim event name (sim/forestBear.ts, cannonCrab.ts,
  * peglegCaptain.ts, ghostCaptain.ts, kraken.ts, graveMoves.ts, maelstromMoves.ts). Other sheets only play 'attack', their second move.
  */
 const BOSS_MOVES: Record<string, Record<string, Timeline>> = {
+  // The Forest Bear (sim/forestBear.ts): its sheet has walk and attack only; its own moves reuse the attack pictures
+  // (0 ready, 1 reared up, 2 head down, 3 coming back).
+  forest_bear: {
+    crouch: (pic, d) => [pic('attack', 2, d + TAIL)],
+    rush: gallop,
+    roar: (pic, d) => [pic('attack', 0, d * 0.25), pic('attack', 1, d * 0.75 + 0.6), pic('attack', 3, 0.2)],
+    recover: (pic, d) => [pic('attack', 3, d)],
+  },
   giant_crab: {
     // Wind-up, then the claw shuts; a grab is followed by claw_hold (lifted high) and claw_fling (thrown aside).
     claw: strike('claw'),
@@ -62,6 +75,17 @@ const BOSS_MOVES: Record<string, Record<string, Timeline>> = {
   peg_captain: {
     anchor: strike('anchor'),
     shout: release('shout', 0.35, 0.2),
+    // His deck moves (sim/captainMoves.ts) reuse those pictures: hook raised for the broadside order, then pointing.
+    broadside: (pic, d) => {
+      const raise = Math.min(0.2, d / 2);
+      return [pic('shout', 0, raise), pic('shout', 1, d - raise), pic('shout', 2, 0.4), pic('shout', 3, 0.2)];
+    },
+    kick: release('shout', 0.3, 0.2),
+    // Holding on overhead all the way over (the anchor's wind-up), then the cut all round as its warning ends.
+    swing: (pic, d) => [pic('anchor', 0, d + TAIL)],
+    sweep: strike('anchor'),
+    // Pointing at the one he aims at until the shot.
+    duel: (pic, d) => [pic('shout', 2, d + TAIL)],
   },
   ghost_captain: {
     // The slash only follows a warp: he rises behind his target (vanish's last picture), then raises the sabre.
@@ -106,10 +130,12 @@ export function moveSteps(sheet: string, moves: readonly string[] | undefined, n
   const d = Math.max(0, duration);
   if (name === 'attack') return strike('')((_, f, secs) => ({ col: FRAMES + f, secs }), d);
   const own = BOSS_MOVES[sheet];
-  if (!moves || !own || !Object.hasOwn(own, name)) return null;
+  if (!own || !Object.hasOwn(own, name)) return null;
+  // A sheet without names has the two every paper monster has.
+  const names = moves ?? ['walk', 'attack'];
   let missing = false;
   const steps = own[name]((move, f, secs) => {
-    const i = moves.indexOf(move);
+    const i = names.indexOf(move);
     if (i < 0) missing = true;
     return { col: i * FRAMES + f, secs };
   }, d);

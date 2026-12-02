@@ -740,7 +740,8 @@ export class Game {
     let best: Monster | null = null;
     let bd = Infinity;
     for (const m of this.monsters) {
-      if (!m.alive) continue;
+      // One that can't be hit (under the ground, faded out) is not picked.
+      if (!m.alive || m.untargetable) continue;
       const s = this.toScreen(m.x, m.def.height * 0.3, m.z);
       const d = Math.hypot(s.sx - sx, s.sy - sy);
       const r = Math.max(18, m.def.height * 0.4 * pxPerUnit) * scale;
@@ -756,14 +757,15 @@ export class Game {
   private touchTarget(): Monster | null {
     if (this.lockId !== null) {
       const m = this.monsters.find((x) => x.id === this.lockId);
-      if (m?.alive) return m;
-      this.lockId = null;
+      // The locked one can't be hit right now: the nearest other meanwhile, the lock kept for when it is back.
+      if (!m?.alive) this.lockId = null;
+      else if (!m.untargetable) return m;
     }
     const p = this.player;
     let best: Monster | null = null;
     let bd = AUTO_LOCK_RANGE;
     for (const m of this.monsters) {
-      if (!m.alive) continue;
+      if (!m.alive || m.untargetable) continue;
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       if (d < bd) {
         bd = d;
@@ -1136,7 +1138,7 @@ export class Game {
     if (this.skillRingR !== null) this.skillRing.show(p.x, p.z, this.skillRingR);
     else this.skillRing.hide();
     // Touch: red circle under the monster tapped to lock on.
-    const locked = this.lockId !== null && isTouchMode() ? this.hovered : null;
+    const locked = this.lockId !== null && isTouchMode() && this.hovered?.id === this.lockId ? this.hovered : null;
     if (locked) this.lockRing.show(locked.x, locked.z, locked.def.radius + 0.2);
     else this.lockRing.hide();
 

@@ -20,6 +20,7 @@ import { RigActor, swordRigReady } from './rig/RigActor';
 import { paperSwordOn } from './rig/paperSwitch';
 import { rigLookOf } from '../shared/rigLookTuning';
 import { currentBalance } from '../shared/balance';
+import { finOnly } from '../shared/sim/maelstromMoves';
 import { animSets, decalTex, fxTex, sheets } from './assets';
 import { BOSS_ORDER, PassiveAura, type Effects, type ShotSprite } from './effects';
 import type { ProjectileLike } from './backend';
@@ -54,6 +55,10 @@ const AURA: { color: string; size: number; sparks: number }[] = [
   { color: '#ff9a2e', size: 2.3, sparks: 6 },
   { color: '#ffd34a', size: 2.7, sparks: 12 },
 ];
+
+/** How long a diving shark knight's body still shows (its dive pictures) before only the fin is left; the fin's height. */
+const DIVE_SHOWN = 0.35;
+const FIN_SIZE = 1.5;
 
 /** The aura's opacity before it breathes. */
 const AURA_ALPHA = 0.7;
@@ -396,10 +401,16 @@ export class MonsterView {
   private readonly circle: MagicCircle;
   /** The opacity last set while alive (faded ghosts). */
   private opacity = 1;
+  /** A diving shark knight: seconds it has been under, the fin drawn for it then, and when the next spray comes. */
+  private underT = 0;
+  private fin: THREE.Sprite | null = null;
+  private sprayT = 0;
 
   constructor(readonly m: Monster, private readonly scene: THREE.Scene) {
     const scale = drawScale(m);
-    this.actor = new SpriteActor(sheets[m.def.id], m.def.height * scale, m.def.radius * 1.1 * scale);
+    // A keg the captain kicks is drawn with the cove's powder keg picture (a map prop, one view).
+    const sheet = sheets[m.def.move === 'barrel' ? 'powder_keg' : m.def.id];
+    this.actor = new SpriteActor(sheet, m.def.height * scale, m.def.radius * 1.1 * scale);
     // Over its own skill pictures (Effects: `under`), which go after the ground layer.
     if (m.isBoss) this.actor.sprite.renderOrder = BOSS_ORDER;
     this.debuffFx = new DebuffFx(this.actor.group);
@@ -417,6 +428,7 @@ export class MonsterView {
 
   update(dt: number, fx: Effects | null): void {
     const m = this.m;
+    this.updateDive(dt, fx);
     // A ship prisoner that threw its ball runs free (sheet move 'run': no ball at the leg, owner 2026-11-25).
     if (m.def.move === 'chainball') this.actor.setWalkMove(m.freed ? 'run' : 'walk');
     // A powder-keg prisoner's last run: running with the lit keg (sheet move 'charge').
@@ -433,19 +445,59 @@ export class MonsterView {
       g.position.y = -m.deadT * 0.25;
       return;
     }
-    // A faded ghost (sim/graveMoves.ts, ghostCaptain.ts) shows as a faint shimmer.
-    const op = m.fade ? 0.18 : 1;
+    // A faded monster (a ghost, the Ghost Captain's warp, a diving shark or Kraken) shows as a faint shimmer.
+    const op = m.fade ? currentBalance().fxLayer.ghostAlpha : 1;
     if (op !== this.opacity) {
       this.opacity = op;
       this.actor.setOpacity(op);
     }
     this.actor.face(m.faceX, m.faceZ);
+    // A keg the captain kicked rocks from side to side as it rolls (sim/captainMoves.ts).
+    if (m.def.move === 'barrel') this.actor.sprite.material.rotation = Math.sin(performance.now() / 55) * 0.3;
     // The fight is off (walking home): drop a long move, such as the crab's hide.
-    if (m.def.brain && m.state === 'return') this.actor.reset();
+    if ((m.def.brain || m.def.extraMoves) && m.state === 'return') this.actor.reset();
     this.actor.update(dt, m.moving, m.state === 'idle' ? 6 : 10);
   }
 
+  /**
+   * A shark knight under the ground (finOnly): once its dive pictures have shown, the whole body (shadow and debuffs too)
+   * is hidden and only a fin swims where it is, throwing up spray.
+   */
+  private updateDive(dt: number, fx: Effects | null): void {
+    const m = this.m;
+    const under = m.alive && finOnly(m);
+    this.underT = under ? this.underT + dt : 0;
+    const hidden = under && this.underT >= DIVE_SHOWN;
+    this.actor.group.visible = !hidden;
+    if (!hidden) {
+      this.disposeFin();
+      return;
+    }
+    if (!this.fin) {
+      const sheet = sheets.fx_shark_fin;
+      this.fin = new THREE.Sprite(new THREE.SpriteMaterial({ map: sheet.texture, transparent: true, depthWrite: false }));
+      this.fin.center.set(0.5, 0.15);
+      this.fin.scale.set(FIN_SIZE * sheet.cellAspect, FIN_SIZE, 1);
+      this.scene.add(this.fin);
+    }
+    // Bobbing as it swims.
+    this.fin.position.set(m.x, Math.sin(this.underT * 12) * 0.08, m.z);
+    this.sprayT -= dt;
+    if (fx && this.sprayT <= 0) {
+      this.sprayT = 0.08;
+      fx.puff(m.x + (Math.random() - 0.5) * 0.9, 0.15, m.z + (Math.random() - 0.5) * 0.9, '#bfe8ff', 0.4, 0.45);
+    }
+  }
+
+  private disposeFin(): void {
+    if (!this.fin) return;
+    this.scene.remove(this.fin);
+    this.fin.material.dispose();
+    this.fin = null;
+  }
+
   dispose(): void {
+    this.disposeFin();
     this.circle.dispose();
     this.debuffFx.dispose();
     this.scene.remove(this.actor.group);

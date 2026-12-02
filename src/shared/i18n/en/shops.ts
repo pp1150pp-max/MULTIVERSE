@@ -74,6 +74,8 @@ export const EN_SHOPS: Record<string, string> = {
   'ชนิดสเตตัสที่อาจได้': 'Possible stat types',
   '(ชิ้นนี้)': '(this item)',
   'ซ้ำบรรทัดอื่น': 'duplicate of another line',
+  'ไม่ออก': 'never',
+  'สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ซ้ำกับสเตตัสเสริมบรรทัดอื่นได้ · สเตตัสหลักไม่เปลี่ยน{0}': 'Rerolls 1 extra stat line, each line equally likely · can repeat another extra line\'s stat · the main stat stays{0}',
   'โอกาสได้แต่ละ tier': 'Chance of each tier',
   'ชิ้นนี้ไม่มีสเตตัสเสริม: สุ่มแค่ tier และค่าของสเตตัสหลัก 1 บรรทัด ชนิดไม่เปลี่ยน': 'This item has no extra stats: only the tier and value of 1 main stat line are rerolled, the type stays',
   'สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ไม่ซ้ำกับสเตตัสเสริมบรรทัดอื่น · สเตตัสหลักไม่เปลี่ยน{0}': 'Rerolls 1 extra stat line, each line equally likely · never a duplicate of another extra line · the main stat stays{0}',

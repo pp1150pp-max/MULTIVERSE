@@ -201,6 +201,11 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'น้ำหนักสุ่ม = โอกาสที่บรรทัดเสริม 1 บรรทัดจะได้สเตตัสนั้น เทียบกับตัวอื่น (ค่าในโค้ด 1 ทุกตัว = เท่ากัน, 0 = ไม่ออก) ใช้กับดรอปและ "สุ่มสเตตัส" ที่ช่างตีเหล็ก · % ข้างช่อง = โอกาสต่อบรรทัดเมื่อยังไม่มีสเตตัสอื่นบนของ · มีผลกับของใหม่เท่านั้น'),
       h('div', { class: 'row bal-line' }, ...boxes),
       h('div', { class: 'row bal-line' },
+        h('label', { title: 'ค่าในโค้ด: เปิด' },
+          h('input', { type: 'checkbox', checked: draft.statRerollDup, onchange: (e: Event) => { draft.statRerollDup = (e.target as HTMLInputElement).checked; refresh(); } }),
+          ' "สุ่มสเตตัส" ซ้ำกับค่าเสริมแถวอื่นได้ไม่จำกัด (เช่น คริทุกแถว) · ปิด = ค่าเสริมไม่ซ้ำกัน')),
+      h('div', { class: 'muted' }, 'มีผลเฉพาะหินสุ่มสเตตัสที่ช่างตีเหล็ก · ดรอปยังไม่ซ้ำเสมอ · ปิดแล้วของที่ซ้ำอยู่ยังคงเดิม แค่สุ่มครั้งใหม่ไม่ได้สเตตัสที่แถวเสริมอื่นมี · คริและความเร็วโจมตีไม่มีเพดานรวมต่อชิ้น (คริรวมตัวละครตัดที่ "อัตราคริสูงสุด")'),
+      h('div', { class: 'row bal-line' },
         h('label', {}, 'ลดคูลดาวน์สกิลได้สูงสุด %', numBox(() => draft.cdrCap, (n) => { draft.cdrCap = n; }, code.cdrCap, ...BALANCE_RANGE.cdrCap, 1, refresh))),
       h('div', { class: 'row bal-line' },
         h('label', { title: 'ค่าในโค้ด 100 · ใช้กับค่าคริในหน้าตัวละครและทุกครั้งที่สุ่มคริ (รวมคริเพิ่มจากสกิล/เป้าที่ติดมาร์ก)' }, 'อัตราคริสูงสุด %', numBox(() => draft.critCap, (n) => { draft.critCap = n; }, code.critCap, ...BALANCE_RANGE.critCap, 1, refresh))),
@@ -1356,6 +1361,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const tabsOn = h('input', { type: 'checkbox', checked: a.settingsTabs, onchange: (e: Event) => { a.settingsTabs = (e.target as HTMLInputElement).checked; refresh(); } });
     const keyHintOn = h('input', { type: 'checkbox', checked: a.menuKeyHints, onchange: (e: Event) => { a.menuKeyHints = (e.target as HTMLInputElement).checked; refresh(); } });
     const buffNumsOn = h('input', { type: 'checkbox', checked: a.buffTimeNums, onchange: (e: Event) => { a.buffTimeNums = (e.target as HTMLInputElement).checked; refresh(); } });
+    const realFadeOn = h('input', { type: 'checkbox', checked: a.realFade, onchange: (e: Event) => { a.realFade = (e.target as HTMLInputElement).checked; refresh(); } });
     const enhSmoothOn =h('input', { type: 'checkbox', checked: a.enhAuraSmooth, onchange: (e: Event) => { a.enhAuraSmooth = (e.target as HTMLInputElement).checked; refresh(); } });
     const enhFrontOn = h('input', { type: 'checkbox', checked: a.enhOrbGlowFront, onchange: (e: Event) => { a.enhOrbGlowFront = (e.target as HTMLInputElement).checked; refresh(); } });
     const nearOn = h('input', { type: 'checkbox', checked: a.orbsNearBar, onchange: (e: Event) => { a.orbsNearBar = (e.target as HTMLInputElement).checked; refresh(); } });
@@ -1371,6 +1377,9 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('h3', {}, 'เวลาที่เหลือของบัฟ'),
       h('div', { class: 'row bal-line' }, flag(buffNumsOn, a.buffTimeNums !== ca.buffTimeNums, ' ตัวเลขเวลาที่เหลือใต้ไอคอนบัฟ')),
       h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด): ใต้ไอคอนบัฟสกิล (เหนือกรอบสกิล และใต้หลอด HP/MP) กับป้ายบัฟมุมซ้ายบน · ต่ำกว่า 1 นาที = วินาที (45) ต่ำกว่า 1 ชม. = นาที:วินาที (2:30) นานกว่านั้น = ชั่วโมงเต็ม (4h) · ป้ายรวม EXP/ดรอป ใช้เวลาของใบคูณหรือศาลเจ้าอันที่หมดก่อน ป้ายที่มีแค่ VIP ไม่มีตัวเลข · ปิด = แบบเดิม · มีผลทันที'),
+      h('h3', {}, 'การจางหาย (มอนล่องหน ศพมอน ปีกตอนตาย)'),
+      h('div', { class: 'row bal-line' }, flag(realFadeOn, a.realFade !== ca.realFade, ' จางจริง'), num('ghostAlpha', 0.01)),
+      h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด): กะลาสีผีล่องหน กัปตันผีตอนวาร์ป มอนที่ดำดิน/ดำน้ำ จางเหลือตามความทึบ (0.18 = บนพื้นสีเข้มแทบมองไม่เห็น) ศพมอนค่อย ๆ จางหาย และปีกจางตอนผู้เล่นตาย · ปิด: แบบเดิมก่อน 2026-12-01 ตัวยังทึบ หายแค่เงา · เป็นแค่ภาพ การตีโดน/ไม่โดนตัดสินที่ server · ความทึบมีผลทันที ส่วนสวิตช์มีผลกับการจางครั้งถัดไป'),
       h('h3', {}, 'อนุภาค three.quarks (ทดลอง)'),
       h('div', { class: 'row bal-line' }, flag(quarksOn, a.quarks !== ca.quarks, ' ใช้ three.quarks วาดอนุภาคของสกิล')),
       h('div', { class: 'row bal-line' }, num('quarksOthers', 0.05), num('quarksTouch', 0.05), num('quarksCap', 100)),

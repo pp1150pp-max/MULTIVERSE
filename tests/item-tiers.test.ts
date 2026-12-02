@@ -2,7 +2,7 @@
 // tables. Runs on the shared rules and a real Sim, no server needed.
 import { ok, finish } from './check';
 import {
-  ITEM_BASES, lineRanges, makeItem, rerollBlock, rerollStat, rerollValues, rollItem, rowRanges, statStep, tierOf, tierRanges,
+  ITEM_BASES, lineRanges, makeItem, rerollBlock, rerollStat, rerollValues, rollItem, setStatRerollDup, rowRanges, statStep, tierOf, tierRanges,
   TIER_VERSION, upgradeItem,
 } from '../src/shared/data/items';
 import { rerollCost } from '../src/shared/data/reroll';
@@ -115,8 +115,9 @@ function linesValid(it: Item, label: string): boolean {
   ok(good, 'reroll values: every line keeps its stat and tier and lands inside the tier range');
 }
 
-// ---- reroll stat (Chaos-like)
+// ---- reroll stat (Chaos-like), repeats switched off in /admin (on in code: stat-odds.test.ts)
 {
+  setStatRerollDup(false);
   let good = true, changedKind = 0;
   for (let i = 0; i < 1000; i++) {
     const it = makeItem('weapon_7', RARITIES[1 + (i % 4)], 30, 'sword')!;
@@ -133,6 +134,7 @@ function linesValid(it: Item, label: string): boolean {
   }
   ok(good, 'reroll stat: only one extra line changes, main stats untouched, no repeated extras');
   ok(changedKind > 500, `reroll stat: usually a new kind of stat (${changedKind}/1000)`);
+  setStatRerollDup(true);
   // Commons have no extras: one main line gets a new tier and value, same stat.
   let cgood = true;
   for (let i = 0; i < 300; i++) {
