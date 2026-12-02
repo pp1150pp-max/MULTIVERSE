@@ -25,7 +25,7 @@
         var KEY = 'mvCssRetry', MAX = 3, WAIT = 1500;
         function ok() { return getComputedStyle(document.documentElement).getPropertyValue('--mv-css').trim() === 'visible'; }
         function forget() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
-        addEventListener('load', function () {
+        function run() {
           setTimeout(function () {
             if (ok()) return forget();
             var n = MAX;
@@ -34,7 +34,8 @@
             forget();
             document.documentElement.classList.add('mv-css-fail');
           }, WAIT);
-        });
+        }
+        if (document.readyState === 'complete') run(); else addEventListener('load', run);
       })();
     </script>
     <link rel="icon" type="image/png" href="favicon.png" />

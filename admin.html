@@ -14,7 +14,7 @@
         var KEY = 'mvCssRetry', MAX = 3, WAIT = 1500;
         function ok() { return getComputedStyle(document.documentElement).getPropertyValue('--mv-css').trim() === 'visible'; }
         function forget() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
-        addEventListener('load', function () {
+        function run() {
           setTimeout(function () {
             if (ok()) return forget();
             var n = MAX;
@@ -23,7 +23,8 @@
             forget();
             document.documentElement.classList.add('mv-css-fail');
           }, WAIT);
-        });
+        }
+        if (document.readyState === 'complete') run(); else addEventListener('load', run);
       })();
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23f2d58a'/><circle cx='8' cy='8' r='3' fill='%23fff8e0'/></svg>" />
