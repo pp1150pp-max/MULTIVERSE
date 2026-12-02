@@ -10,7 +10,7 @@ import { newCharacterData } from '../src/shared/sim/Player';
 import { basicAttack, castSkill } from '../src/shared/sim/skills';
 import { ON_CUE, ON_EFFECT, ON_ZONE } from '../src/client/quarksHooks';
 import { QUARKS_SKILLS } from '../src/shared/fxLayerTuning';
-import { checkFxLayerTuning, codeFxLayer, fxLayerChanges, mergeFxLayer } from '../src/shared/fxLayerTuning';
+import { checkFxLayerTuning, checkMemConfig, codeFxLayer, fxLayerChanges, memConfig, mergeFxLayer } from '../src/shared/fxLayerTuning';
 import { IDLE_INTENT } from '../src/shared/sim/types';
 import { circleDesign } from '../src/client/circleDesigns';
 import { shaderLevelFor } from '../src/shared/fxLayerTuning';
@@ -257,6 +257,21 @@ applyBalance({});
   const d = checkFxLayerTuning({ harborDeckHeight: 0 }, true);
   ok(code.harborDeckHeight === 1.3 && 'tuning' in d && d.tuning?.harborDeckHeight === 0, 'raised platforms on in code, 0 = flat');
   ok('error' in checkFxLayerTuning({ harborDeckHeight: 3 }, true), 'too high a platform refused');
+}
+
+// Low-memory mode (owner 2026-12-02, src/client/lowMem.ts): on for touch screens in code, read before login.
+{
+  const code = codeFxLayer();
+  ok(code.memMode === 1 && code.memHalf && code.memLazy && code.memSlowUpload && code.memHalfMin === 1024 && code.memFreeSec === 30, 'low-memory mode on for touch screens in code');
+  const fallback = checkMemConfig(undefined);
+  ok(JSON.stringify(fallback) === JSON.stringify(memConfig(code)), 'no answer from the server = the code values');
+  const got = checkMemConfig({ memMode: 2, memHalf: false, memHalfMin: 99999, memFreeSec: 12.4, shader: false, junk: 1 });
+  ok(got.memMode === 2 && got.memHalf === false && got.memHalfMin === 1024 && got.memFreeSec === 12, `bad values = code, numbers whole (${JSON.stringify(got)})`);
+  ok(Object.keys(got).length === 6, 'only the six memory settings are sent');
+  ok('error' in checkFxLayerTuning({ memMode: 3 }, true), 'unknown mode refused');
+  const t = checkFxLayerTuning({ memLazy: false, memHalfMin: 2048 }, true);
+  ok('tuning' in t && t.tuning?.memLazy === false && t.tuning?.memHalfMin === 2048, 'stored as differences');
+  ok(fxLayerChanges(code, mergeFxLayer({ memMode: 0 })).some((l) => l.includes('โหมดประหยัดแรม')), 'audit line names the setting');
 }
 
 finish('fx-layer');

@@ -1,5 +1,5 @@
 // Title menu: play as a guest, or log in / sign up. Either way the game runs on the server.
-import { loadGameAssets, loadMenuAssets, onAssetProgress, portraitSource } from './assets';
+import { loadGameAssets, loadMenuAssets, onAssetProgress, portraitSource, preloadClass } from './assets';
 import { loadSwordRig } from './rig/RigActor';
 import { paperSwordOn } from './rig/paperSwitch';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
@@ -73,6 +73,8 @@ async function waitForGameAssets(classId: ClassId | null, floor = 1): Promise<vo
     }),
     // The papercraft sword knight trial: loaded only where its switch is on (a failed load keeps the old sprite).
     paperSwordOn() ? loadSwordRig().catch((e) => console.warn('[sword rig]', e)) : null]);
+    // Low-memory mode (lowMem.ts): the player's own class may still be empty; it is drawn from the first frame.
+    if (classId) await preloadClass(classId);
   } finally {
     stop();
   }

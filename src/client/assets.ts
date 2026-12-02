@@ -13,6 +13,7 @@ import { MAP_ICONS } from './mapIconNames';
 import { imgUrl } from './img';
 import { COSMETICS } from '../shared/data/cosmetics';
 import type { AnimSet, CharManifest } from './AnimatedActor';
+import { canLazy, fullSize, initLowMem, lazyTexture, preloadGroup, setLazyLoader, sizedUrl } from './lowMem';
 
 export interface SheetInfo {
   texture: THREE.Texture;
@@ -483,7 +484,7 @@ async function loadCharSet(key: string, dir: string): Promise<void> {
 
 /** True when the set loaded (at least its idle animation). */
 async function loadAnimSet(key: string, dir: string): Promise<boolean> {
-  const set = await fetchAnimSet(key, dir);
+  const set = await fetchAnimSet(key, dir, true);
   if (!set) return false;
   animSets[key] = set;
   assetSources[`${key} (animations)`] = 'file';
@@ -498,7 +499,16 @@ export function loadCharAnimSet(key: string, dir: string): Promise<AnimSet | nul
   return fetchAnimSet(key, BASE + dir);
 }
 
-async function fetchAnimSet(key: string, dir: string): Promise<AnimSet | null> {
+/** The low-memory mode's group of a class's animations (lowMem.ts): they load and free together. */
+const animGroup = (key: string): string => `anim:${key}`;
+
+/** Loads a class's animations now when the low-memory mode left them empty (the player's own, before entering). */
+export function preloadClass(key: string): Promise<void> {
+  return preloadGroup(animGroup(key));
+}
+
+/** `game`: the game's own set, which the low-memory mode may shrink and load late (not the /admin benches). */
+async function fetchAnimSet(key: string, dir: string, game = false): Promise<AnimSet | null> {
   let manifest: CharManifest;
   try {
     const res = await fetch(`${dir}/sprite.json`);
@@ -511,7 +521,8 @@ async function fetchAnimSet(key: string, dir: string): Promise<AnimSet | null> {
   await Promise.all(
     Object.entries(manifest.animations).map(async ([name, def]) => {
       try {
-        const tex = await loadTexture(`${dir}/${def.file}`);
+        // UVs are fractions of the picture, so a half copy draws the same.
+        const tex = game ? (await loadTextureMaybeLazy(`${dir}/${def.file}`, animGroup(key))).tex : await loadTexture(`${dir}/${def.file}`);
         // High-res painted art is drawn smaller than its source size, so it needs mipmaps
         // when shrunk, or they shimmer. Up close they keep hard pixels like everything else.
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -545,8 +556,8 @@ async function loadGroundTile(name: GroundTile): Promise<void> {
   try {
     const old = PAPER_ONLY_GROUND.has(name) ? `${BASE}paper/ground/${name}.png` : `${BASE}ground/${name}.png`;
     const tex = paperMaps && PAPER_GROUND.has(name)
-      ? await loadTexture(`${BASE}paper/ground/${name}.png`).catch(() => loadTexture(old))
-      : await loadTexture(old);
+      ? await loadTexture(`${BASE}paper/ground/${name}.png`, true).catch(() => loadTexture(old, true))
+      : await loadTexture(old, true);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.NearestFilter;
@@ -599,7 +610,7 @@ async function loadFxSheet(name: FxSheet): Promise<void> {
   try {
     const old = `${BASE}fx/${name}.png`;
     // Papercraft effects (tools/cut_paper_fx.cjs), the old sheet when there is no paper one.
-    const tex = paperMaps ? await loadTexture(`${BASE}paper/fx/${name}.png`).catch(() => loadTexture(old)) : await loadTexture(old);
+    const tex = paperMaps ? await loadTexture(`${BASE}paper/fx/${name}.png`, true).catch(() => loadTexture(old, true)) : await loadTexture(old, true);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.LinearFilter;
@@ -704,10 +715,33 @@ export function uploadAllTextures(renderer: THREE.WebGLRenderer): void {
   for (const t of fileTextures) renderer.initTexture(t);
 }
 
-/** Like THREE.TextureLoader.loadAsync, but counts the bytes as they arrive for the loading bar. */
-async function loadTexture(url: string): Promise<THREE.Texture> {
+/**
+ * Like THREE.TextureLoader.loadAsync, but counts the bytes as they arrive for the loading bar. `half`: the
+ * low-memory mode's half-size copy when there is one (lowMem.ts; only for pictures sized by fraction, not pixels).
+ */
+async function loadTexture(url: string, half = false): Promise<THREE.Texture> {
+  const tex = new THREE.Texture(await fetchImage(half ? sizedUrl(url) : url, true));
+  tex.needsUpdate = true;
+  fileTextures.push(tex);
+  return tex;
+}
+
+/**
+ * A picture for the low-memory mode: a lazy texture (lowMem.ts) when it can start empty, else loaded now. `size` is
+ * the full picture's size (a lazy one's is still 1×1), for layouts that need the shape before the pixels.
+ */
+async function loadTextureMaybeLazy(url: string, group: string): Promise<{ tex: THREE.Texture; size: [number, number] }> {
+  if (canLazy(url)) return { tex: lazyTexture(sizedUrl(url), group), size: fullSize(url)! };
+  const tex = await loadTexture(url, true);
+  const img = tex.image as { width: number; height: number };
+  // A half copy keeps the full picture's shape; report the full size so nothing measured in pixels changes.
+  return { tex, size: fullSize(url) ?? [img.width, img.height] };
+}
+
+/** Fetches and decodes one picture; `count` adds its bytes to the loading bar. */
+async function fetchImage(url: string, count: boolean): Promise<HTMLImageElement> {
   const d: Download = { loaded: 0, size: null };
-  downloads.push(d);
+  if (count) downloads.push(d);
   try {
     const res = await fetch(imgUrl(url));
     if (!res.ok || !res.body) throw new Error(`missing ${url}`);
@@ -719,23 +753,21 @@ async function loadTexture(url: string): Promise<THREE.Texture> {
       if (done) break;
       chunks.push(value);
       d.loaded += value.length;
-      reportProgress();
+      if (count) reportProgress();
     }
     const blobUrl = URL.createObjectURL(new Blob(chunks, { type: res.headers.get('content-type') ?? 'image/png' }));
     try {
       // Decode errors (e.g. the dev server's index.html for a missing file) reject here.
-      const tex = new THREE.Texture(await loadImage(blobUrl));
-      tex.needsUpdate = true;
-      fileTextures.push(tex);
-      return tex;
+      return await loadImage(blobUrl);
     } finally {
       URL.revokeObjectURL(blobUrl);
     }
   } finally {
     d.size = d.loaded;
-    reportProgress();
+    if (count) reportProgress();
   }
 }
+setLazyLoader((url) => fetchImage(url, false));
 
 /** Calls `fn` with the game assets' progress (0..1) now and as bytes arrive; returns an unsubscribe. */
 export function onAssetProgress(fn: (fraction: number) => void): () => void {
@@ -784,7 +816,11 @@ async function loadPortrait(key: string): Promise<void> {
       const res = await fetch(`${BASE}${dir}/sprite.json`);
       const m = (await res.json()) as CharManifest;
       const idle = m.animations.idle;
-      const img = await loadImage(`${BASE}${dir}/${idle.file}`);
+      const url = `${BASE}${dir}/${idle.file}`;
+      // Low-memory mode: the half copy (the menu keeps these for good), measured in its own pixels (k = 0.5).
+      const img = await loadImage(sizedUrl(url));
+      const full = fullSize(url);
+      const k = full ? img.width / full[0] : 1;
       const cw = idle.frameWidth ?? m.frameWidth;
       const ch = idle.frameHeight ?? m.frameHeight;
       // A cell bigger than the body's own (the paper cut: 384 × 320 around a 256 body): the 256 square standing on the
@@ -792,8 +828,8 @@ async function loadPortrait(key: string): Promise<void> {
       const side = Math.min(cw, ch, m.frameHeight);
       const feet = idle.feet ?? m.feet;
       const crop: [number, number, number] | undefined = side < cw || side < ch
-        ? [(cw - side) / 2, Math.max(0, ch * (1 - feet) - side * (1 - m.feet)), side] : undefined;
-      portraitSources[key] = { img, cw, ch, crop };
+        ? [(cw - side) / 2 * k, Math.max(0, ch * (1 - feet) - side * (1 - m.feet)) * k, side * k] : undefined;
+      portraitSources[key] = { img, cw: cw * k, ch: ch * k, crop };
       return;
     } catch {
       // No full set: same fallback as the game, the simple sheet below.
@@ -813,7 +849,7 @@ async function loadPortrait(key: string): Promise<void> {
 
 /** Loads only what the title menu draws itself: the class portraits (a few MB instead of the whole game). */
 export function loadMenuAssets(classKeys: readonly string[]): Promise<void> {
-  menuLoad ??= Promise.all(classKeys.map(loadPortrait)).then(() => undefined);
+  menuLoad ??= initLowMem().then(() => Promise.all(classKeys.map(loadPortrait))).then(() => undefined);
   return menuLoad;
 }
 
@@ -822,6 +858,8 @@ export function portraitSource(key: string): PortraitSource | undefined {
 }
 
 async function loadAssets(): Promise<void> {
+  // Low-memory mode (lowMem.ts): /admin's settings decide how big and how early the pictures load.
+  await initLowMem();
   // Paper monsters (tools/cut_paper_monsters.cjs): which ones exist, and how much taller each picture is drawn.
   // Floor 2's sheets name their moves instead (walk first, attack second; 4 frames each): as many columns as moves.
   const paperMonsters: Record<string, { scale?: number; moves?: string[] }> = paperMaps
@@ -849,6 +887,8 @@ async function loadAssets(): Promise<void> {
       let cols = spec.cols;
       let paperMonster: SheetInfo['paper'];
       let idleFrames: number | undefined;
+      /** The picture's full size, when it differs from tex.image (a half copy, or a lazy one still 1×1). */
+      let size: [number, number] | undefined;
       try {
         const paperFile = PAPER_MONSTER_FILE[key] ?? key;
         const monster = paperMonsters[paperFile];
@@ -859,7 +899,9 @@ async function loadAssets(): Promise<void> {
           cols = 4;
           idleFrames = 4;
         } else if (monster) {
-          tex = await loadTexture(`${BASE}paper/monsters/${paperFile}.png`);
+          // Sized by fraction (cellAspect), so the low-memory mode may halve it and load it when first seen.
+          const url = `${BASE}paper/monsters/${paperFile}.png`;
+          ({ tex, size } = await loadTextureMaybeLazy(url, url));
           paperMonster = { walk: 4, scale: monster.scale ?? 1, sheet: paperFile, moves: monster.moves };
           cols = 4 * Math.max(2, monster.moves?.length ?? 2);
         } else {
@@ -878,7 +920,7 @@ async function loadAssets(): Promise<void> {
         assetSources[key] = 'placeholder';
       }
       prep(tex);
-      const img = tex.image as { width: number; height: number };
+      const img = size ? { width: size[0], height: size[1] } : (tex.image as { width: number; height: number });
       // Big painted files (e.g. the marsh art) are drawn smaller than their source, so they need
       // mipmaps or they shimmer. Small pixel-art keeps the crisp nearest-pixel look.
       if (assetSources[key] === 'file' && img.height / rows > 72) {

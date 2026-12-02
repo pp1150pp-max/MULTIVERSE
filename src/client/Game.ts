@@ -37,6 +37,7 @@ import { AutoRing } from './autoRing';
 import { AUTO_PX_PER_UNIT } from '../shared/sim/Player';
 import { SpriteActor } from './SpriteActor';
 import { sheets, uploadAllTextures } from './assets';
+import { scanLazy, slowUpload } from './lowMem';
 import { GameAudio } from './audio/gameAudio';
 import { findPath } from './pathfind';
 import { NpcWalk } from './walkTo';
@@ -323,6 +324,8 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.update(dt);
+    // Low-memory mode: load the monsters and classes now on screen, free those long gone.
+    scanLazy(this.scene, now);
     // The rest screen covers everything in black: the world keeps up with the server, but nothing is drawn (battery).
     if (!this.restScreen || this.frames < 3) {
       this.renderer.render(this.scene, this.camera);
@@ -339,7 +342,8 @@ export class Game {
       // Behind the first entry's loading screen: send every texture to the GPU and build the shaders
       // now, so nothing appears blank (or hitches) the first time it comes on screen.
       if (this.frames === 1) {
-        uploadAllTextures(this.renderer);
+        // Low-memory mode (lowMem.ts): each picture goes up the first time it is drawn instead (an iPhone crashed here).
+        if (!slowUpload()) uploadAllTextures(this.renderer);
         this.renderer.compile(this.scene, this.camera);
         this.postFx.warm(this.renderer);
       }

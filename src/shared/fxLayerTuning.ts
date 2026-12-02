@@ -182,6 +182,20 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   shaderDefault: number;
   shaderTouchDefault: number;
   shaderMax: number;
+  /**
+   * Low-memory mode (owner 2026-12-02, src/client/lowMem.ts): an iPhone 11 crashed right after loading because every
+   * picture (~1.6 GB of pixels) was loaded and sent to the GPU at once. `memMode`: who gets it (0 nobody, 1 touch
+   * screens, 2 everyone). Read before login (GET /api/client-mem), so it applies from the next page load.
+   * `memHalf`: half-size pictures (the build makes them) for files whose longer side is at least `memHalfMin` px.
+   * `memLazy`: monsters and character classes load only when they come on screen, and are freed `memFreeSec` seconds
+   * after they were last on screen. `memSlowUpload`: don't send every picture to the GPU behind the loading screen.
+   */
+  memMode: number;
+  memHalf: boolean;
+  memHalfMin: number;
+  memLazy: boolean;
+  memFreeSec: number;
+  memSlowUpload: boolean;
   /** × how fast the cloud sea drifts, the harbour water flows, and the strength of its waves and of its foam and sparkles. */
   cloudDrift: number;
   waterSpeed: number;
@@ -357,6 +371,9 @@ export const FX_LAYER_RANGE = {
   shaderDefault: [0, 2],
   shaderTouchDefault: [0, 2],
   shaderMax: [0, 2],
+  memMode: [0, 2],
+  memHalfMin: [256, 8192],
+  memFreeSec: [5, 600],
   cloudDrift: [0, 4],
   waterSpeed: [0, 3],
   waterWave: [0, 3],
@@ -443,6 +460,9 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   shaderDefault: 'น้ำ ลม และแสง: ระดับเริ่มต้นบนคอม (2 สูง 1 ต่ำ 0 ปิด)',
   shaderTouchDefault: 'น้ำ ลม และแสง: ระดับเริ่มต้นบนจอสัมผัส',
   shaderMax: 'น้ำ ลม และแสง: ระดับสูงสุดที่เลือกได้',
+  memMode: 'โหมดประหยัดแรม: ใช้กับ (0 ไม่มีใคร 1 จอสัมผัส 2 ทุกคน)',
+  memHalfMin: 'โหมดประหยัดแรม: ย่อครึ่งภาพที่ด้านยาวตั้งแต่ (px)',
+  memFreeSec: 'โหมดประหยัดแรม: คืนแรมภาพที่ไม่เห็นเกิน (วินาที)',
   cloudDrift: '× ความเร็วทะเลเมฆ',
   waterSpeed: '× ความเร็วน้ำท่าเรือ',
   waterWave: '× แรงคลื่นน้ำท่าเรือและบ่อน้ำ',
@@ -476,7 +496,7 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   lmToneSpeed: '× ความเร็วโทนสี',
 };
 
-const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone'] as const;
+const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone', 'memHalf', 'memLazy', 'memSlowUpload'] as const;
 type FxLayerBool = (typeof BASE_BOOLS)[number] | QuarksKey;
 const FX_LAYER_BOOLS: readonly FxLayerBool[] = [...BASE_BOOLS, ...QUARKS_KEYS];
 const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
@@ -518,6 +538,9 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   lmCloud: 'แสงขยับ: เงาเมฆผ่านพื้น',
   lmFlicker: 'แสงขยับ: แสงไฟกะพริบ',
   lmTone: 'แสงขยับ: ลำแสงสว่างขึ้นลงช้า ๆ',
+  memHalf: 'โหมดประหยัดแรม: ภาพครึ่งขนาด',
+  memLazy: 'โหมดประหยัดแรม: โหลดมอน/คลาสเมื่อเห็น คืนแรมเมื่อไม่เห็น',
+  memSlowUpload: 'โหมดประหยัดแรม: ไม่ส่งภาพทั้งหมดขึ้นการ์ดจอตอนโหลด',
 };
 
 
@@ -534,6 +557,7 @@ export function codeFxLayer(): FxLayerConfig {
     luNew: true,
     dashNew: true,
     shader: true, shWater: true, shaderDefault: 2, shaderTouchDefault: 1, shaderMax: 2,
+    memMode: 1, memHalf: true, memHalfMin: 1024, memLazy: true, memFreeSec: 30, memSlowUpload: true,
     cloudDrift: 1, waterSpeed: 1, waterWave: 1, waterFoam: 1, lavaWave: 1, whirlTwist: 1, whirlGlow: 1,
     harborFalls: true, harborFallDepth: 5, harborDeckHeight: 1.3,
     shPost: true, shShafts: true, vignette: 0.22, bossRoomPostK: 0.5, shaftK: 1.7, shaftSpeed: 1, shaftLen: 1, shaftPool: 1, shaftAngle: -28, mistFlow: 0.5,
@@ -544,7 +568,7 @@ export function codeFxLayer(): FxLayerConfig {
 }
 const CODE = codeFxLayer();
 /** Settings that are whole numbers. */
-const WHOLE = new Set<FxLayerNum>(['maxNums', 'quarksCap', 'gfxDefault', 'gfxMax', 'shaderDefault', 'shaderTouchDefault', 'shaderMax']);
+const WHOLE = new Set<FxLayerNum>(['maxNums', 'quarksCap', 'gfxDefault', 'gfxMax', 'shaderDefault', 'shaderTouchDefault', 'shaderMax', 'memMode', 'memHalfMin', 'memFreeSec']);
 
 /** The shader effects' level: 2 high, 1 low, 0 off (the picture as it was before them). */
 export type ShaderLevel = 0 | 1 | 2;
@@ -651,4 +675,19 @@ export function fxLayerChanges(a: FxLayerConfig, b: FxLayerConfig): string[] {
     if (x !== y) out.push(`วงเวท/เอฟเฟกต์ ${id} ${x} → ${y}`);
   }
   return out;
+}
+
+/** GET route with the low-memory settings, open before login (server/main.ts, src/client/lowMem.ts). */
+export const CLIENT_MEM_PATH = '/api/client-mem';
+export const MEM_KEYS = ['memMode', 'memHalf', 'memHalfMin', 'memLazy', 'memFreeSec', 'memSlowUpload'] as const;
+/** The low-memory part of the config. */
+export type MemConfig = Pick<FxLayerConfig, (typeof MEM_KEYS)[number]>;
+export function memConfig(c: FxLayerConfig): MemConfig {
+  return Object.fromEntries(MEM_KEYS.map((k) => [k, c[k]])) as unknown as MemConfig;
+}
+/** The server's answer, cleaned: anything missing or out of range is the code's value. */
+export function checkMemConfig(x: unknown): MemConfig {
+  const only = isObj(x) ? Object.fromEntries(MEM_KEYS.filter((k) => k in x).map((k) => [k, x[k]])) : undefined;
+  const t = checkFxLayerTuning(only, false);
+  return memConfig(mergeFxLayer('tuning' in t ? t.tuning : undefined));
 }
