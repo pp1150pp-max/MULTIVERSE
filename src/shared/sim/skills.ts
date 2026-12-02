@@ -473,7 +473,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
         forCircle(sim, c.x, c.z, r, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { skill: sk });
+          sim.hitMonster(p, m, dmg, { skill: sk, dot: sk.id });
         });
       });
       return true;
@@ -511,7 +511,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
         forCircle(sim, p.x, p.z, far, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: abT, skill: sk });
+          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: abT, skill: sk, dot: sk.id });
         });
       });
       return true;
@@ -568,7 +568,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
           }
           const span = Math.min(every, v.until - sim.time);
           v.paid = sim.time + span;
-          sim.hitMonster(p, m, v.n * dmg * span, { skill: sk });
+          sim.hitMonster(p, m, v.n * dmg * span, { skill: sk, dot: sk.id });
           sim.fx('puff', m.x, 0.9, m.z, VENOM, 0.5, 0.4 + 0.12 * v.n);
         }
       });
@@ -619,7 +619,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
         sim.fx('burst', s.x, 2.5, s.z, FIRE, 8, 4);
         forCircle(sim, c.x, c.z, r, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + every + 0.1);
-          sim.hitMonster(p, m, dmg, { skill: sk });
+          sim.hitMonster(p, m, dmg, { skill: sk, dot: sk.id });
         });
       }, 0.2);
       return true;
@@ -634,7 +634,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
         forCircle(sim, p.x, p.z, far, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: 1.2, weak, weakT: 1.2, skill: sk });
+          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: 1.2, weak, weakT: 1.2, skill: sk, dot: sk.id });
         });
       });
       return true;
@@ -947,7 +947,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
         after: (m) => repeat(sim, 1, ticks, () => {
           if (!m.alive || !live(sim, p)) return false;
           sim.fx('effect', 'gs_burn', m.x, m.z, 0, 0.6);
-          sim.hitMonster(p, m, burn);
+          sim.hitMonster(p, m, burn, { dot: sk.id });
         }),
       }));
       muzzle(sim, p, ang, 0.7);

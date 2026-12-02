@@ -26,7 +26,7 @@
 
 ### ทางเทคนิค
 - นับใน `Sim.hitMonster` ตรงที่บวก `damageBy` → `p.dmgMeter.record(meterKey(opts, casterSkill), dealt, crit, fightGap)` (`src/shared/sim/dmgMeter.ts`)
-- ที่มาของดาเมจ (`meterKey`): `reflected` → `reflect` · `HitOpts.rx` → `rx:<ปฏิกิริยา>` · `HitOpts.dot` → `dot:<ที่มา>` · ไม่งั้น `src` / `skill.id` / สกิลที่กำลังร่าย / `other` · ฟิลด์ `dot` ใส่ที่ `dot()` (skills.ts) และ `addDot()` (extraEffects.ts) ฟิลด์ `rx` ใส่ที่ `runReaction` (elements.ts) — ใช้แค่มิเตอร์กับเลขทิก ไม่เปลี่ยนเกมเพลย์
+- ที่มาของดาเมจ (`meterKey`): `reflected` → `reflect` · `HitOpts.rx` → `rx:<ปฏิกิริยา>` · `HitOpts.dot` → `dot:<ที่มา>` · ไม่งั้น `src` / `skill.id` / สกิลที่กำลังร่าย / `other` · ฟิลด์ `dot` ใส่ที่ `dot()` และทิกของสายดาเมจต่อเนื่องนักเวท (พื้นเพลิง วงแหวนสลาย หนามผลึก ฝนเพลิง สนามเสื่อมสลาย) + ไฟของกระสุนเพลิง (skills.ts) และ `addDot()` (extraEffects.ts) **ทางดาเมจต่อเนื่องใหม่ต้องใส่ `dot` ด้วย** ไม่งั้นนับรวมในแถวสกิลและเลขไม่รวมก้อน ฟิลด์ `rx` ใส่ที่ `runReaction` (elements.ts) — ใช้แค่มิเตอร์กับเลขทิก ไม่เปลี่ยนเกมเพลย์
 - server เก็บ `DmgMeter` ไว้ใน Session (ตัวละครถูกสร้างใหม่ทุกครั้งที่เปลี่ยนแมพ) ใส่ให้ `p.dmgMeter` ทุก tick · สร้างตอนเปิดหน้าต่างครั้งแรก ไม่เคยเปิด = ไม่นับ ไม่เสียอะไร
 - action `{ t: 'act', a: 'dmeter', op: 'open' | 'close' | 'reset' }` (server ตรวจ op + สิทธิ์) · snapshot `me.dm` = `{ a, f }` แต่ละอัน `{ sec, rows: [key, ดาเมจ, ครั้ง, คริ][] }` ≤ 40 แถว ส่งเฉพาะตอนหน้าต่างเปิด ตัวเลขเปลี่ยน และห่างครั้งก่อน ≥ `sendSec` · `welcome.dmStaff` บอกว่า role มีสิทธิ์
 - เบราว์เซอร์: `src/client/dmgMeterState.ts` (สิทธิ์+ตัวเลขล่าสุด) · `src/client/dmgMeterUI.ts` (หน้าต่าง) · `src/styles/dmeter.css`

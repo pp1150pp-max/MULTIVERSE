@@ -7,7 +7,7 @@ import { ZONES } from '../src/shared/data/zones';
 import { CLASSES } from '../src/shared/data/classes';
 import { applyBalance, checkBalance, currentBalance } from '../src/shared/balance';
 import { DmgMeter, meterKey } from '../src/shared/sim/dmgMeter';
-import { dot } from '../src/shared/sim/skills';
+import { castSkill, dot } from '../src/shared/sim/skills';
 import { addDot } from '../src/shared/sim/extraEffects';
 import { codeDmgMeter, meterAllowed } from '../src/shared/dmgMeterTuning';
 import { codeMenuLayout, mergeMenuLayout } from '../src/shared/menuLayout';
@@ -72,6 +72,22 @@ try {
     ok(rows(meter).has('rx:water+lightning'), 'an element reaction\'s own hit goes in "rx:water+lightning"');
     sim.hitMonster(p, m, 0.5, { reflected: true, maxMult: 0.5 });
     ok(rows(meter).has('reflect'), 'damage bounced back goes in "reflect"');
+  }
+  // The mage's damage-over-time line (owner: "not strong"): its ground / ring / crystal ticks are ticks too.
+  for (const id of ['mg_flameground', 'mg_decayring', 'mg_crystalspikes', 'mg_firerain', 'mg_decayfield']) {
+    const { sim, p, m, meter } = fresh();
+    for (const o of sim.monsters) if (o !== m) o.x = o.z = 999;
+    m.stunT = 999;
+    p.mp = 1e6;
+    sim.drainEvents();
+    castSkill(sim, p, CLASSES.mage.skills.find((s) => s.id === id)!, { x: m.x, z: m.z }, 5);
+    const flags: (string | undefined)[] = [];
+    for (let t = 0; t < 6; t += 0.05) {
+      sim.step(0.05);
+      for (const e of sim.drainEvents()) if (e.t === 'text' && (e as { on?: number }).on === m.id && /^\d+!?$/.test((e as { text: string }).text)) flags.push((e as { dot?: string }).dot);
+    }
+    const r = rows(meter);
+    ok((r.get(`dot:${id}`)?.[2] ?? 0) >= 2 && flags.filter(Boolean).length >= 2, `${id}: its ticks go in "dot:${id}" and their numbers are flagged (${[...r.keys()].join(', ')})`);
   }
   ok(meterKey({ src: 'a', dot: 'b' }, 'c') === 'dot:b' && meterKey({}, 'c') === 'c' && meterKey({}, null) === 'other', 'meterKey: tags first, then the hit, then the skill running, else "other"');
 
