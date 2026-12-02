@@ -1,3 +1,6 @@
+/* Tells the CSS guard in the page head that this stylesheet arrived: it shows the page (docs/systems/server-ops.md). */
+:root { --mv-css: visible; }
+
 :root {
   --ink: #e8e2d0;
   --ink-dim: #b9b09a;
