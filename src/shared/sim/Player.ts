@@ -637,6 +637,10 @@ export class Player extends Unit {
   rootT = 0;
   /** Held by the Bog Witch's mud hand: can still attack and cast, but not walk or dash. */
   snareT = 0;
+  /** Sim time until which no potion can be drunk (the Ghost Captain's sword curse, sim/ghostCaptain.ts). */
+  noPotUntil = 0;
+  /** When the "can't drink" line was last shown (so Auto's tries don't spam it). */
+  private noPotSaid = -1;
   /**
    * A ghost siren's song (sim/graveMoves.ts): made to walk to `charmBy` for this long. Attacks and skills still work; a dash
    * or a movement skill breaks it (owner 2026-11-24). Never saved.
@@ -1544,6 +1548,13 @@ export class Player extends Unit {
   private usePotion(kind: PotionKind): void {
     if (this.potCd > 0) return;
     const sim = this.sim;
+    if (sim.time < this.noPotUntil) {
+      if (sim.time - this.noPotSaid >= 1) {
+        this.noPotSaid = sim.time;
+        sim.text(this.x, this.topY, this.z, 'คำสาปดาบผี: ใช้ยาไม่ได้', 'info', 0.8, this.id);
+      }
+      return;
+    }
     const size = this.potionToUse(kind);
     if (!size || !this.takePotion(kind, size)) {
       return sim.text(this.x, this.topY, this.z, `ไม่มียา ${kind.toUpperCase()}`, 'info', undefined, this.id);

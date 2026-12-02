@@ -99,6 +99,10 @@ const BOSS_MOVES: Record<string, Record<string, Timeline>> = {
       const each = Math.min(0.2, d / 3);
       return [pic('vanish', 0, each), pic('vanish', 1, each), pic('vanish', 2, d - 2 * each + TAIL)];
     },
+    // His sword planted (the sabre raised, then held down), his crew order and his cannon call (the bell's swing) (owner 2026-12-02).
+    sword: (pic, d) => [pic('slash', 0, Math.min(0.3, d / 2)), pic('slash', 3, Math.max(0, d - 0.3) + TAIL)],
+    order: release('bell', 0.25, 0.2),
+    cannon: release('bell', 0.2, 0.2),
   },
   // The Kraken in its room's corner (owner 2026-11-28 pictures): a side arm sweeping, its head surfacing, ink, sinking.
   kraken: {
