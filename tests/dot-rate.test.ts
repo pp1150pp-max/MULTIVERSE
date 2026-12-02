@@ -1,6 +1,7 @@
 // "ความถี่ดาเมจต่อเนื่อง %" (dotRate, owner 2026-12-02): damage-over-time ticks come more often in the same time, total
 // damage up with them, capped by dotRateCap on /admin; and damage-over-time circles slow the monsters inside them
 // (each skill's `zoneSlow`, the skills tab's zoneSlowLinger). Old items read back unchanged. Sim only, no server.
+import { readFileSync } from 'node:fs';
 import { ok, finish } from './check';
 import { applyBalance, checkBalance, codeBalance } from '../src/shared/balance';
 import { CLASSES, isLearnable, type SkillDef } from '../src/shared/data/classes';
@@ -226,6 +227,15 @@ const total = (h: { mult: number }[]): number => h.reduce((a, x) => a + x.mult, 
   ok(JSON.stringify(upgradeItem(JSON.parse(json) as Item)) === json, 'a saved item without the stat reads back the same');
   ok(!JSON.parse(json).stats.dotRate, 'and gets none of it');
   ok(old.stats.dotRate === undefined, 'old items have no dotRate (= 0)');
+  // Items made and stamped by the code before this change (main, 2026-12-02): with the code's numbers, and with an
+  // item multiplier + T1 cells changed. Read back by today's code under the same settings: byte for byte the same.
+  const saved = JSON.parse(readFileSync(new URL('./fixtures/items-before-dotrate.json', import.meta.url), 'utf-8')) as Record<'code' | 'tuned', Item[]>;
+  for (const [name, tune] of [['code', {}], ['tuned', { itemStatMult: { atk: 1.5, cdr: 2 }, statT1: { cells: { 'extra.atk.3': 40, 'extra.cdr.3': 3.5 } } }]] as const) {
+    applyBalance(tune as never);
+    const same = saved[name].every((it) => JSON.stringify(upgradeItem(structuredClone(it))) === JSON.stringify(it));
+    ok(same, `items saved before it (${name} settings) come back exactly the same`);
+  }
+  applyBalance({});
   ok(!checkBalance({ cdrCap: 60, affixWeight: { atk: 2 } }, true).error, 'settings saved before it still load');
 }
 
