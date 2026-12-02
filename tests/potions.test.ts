@@ -153,4 +153,50 @@ applyBalance({});
     ok(p.addPotions('hp', size, useStack()) && p.potionCount('hp', size) === useStack(), `${useStack()} ${size} potions fit one slot`);
   }
 }
+// Divine potions land at once (owner 2026-12-02): no 3 s fill, a hit spills nothing; other sizes keep the slow fill.
+// /admin "ยา" → "ยาเทพเติมทันที" (pctInstant, code on).
+{
+  applyBalance({});
+  ok(JSON.stringify(checkBalance({ pctInstant: true }, true).tuning) === '{}', 'pctInstant on is the code value, not saved');
+  ok(checkBalance({ pctInstant: false }, true).tuning?.pctInstant === false, 'pctInstant off is kept');
+  ok('error' in checkBalance({ pctInstant: 1 }, true), 'a non-boolean pctInstant is refused');
+  ok(balanceChanges({}, { pctInstant: false }).includes('ยาเทพเติมทันที เปิด → ปิด'), 'the audit names the switch');
+
+  const sim = new Sim(Object.values(ZONES)[0]);
+  const data = newCharacterData('I', 'mage');
+  data.level = 30;
+  const p = sim.addPlayer(data);
+  type Pp = { usePotion(k: string): void; potCd: number; potHeals: unknown[] };
+  const pp = p as unknown as Pp;
+  const drink = (kind: 'hp' | 'mp', size: 'pct' | 's'): void => {
+    p.potSel[kind] = size;
+    pp.potCd = 0;
+    pp.usePotion(kind);
+  };
+  p.addPotions('hp', 'pct', 3);
+  p.addPotions('mp', 'pct', 1);
+  p.addPotions('hp', 's', 1);
+  const heal = p.potionHealOf('hp', 'pct');
+  p.hp = 1;
+  drink('hp', 'pct');
+  ok(p.hp === 1 + heal && pp.potHeals.length === 0 && p.potionPending('hp') === 0, 'divine HP lands at once, nothing pending');
+  p.interruptPotions();
+  ok(p.hp === 1 + heal, 'a hit takes nothing back');
+  p.hp = p.maxHp - 5;
+  drink('hp', 'pct');
+  ok(p.hp === p.maxHp, 'divine is capped at max HP');
+  p.mp = 0;
+  drink('mp', 'pct');
+  ok(p.mp === p.potionHealOf('mp', 'pct') && pp.potHeals.length === 0, 'divine MP lands at once');
+  p.hp = 1;
+  drink('hp', 's');
+  ok(p.hp === 1 && pp.potHeals.length === 1 && p.potionPending('hp') > 0, 'a small potion still fills over time');
+  p.interruptPotions();
+  ok(pp.potHeals.length === 0, 'and a hit still spills it');
+  applyBalance({ pctInstant: false });
+  p.hp = 1;
+  drink('hp', 'pct');
+  ok(p.hp === 1 && pp.potHeals.length === 1, 'switch off: divine fills slowly again');
+  applyBalance({});
+}
 finish('potions');

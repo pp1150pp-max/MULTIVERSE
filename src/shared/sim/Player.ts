@@ -17,7 +17,7 @@ import { cleanCosWorn, MOUNT_SPEED, type CosWorn } from '../data/cosmetics';
 import { auraTier, effectiveStats, orbCodes, plusOf, sellValue } from '../data/enhance';
 import { itemClass, starterWeapon, upgradeItem } from '../data/items';
 import { setBonusStats } from '../data/sets';
-import { anyStackValue, potionHeal, potionHealText, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
+import { anyStackValue, potionHeal, potionHealText, PCT_SIZE, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
 import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '../data/stones';
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
@@ -1549,7 +1549,11 @@ export class Player extends Unit {
     sim.sfx('drink', this.x, this.z, this.id);
     // The cards' "ยาฟื้นเพิ่ม %" on top of the class's potion bonus (card plan 5.1).
     const amount = Math.round(this.potionHealOf(kind, size) * (1 + this.cardFx.potion / 100));
-    this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
+    if (size === PCT_SIZE && currentBalance().pctInstant) {
+      // Divine potions land at once (owner 2026-12-02), so a hit has nothing to spill.
+      if (kind === 'hp') this.hp = Math.min(this.maxHp, this.hp + amount);
+      else this.mp = Math.min(this.stats.maxMp, this.mp + amount);
+    } else this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
     if (kind === 'hp') {
       sim.text(this.x, this.topY, this.z, `+${amount}`, 'heal');
       sim.fx('burst', this.x, 1, this.z, '#ff6a6a', 8, 2);

@@ -84,6 +84,8 @@ export const CODE_USE_STACK = 20;
 /** Ordinary monsters give up after this many seconds without a hit (owner 2026-11-17: off). */
 export const CODE_MOB_GIVE_UP_SEC = 0;
 export const CODE_MOB_RETURN_IGNORE_HITS = true;
+/** Divine (% of max) potions restore all at once instead of over POTION_TIME, so a hit cannot spill them (owner 2026-12-02); off = the slow fill. */
+export const CODE_PCT_INSTANT = true;
 /** The HUD's buff chips show the total EXP / drop bonus (scrolls × VIP), sources and times on hover (owner 2026-11-25); off = the old scroll chips. */
 export const CODE_BUFF_TOTAL = true;
 /** Ordinary monsters drop a target that is in a safe area / left / died at once and walk home (owner 2026-11-20). */
@@ -304,6 +306,8 @@ export interface Balance {
   potions: PotionBalance;
   /** Most of one kind a usable-tab slot holds: potions, stones, keys, scrolls, cards, orbs (owner 2026-11-29; mystery boxes keep their own). */
   useStack: number;
+  /** Divine potions (% of max) restore all at once, not over 3 s, and a hit cannot stop them (owner 2026-12-02). */
+  pctInstant: boolean;
   /** Boss swaps to another player who hurt it after this many seconds on one target; 0 = never (owner 2026-11-17). */
   bossSwitchSec: number;
   /** Ordinary monsters stop chasing after this many seconds without being hit; 0 = they never give up (the leash still holds). */
@@ -513,6 +517,8 @@ export interface BalanceTuning {
   potions?: PotionTuning;
   /** Usable-tab stack size, when not the code's. */
   useStack?: number;
+  /** Divine potions instant, when not the code's (on). */
+  pctInstant?: boolean;
   /** Boss target switch seconds, when not the code's. */
   bossSwitchSec?: number;
   /** Ordinary monsters' give-up seconds, when not the code's. */
@@ -743,6 +749,7 @@ export function codeBalance(): Balance {
     expMult: {},
     potions: codePotions(),
     useStack: CODE_USE_STACK,
+    pctInstant: CODE_PCT_INSTANT,
     bossSwitchSec: CODE_BOSS_SWITCH_SEC,
     mobGiveUpSec: CODE_MOB_GIVE_UP_SEC,
     mobReturnIgnoreHits: CODE_MOB_RETURN_IGNORE_HITS,
@@ -873,6 +880,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
     }
   }
   if (t.useStack !== undefined) b.useStack = t.useStack;
+  if (t.pctInstant !== undefined) b.pctInstant = t.pctInstant;
   if (t.bossSwitchSec !== undefined) b.bossSwitchSec = t.bossSwitchSec;
   if (t.mobGiveUpSec !== undefined) b.mobGiveUpSec = t.mobGiveUpSec;
   if (t.mobRoamReach !== undefined) b.mobRoamReach = t.mobRoamReach;
@@ -1102,7 +1110,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1196,6 +1204,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์มอนเกิดใหม่สุ่มที่ต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.mobRoam) out.mobRoam = x;
+    return null;
+  };
+  const pctInstant = (): string | null => {
+    const x = o.pctInstant;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์ยาเทพเติมทันทีต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.pctInstant) out.pctInstant = x;
     return null;
   };
   const returnIgnore = (): string | null => {
@@ -1966,6 +1981,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     stack() ??
     one('bossSwitchSec', BALANCE_RANGE.bossSwitchSec, 'บอสเปลี่ยนเป้าหมายทุก (วินาที)') ??
     one('mobGiveUpSec', BALANCE_RANGE.mobGiveUpSec, 'มอนธรรมดาเลิกไล่เมื่อไม่โดนตี (วินาที)') ??
+    pctInstant() ??
     returnIgnore() ??
     buffTotal() ??
     roam() ??
@@ -2162,6 +2178,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.useStack !== b.useStack) out.push(`จำนวนซ้อนต่อช่อง (แท็บประเภทใช้งาน) ${a.useStack} → ${b.useStack}`);
   if (a.potions.dropXl !== b.potions.dropXl) out.push(`มอนดรอปยาใหญ่พิเศษตั้งแต่ Lv ${a.potions.dropXl} → ${b.potions.dropXl}`);
   if (a.potions.pctMob !== b.potions.pctMob) out.push(`มอนธรรมดาดรอปยาเทพ ${a.potions.pctMob}% → ${b.potions.pctMob}%`);
+  if (a.pctInstant !== b.pctInstant) out.push(`ยาเทพเติมทันที ${a.pctInstant ? 'เปิด' : 'ปิด'} → ${b.pctInstant ? 'เปิด' : 'ปิด'}`);
   if (a.potions.pctBoss !== b.potions.pctBoss) out.push(`บอสดรอปยาเทพ ${a.potions.pctBoss}% → ${b.potions.pctBoss}%`);
   if (a.bossSwitchSec !== b.bossSwitchSec) out.push(`บอสเปลี่ยนเป้าหมายทุก ${a.bossSwitchSec || 'ปิด'} → ${b.bossSwitchSec || 'ปิด'} วิ`);
   if (a.mobGiveUpSec !== b.mobGiveUpSec) out.push(`มอนธรรมดาเลิกไล่เมื่อไม่โดนตี ${a.mobGiveUpSec || 'ไม่เลิก'} → ${b.mobGiveUpSec || 'ไม่เลิก'} วิ`);
