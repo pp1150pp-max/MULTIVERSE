@@ -31,6 +31,8 @@ interface Num {
   /** Merge key (target id + kind) and the number shown so far; key '' = never merges. */
   key: string;
   value: number;
+  /** Our own damage-over-time ticks added up (tickMerge): seconds since the last tick came in; it hangs while ticks keep coming. */
+  tick?: number;
 }
 /** Cached last-written values (w = fill width, f = class flags), so unchanged plates touch no styles. */
 interface Plate { el: HTMLDivElement; fill: HTMLDivElement; title?: HTMLDivElement; name?: HTMLDivElement; cos?: string; debuffs?: HTMLDivElement; mask?: number; w?: string; f?: number }
@@ -119,8 +121,9 @@ export class Floating {
    * A floating number or text. `on` = the unit it's over: with merging on (/admin effects card), a damage number on
    * the same unit and of the same kind (crit with crit) within the merge window adds to the one already showing.
    */
-  text(x: number, y: number, z: number, text: string, cls: string, life = 0.9, on?: number): void {
+  text(x: number, y: number, z: number, text: string, cls: string, life = 0.9, on?: number, dot?: 'f' | 'p'): void {
     const fx = currentBalance().fxLayer;
+    if (dot && on !== undefined && fx.tickMerge && NUMBER.test(text)) return this.tickNum(x, y, z, text, on, dot, fx.tickHold);
     const row = GLYPH_ROW[cls];
     const drawn = row !== undefined && NUMBER.test(text);
     const key = drawn && on !== undefined && fx.mergeNums && fx.mergeSec > 0 ? `${on}:${cls}` : '';
@@ -162,9 +165,50 @@ export class Floating {
       dy: drawn ? Math.min(below, MAX_STACK) : cls === 'exp' ? -30 : 0,
       pop: !drawn ? 0 : cls === 'crit' ? 0.8 : 0.3,
     });
-    // Past the cap (/admin, owner 2026-11-17) the oldest go.
-    const max = Math.max(1, Math.round(fx.maxNums));
-    while (this.nums.length > max) this.freeNum(this.nums.shift()!);
+    this.capNums();
+  }
+
+  /** Past the cap (/admin, owner 2026-11-17) the oldest go; a tick total still counting goes last. */
+  private capNums(): void {
+    const max = Math.max(1, Math.round(currentBalance().fxLayer.maxNums));
+    while (this.nums.length > max) {
+      const i = this.nums.findIndex((n) => n.tick === undefined);
+      this.freeNum(this.nums.splice(Math.max(0, i), 1)[0]);
+    }
+  }
+
+  /**
+   * Our own burn / poison tick on `on` (owner 2026-12-02): added to the total already over that target while ticks
+   * keep coming within `hold` seconds, so the number counts up (crit ticks too, without the crit burst); else a new total.
+   */
+  private tickNum(x: number, y: number, z: number, text: string, on: number, dot: 'f' | 'p', hold: number): void {
+    const key = `${on}:dot${dot}`;
+    const add = Math.abs(parseInt(text, 10));
+    const cls = dot === 'p' ? 'dotp' : 'dotf';
+    const row = dot === 'p' ? GLYPH_ROW.heal : GLYPH_ROW.crit;
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i];
+      if (n.key !== key || n.tick === undefined || n.tick >= hold) continue;
+      n.value += add;
+      n.el.innerHTML = glyphs(String(n.value), row, false);
+      n.tick = 0;
+      n.popT = 0;
+      // Follows the target as it moves.
+      n.x = x;
+      n.y = y;
+      n.z = z;
+      return;
+    }
+    const el = this.freeNums.pop() ?? document.createElement('div');
+    el.className = `fnum ${cls}`;
+    el.style.display = '';
+    el.style.opacity = '';
+    el.style.scale = '';
+    el.innerHTML = glyphs(String(add), row, false);
+    if (!el.isConnected) this.root.append(el);
+    // Hangs a little higher than the hits, so the hits' numbers don't cover it.
+    this.nums.push({ el, x, y, z, t: 0, life: 0.9, popT: 0, key, value: add, height: 0, dx: 0, dy: 18, pop: 0.35, tick: 0 });
+    this.capNums();
   }
 
   /** Hides a number and keeps its element for the next one (a few spare at most). */
@@ -467,6 +511,11 @@ export class Floating {
       const n = this.nums[i];
       n.t += dt;
       n.popT += dt;
+      // A tick total waiting for the next tick stays up, fully shown; once they stop it fades out as usual.
+      if (n.tick !== undefined) {
+        n.tick += dt;
+        if (n.tick < currentBalance().fxLayer.tickHold) n.t = Math.min(n.t, n.life * 0.55);
+      }
       if (n.t >= n.life) {
         this.freeNum(n);
         this.nums.splice(i, 1);

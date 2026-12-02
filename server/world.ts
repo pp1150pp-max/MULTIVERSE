@@ -1,6 +1,8 @@
 // The shared online world: one Sim per zone, driven by the input of the players in it. Walking
 // through a portal moves a player's session to the other zone's Sim. The server decides all combat,
 // loot and EXP; clients only move their own character, and the server checks those moves are possible.
+import { DmgMeter } from '../src/shared/sim/dmgMeter';
+import { meterAllowed } from '../src/shared/dmgMeterTuning';
 import { markCode } from '../src/shared/sim/elements';
 import type { AutoTally } from '../src/shared/sim/autoTally';
 import { suctionSpeed } from '../src/shared/sim/kraken';
@@ -228,6 +230,17 @@ interface Session {
   skipped: number;
   /** Owner or GM when joining: their snapshots carry the whole server's player count. */
   staff: boolean;
+  /** The account's staff role has the damage meter tool (`dmgMeter`, /admin → สิทธิ์). */
+  dmStaff: boolean;
+  /**
+   * Our damage meter (src/shared/sim/dmgMeter.ts, docs/systems/dmg-meter.md): made when the window is first opened, then
+   * counts for the rest of this connection (null = never opened, nothing counted). Sent only while `dmOpen`.
+   */
+  dm: DmgMeter | null;
+  dmOpen: boolean;
+  /** The meter's rev last sent and when (ms), so it goes out only when it changed, at most every sendSec. */
+  dmRev: number;
+  dmAt: number;
   /** The connection negotiated compression (WS_DEFLATE); logged at join and in the per-minute line when off. */
   deflate: boolean;
   /** When the last pong went out (null before the first ping). The client's next ping says it got it. */
@@ -918,7 +931,7 @@ export class GameWorld {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
       auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
-      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
+      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
       lastFriendAt: -Infinity, friendKey: '', lastCh: back?.channel.ch ?? this.lastChOf(sim), fight: new FightClock(Math.max(player.lastHurt, player.lastAttack)), lastChListAt: -Infinity, lastChAt: -Infinity,
@@ -953,7 +966,7 @@ export class GameWorld {
     // The close beta refund (once per account, after the owner switched it on), before the welcome carries the crystals.
     const refunded = !acc.guest && !pv ? this.topup.refundOnJoin(acc.id, acc.username) : 0;
     if (refunded) this.crystalsChanged(acc.id);
-    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on });
+    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on, ...(s.dmStaff ? { dmStaff: true } : {}) });
     if (!pv) this.broadcastSystem(`${player.name} เข้าสู่โลก`);
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
@@ -963,6 +976,31 @@ export class GameWorld {
     const extra = [rejoin && `reconnected: ${rejoin}`, back && 'back at the same spot', s.auto && 'Auto on'].filter(Boolean).join(' · ');
     console.log(`[world] ${acc.username} joined as ${player.name}${acc.guest ? ' (guest)' : ''} from ${ip}${edge === 'direct' ? ' direct (past Cloudflare)' : edge ? ` via Cloudflare ${edge}` : ''}${s.deflate ? '' : ' (no compression)'}${extra ? ` — ${extra}` : ''} (${this.onlineText()})`);
     return s;
+  }
+
+  /** This account's staff role has the damage meter tool (docs/systems/dmg-meter.md). */
+  private hasMeterTool(acc: { id: number; guest: boolean }): boolean {
+    if (acc.guest) return false;
+    const role = this.db.adminRole(acc.id);
+    return !!role && this.db.roleFeatures(role).includes('dmgMeter');
+  }
+
+  /** The damage meter window opened / closed / reset: only for who may (the /admin switches or the role's tool). */
+  private onMeter(s: Session, op: unknown): void {
+    if (op === 'close') {
+      s.dmOpen = false;
+      return;
+    }
+    if (op !== 'open' && op !== 'reset') return;
+    if (!meterAllowed(currentBalance().dmgMeter, s.dmStaff)) {
+      s.dmOpen = false;
+      return;
+    }
+    s.dm ??= new DmgMeter();
+    if (op === 'reset') s.dm.reset();
+    else s.dmOpen = true;
+    s.dmRev = -1;
+    s.dmAt = -Infinity;
   }
 
   /** The room for a map-editor preview, when this account may open one (a staff role with the mapEdit tool) and the zone's layout passes the check. */
@@ -1730,6 +1768,9 @@ export class GameWorld {
       }
       case 'sort':
         if (SORT_KEYS.includes(m.key)) sim.sortBag(p, m.key, m.desc === true);
+        break;
+      case 'dmeter':
+        this.onMeter(s, (m as { op?: unknown }).op);
         break;
       case 'buyBack':
         if (Number.isInteger(i) && i >= 0 && i < p.buyback.length && typeof m.uid === 'string') sim.buyBack(p, i, m.uid);
@@ -2721,6 +2762,8 @@ export class GameWorld {
     // The pet loots inside the Auto circle while Auto runs (src/shared/sim/petLoot.ts).
     p.autoAnchor = s.auto?.anchorPoint ?? null;
     p.autoTally = s.auto?.tally ?? null;
+    // The damage meter lives on the connection (the character is made anew on every map change); off in /admin = not counting.
+    p.dmgMeter = s.dm && meterAllowed(currentBalance().dmgMeter, s.dmStaff) ? s.dm : null;
     if (s.auto) s.tally = s.auto.tally;
     // VIP bonuses (src/shared/vip.ts) stop the moment it runs out.
     p.vip = s.vipUntil > Date.now();
@@ -3010,6 +3053,15 @@ export class GameWorld {
     if (stash !== s.lastStash) {
       s.lastStash = stash;
       me.stash = p.stash;
+    }
+    // The damage meter (docs/systems/dmg-meter.md): only to its owner, only while the window is open and it changed.
+    const dmCfg = currentBalance().dmgMeter;
+    if (s.dm && s.dmOpen && s.dm.rev !== s.dmRev && now - s.dmAt >= dmCfg.sendSec * 1000) {
+      if (meterAllowed(dmCfg, s.dmStaff)) {
+        me.dm = s.dm.snap();
+        s.dmRev = s.dm.rev;
+        s.dmAt = now;
+      } else s.dmOpen = false;
     }
     // The away summary's gear pictures (owner 2026-11-28): only when a piece was picked up or a new Auto run began.
     const ag = summaryTally ? `${summaryTally.id}:${summaryTally.gearN ?? 0}` : '';

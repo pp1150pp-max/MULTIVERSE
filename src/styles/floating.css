@@ -16,6 +16,11 @@
 /* Damage the shield took: the hurt digits turned blue. */
 .fnum.shield { color: #6ab8ff; font-size: 27px; }
 .fnum.shield .dg { filter: hue-rotate(205deg) brightness(1.15); }
+/* Our own burn / poison ticks added up into one number (src/client/floating.ts, owner 2026-12-02): fire orange, poison green. */
+.fnum.dotf { font-size: 26px; }
+.fnum.dotf .dg { filter: hue-rotate(-28deg) saturate(1.6) brightness(1.05); }
+.fnum.dotp { font-size: 26px; }
+.fnum.dotp .dg { filter: hue-rotate(20deg) saturate(1.3); }
 .fnum .dburst {
   /* Sized from the number, however many digits it has. */
   position: absolute; inset: -0.75em -0.55em;

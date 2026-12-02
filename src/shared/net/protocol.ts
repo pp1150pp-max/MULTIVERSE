@@ -1,5 +1,6 @@
 // WebSocket messages between the browser and the game server (JSON). The server runs the
 // simulation; clients send their input and get snapshots of what is near them plus SimEvents.
+import type { MeterSnap } from '../sim/dmgMeter';
 import type { SellPick } from '../sim/Sim';
 import type { AutoTally, GearPick } from '../sim/autoTally';
 import type { SkillSlot, WearSlot } from '../data/classes';
@@ -126,6 +127,8 @@ export type ActionMsg =
   | { t: 'act'; a: 'dailyMakeup'; day: number }
   | { t: 'act'; a: 'leaderboard'; q: LbQuery }
   | { t: 'act'; a: 'sort'; key: SortKey; desc: boolean }
+  /** The damage meter window opened / closed, or its numbers reset (docs/systems/dmg-meter.md); the server checks who may. */
+  | { t: 'act'; a: 'dmeter'; op: 'open' | 'close' | 'reset' }
   | { t: 'act'; a: 'move'; from: number; to: number }
   /** Auto Play on/off. The server plays it, so it keeps farming while the browser tab is hidden. */
   | { t: 'act'; a: 'auto'; on: boolean }
@@ -423,6 +426,8 @@ export interface PrivateSnap {
   cosOwned?: string[];
   /** The account's stash, only when it changed since the last snapshot. */
   stash?: StashData;
+  /** Our damage meter (sim/dmgMeter.ts): only while its window is open, about once a second and only when it changed. */
+  dm?: MeterSnap;
 }
 
 export interface SnapshotMsg {
@@ -453,7 +458,7 @@ export interface SnapshotMsg {
 export type ServerMsg =
   /** `guest`: playing a guest character (no stash, deleted after a day offline). */
   /** `ch`: the channel of that zone (1 when it has none). */
-  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean }
+  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean; /** This account's staff role has the damage meter tool (`dmgMeter`). */ dmStaff?: boolean }
   /** The cash shop's catalogue changed (the owner saved /admin, or a cosmetic's price / hiding changed). */
   | { t: 'cash'; cat: CashCatalog }
   /** Your account's crystals and purchase counts changed (a purchase by any of its characters). */

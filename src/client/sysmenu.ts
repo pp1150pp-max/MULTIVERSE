@@ -1,6 +1,7 @@
 // The in-game system menu (Esc or the ☰ button): settings, controls help, back to character select, log out.
 // Leaving closes the connection (the server saves on close) and reloads the page into the right menu screen,
 // which is simpler and safer than tearing the 3D scene down by hand.
+import { meterOk } from './dmgMeterState';
 import type { Game } from './Game';
 import { googleEnabled, logout } from './net/api';
 import { openAccountWindow, openGuestSave } from './accountUi';
@@ -87,7 +88,7 @@ const SET_TITLE: Record<SetTab, string> = { general: 'ตั้งค่าท�
 export function menuButtonsHtml(lay: MenuLayoutConfig, guest: boolean): { top: string; free: string; tiles: string } {
   // No เต็มจอ where the browser can't do it (iPhone Safari); none of mail / report / trade / friends / daily for a guest.
   // Checked on what the button does, so an admin's shortcut to the same thing follows the same rules.
-  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn()) && !((a === 'facebook' || a === 'discord') && !contactUrlOf(a)) && !(a === 'rank' && !leaderboardOn())
+  const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn()) && !((a === 'facebook' || a === 'discord') && !contactUrlOf(a)) && !(a === 'rank' && !leaderboardOn()) && !(a === 'dmeter' && !meterOk())
     && !(a === 'cosmetics' && !currentBalance().wardrobeMenu)
     && !(a === 'dquests' && !currentBalance().dailyQuests.on)
     && !(a === 'keybinds' && !currentBalance().fxLayer.keyRebind);
@@ -461,6 +462,7 @@ export class SystemMenu {
       case 'news': return g.news.toggle();
       case 'album': return g.album.toggle();
       case 'rank': return g.leaderboard.toggle();
+      case 'dmeter': return g.dmgMeter.toggle();
       case 'cashshop': return g.cashShop.toggle();
       case 'map': return g.hud.toggleMap();
       case 'menu': return this.toggle();
@@ -518,6 +520,9 @@ export class SystemMenu {
       case 'rank':
         this.toggle(false);
         return this.g.leaderboard.toggle(true);
+      case 'dmeter':
+        this.toggle(false);
+        return this.g.dmgMeter.toggle(true);
       case 'autoset':
         this.toggle(false);
         return $('btn-auto-set').click();

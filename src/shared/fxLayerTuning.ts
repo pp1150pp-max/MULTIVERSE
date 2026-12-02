@@ -44,6 +44,12 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   mergeSec: number;
   /** Damage numbers only of your own hits and of hits on you (others' are not even sent). */
   ownNumsOnly: boolean;
+  /**
+   * Your own burn / poison ticks on one target add up into one number that counts up (owner 2026-12-02), orange for fire,
+   * green for poison, instead of a small number per tick. It stays while ticks keep coming within `tickHold` seconds.
+   */
+  tickMerge: boolean;
+  tickHold: number;
   /** Bullets fly on smoothly between snapshots instead of snapping back to the server's (older) spot (owner 2026-11-18). */
   smoothShots: boolean;
   /** The Gunslinger's Support Drone is one drone flying after its owner (owner 2026-11-19); off = a picture drawn again at the shoulder each shot. */
@@ -329,6 +335,7 @@ export const FX_LAYER_RANGE = {
   ghostAlpha: [0.05, 1],
   maxNums: [10, 200],
   mergeSec: [0, 1],
+  tickHold: [0.5, 5],
   circleGlow: [0, 3],
   slashLift: [0, 2],
   craterBack: [0, 3],
@@ -418,6 +425,7 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   ghostAlpha: 'ความทึบของมอนล่องหน (0.18 = ในโค้ด, 1 = ทึบเต็ม)',
   maxNums: 'ตัวเลขบนจอสูงสุด',
   mergeSec: 'รวมเลขที่โดนในช่วง (วิ)',
+  tickHold: 'ก้อนเลขทิกค้างรอทิกถัดไป (วิ)',
   circleGlow: '× ความสว่างวงเวท',
   slashLift: 'ความสูงภาพคมดาบตอนฟัน (0 = บนพื้น)',
   craterBack: 'หลุมใต้ศพ: เลื่อนไปข้างหลังตัว (ให้ตัวอยู่กลางหลุม)',
@@ -496,7 +504,7 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   lmToneSpeed: '× ความเร็วโทนสี',
 };
 
-const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone', 'memHalf', 'memLazy', 'memSlowUpload'] as const;
+const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'tickMerge', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone', 'memHalf', 'memLazy', 'memSlowUpload'] as const;
 type FxLayerBool = (typeof BASE_BOOLS)[number] | QuarksKey;
 const FX_LAYER_BOOLS: readonly FxLayerBool[] = [...BASE_BOOLS, ...QUARKS_KEYS];
 const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
@@ -509,6 +517,7 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   buffTimeNums: 'ตัวเลขเวลาที่เหลือใต้ไอคอนบัฟ',
   mergeNums: 'รวมเลขดาเมจที่โดนพร้อมกัน',
   ownNumsOnly: 'เห็นเฉพาะเลขดาเมจของตัวเอง',
+  tickMerge: 'รวมเลขดาเมจต่อเนื่อง (ไฟ/พิษ) ของเราเป็นก้อนเดียว',
   smoothShots: 'กระสุนบินลื่น (ไม่ดึงกลับตาม server)',
   droneFollow: 'โดรนบินตามลื่น (ปิด = วาดภาพโดรนใหม่ที่ไหล่ทุกนัดแบบเดิม)',
   circles: 'วงเวทบนพื้น (บัฟ ดีบัฟ สกิลวงกว้าง)',
@@ -548,7 +557,7 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
 export function codeFxLayer(): FxLayerConfig {
   return {
     enabled: true, debuffs: true, guardGlow: true, realFade: true, ghostAlpha: 0.18, buffIcons: true, barBuffIcons: true, buffTimeNums: true, glow: 1, ground: 1, particles: 1, shake: 1, hitstopMs: 60, crit: 1,
-    maxNums: 40, mergeNums: true, mergeSec: 0.15, ownNumsOnly: false, smoothShots: true, droneFollow: true, droneSpeed: 7, droneDist: 1, circles: true, zoneCircles: true, circleGlow: 1, slashLift: 0.9, craterBack: 1, townEdge: 1.2, townRound: 3, quarks: false, quarksOthers: 0.5, quarksTouch: 0.5, quarksCap: 3000,
+    maxNums: 40, mergeNums: true, mergeSec: 0.15, ownNumsOnly: false, tickMerge: true, tickHold: 1.5, smoothShots: true, droneFollow: true, droneSpeed: 7, droneDist: 1, circles: true, zoneCircles: true, circleGlow: 1, slashLift: 0.9, craterBack: 1, townEdge: 1.2, townRound: 3, quarks: false, quarksOthers: 0.5, quarksTouch: 0.5, quarksCap: 3000,
     paperPlate: 1, paperBubble: 1, plateMaxW: 200, bubbleMaxW: 220, platePadY: 3, platePadX: 14, plateLift: 0, bubblePadY: 7, bubblePadX: 18, paperFoot: 1.6, slotCorner: 1, slotInset: 1, slotIcon: 1, paperOrbLight: 0.95, paperOrbShade: 0.15,
     enhAuraSmooth: true, enhAuraPulse: 0.08, enhAuraBreath: 0, enhAuraSpeed: 3, enhAuraGlow: 1, enhSparkGlow: 1, enhSparkRate: 1, enhSparkFadeIn: 0.3, enhOrbGlowFront: true, enhOrbBackFade: 1,
     gfxMenu: true, keyRebind: true, settingsTabs: true, menuKeyHints: true, orbsNearBar: true, gfxDefault: 3, gfxMax: 3, gfxMid: 0.6, gfxLow: 0.3,

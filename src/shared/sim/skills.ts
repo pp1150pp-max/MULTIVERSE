@@ -235,7 +235,7 @@ export function dot(sim: Sim, p: Player, m: Monster, perTick: number, seconds: n
   m.debuffSkill = sk.id;
   tickFor(sim, p, 1, ticks, () => {
     if (!m.alive) return;
-    sim.hitMonster(p, m, perTick, { skill: sk });
+    sim.hitMonster(p, m, perTick, { skill: sk, dot: sk.id });
     sim.fx('puff', m.x, 0.9, m.z, color, 0.5, 0.5);
   }, 1);
 }

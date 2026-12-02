@@ -2,6 +2,7 @@
 // copies of nearby players, monsters, projectiles and loot (real shared classes, so the views, HUD
 // and Auto Play work unchanged), smooths their movement between snapshots, and walks your own
 // character immediately so controls feel instant. The server checks every reported position.
+import { meterWanted, setMeterSnap, setMeterStaff } from '../dmgMeterState';
 import { suctionStep } from '../../shared/sim/kraken';
 import { Terrain } from '../../shared/sim/terrain';
 import { cleanAlbum } from '../../shared/cardAlbum';
@@ -130,6 +131,7 @@ function useWelcome(m: WelcomeMsg): void {
   useCashState(m.cashState);
   useTopup(m.topup);
   useRedeem(m.redeem);
+  setMeterStaff(m.dmStaff);
 }
 
 /** Opens the connection (direct or through the tunnel: route.ts), joins with the chosen character and resolves once the first snapshot arrives. */
@@ -587,6 +589,8 @@ export class OnlineBackend implements Backend {
           if (this.trying !== att) return;
           this.trying = null;
           this.rejoined(ws, w, m);
+          // A new connection has no damage meter running: open it again when its window is up.
+          if (meterWanted()) this.dmgMeter('open');
           for (const x of queue) this.receive(x);
         });
       }
@@ -1206,6 +1210,7 @@ export class OnlineBackend implements Backend {
     me.shrineCd = Object.fromEntries(Object.entries(pv.shr?.cd ?? {}).map(([id, left]) => [`${this.zone.id}:${id}`, left]));
     me.buffs = pv.buffs ?? {};
     if (typeof pv.buybackLeft === 'number') me.buybackLeft = pv.buybackLeft;
+    if (pv.dm) setMeterSnap(pv.dm);
     if (pv.inv) {
       me.equipment = pv.inv.equipment;
       me.bag = pv.inv.bag;
@@ -1460,6 +1465,7 @@ export class OnlineBackend implements Backend {
   dailyMakeup(day: number): void { this.send({ t: 'act', a: 'dailyMakeup', day }); }
   leaderboard(q: LbQuery): void { this.send({ t: 'act', a: 'leaderboard', q }); }
   sortBag(key: SortKey, desc: boolean): void { this.send({ t: 'act', a: 'sort', key, desc }); }
+  dmgMeter(op: 'open' | 'close' | 'reset'): void { this.send({ t: 'act', a: 'dmeter', op }); }
   moveInBag(from: number, to: number): void { this.send({ t: 'act', a: 'move', from, to }); }
   setAuto(on: boolean): void { this.send({ t: 'act', a: 'auto', on }); }
   setLootFilter(filter: LootFilter): void {

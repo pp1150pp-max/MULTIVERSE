@@ -31,6 +31,7 @@ import { checkHoshiTuning, codeHoshi, hoshiChanges, mergeHoshi, type HoshiConfig
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
+import { checkDmgMeterTuning, codeDmgMeter, dmgMeterChanges, mergeDmgMeter, type DmgMeterConfig, type DmgMeterTuning } from './dmgMeterTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkClaimWin, claimWinChanges, codeClaimWin, mergeClaimWin, type ClaimWinConfig, type ClaimWinTuning } from './claimWinTuning';
 import { checkWarpGate, codeWarpGate, mergeWarpGate, warpGateChanges, type WarpGateConfig, type WarpGateTuning } from './warpGate';
@@ -444,6 +445,8 @@ export interface Balance {
   moves: MoveConfig;
   /** Pets pick up loot (petLootTuning.ts, owner 2026-11-27). */
   petLoot: PetLootConfig;
+  /** The damage meter window (dmgMeterTuning.ts, owner 2026-12-02). */
+  dmgMeter: DmgMeterConfig;
   /** The "what you got" window, per place (claimWinTuning.ts, owner 2026-12-01). */
   claimWin: ClaimWinConfig;
   /** The crystal market at the crystal merchant (crystalMarket.ts, owner 2026-12-01). */
@@ -635,6 +638,7 @@ export interface BalanceTuning {
   moves?: MoveTuning;
   /** Pet loot settings that differ from the code. */
   petLoot?: PetLootTuning;
+  dmgMeter?: DmgMeterTuning;
   claimWin?: ClaimWinTuning;
   crystalMarket?: CrystalMarketTuning;
   /** Crit T1 top settings that differ from the code. */
@@ -805,6 +809,7 @@ export function codeBalance(): Balance {
     skills: codeSkills(),
     moves: codeMoves(),
     petLoot: codePetLoot(),
+    dmgMeter: codeDmgMeter(),
     claimWin: codeClaimWin(),
     crystalMarket: codeCrystalMarket(),
     critRange: codeCritRange(),
@@ -933,6 +938,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
   b.petLoot = mergePetLoot(t.petLoot);
+  b.dmgMeter = mergeDmgMeter(t.dmgMeter);
   b.claimWin = mergeClaimWin(t.claimWin);
   b.crystalMarket = mergeCrystalMarket(t.crystalMarket);
   b.critRange = mergeCritRange(t.critRange);
@@ -1084,7 +1090,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1857,6 +1863,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.petLoot = c.tuning;
     return null;
   };
+  const dmgMeter = (): string | null => {
+    const c = checkDmgMeterTuning(o.dmgMeter, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.dmgMeter = c.tuning;
+    return null;
+  };
   const claimWin = (): string | null => {
     const c = checkClaimWin(o.claimWin, strict);
     if ('error' in c) return c.error;
@@ -2013,6 +2025,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     sets() ??
     moves() ??
     petLoot() ??
+    dmgMeter() ??
     claimWin() ??
     crystalMarket() ??
     critRange() ??
@@ -2212,6 +2225,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...setChanges(a.sets, b.sets));
   out.push(...moveChanges(a.moves, b.moves));
   out.push(...petLootChanges(a.petLoot, b.petLoot));
+  out.push(...dmgMeterChanges(a.dmgMeter, b.dmgMeter));
   out.push(...claimWinChanges(a.claimWin, b.claimWin));
   out.push(...crystalMarketChanges(a.crystalMarket, b.crystalMarket));
   out.push(...critRangeChanges(a.critRange, b.critRange));

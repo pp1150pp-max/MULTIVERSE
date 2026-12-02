@@ -206,7 +206,7 @@ export interface AdminDirectWs {
  * switch: the Permissions tab, the audit log, restarting / stopping the server, deleting accounts or
  * characters, and making someone owner (command line).
  */
-export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean';
+export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean' | 'dmgMeter';
 
 /**
  * The defaults: which built-in role may use each tool (owner always has all). The owner can change
@@ -282,6 +282,8 @@ export const FEATURE_ROLES: Record<AdminFeature, AdminRole[]> = {
   leaderboard: ['owner'],
   // Cleaning the boards on that tab: boss records to the trash and back, test accounts (owner 2026-12-01: owner and GMs).
   leaderboardClean: ['owner', 'gm'],
+  // The in-game damage meter window (docs/systems/dmg-meter.md): staff only unless /admin opens it to everyone.
+  dmgMeter: ['owner', 'gm'],
   mysteryBox: ['owner', 'gm'],
   mysteryBoxEdit: ['owner'],
   // The "มีอะไรใหม่" tab (owner 2026-11-22): GMs look, only the owner adds / edits / hides / deletes and flips the switches.
@@ -391,6 +393,7 @@ export const FEATURE_INFO: Record<AdminFeature, { name: string; desc: string; gr
   daily: { name: 'ล็อกอินรายวัน', desc: 'แท็บ "ล็อกอินรายวัน": แก้ของรางวัลแต่ละวันของปฏิทิน (มีผลกับของที่ส่งหลังบันทึก)', group: 'ปรับเกม' },
   leaderboard: { name: 'อันดับ (ตั้งค่า)', desc: 'แท็บ "อันดับ": เปิด/ปิดระบบและแต่ละกระดาน จำนวนอันดับ เวลารีเฟรช ซ่อนแอดมิน ไม่บันทึกสถิติของแอดมิน/ทดสอบ และรางวัลรายสัปดาห์', group: 'ปรับเกม' },
   leaderboardClean: { name: 'อันดับ (ล้างสถิติ)', desc: 'แท็บ "อันดับ": ลบสถิติบอส กู้จากถังขยะ และติ๊กบัญชีทดสอบไม่ให้ขึ้นอันดับ (บัญชีทีมงานต้องมีสิทธิ์จัดการบัญชีทีมงานคนอื่น · บัญชี owner แตะไม่ได้)', group: 'ปรับเกม' },
+  dmgMeter: { name: 'มิเตอร์ดาเมจในเกม', desc: 'เปิดหน้าต่างมิเตอร์ดาเมจรายสกิลในเกม (ปุ่มในเมนูเกม) ได้แม้การ์ด "มิเตอร์ดาเมจ" ยังไม่เปิดให้ผู้เล่นทุกคน', group: 'ปรับเกม' },
   mysteryBox: { name: 'กล่องปริศนา (ดู)', desc: 'แท็บ "กล่องปริศนา": ดูของในกล่องและโอกาสเป็น %', group: 'ปรับเกม' },
   news: { name: 'มีอะไรใหม่ (ดู)', desc: 'แท็บ "มีอะไรใหม่": ดูประกาศอัปเดตที่ผู้เล่นเห็นในเกม', group: 'สื่อสาร' },
   newsEdit: { name: 'มีอะไรใหม่ (แก้)', desc: 'เพิ่ม/แก้/ซ่อน/ลบประกาศอัปเดต และเปิด/ปิดปุ่ม + การเด้งหน้าต่างเองครั้งแรกหลังอัปเดต (มีผลทันที) + เวลาเริ่ม/จบ close beta และข่าวบนหน้าแนะนำเกม', group: 'สื่อสาร' },

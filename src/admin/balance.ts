@@ -44,6 +44,7 @@ import { PCT_SIZE, POTION_SIZES, potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { takeMobPart } from '../shared/mobPart';
+import { DMG_METER_FLAG_NAME, DMG_METER_NUM_NAME, DMG_METER_RANGE } from '../shared/dmgMeterTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
 import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
 import { fmtPower, recommendedFor, recommendedTable, withKeys } from '../shared/power';
@@ -1219,6 +1220,30 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- damage meter (src/shared/dmgMeterTuning.ts, docs/systems/dmg-meter.md)
+  const meterCard = h('div', { class: 'card' });
+  const drawMeter = (): void => {
+    const dm = draft.dmgMeter;
+    const cd = code.dmgMeter;
+    const flag = (k: keyof typeof DMG_METER_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cd[k] ? 'เปิด' : 'ปิด'}`, class: dm[k] !== cd[k] ? 'bal-changed' : '' },
+        h('input', { type: 'checkbox', checked: dm[k], onchange: (e: Event) => { dm[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${DMG_METER_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof DMG_METER_RANGE, step: number) =>
+      h('label', {}, `${DMG_METER_NUM_NAME[k]} `, numBox(() => dm[k], (n) => { dm[k] = n; }, cd[k], DMG_METER_RANGE[k][0], DMG_METER_RANGE[k][1], step, () => updateSummary()),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cd[k]}`));
+    meterCard.replaceChildren(
+      h('h2', {}, 'มิเตอร์ดาเมจ'),
+      h('div', { class: 'muted' },
+        'หน้าต่างในเกม (ปุ่ม 📊 "มิเตอร์ดาเมจ" ในเมนูเกม ย้าย/ซ่อนได้ในแท็บจัดเมนูเกม) บอกดาเมจจริงที่ตัวละครของเราทำ แยกตามสกิล: ตีธรรมดา สกิล ทิกไฟ/พิษ (ต่อเนื่อง) ปฏิกิริยาธาตุ สะท้อนดาเมจ · ' +
+        'แต่ละแถว ดาเมจรวม % ของทั้งหมด ดาเมจ/วิ จำนวนครั้งที่โดน คริ% · สลับ "ตั้งแต่รีเซ็ต" กับ "การต่อสู้ล่าสุด" + ปุ่มรีเซ็ต · server นับ (HP ที่มอนเสียจริง ไม่นับส่วนที่เกินเลือดที่เหลือ เหมือนส่วนแบ่ง EXP) ส่งให้เจ้าตัวคนเดียวเฉพาะตอนเปิดหน้าต่าง · ' +
+        'เวลาต่อสู้นับเฉพาะช่วงที่ตีห่างกันไม่เกินค่าด้านล่าง เกินนั้น = เริ่มการต่อสู้ใหม่ · นับต่อข้ามแมพ หลุด/เข้าเกมใหม่ = เริ่มใหม่ · ' +
+        'ใครเปิดได้: ติ๊ก "ผู้เล่นทุกคน" = ทุกคนรวม Guest · ไม่ติ๊ก (ค่าในโค้ด) = เฉพาะ role ที่มีสิทธิ์ "มิเตอร์ดาเมจในเกม" ในแท็บสิทธิ์ (owner+GM) · ปิดทั้งเซิร์ฟ = ปุ่มหาย ไม่นับ · มีผลทันที'),
+      h('div', { class: 'row bal-line' }, flag('on'), flag('all')),
+      h('div', { class: 'row bal-line' }, num('fightGap', 1), num('sendSec', 0.5)),
+    );
+  };
+
   // ---------------------------------------------------------- Power (src/shared/powerTuning.ts, docs/systems/power.md)
   const powerCard = h('div', { class: 'card' });
   const drawPower = (): void => {
@@ -1338,6 +1363,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const on = h('input', { type: 'checkbox', checked: a.enabled, onchange: (e: Event) => { a.enabled = (e.target as HTMLInputElement).checked; refresh(); } });
     const deb = h('input', { type: 'checkbox', checked: a.debuffs, onchange: (e: Event) => { a.debuffs = (e.target as HTMLInputElement).checked; refresh(); } });
     const mergeOn = h('input', { type: 'checkbox', checked: a.mergeNums, onchange: (e: Event) => { a.mergeNums = (e.target as HTMLInputElement).checked; refresh(); } });
+    const tickOn = h('input', { type: 'checkbox', checked: a.tickMerge, onchange: (e: Event) => { a.tickMerge = (e.target as HTMLInputElement).checked; refresh(); } });
     const ownOnly = h('input', { type: 'checkbox', checked: a.ownNumsOnly, onchange: (e: Event) => { a.ownNumsOnly = (e.target as HTMLInputElement).checked; refresh(); } });
     const smoothOn = h('input', { type: 'checkbox', checked: a.smoothShots, onchange: (e: Event) => { a.smoothShots = (e.target as HTMLInputElement).checked; refresh(); } });
     const droneOn = h('input', { type: 'checkbox', checked: a.droneFollow, onchange: (e: Event) => { a.droneFollow = (e.target as HTMLInputElement).checked; refresh(); } });
@@ -1403,6 +1429,8 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         num('mergeSec', 0.05),
         flag(ownOnly, a.ownNumsOnly !== ca.ownNumsOnly, ' เห็นเฉพาะเลขดาเมจของตัวเอง'),
       ),
+      h('div', { class: 'row bal-line' }, flag(tickOn, a.tickMerge !== ca.tickMerge, ' รวมเลขดาเมจต่อเนื่อง (ไฟ/พิษ) ของเราเป็นก้อนเดียว'), num('tickHold', 0.1)),
+      h('div', { class: 'muted' }, 'เปิด (ค่าในโค้ด, เจ้าของ 2026-12-02): ทิกไฟ/พิษ/ปฏิกิริยาต่อเนื่องที่เราทำกับเป้าเดียวกัน บวกเข้าเลขก้อนเดียวที่นับขึ้นเรื่อย ๆ ลอยเหนือเลขตีปกติ ไฟ = ส้ม พิษ = เขียว ทิกคริก็บวกเข้าก้อนเดียวกัน · ก้อนค้างรอทิกถัดไปตามเวลาที่ตั้ง (ค่าในโค้ด 1.5 วิ ทิกทุก 1 วิจึงต่อกันจนไฟ/พิษหมด) แล้วค่อยจาง · เลขทิกของคนอื่นยังเป็นเลขเล็กแบบเดิม · แค่หน้าตา ดาเมจไม่เปลี่ยน · ปิด = เลขเล็กทีละทิกแบบเดิม'),
       h('div', { class: 'muted' }, 'ตัวเลขบนจอสูงสุด: เกินแล้วอันเก่าสุดหาย (ค่าในโค้ด 40 เดิม 120) · รวมเลข: ดาเมจบนเป้าเดียวกันในช่วงเวลานี้รวมเป็นเลขเดียว (คริรวมกับคริ ธรรมดารวมกับธรรมดา เลขที่ตัวเองโดนก็รวม) · เห็นเฉพาะของตัวเอง: เห็นแค่ดาเมจที่ตัวเองตีและที่ตัวเองโดน (server ไม่ส่งของคนอื่นมาเลย) ข้อความอื่นยังเห็นเหมือนเดิม'),
       h('h3', {}, 'กระสุน'),
       h('div', { class: 'row bal-line' }, flag(smoothOn, a.smoothShots !== ca.smoothShots, ' กระสุนบินลื่น (ไม่ดึงกลับตาม server)')),
@@ -1915,6 +1943,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawLang();
     drawAuto();
     drawPet();
+    drawMeter();
     drawPower();
     drawTut();
     questCard.draw();
@@ -1977,7 +2006,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
 
   // Category buttons + search box (owner 2026-11-22). Cards are only hidden with CSS (`.cat-hide`), never removed.
   const CATS: { name: string; cards: HTMLElement[] }[] = [
-    { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard] },
+    { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
