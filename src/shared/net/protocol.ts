@@ -231,6 +231,8 @@ export type ActionMsg =
   // opens floor 2, and be taken up to the harbour.
   | { t: 'act'; a: 'floorTurnIn' }
   | { t: 'act'; a: 'floorTravel' }
+  // The warp gate in a floor's town (Sim.warpTravel, src/shared/warpGate.ts): go to that floor's town.
+  | { t: 'act'; a: 'warpTravel'; floor: number }
   /** Buy `n` phoenix feathers from the merchant. */
   | { t: 'act'; a: 'buyPhoenix'; n: number }
   /** Dead in a boss room: get up where you fell, for one phoenix feather. */

@@ -330,6 +330,34 @@ export class Floating {
     });
   }
 
+  private gateEl: HTMLDivElement | null = null;
+  /** Badge over a floor town's warp gate (owner 2026-12-01): where the fountain's "ฟื้นพลัง" badge was. */
+  gateBadge(g: Game, gate: { x: number; z: number } | null): void {
+    if (!gate) {
+      this.gateEl?.classList.add('hidden');
+      return;
+    }
+    if (!this.gateEl) {
+      const el = document.createElement('div');
+      el.className = 'npc-badge rest-badge';
+      el.innerHTML = '<div class="npc-bob"><div class="npc-role"></div><div class="npc-name"></div></div>';
+      this.root.append(el);
+      this.gateEl = el;
+    }
+    const el = this.gateEl;
+    const role = 'ประตูวาร์ป';
+    const name = `เลือกชั้น · ${isTouchMode() ? 'แตะ' : `กด ${keyHint('talk')}`}`;
+    const roleEl = el.querySelector('.npc-role')!;
+    const nameEl = el.querySelector('.npc-name')!;
+    if (roleEl.textContent !== role) roleEl.textContent = role;
+    if (nameEl.textContent !== name) nameEl.textContent = name;
+    const s = g.toScreen(gate.x, Floating.GATE_BADGE_Y, gate.z);
+    el.classList.toggle('hidden', !s.on);
+    el.style.transform = `translate(${s.sx}px, ${s.sy}px) translate(-50%, -100%)`;
+  }
+  /** World height of the gate's badge: low on the dais, under the portal. */
+  static readonly GATE_BADGE_Y = 0.4;
+
   private portalEls: HTMLDivElement[] = [];
   /**
    * Power (owner 2026-11-30): over each portal near the player that leads to a farm map, where it goes and the Power

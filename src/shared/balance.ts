@@ -33,6 +33,7 @@ import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQu
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkClaimWin, claimWinChanges, codeClaimWin, mergeClaimWin, type ClaimWinConfig, type ClaimWinTuning } from './claimWinTuning';
+import { checkWarpGate, codeWarpGate, mergeWarpGate, warpGateChanges, type WarpGateConfig, type WarpGateTuning } from './warpGate';
 import { checkCrystalMarket, codeCrystalMarket, crystalMarketChanges, mergeCrystalMarket, type CrystalMarketConfig, type CrystalMarketTuning } from './crystalMarket';
 import { boundItemChanges, checkBoundItems, codeBoundItems, mergeBoundItems, type BoundConfig, type BoundTuning } from './boundTuning';
 import { checkPowerTuning, codePower, mergePower, powerChanges, type PowerConfig, type PowerTuning } from './powerTuning';
@@ -337,6 +338,8 @@ export interface Balance {
   floorGateQuest: boolean;
   /** The navigator's quest that opens floor 2: level, boss, reward (src/shared/floorGate.ts). */
   floorGate: FloorGateConfig;
+  /** The warp gate in each floor's town: on/off and the floors it hides (src/shared/warpGate.ts). */
+  warpGate: WarpGateConfig;
   /** Gear quests: per floor a switch and the kills, per map the rarity (src/shared/gearTuning.ts). */
   gear: GearConfig;
   /** No wearing/taking off gear (or fashion items) while the merchant window is open. Browser side only. */
@@ -539,6 +542,7 @@ export interface BalanceTuning {
   floorGateQuest?: boolean;
   /** The floor-2 quest's level, boss and reward, where they differ from the code. */
   floorGate?: FloorGateTuning;
+  warpGate?: WarpGateTuning;
   gear?: GearTuning;
   /** No wear/take off while the merchant window is open, when not the code's (on). */
   shopNoEquip?: boolean;
@@ -745,6 +749,7 @@ export function codeBalance(): Balance {
     floorGateOpen: CODE_FLOOR_GATE_OPEN,
     floorGateQuest: CODE_FLOOR_GATE_QUEST,
     floorGate: codeFloorGate(),
+    warpGate: codeWarpGate(),
     gear: codeGear(),
     shopNoEquip: CODE_SHOP_NO_EQUIP,
     confirmKeys: CODE_CONFIRM_KEYS,
@@ -891,6 +896,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.floorGateOpen !== undefined) b.floorGateOpen = t.floorGateOpen;
   if (t.floorGateQuest !== undefined) b.floorGateQuest = t.floorGateQuest;
   b.floorGate = mergeFloorGate(t.floorGate);
+  b.warpGate = mergeWarpGate(t.warpGate);
   b.gear = mergeGear(t.gear);
   if (t.shopNoEquip !== undefined) b.shopNoEquip = t.shopNoEquip;
   if (t.confirmKeys !== undefined) b.confirmKeys = t.confirmKeys;
@@ -1078,7 +1084,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1737,6 +1743,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.floorGate = c.tuning;
     return null;
   };
+  const warpGate = (): string | null => {
+    const c = checkWarpGate(o.warpGate, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.warpGate = c.tuning;
+    return null;
+  };
   const gear = (): string | null => {
     const c = checkGearTuning(o.gear, strict);
     if ('error' in c) return c.error;
@@ -1949,6 +1961,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     gateOpen() ??
     gateQuest() ??
     floorGate() ??
+    warpGate() ??
     gear() ??
     shopNoEquip() ??
     confirmKeys() ??
@@ -2177,6 +2190,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.mobRoam !== b.mobRoam) out.push(`มอนแมพฟาร์ม (ชั้น 1–2) เกิดใหม่สุ่มที่ ${a.mobRoam ? 'เปิด' : 'ปิด'} → ${b.mobRoam ? 'เปิด' : 'ปิด'}`);
   if (a.mobReturnIgnoreHits !== b.mobReturnIgnoreHits) out.push(`มอนเดินกลับบ้านไม่สนการโจมตี ${a.mobReturnIgnoreHits ? 'เปิด' : 'ปิด'} → ${b.mobReturnIgnoreHits ? 'เปิด' : 'ปิด'}`);
   out.push(...floorGateChanges(a.floorGate, b.floorGate));
+  out.push(...warpGateChanges(a.warpGate, b.warpGate));
   out.push(...gearChanges(a.gear, b.gear));
   out.push(...autoChanges(a.auto, b.auto));
   out.push(...waveChanges(a.waves, b.waves));

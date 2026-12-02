@@ -27,7 +27,7 @@ import {
   AUTO_ALLOW_NAME, AUTO_ALLOWS, AUTO_HOME_WAIT_NAME, AUTO_OFFLINE_NAME, AUTO_PRIORITY_LOOT_NAME, AUTO_SUMMARY_NAME, AUTO_AOE_GUARD_NAME, AUTO_DEFAULT_NAME, AUTO_LOOT_ORDERS, AUTO_NUM_NAME, AUTO_OUT_ACTIONS, AUTO_RANGE, AUTO_TARGET_MODES, autoDefaultValueName,
   type AutoAllow, type AutoDefaults,
 } from '../shared/autoTuning';
-import { BOSS_ROOMS, GENERATED_ZONES, ZONES } from '../shared/data/zones';
+import { BOSS_ROOMS, FLOOR_HUBS, GENERATED_ZONES, ZONES } from '../shared/data/zones';
 import { codeSceneGrade, sceneGradeOf, SCENE_GRADE_NAME, SCENE_GRADE_RANGE, type SceneGrade, type SceneGradeKey } from '../shared/sceneGrade';
 import { customDefs } from '../shared/customZones';
 import { CLASSES, CLASS_IDS } from '../shared/data/classes';
@@ -849,7 +849,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     floorCard.replaceChildren(
       h('h2', {}, 'ทางขึ้นชั้น 2'),
       h('div', { class: 'muted' },
-        'ขึ้นชั้น 2 ผ่านนักเดินเรือแห่งมิติหน้าน้ำพุในเมืองศูนย์กลางมิติ (เห็นเฉพาะตัวที่ถึงเงื่อนไข) คุยครั้งแรก = ส่งเควส เปิดทาง + รางวัลทางจดหมาย (ผูกตัว ครั้งเดียวต่อตัวละคร Guest ส่งไม่ได้) แล้วพาไปท่าเรือมิติ · ' +
+        'ขึ้นชั้น 2 ครั้งแรกผ่านปุ่ม "ภารกิจ: ทางสู่ทะเลเมฆ" ในหน้าคุย The Seeker ในเมืองศูนย์กลางมิติ = ส่งเควส เปิดทาง + รางวัลทางจดหมาย (ผูกตัว ครั้งเดียวต่อตัวละคร Guest ส่งไม่ได้) แล้วพาไปท่าเรือมิติ · หลังจากนั้นเดินทางผ่านประตูวาร์ปกลางเมือง (การ์ด "ประตูวาร์ป") อย่างเดียว · ' +
         'ปิด "เปิดทาง" = ไม่มีใครขึ้นได้ แม้ทำเควสแล้ว (เข้าเกมใหม่ไปเกิดที่เมืองชั้น 1) · ' +
         'ปิด "ต้องทำเควส" = ถึงเลเวลขั้นต่ำก็ขึ้นได้เลย ไม่ต้องปราบบอส ไม่ได้รางวัล · ตัวที่อยู่ชั้น 2 อยู่แล้วไม่ถูกย้ายออก'),
       box('floorGateOpen', 'เปิดทางขึ้นชั้น 2'),
@@ -862,6 +862,32 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
           h('input', { type: 'checkbox', checked: fg.needBoss, onchange: (e: Event) => { fg.needBoss = (e.target as HTMLInputElement).checked; updateSummary(); } }),
           ' ต้องเคยปราบหัวใจภูเขาไฟ')),
       floorRewardBox(),
+    );
+  };
+
+  // ---------------------------------------------------------- the warp gate in each floor's town (src/shared/warpGate.ts)
+  const warpCard = h('div', { class: 'card' });
+  const drawWarp = (): void => {
+    const w = draft.warpGate;
+    const floors = Object.keys(FLOOR_HUBS).map(Number).sort((a, b) => a - b);
+    warpCard.replaceChildren(
+      h('h2', {}, 'ประตูวาร์ป'),
+      h('div', { class: 'muted' },
+        'ประตูวาร์ปกลางเมืองของแต่ละชั้น (แทนน้ำพุเดิม ไม่ฟื้น HP/MP แล้ว) กดที่ประตู = หน้าต่างเลือกชั้น ชั้นที่ยังไปไม่ได้ขึ้นเทาพร้อมเหตุผล · ' +
+        'เงื่อนไขชั้น 2 ใช้ค่าในการ์ด "ทางขึ้นชั้น 2" (ครั้งแรกต้องคุยกับ The Seeker) · ไม่เสียทอง · ชั้นใหม่ที่เพิ่มในเกมขึ้นในรายการเอง เว้นแต่ติ๊กซ่อนไว้'),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${code.warpGate.on ? 'เปิด' : 'ปิด'}` },
+          h('input', { type: 'checkbox', checked: w.on, onchange: (e: Event) => { w.on = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+          ' เปิดประตูวาร์ป (ปิด = หน้าต่างบอกว่าปิดอยู่ ผู้ที่ยังไม่เคยรับเควสที่ The Seeker ก็ยังรับได้)')),
+      h('div', { class: 'muted' }, 'ชั้นที่แสดงในหน้าต่าง (ค่าในโค้ด: ทุกชั้น)'),
+      ...floors.map((f) => h('div', { class: 'row bal-line' },
+        h('label', {},
+          h('input', { type: 'checkbox', checked: !w.hide.includes(f), onchange: (e: Event) => {
+            const on = (e.target as HTMLInputElement).checked;
+            w.hide = on ? w.hide.filter((x) => x !== f) : [...w.hide, f].sort((a, b) => a - b);
+            updateSummary();
+          } }),
+          ` ชั้น ${f} — ${ZONES[FLOOR_HUBS[f]]?.nameTh ?? FLOOR_HUBS[f]}`))),
     );
   };
 
@@ -1874,6 +1900,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawForge();
     drawSets();
     drawFloor();
+    drawWarp();
     drawGear();
     drawLang();
     drawAuto();
@@ -1944,7 +1971,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
-    { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
+    { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
   ];
   const ALL = 'ทั้งหมด';
   const CAT_KEY = 'adminBalanceCat';
