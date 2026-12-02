@@ -9,7 +9,7 @@ import { currentBalance } from '../shared/balance';
 import { tutRewardText, tutRows, TUT_STEP_NAME } from '../shared/tutorial';
 import { navState } from '../shared/floorGate';
 import { floorAccess } from '../shared/floors';
-import { FLOOR_HUBS, HUB_ID, ZONES } from '../shared/data/zones';
+import { HUB_ID } from '../shared/data/zones';
 import { imgUrl } from './img';
 import { NpcShopPane } from './ui/npcShopPane';
 import { npcForgePane } from './ui/npcForgePane';
@@ -397,35 +397,23 @@ export class NpcDialog {
     if (selector) document.querySelector<HTMLElement>(selector)?.click();
   }
 
-  /** "ไปมิติอื่น": the answers become the floors above (owner 2026-11-30: in this window, not a window of its own). */
+  /**
+   * The Seeker's quest that opens floor 2 (owner 2026-12-02: his "ไปมิติอื่น" button is gone, the warp gate does the travelling;
+   * he only hands out the first-time quest, so the button shows only while it is on offer).
+   */
   private enterDims(): void {
     this.dims = true;
     this.drawn = '';
     const b = currentBalance();
-    this.say(navState(this.g.player, b) === 'offer'
-      ? `ภารกิจ: ทางสู่ทะเลเมฆ — เจ้าปราบหัวใจภูเขาไฟได้แล้ว ข้าจะเปิดทางให้เจ้าขึ้นไปยังท่าเรือมิติ ไปครั้งแรกได้รางวัล (ส่งทางจดหมาย ของผูกตัวละคร): ${tutRewardText(b.floorGate.reward)}`
-      : 'เหนือเกาะแห่งนี้ยังมีมิติอื่นอีก… เลือกได้เลยว่าจะไปที่ไหน');
+    this.say(`ภารกิจ: ทางสู่ทะเลเมฆ — เจ้าปราบหัวใจภูเขาไฟได้แล้ว ข้าจะเปิดทางให้เจ้าขึ้นไปยังท่าเรือมิติ ไปครั้งแรกได้รางวัล (ส่งทางจดหมาย ของผูกตัวละคร): ${tutRewardText(b.floorGate.reward)} หลังจากนี้เจ้าใช้ประตูวาร์ปกลางเมืองเดินทางได้เอง`);
   }
 
-  /** One answer per floor above (floor 2 now; a floor added to FLOOR_HUBS gets its row), then back to talking. */
+  /** Take the quest (the server opens the way, mails the reward and takes them up), or go back to talking. */
   private dimAnswers(): Answer[] {
-    const b = currentBalance();
-    const state = navState(this.g.player, b);
-    const out: Answer[] = [];
-    for (const [floor, hub] of Object.entries(FLOOR_HUBS)) {
-      const f = Number(floor);
-      if (f <= 1) continue;
-      const label = `ชั้น ${f} — ${ZONES[hub]?.nameTh ?? hub}`;
-      // Only floor 2 has a way up so far; a later floor's rule goes here.
-      if (f !== 2) {
-        out.push({ icon: 'portal', label, note: 'ยังไม่เปิด', run: () => this.say('ทางไปมิตินั้นยังไม่เปิด') });
-        continue;
-      }
-      const note = state === 'locked' ? `Lv.${b.floorGate.minLevel}+` : state === 'closed' ? 'ปิดอยู่' : state === 'offer' ? '!' : undefined;
-      out.push({ icon: 'portal', label, note, run: () => this.goFloor2() });
-    }
-    out.push({ icon: 'back', label: 'กลับ', run: () => { this.dims = false; this.drawn = ''; this.say(this.nextGreet()); } });
-    return out;
+    return [
+      { icon: 'portal', label: 'รับภารกิจและขึ้นไป', run: () => this.goFloor2() },
+      { icon: 'back', label: 'กลับ', run: () => { this.dims = false; this.drawn = ''; this.say(this.nextGreet()); } },
+    ];
   }
 
   /** Floor 2: the server decides (Sim.floorTurnIn / floorTravel); here only what to say when it can't be done. */
@@ -474,9 +462,9 @@ export class NpcDialog {
         // /admin "เควส The Seeker ในหน้าต่างคุย" off = the old quest window.
         out.push({ icon: 'key', label: 'เควสกุญแจบอส', run: () => (currentBalance().npcTalk.seekerPane ? this.enterSeeker(id) : this.openThen(id)) });
         out.push({ icon: 'story', label: 'ฟังเรื่องราว', run: () => this.tell(g.hud.seekerLines, () => g.hud.seekerStoryDone()) });
-        // The way to the other floors (owner 2026-11-30): floor 1's Seeker, in place of the navigator by the fountain.
-        if (g.backend.zone.id === HUB_ID) {
-          out.push({ icon: 'portal', label: 'ไปมิติอื่น', note: navState(g.player, currentBalance()) === 'offer' ? '!' : undefined, run: () => this.enterDims() });
+        // The first-time quest that opens floor 2 (owner 2026-12-02: travelling is the warp gate's job now).
+        if (g.backend.zone.id === HUB_ID && navState(g.player, currentBalance()) === 'offer') {
+          out.push({ icon: 'portal', label: 'ภารกิจ: ทางสู่ทะเลเมฆ', note: '!', run: () => this.enterDims() });
         }
         break;
       case 'merchant':
