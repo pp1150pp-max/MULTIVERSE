@@ -30,8 +30,8 @@ const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter
     const [x] = rowRanges('ring_copper', rarity, level, [stat])!;
     return tierRanges(stat, level, x.lo, x.hi);
   };
-  for (const k of ITEM_ONLY_STATS) {
-    const t = t1('legendary', 40, k as 'cdr');
+  for (const k of ['cdr', 'buffDur', 'armorPen'] as const) {
+    const t = t1('legendary', 40, k);
     ok(t[0].max === 3 && t[0].min === 2.6 && t[4].min === 1.2, `${k}: legendary Lv40 T1 2.6–3.0, T5 from 1.2 (${t.map((x) => `${x.min}-${x.max}`).join(' ')})`);
   }
   ok(t1('uncommon', 1)[0].max === 1 && t1('rare', 20)[0].max === 1.6 && t1('legendary', 1)[0].max === 1.5, 'grows with level and rarity (uncommon Lv1 T1 ≤1.0, rare Lv20 ≤1.6, legendary Lv1 ≤1.5)');
@@ -41,7 +41,7 @@ const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter
 // ---------------------------------------------------------- extra-line weights
 {
   const odds = statRerollOdds();
-  ok(odds.stats.length === 13 && odds.stats.every((s) => near(s.chance, 1 / 13)), 'code: all 13 extra stats equally likely');
+  ok(odds.stats.length === 14 && odds.stats.every((s) => near(s.chance, 1 / 14)), 'code: all 14 extra stats equally likely');
   // /admin: cdr never, armorPen twice as likely.
   const t = checkBalance({ affixWeight: { cdr: 0, armorPen: 2, atk: 1 } }, true);
   ok(JSON.stringify(t.tuning) === '{"affixWeight":{"cdr":0,"armorPen":2}}', `weights saved only when not 1 (${JSON.stringify(t.tuning ?? t.error)})`);
@@ -51,7 +51,7 @@ const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter
   applyBalance(t.tuning!);
   const o = statRerollOdds();
   const of = (k: string) => o.stats.find((s) => s.stat === k)!.chance;
-  ok(of('cdr') === 0 && near(of('armorPen'), 2 / 13) && near(of('atk'), 1 / 13), 'odds table follows the weights');
+  ok(of('cdr') === 0 && near(of('armorPen'), 2 / 14) && near(of('atk'), 1 / 14), 'odds table follows the weights');
   const r = mulberry32(7);
   let cdr = 0;
   let pen = 0;
@@ -66,7 +66,7 @@ const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter
   ok(cdr === 0, `weight 0: no drop rolls cdr as an extra (${cdr})`);
   ok(pen > atk, `weight 2 rolls more often than weight 1 (${pen} vs ${atk})`);
   applyBalance(keep);
-  ok(near(statRerollOdds().stats.find((s) => s.stat === 'cdr')!.chance, 1 / 13), 'back to the code weights');
+  ok(near(statRerollOdds().stats.find((s) => s.stat === 'cdr')!.chance, 1 / 14), 'back to the code weights');
 }
 
 // ---------------------------------------------------------- cooldown cap on /admin, old tunings still load

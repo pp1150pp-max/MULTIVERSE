@@ -181,6 +181,11 @@ export const CODE_REVIVE_GUARD_SEC = 5;
  * no cap on the total from items, but a safety stop at 75% in case the multipliers are set high).
  */
 export const CODE_CDR_CAP = 75;
+/**
+ * Most the "ความถี่ดาเมจต่อเนื่อง %" item stat can add, in % (owner 2026-12-02): 100 = damage-over-time ticks at most
+ * twice as often (twice the total damage in the same time).
+ */
+export const CODE_DOT_RATE_CAP = 100;
 
 /** Most a character's crit rate can be, in % (owner 2026-11-25: tops out at 100, gear and buffs past it do nothing). */
 export const CODE_CRIT_CAP = 100;
@@ -271,6 +276,8 @@ export interface Balance {
   affixWeight: Record<StatKey, number>;
   /** Most the "ลดคูลดาวน์สกิล %" stat can cut a skill's cooldown, in %. */
   cdrCap: number;
+  /** Most the "ความถี่ดาเมจต่อเนื่อง %" stat counts, in %. */
+  dotRateCap: number;
   /** Most a character's crit rate can be, in % (stats shown and every crit roll). */
   critCap: number;
   /** Most move speed % from items (gear + set bonuses); class, passives, buffs and the mount come on top. */
@@ -480,6 +487,8 @@ export interface BalanceTuning {
   affixWeight?: Partial<Record<StatKey, number>>;
   /** Cooldown cut cap %, when not the code's. */
   cdrCap?: number;
+  /** Damage-over-time tick rate cap %, when not the code's. */
+  dotRateCap?: number;
   /** Crit rate cap %, when not the code's. */
   critCap?: number;
   /** Item move speed cap %, when not the code's. */
@@ -648,7 +657,7 @@ export interface BalanceTuning {
 /** Highest Lv1 / per-level value of each stat (owner 2026-11-11); the lowest is 0. */
 export const STAT_MAX: Record<StatKey, number> = {
   maxHp: 100000, maxMp: 100000, atk: 10000, def: 10000, crit: 100, critDmg: 1000, atkSpeed: 300, moveSpeed: 300, hpRegen: 1000, mpRegen: 1000,
-  cdr: 100, buffDur: 300, armorPen: 100,
+  cdr: 100, buffDur: 300, armorPen: 100, dotRate: 300,
 };
 /** Ranges of the other numbers (owner 2026-11-11), both ends allowed. */
 export const BALANCE_RANGE = {
@@ -663,6 +672,7 @@ export const BALANCE_RANGE = {
   itemStatMult: [0.1, 10],
   affixWeight: [0, 100],
   cdrCap: [0, 95],
+  dotRateCap: [0, 300],
   critCap: [0, 100],
   moveCap: [0, 300],
   moveGrowth: [0, 0.12],
@@ -717,6 +727,7 @@ export function codeBalance(): Balance {
     itemStatMult: full(undefined, 1),
     affixWeight: full(undefined, 1),
     cdrCap: CODE_CDR_CAP,
+    dotRateCap: CODE_DOT_RATE_CAP,
     critCap: CODE_CRIT_CAP,
     moveCap: CODE_MOVE_CAP,
     moveGrowth: CODE_MOVE_GROWTH,
@@ -838,6 +849,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   Object.assign(b.itemStatMult, t.itemStatMult);
   Object.assign(b.affixWeight, t.affixWeight);
   if (t.cdrCap !== undefined) b.cdrCap = t.cdrCap;
+  if (t.dotRateCap !== undefined) b.dotRateCap = t.dotRateCap;
   if (t.critCap !== undefined) b.critCap = t.critCap;
   if (t.moveCap !== undefined) b.moveCap = t.moveCap;
   if (t.moveGrowth !== undefined) b.moveGrowth = t.moveGrowth;
@@ -1084,7 +1096,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1161,7 +1173,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   }
 
   // Single numbers
-  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'mapZoomMax' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
+  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'mapZoomMax' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'dotRateCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
     const n = num(o[key], range[0], range[1], what);
     if (typeof n === 'string') return n;
     if (n !== undefined && n !== CODE[key]) out[key] = n;
@@ -1929,6 +1941,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     itemMult() ??
     affixWeight() ??
     one('cdrCap', BALANCE_RANGE.cdrCap, 'ลดคูลดาวน์ได้สูงสุด %') ??
+    one('dotRateCap', BALANCE_RANGE.dotRateCap, 'ความถี่ดาเมจต่อเนื่องสูงสุด %') ??
     one('critCap', BALANCE_RANGE.critCap, 'อัตราคริสูงสุด %') ??
     one('moveCap', BALANCE_RANGE.moveCap, 'ความเร็วเคลื่อนที่จากไอเทมสูงสุด %') ??
     one('moveGrowth', BALANCE_RANGE.moveGrowth, 'ค่าหลักความเร็วเคลื่อนที่โตต่อเลเวล') ??
@@ -2086,6 +2099,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
     if (a.affixWeight[k] !== b.affixWeight[k]) out.push(`น้ำหนักสุ่ม${STAT_LABEL[k]} ${a.affixWeight[k]} → ${b.affixWeight[k]}`);
   }
   if (a.cdrCap !== b.cdrCap) out.push(`ลดคูลดาวน์ได้สูงสุด ${a.cdrCap}% → ${b.cdrCap}%`);
+  if (a.dotRateCap !== b.dotRateCap) out.push(`ความถี่ดาเมจต่อเนื่องสูงสุด ${a.dotRateCap}% → ${b.dotRateCap}%`);
   if (a.critCap !== b.critCap) out.push(`อัตราคริสูงสุด ${a.critCap}% → ${b.critCap}%`);
   if (a.moveCap !== b.moveCap) out.push(`ความเร็วเคลื่อนที่จากไอเทมสูงสุด ${a.moveCap}% → ${b.moveCap}%`);
   if (a.moveGrowth !== b.moveGrowth) out.push(`ค่าหลักความเร็วเคลื่อนที่โตต่อเลเวล ${a.moveGrowth} → ${b.moveGrowth}`);

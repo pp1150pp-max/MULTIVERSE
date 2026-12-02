@@ -19,6 +19,7 @@ import type { Monster } from './Monster';
 import type { HitOpts } from './types';
 import { currentBalance } from '../balance';
 import { skillExtras } from '../skillTuning';
+import { spreadTicks } from './skills';
 
 /** Launch speed of a knockback per metre it should travel (Unit.tickStatus decays it by exp(-10t)). */
 const KB_PER_METRE = 10;
@@ -90,18 +91,23 @@ export function addDot(sim: Sim, p: Player, m: Monster, src: string, mult: numbe
     run.mult = Math.max(run.mult, mult);
     return;
   }
-  const d = { until, mult };
+  // The caster's "ความถี่ดาเมจต่อเนื่อง %" (owner 2026-12-02), read once when the burn starts: the burn's whole-second
+  // ticks (as many as round(its time), the old count) spread into more ticks over the same time (sim/skills.ts spreadTicks).
+  const d = { start: sim.time, until, mult, rate: p.dotRate(), done: 0 };
   m.extraDots.set(key, d);
-  // Ticks 1 s apart from 1 s after the hit; half a second of slack for timers that land a frame late.
+  const plan = (): { n: number; gap: number; mult: number } => spreadTicks(d.rate, Math.round(d.until - d.start), 1);
+  // Ticks 1 s apart (less with the tick rate) from one gap after the hit, while the count for its time is not used up.
   const tick = (): void => {
-    if (!m.alive || !p.alive || !sim.players.includes(p) || sim.time > d.until + 0.5) {
+    const { n, gap, mult: k } = plan();
+    if (!m.alive || !p.alive || !sim.players.includes(p) || d.done >= n) {
       m.extraDots.delete(key);
       return;
     }
-    sim.hitMonster(p, m, d.mult, { noExtra: true });
+    d.done++;
+    sim.hitMonster(p, m, d.mult * k, { noExtra: true });
     sim.fx('puff', m.x, 0.9, m.z, BURN_COLOR, 0.5, 0.5);
-    if (sim.time + 1 <= d.until + 0.5) sim.schedule(1, tick);
+    if (d.done < plan().n) sim.schedule(gap, tick);
     else m.extraDots.delete(key);
   };
-  sim.schedule(1, tick);
+  sim.schedule(plan().gap, tick);
 }

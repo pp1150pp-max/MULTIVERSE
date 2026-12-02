@@ -199,7 +199,7 @@ try {
   // ---------------------------------------------------------- /admin: every number tunable, old keys dropped
   {
     const keys = (s: SkillDef) => Object.keys(s.params ?? {}).sort().join();
-    ok(keys(CRYSTAL) === 'life,maxStacks,poisonLife,pulse,radius', `crystal params (${keys(CRYSTAL)})`);
+    ok(keys(CRYSTAL) === 'life,maxStacks,poisonLife,pulse,radius,zoneSlow', `crystal params (${keys(CRYSTAL)})`);
     ok(keys(HEX) === 'bossPct,burst,cap,carry,jump,maxSeeds,radius,seedLife', `hex seed params (${keys(HEX)})`);
     const old = checkSkillTuning({ skills: { mg_crystalspikes: { params: { every: 0.5, duration: 9, life: 7 } }, mg_hexseed: { params: { poison: 1, seedTime: 3, seedBlast: 4, carry: 40 } } } }, false);
     ok('tuning' in old && JSON.stringify(old.tuning) === JSON.stringify({ skills: { mg_crystalspikes: { params: { life: 7 } }, mg_hexseed: { params: { carry: 40 } } } }), `old settings dropped, new kept (${JSON.stringify('tuning' in old ? old.tuning : old)})`);

@@ -64,7 +64,7 @@ const PREVIEW_LEVELS = [1, 10, 50, 80];
 /** Levels shown in the skill MP preview. */
 const MP_COST_LEVELS = [1, 20, 40, 50, 80];
 /** Stats shown with one decimal (the % ones and regen); the rest are whole numbers in the game. */
-const DECIMAL = new Set<StatKey>(['crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'hpRegen', 'mpRegen', 'cdr', 'buffDur', 'armorPen']);
+const DECIMAL = new Set<StatKey>(['crit', 'critDmg', 'atkSpeed', 'moveSpeed', 'hpRegen', 'mpRegen', 'cdr', 'buffDur', 'armorPen', 'dotRate']);
 /** Stats a class has (the item-only mods are left out of the class table). */
 const CLASS_STATS = STAT_KEYS.filter((k) => !ITEM_ONLY_STATS.includes(k));
 const show = (k: StatKey, v: number): string => (DECIMAL.has(k) ? (Math.round(v * 10) / 10).toString() : Math.round(v).toLocaleString());
@@ -197,7 +197,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         out);
     });
     affixCard.replaceChildren(
-      h('h2', {}, 'สเตตัสเสริม: น้ำหนักสุ่ม · ลดคูลดาวน์สูงสุด · คริสูงสุด · ความเร็วเคลื่อนที่สูงสุด'),
+      h('h2', {}, 'สเตตัสเสริม: น้ำหนักสุ่ม · ลดคูลดาวน์สูงสุด · ความถี่ดาเมจต่อเนื่องสูงสุด · คริสูงสุด · ความเร็วเคลื่อนที่สูงสุด'),
       h('div', { class: 'muted' }, 'น้ำหนักสุ่ม = โอกาสที่บรรทัดเสริม 1 บรรทัดจะได้สเตตัสนั้น เทียบกับตัวอื่น (ค่าในโค้ด 1 ทุกตัว = เท่ากัน, 0 = ไม่ออก) ใช้กับดรอปและ "สุ่มสเตตัส" ที่ช่างตีเหล็ก · % ข้างช่อง = โอกาสต่อบรรทัดเมื่อยังไม่มีสเตตัสอื่นบนของ · มีผลกับของใหม่เท่านั้น'),
       h('div', { class: 'row bal-line' }, ...boxes),
       h('div', { class: 'row bal-line' },
@@ -207,6 +207,8 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'มีผลเฉพาะหินสุ่มสเตตัสที่ช่างตีเหล็ก · ดรอปยังไม่ซ้ำเสมอ · ปิดแล้วของที่ซ้ำอยู่ยังคงเดิม แค่สุ่มครั้งใหม่ไม่ได้สเตตัสที่แถวเสริมอื่นมี · คริและความเร็วโจมตีไม่มีเพดานรวมต่อชิ้น (คริรวมตัวละครตัดที่ "อัตราคริสูงสุด")'),
       h('div', { class: 'row bal-line' },
         h('label', {}, 'ลดคูลดาวน์สกิลได้สูงสุด %', numBox(() => draft.cdrCap, (n) => { draft.cdrCap = n; }, code.cdrCap, ...BALANCE_RANGE.cdrCap, 1, refresh))),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: 'ค่าในโค้ด 100 · ค่า "ความถี่ดาเมจต่อเนื่อง %" จากของทุกชิ้นรวมกันนับได้ไม่เกินนี้ · 100 = ดาเมจต่อเนื่องติ๊กถี่สุด 2 เท่าในเวลาเท่าเดิม (ดาเมจรวม ×2)' }, 'ความถี่ดาเมจต่อเนื่องสูงสุด %', numBox(() => draft.dotRateCap, (n) => { draft.dotRateCap = n; }, code.dotRateCap, ...BALANCE_RANGE.dotRateCap, 1, refresh))),
       h('div', { class: 'row bal-line' },
         h('label', { title: 'ค่าในโค้ด 100 · ใช้กับค่าคริในหน้าตัวละครและทุกครั้งที่สุ่มคริ (รวมคริเพิ่มจากสกิล/เป้าที่ติดมาร์ก)' }, 'อัตราคริสูงสุด %', numBox(() => draft.critCap, (n) => { draft.critCap = n; }, code.critCap, ...BALANCE_RANGE.critCap, 1, refresh))),
       h('div', { class: 'row bal-line' },

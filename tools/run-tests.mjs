@@ -213,6 +213,7 @@ const TESTS = [
   'tests/stat-t1.test.ts',
   'tests/stat-t1-server.test.ts',
   'tests/pegleg-moves.test.ts',
+  'tests/dot-rate.test.ts',
 ];
 
 const require = createRequire(import.meta.url);
