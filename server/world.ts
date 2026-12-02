@@ -1883,6 +1883,10 @@ export class GameWorld {
         // Sim.floorTravel checks the distance to the navigator and that the way is open for this character.
         sim.floorTravel(p);
         break;
+      case 'warpTravel':
+        // Sim.warpTravel checks the gate, the distance, the floor listed and that this character may go there.
+        if (typeof m.floor === 'number') sim.warpTravel(p, m.floor);
+        break;
       case 'reroll': {
         // Sim.reroll checks the NPC distance, ownership, the item's lines and gold itself.
         const kind = REROLL_KINDS.includes(m.kind) ? m.kind : null;

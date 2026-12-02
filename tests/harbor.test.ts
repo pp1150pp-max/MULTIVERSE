@@ -25,7 +25,7 @@ const run = (sim: Sim, secs: number) => {
   ok(!ZONE_HARBOR.allowAutoPlay && ZONE_HARBOR.spawns.length === 0, 'no monsters, no Auto');
   const sim = new Sim(ZONE_HARBOR);
   const t = sim.terrain;
-  ok(t.restSpots.length === 1 && t.restSpots[0].kind === 'fountain', 'the ship\'s-wheel fountain to rest at');
+  ok(t.restSpots.length === 0 && !!t.warpGate, "the ship's-wheel fountain is now the warp gate (owner 2026-12-01), no rest spot");
   for (const id of NPC_IDS.filter((n) => n !== 'navigator')) {
     const n = t.npcPos[id];
     ok(!!n && inSafeArea(ZONE_HARBOR, n.x, n.z) && !!t.standSpot(n.x, n.z, 0.4, { x: 0, z: 0 }), `${id} stands in town, reachable`);

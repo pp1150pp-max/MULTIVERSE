@@ -136,6 +136,8 @@ export class FullMap {
       else dot(m.x, m.z, 2.8, '#f2a640');
     }
     for (const r of g.backend.terrain.restSpots) icon('camp', r.x, r.z, 20);
+    const wg = g.backend.terrain.warpGate;
+    if (wg) icon('portal', wg.x, wg.z, 26);
     for (const n of g.shownNpcs) icon(NPC_MAP_ICON[n.id], n.x, n.z, 22);
     for (const p of g.backend.players) if (p !== me && !g.party.memberOf(p)) icon('ally', p.x, p.z, 24, facingAngle(p.faceX, p.faceZ));
     // Party members on this map, wherever they are.

@@ -1,0 +1,65 @@
+// The warp gate in the middle of each floor's town (owner 2026-12-01): it took the place of nexus_city's angel fountain and the
+// harbour's ship's-wheel fountain. Talking to it (F) opens a window of floors to travel to; it no longer restores HP/MP.
+// The Seeker still opens floor 2 the first time (his quest); the gate only takes characters who may already go.
+// /admin: the "ประตูวาร์ป" card (BalanceTuning.warpGate), saved as overrides only.
+// No imports: balance.ts builds its code values from here while loading. The rules per floor are in floors.ts (floorAccess).
+
+export interface WarpGateConfig {
+  /** Off = the gate's window says it is closed; The Seeker's "ไปมิติอื่น" still works. */
+  on: boolean;
+  /** Floors left out of the window. A floor added later shows by itself unless it is listed here. */
+  hide: number[];
+}
+export type WarpGateTuning = Partial<WarpGateConfig>;
+
+export const codeWarpGate = (): WarpGateConfig => ({ on: true, hide: [] });
+
+/** Highest floor number /admin may hide (well above any floor planned). */
+export const WARP_FLOOR_MAX = 20;
+/** How close (world units) a player must stand to the gate's middle to use it (the fountain's rest range it replaced). */
+export const WARP_GATE_REACH = 6.5;
+
+export function mergeWarpGate(t: WarpGateTuning | undefined): WarpGateConfig {
+  const c = codeWarpGate();
+  if (t?.on !== undefined) c.on = t.on;
+  if (t?.hide) c.hide = [...t.hide];
+  return c;
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/** Checks the `warpGate` part of a balance tuning: strict = errors, else wrong parts are dropped. Parts equal to the code are left out. */
+export function checkWarpGate(x: unknown, strict: boolean): { tuning: WarpGateTuning | undefined } | { error: string } {
+  if (x === undefined) return { tuning: undefined };
+  if (!isObj(x)) return strict ? { error: 'ค่าประตูวาร์ปไม่ถูกต้อง' } : { tuning: undefined };
+  if (strict) {
+    const extra = Object.keys(x).find((k) => k !== 'on' && k !== 'hide');
+    if (extra) return { error: `ประตูวาร์ป: ไม่รู้จัก "${extra.slice(0, 20)}"` };
+  }
+  const code = codeWarpGate();
+  const out: WarpGateTuning = {};
+  if (x.on !== undefined) {
+    if (typeof x.on !== 'boolean') {
+      if (strict) return { error: 'สวิตช์เปิดประตูวาร์ปไม่ถูกต้อง' };
+    } else if (x.on !== code.on) out.on = x.on;
+  }
+  if (x.hide !== undefined) {
+    const ok = Array.isArray(x.hide) && x.hide.every((f) => Number.isInteger(f) && f >= 1 && f <= WARP_FLOOR_MAX);
+    if (!ok) {
+      if (strict) return { error: `ชั้นที่ซ่อนในประตูวาร์ปต้องเป็นเลขชั้น 1–${WARP_FLOOR_MAX}` };
+    } else {
+      const hide = [...new Set(x.hide as number[])].sort((a, b) => a - b);
+      if (hide.length) out.hide = hide;
+    }
+  }
+  return { tuning: Object.keys(out).length ? out : undefined };
+}
+
+/** Audit lines of what differs between two configs. */
+export function warpGateChanges(a: WarpGateConfig, b: WarpGateConfig): string[] {
+  const out: string[] = [];
+  if (a.on !== b.on) out.push(`ประตูวาร์ป ${a.on ? 'เปิด' : 'ปิด'} → ${b.on ? 'เปิด' : 'ปิด'}`);
+  const list = (h: number[]) => (h.length ? h.map((f) => `ชั้น ${f}`).join(', ') : 'ไม่มี');
+  if (a.hide.join() !== b.hide.join()) out.push(`ชั้นที่ซ่อนในประตูวาร์ป: ${list(a.hide)} → ${list(b.hide)}`);
+  return out;
+}

@@ -53,6 +53,8 @@ import { QuestTracker } from './questTracker';
 import { QuestWalker } from './questWalk';
 import { TutorialUI } from './tutorial';
 import { NpcDialog } from './npcDialog';
+import { WarpGateWin } from './warpGateWin';
+import { WARP_GATE_REACH } from '../shared/warpGate';
 import { bossShortName } from '../shared/bossRoom';
 import { MailUI } from './mail';
 import { ReportUI } from './report';
@@ -96,6 +98,7 @@ type ClickGoal =
   | { kind: 'loot'; id: number; x: number; z: number }
   | { kind: 'npc'; id: NpcId; x: number; z: number }
   | { kind: 'rest'; x: number; z: number }
+  | { kind: 'gate'; x: number; z: number }
   | { kind: 'summoner'; x: number; z: number }
   | { kind: 'warp'; x: number; z: number }
   | { kind: 'chest'; id: string; x: number; z: number }
@@ -136,6 +139,8 @@ export class Game {
   readonly questWalk = new QuestWalker(this);
   readonly tutorial: TutorialUI;
   readonly npcDialog: NpcDialog;
+  /** The warp gate's floor-select window (src/client/warpGateWin.ts). */
+  readonly warpWin = new WarpGateWin((floor) => this.backend.warpTravel(floor));
   readonly mailUI: MailUI;
   readonly report: ReportUI;
   readonly megaphone: MegaphoneUI;
@@ -391,6 +396,11 @@ export class Game {
   }
 
   /** Step through the warp circle you stand at. Auto Play stops first, as on a map change: its circle stays on the other side of the water. */
+  /** The warp gate: its floor-select window (the server decides when a floor is chosen). */
+  private openWarpWin(): void {
+    this.warpWin.show(this.player, floorOf(this.backend.zone));
+  }
+
   private useWarp(): void {
     if (this.autoPlay) this.toggleAuto(false, 'ปิด Auto Play — ใช้วงวาร์ป');
     this.backend.useWarp();
@@ -867,6 +877,8 @@ export class Game {
     }
     for (const n of this.shownNpcs) consider({ kind: 'npc', id: n.id, x: n.x, z: n.z }, 1, Math.max(22, 0.9 * pxPerUnit));
     for (const s of this.backend.terrain.restSpots) consider({ kind: 'rest', x: s.x, z: s.z }, 0.6, Math.max(22, (s.kind === 'fountain' ? 2.2 : 0.9) * pxPerUnit));
+    const wg = this.backend.terrain.warpGate;
+    if (wg) consider({ kind: 'gate', x: wg.x, z: wg.z }, 2, Math.max(30, 2.4 * pxPerUnit));
     // Only what is on this side of a whirlpool's water: the Kraken Maelstrom's summoner and island circle can't be walked to from the shore.
     const zone = this.backend.terrain.zone;
     const side = (x: number, z: number) => !!islandAt(zone, x, z) === !!islandAt(zone, this.player.x, this.player.z);
@@ -972,6 +984,11 @@ export class Game {
         else this.backend.useShrine(g.id);
         this.goal = null;
       }
+    } else if (g.kind === 'gate') {
+      if (d < WARP_GATE_REACH - 0.4) {
+        this.openWarpWin();
+        this.goal = null;
+      }
     } else {
       const spot = restSpotNear(this.backend.terrain.restSpots, p);
       if (spot && spot.x === g.x && spot.z === g.z) {
@@ -1006,7 +1023,10 @@ export class Game {
     if (i.pressed('KeyH')) this.hud.toggleHelp();
     if (i.pressed('KeyK')) this.skillWin.toggle();
     if (i.pressed('KeyM')) this.hud.toggleMap();
-    if (i.pressed('Escape')) this.sysMenu.onEscape();
+    if (i.pressed('Escape')) {
+      if (this.warpWin.open) this.warpWin.close();
+      else this.sysMenu.onEscape();
+    }
     if (i.pressed('Enter')) this.hud.openChat();
     if (i.wheel) this.zoom = this.viewSize + i.wheel * 1.2;
 
@@ -1063,9 +1083,14 @@ export class Game {
     // A warp circle on the ground (the Kraken Maelstrom's way onto its whirlpool's island and back).
     const zone = this.backend.terrain.zone;
     const pad = !near && !summ && p.alive ? warpPadNear(zone, p.x, p.z) : null;
-    const rest = !near && !summ && !pad && p.alive ? restSpotNear(spots, p) : null;
+    // The warp gate in a floor's town (owner 2026-12-01): opens its floor-select window.
+    const wg = this.backend.terrain.warpGate;
+    const gate = !near && !summ && !pad && p.alive && wg && Math.hypot(p.x - wg.x, p.z - wg.z) < WARP_GATE_REACH ? wg : null;
+    if (this.warpWin.open && !gate) this.warpWin.close();
+    else this.warpWin.update(p, floorOf(this.backend.zone));
+    const rest = !near && !summ && !pad && !gate && p.alive ? restSpotNear(spots, p) : null;
     // A treasure chest or shrine within reach (docs/systems/chests-shrines.md): only when playing by hand.
-    const tr = !near && !summ && !pad && !rest && p.alive && !this.autoPlay ? this.treasureNear() : null;
+    const tr = !near && !summ && !pad && !gate && !rest && p.alive && !this.autoPlay ? this.treasureNear() : null;
     const restIn = Math.max(0, Math.ceil(p.restCd));
     const restName = rest?.kind === 'fountain' ? 'น้ำพุ' : 'กองไฟ';
     // Touch: no T key — tap the NPC, rest spot or altar itself; near an NPC a "พูดคุย" button shows too.
@@ -1081,6 +1106,7 @@ export class Game {
     this.talkReady = !!near && !this.hud.dialogOpen && !this.npcDialog.open;
     this.floating.npcBadges(this, shown);
     this.floating.restBadges(this, spots, restIn);
+    this.floating.gateBadge(this, wg);
     this.floating.portalBadges(this, this.portalPowerRows());
     if (near) this.floating.npcPrompt(this, near.x, 3.7, near.z, prompt);
     else if (summ) this.floating.npcPrompt(this, summ.x, SUMMONER_HEIGHT + 0.6, summ.z, prompt);
@@ -1093,6 +1119,7 @@ export class Game {
     if (near && i.pressed('KeyT')) this.hud.talkTo(near.id);
     else if (summ && i.pressed('KeyT')) this.rooms.toggle();
     else if (pad && i.pressed('KeyT')) this.useWarp();
+    else if (gate && i.pressed('KeyT')) this.openWarpWin();
     else if (rest && i.pressed('KeyT')) this.backend.rest();
     else if (tr && i.pressed('KeyT') && p.chestT <= 0) {
       if (tr.kind === 'chest') this.backend.openChest(tr.id);

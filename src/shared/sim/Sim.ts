@@ -48,7 +48,8 @@ import { SHRINE_BUFFS, type MapChest, type MapShrine, type ShrineBuff } from '..
 import { nextRowPrice, STASH_GOLD_MAX, STASH_ROW } from './stash';
 import { splitInto, mergeStacks } from './split';
 import { questRows } from '../quests';
-import { portalLock } from '../floors';
+import { floorAccess, portalLock, warpFloors } from '../floors';
+import { WARP_GATE_REACH } from '../warpGate';
 import { FLOOR2_UNLOCK, floorGateReward, navState } from '../floorGate';
 import { HARBOR_ID } from '../data/harbor';
 import { GEAR_PART_NAME, gearKills, gearOn, gearReward, gearRow } from '../gearQuests';
@@ -1756,6 +1757,27 @@ export class Sim {
     if (!this.nearWayUp(p) || navState(p, currentBalance()) !== 'go') return false;
     this.fx('burst', p.x, 1.4, p.z, '#6affd0', 18, 3);
     this.events.push({ t: 'travel', to: p.id, zone: HARBOR_ID });
+    return true;
+  }
+
+  /**
+   * The warp gate in a floor's town (src/shared/warpGate.ts, owner 2026-12-01): takes a player to another floor's town when
+   * floorAccess says they may go. Checks everything the browser sent: the gate on, standing at it, a listed floor.
+   */
+  warpTravel(p: Player, floor: number): boolean {
+    const g = this.terrain.warpGate;
+    const b = currentBalance();
+    if (!p.alive || !g || !b.warpGate.on || Math.hypot(p.x - g.x, p.z - g.z) > WARP_GATE_REACH) return false;
+    if (!Number.isInteger(floor) || !warpFloors(b.warpGate.hide).includes(floor)) return false;
+    const a = floorAccess(p, floor, floorOf(this.zone), b);
+    if (a.state !== 'go') {
+      if (a.state !== 'here') this.log(`ไปชั้น ${floor} ไม่ได้ — ${a.reason}`, '#ff8a6a', p.id);
+      return false;
+    }
+    this.fx('burst', g.x, 2, g.z, '#8fdcff', 22, 4);
+    this.fx('burst', p.x, 1.4, p.z, '#6affd0', 18, 3);
+    // atCamp: they come out on the ring round the other town's gate (spawnPoint).
+    this.events.push({ t: 'travel', to: p.id, zone: FLOOR_HUBS[floor], atCamp: true });
     return true;
   }
 

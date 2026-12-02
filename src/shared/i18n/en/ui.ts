@@ -269,4 +269,13 @@ export const EN_UI: Record<string, string> = {
   'ลมบนทะเลเมฆกำลังดี': 'Fair winds over the sea of clouds.',
   'เรือพร้อมออกเสมอสำหรับผู้กล้า': 'The ship is always ready for the brave.',
   'แต่งตัวสวย ๆ ออกผจญภัยกัน!': 'Dress up and go adventuring!',
+  // The warp gate (src/client/warpGateWin.ts, floors.ts floorAccess, owner 2026-12-01).
+  '🌀 ประตูวาร์ป': '🌀 Warp Gate',
+  'เลือกชั้น · {0}': 'Choose a floor · {0}',
+  'เลือกชั้นที่จะไป': 'Choose the floor to go to',
+  'ประตูวาร์ปปิดอยู่ชั่วคราว': 'The warp gate is closed for now',
+  'วาร์ป ➜': 'Warp ➜',
+  'ต้อง Lv.{0} และปราบหัวใจภูเขาไฟ': 'Needs Lv.{0} and the Volcano Heart defeated',
+  'คุยกับ The Seeker ที่เมืองกลางก่อน': 'Talk to The Seeker in the central city first',
+  'ไปชั้น {0} ไม่ได้ — {1}': 'Cannot go to floor {0} — {1}',
 };

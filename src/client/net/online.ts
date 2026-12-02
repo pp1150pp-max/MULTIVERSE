@@ -1669,6 +1669,7 @@ export class OnlineBackend implements Backend {
   tutTurnIn(step: TutStep): void { this.send({ t: 'act', a: 'tutTurnIn', step }); }
   floorTurnIn(): void { this.send({ t: 'act', a: 'floorTurnIn' }); }
   floorTravel(): void { this.send({ t: 'act', a: 'floorTravel' }); }
+  warpTravel(floor: number): void { this.send({ t: 'act', a: 'warpTravel', floor }); }
   buyPhoenix(n: number): void { this.send({ t: 'act', a: 'buyPhoenix', n }); }
   roomRevive(): void { this.send({ t: 'act', a: 'roomRevive' }); }
   roomLeave(): void { this.send({ t: 'act', a: 'roomLeave' }); }

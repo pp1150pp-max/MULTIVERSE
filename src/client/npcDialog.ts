@@ -8,6 +8,7 @@ import { npcLook, NPC_USE_RANGE, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
 import { tutRewardText, tutRows, TUT_STEP_NAME } from '../shared/tutorial';
 import { navState } from '../shared/floorGate';
+import { floorAccess } from '../shared/floors';
 import { FLOOR_HUBS, HUB_ID, ZONES } from '../shared/data/zones';
 import { imgUrl } from './img';
 import { NpcShopPane } from './ui/npcShopPane';
@@ -433,8 +434,8 @@ export class NpcDialog {
     const b = currentBalance();
     const state = navState(g.player, b);
     if (state === 'locked') {
-      const c = b.floorGate;
-      this.say(`ทะเลเมฆยังไม่ต้อนรับเจ้า — ต้อง Lv.${c.minLevel}${c.needBoss && b.floorGateQuest ? ' และปราบหัวใจภูเขาไฟ' : ''} ก่อน`);
+      // The same reason the warp gate's window shows (floors.ts floorAccess).
+      this.say(`ทะเลเมฆยังไม่ต้อนรับเจ้า — ${floorAccess(g.player, 2, 1, b).reason} ก่อน`);
       return;
     }
     if (state === 'closed') {

@@ -273,6 +273,8 @@ export interface Backend {
   /** The navigator (src/shared/floorGate.ts): hand in the floor-2 quest / be taken up to the harbour. The server checks it all. */
   floorTurnIn(): void;
   floorTravel(): void;
+  /** The warp gate (src/shared/warpGate.ts): go to that floor's town. The server checks it all. */
+  warpTravel(floor: number): void;
   buyPhoenix(n: number): void;
   /** Dead in a boss room: get up here for one phoenix feather. */
   roomRevive(): void;

@@ -55,7 +55,7 @@ for (const id of BAKED_IDS) {
   ok(same(map.portals, zone.portals.map(portalOf)), `${id}: portals equal`);
   const npcOld = NPC_IDS.filter((n) => old.npcPos[n]).map((n) => ({ id: n, x: old.npcPos[n]!.x, z: old.npcPos[n]!.z }));
   ok(same(map.npcs, npcOld), `${id}: npcPos (${npcOld.length}) equal`);
-  ok(same(map.rest, old.restSpots.map((r) => ({ kind: r.kind, x: r.x, z: r.z }))), `${id}: restSpots equal`);
+  ok(same(map.rest, old.layoutRest().map((r) => ({ kind: r.kind, x: r.x, z: r.z }))), `${id}: restSpots equal`);
   ok(same(map.lair, zone.lair), `${id}: lair equal`);
   ok(map.zone.half === zone.half && map.walkable.half === old.bound && map.zone.theme === zone.theme
     && same(map.zone.quadrants, zone.quadrants) && same(map.zone.start, zone.start) && same(map.zone.safe, zone.safe), `${id}: zone, walkable, safe, quadrants equal`);
