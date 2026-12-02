@@ -17,7 +17,7 @@ import { cleanCosWorn, MOUNT_SPEED, type CosWorn } from '../data/cosmetics';
 import { auraTier, effectiveStats, orbCodes, plusOf, sellValue } from '../data/enhance';
 import { itemClass, starterWeapon, upgradeItem } from '../data/items';
 import { setBonusStats } from '../data/sets';
-import { anyStackValue, potionHeal, potionHealText, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
+import { anyStackValue, potionHeal, potionHealText, PCT_SIZE, potionPrice, POTION_SIZES, stackLimit } from '../data/potions';
 import { BOSS_QUEST_KEY, BUFF_MAX, QUEST_KILLS, stoneStackMax, useStack } from '../data/stones';
 import { CARD_IDS, type CardId } from '../data/cards';
 import { cardFxTotal, noCardFx, type CardFxTotals } from '../cardSockets';
@@ -41,6 +41,7 @@ import { lootCat } from './Loot';
 import { newPetWalk, type PetWalk } from './petWalk';
 import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDERS, AUTO_OUT_ACTIONS, AUTO_TARGET_MODES, type AutoDefaults, type AutoLootOrder, type AutoOutAction, type AutoTargetMode } from '../autoTuning';
 import { MONSTERS } from '../data/monsters';
+import type { DmgMeter } from './dmgMeter';
 import type { ShrineBuff } from '../mapSchema';
 
 /** Seconds after the last hit taken, attack or skill before out-of-combat regen kicks in. */
@@ -605,6 +606,8 @@ export class Player extends Unit {
   pet: PetWalk = newPetWalk();
   /** What the running Auto Play has earned (the server's AutoPlay keeps it; the browser's copy comes from the snapshot). Never saved. */
   autoTally: AutoTally | null = null;
+  /** The damage meter this player's hits go in (sim/dmgMeter.ts): the server sets the connection's own each tick, null = not counting. Never saved. */
+  dmgMeter: DmgMeter | null = null;
   /** Browser only: the away summary's gear pictures of that run (PrivateSnap.ag, sent apart from autoTally). */
   autoGear: GearPick[] = [];
   /** The account's VIP is running (src/shared/vip.ts; set by the server, kept per account, never saved here). */
@@ -639,6 +642,8 @@ export class Player extends Unit {
    * or a movement skill breaks it (owner 2026-11-24). Never saved.
    */
   charmT = 0;
+  /** Seahorse bubbles can't trap this player again before this sim time (sim/maelstromMoves.ts). Never saved. */
+  bubbleFreeAt = 0;
   charmBy: { readonly x: number; readonly z: number; readonly alive: boolean } | null = null;
   /**
    * Stopping for a moment on an attack (attackRootTuning.ts): no walking until it runs out, but turning, attacking,
@@ -942,6 +947,14 @@ export class Player extends Unit {
     if (sk.kind === 'basic' || sk.kind === 'dash') return sk.cooldown;
     const cut = Math.min(Math.max(0, this.stats.cdr ?? 0), currentBalance().cdrCap) / 100;
     return Math.round(rankedCooldown(sk, Math.max(1, this.skillRank(sk))) * (1 - cut) * 100) / 100;
+  }
+
+  /**
+   * The "ความถี่ดาเมจต่อเนื่อง %" item stat as a fraction, capped by dotRateCap (owner 2026-12-02): 0.5 = damage-over-time
+   * ticks 50% more often in the same time (sim/skills.ts dotTicks).
+   */
+  dotRate(): number {
+    return Math.min(Math.max(0, this.stats.dotRate ?? 0), currentBalance().dotRateCap) / 100;
   }
 
   /** How long a buff this player's skill gives lasts: `seconds` × (1 + the "เพิ่มเวลาบัฟ %" item stat). */
@@ -1536,7 +1549,11 @@ export class Player extends Unit {
     sim.sfx('drink', this.x, this.z, this.id);
     // The cards' "ยาฟื้นเพิ่ม %" on top of the class's potion bonus (card plan 5.1).
     const amount = Math.round(this.potionHealOf(kind, size) * (1 + this.cardFx.potion / 100));
-    this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
+    if (size === PCT_SIZE && currentBalance().pctInstant) {
+      // Divine potions land at once (owner 2026-12-02), so a hit has nothing to spill.
+      if (kind === 'hp') this.hp = Math.min(this.maxHp, this.hp + amount);
+      else this.mp = Math.min(this.stats.maxMp, this.mp + amount);
+    } else this.potHeals.push({ kind, perSec: amount / POTION_TIME, left: POTION_TIME });
     if (kind === 'hp') {
       sim.text(this.x, this.topY, this.z, `+${amount}`, 'heal');
       sim.fx('burst', this.x, 1, this.z, '#ff6a6a', 8, 2);

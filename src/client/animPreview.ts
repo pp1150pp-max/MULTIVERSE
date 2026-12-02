@@ -11,8 +11,8 @@ import { loadSwordRig, RigActor, type RigAssets } from './rig/RigActor';
 import { BASE_MOVE_SPEED } from '../shared/formulas';
 import { applyAnimTuning, currentAnimTuning, setAnimDirTune } from './animTune';
 import {
-  ANIM_ROWS, ANIM_TUNE_RANGE, animKey, checkAnimTuning, ROW_NAME as TUNE_ROW_NAME, sameAnimTuning, screenDirOf,
-  type AnimTuning, type DirTune, type ScreenDir,
+  ANIM_ROWS, ANIM_TUNE_RANGE, ART_NAME as SHARED_ART_NAME, SKIN_ARTS, animKey, checkAnimTuning, ROW_NAME as TUNE_ROW_NAME, sameAnimTuning, screenDirOf,
+  type AnimArt, type AnimTuning, type DirTune, type ScreenDir,
 } from '../shared/animTuning';
 import type { AdminAnimLook } from '../shared/admin';
 
@@ -55,8 +55,8 @@ const ROW_NAME: Record<string, string> = { down: 'หน้า', down_side: 'ท
 const CLASSES = ['sword', 'gunslinger', 'mage'] as const;
 type Cls = (typeof CLASSES)[number];
 const CLASS_NAME: Record<Cls, string> = { sword: 'นักดาบ', gunslinger: 'มือปืน', mage: 'จอมเวท' };
-type Art = 'old' | 'paper' | 'rig';
-const ART_NAME: Record<Art, string> = { old: 'ภาพเดิม', paper: 'ภาพกระดาษ', rig: 'นักดาบกระดูก (ทดลอง)' };
+type Art = AnimArt;
+const ART_NAME: Record<Art, string> = { ...SHARED_ART_NAME, rig: 'นักดาบกระดูก (ทดลอง)' };
 
 /** What the bench can play; `combo` = the sword's three swings in a row, `run_attack` = attacking while running. */
 const ANIM_NAME: Record<string, string> = {
@@ -99,9 +99,12 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
   await loadGameAssets();
   const sets = new Map<string, Promise<AnimSet | null>>();
   // The paper sheets are the only class art left (the old sprites/player/<class> were removed); the rig builds on them like the game.
-  const setOf = (cls: Cls) => {
-    if (!sets.has(cls)) sets.set(cls, loadCharAnimSet(cls, `paper/player/${cls}`));
-    return sets.get(cls)!;
+  // A skin (the gender-swap art, tools/cut_paper_skin.cjs) has its own folder; every other art draws from the class's paper sheets.
+  const setOf = (cls: Cls, art: Art) => {
+    const skin = SKIN_ARTS[art]?.dir;
+    const key = skin ?? cls;
+    if (!sets.has(key)) sets.set(key, loadCharAnimSet(cls, `paper/player/${skin ?? cls}`));
+    return sets.get(key)!;
   };
   let rigAssets: RigAssets | null = null;
 
@@ -171,7 +174,7 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
   const animsOf = (a: Actor) => ANIM_ORDER.filter((n) => (n === 'combo' ? a.has('attack_3') : a.has(n)));
   const rebuild = async () => {
     const my = ++building;
-    const set = await setOf(state.cls);
+    const set = await setOf(state.cls, state.art);
     if (state.art === 'rig' && !rigAssets) rigAssets = await loadSwordRig();
     if (my !== building) return;
     for (const c of cells) {
@@ -200,7 +203,8 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
   const note = h('div', { class: 'note' });
   const artBox = h('span');
   const drawArt = () => {
-    const arts: Art[] = state.cls === 'sword' ? ['paper', 'rig'] : ['paper'];
+    const skin = (Object.keys(SKIN_ARTS) as Art[]).filter((a) => SKIN_ARTS[a]?.cls === state.cls);
+    const arts: Art[] = [...(state.cls === 'sword' ? ['paper', 'rig'] as Art[] : ['paper' as Art]), ...skin];
     if (!arts.includes(state.art)) state.art = 'paper';
     artBox.replaceChildren(sel(arts, ART_NAME, () => state.art, (v) => { state.art = v; void rebuild(); }));
   };
@@ -429,7 +433,7 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
   let shownSet: AnimSet | null = null;
   const cellsSet = () => shownSet;
   const refreshSet = async () => {
-    shownSet = await setOf(state.cls);
+    shownSet = await setOf(state.cls, state.art);
   };
 
   // ---- layout: a 3×3 grid of square-ish cells

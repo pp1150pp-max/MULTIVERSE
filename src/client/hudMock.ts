@@ -8,6 +8,7 @@ import { currentBalance } from '../shared/balance';
 import { CLASSES } from '../shared/data/classes';
 import { codeMenuLayout, type MenuLayoutConfig } from '../shared/menuLayout';
 import { codeHudLayout, hudLayoutCss, type HudLayoutConfig } from '../shared/hudLayout';
+import { expLabels, ExpText } from './expText';
 import { hoshiFit, hoshiHome, type HoshiSlot, type HoshiTourDef } from '../shared/hoshi';
 import { imgUrl } from './img';
 import { hoshiApply, hoshiFigApply, hoshiFigPos, hoshiFramePlace, hoshiPos, hoshiRoom, hoshiSampleFrame, hoshiText, hoshiTipRow, hoshiTourPlace } from './hoshi';
@@ -99,8 +100,9 @@ export function runHudMock(): void {
   const online = $('hud-online');
   online.textContent = 'ออนไลน์ 12 คน';
   online.classList.remove('hidden');
-  $('hud-buffs').innerHTML = BUFF_SCROLLS.map((k) => `<div class="buff">${stoneIcon(k)}<span>${
-    currentBalance().buffTotal ? `${k === 'exp_scroll' ? 'EXP' : 'ดรอป'} +120%` : `${BUFF_LABEL[k]} 0:24:10`}</span></div>`).join('');
+  const timed = currentBalance().fxLayer.buffTimeNums;
+  $('hud-buffs').innerHTML = BUFF_SCROLLS.map((k) => `<div class="buff">${timed ? `<span class="bic">${stoneIcon(k)}<b class="vbt">24:10</b></span>` : stoneIcon(k)}<span>${
+    currentBalance().buffTotal ? `${k === 'exp_scroll' ? 'EXP' : 'ดรอป'} +120%` : timed ? BUFF_LABEL[k] : `${BUFF_LABEL[k]} 0:24:10`}</span></div>`).join('');
 
   // A party member (PartyUI.renderHud) and a quest (QuestTracker.update), with the same classes.
   const party = document.createElement('div');
@@ -141,7 +143,8 @@ export function runHudMock(): void {
     `<div class="skill skill-mp"><div class="icon">${potionIcon('mp')}</div><div class="cd"></div><div class="key">2</div><div class="extra"></div></div>`,
   ].join('');
   fill('exp-fill', 38);
-  setText('exp-text', 'EXP 38.0%');
+  // The widest label that fits the bar, as in the game (src/client/expText.ts).
+  new ExpText($('expbar'), $('exp-text')).show(expLabels(33, 19_304, 50_800));
   const orb = (id: string, pct: number, text: string): void => {
     const f = document.getElementById(`${id}-fill`);
     if (f) f.style.height = `${pct}%`;

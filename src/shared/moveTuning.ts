@@ -1,6 +1,9 @@
-// Numbers of floor 2's new monster and boss moves (plan 5, owner 2026-11-20), tunable in /admin (Balance tab, card
-// "ท่ามอนชั้น 2"). One flat table: each map's PR adds its group. Saved like the rest of the balance: only what differs
+// Per-monster numbers of monsters and bosses, tunable in /admin ("ปรับ มอน-บอส" menu): floor 2's new moves (plan 5, owner
+// 2026-11-20) and floor 1's bosses' HP / ATK multipliers (owner 2026-12-01). One flat table of groups. Saved like the rest of the balance: only what differs
 // from the code, every change in admin_audit. Read through currentBalance().moves (see mv in sim/beachMoves.ts).
+
+import { MONSTERS, type MonsterDef } from './data/monsters';
+import { monsterParams } from './monsterParams';
 
 export interface MoveParam {
   /** `<group>.<name>`, the key saved in BalanceTuning.moves. */
@@ -22,6 +25,9 @@ const p = (key: string, label: string, code: number, min: number, max: number, s
 /** A switch or mode (/admin list): `choices[i]` is what value i means. */
 const pick = (key: string, label: string, code: number, choices: string[]): MoveParam =>
   ({ key, label, code, min: 0, max: choices.length - 1, step: 1, choices });
+
+/** A walking boss's speed multiplier (owner 2026-12-01). Not for the volcano's heart or the kraken: they never walk. */
+const walk = (card: string): MoveParam => p(`${card}.speedMult`, 'เดินเร็ว ×', 1, 0.5, 3, 0.05, '×');
 
 /**
  * Every group, in /admin order. Shipwreck Beach (map 1): owner's numbers of 2026-11-20; Smugglers' Cove (map 2) after it, then the
@@ -65,6 +71,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'crab', title: 'ปูยักษ์กระดองปืนใหญ่ (บอส)', params: [
       p('crab.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('crab.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('crab'),
       p('crab.cannonCd', 'ปืนใหญ่: คูลดาวน์', 6, 1, 60, 0.5, 'วิ'),
       p('crab.cannonShells', 'ปืนใหญ่: จำนวนลูก', 3, 1, 20, 1, 'ลูก'),
       p('crab.cannonRadius', 'ปืนใหญ่: รัศมีวง', 2.2, 0.5, 8, 0.1),
@@ -133,6 +140,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'captain', title: 'กัปตันขาไม้ (บอส)', params: [
       p('captain.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('captain.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('captain'),
       p('captain.anchorCd', 'ทอดสมอ: คูลดาวน์', 9, 1, 60, 0.5, 'วิ'),
       p('captain.anchorRange', 'ทอดสมอ: ระยะ', 10, 2, 20, 0.5),
       p('captain.anchorWindup', 'ทอดสมอ: ง้าง', 0.8, 0.1, 5, 0.1, 'วิ'),
@@ -150,6 +158,45 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('captain.shoutSpeed', 'ตะโกนสั่ง: เร็วขึ้น', 0.4, 0, 3, 0.05, '×'),
       p('captain.shoutSec', 'ตะโกนสั่ง: นาน', 6, 0.5, 30, 0.5, 'วิ'),
       p('captain.shoutRange', 'ตะโกนสั่ง: รัศมีลูกน้อง', 12, 1, 40, 1),
+      // His deck moves (owner 2026-12-02, sim/captainMoves.ts).
+      p('captain.moveGap', 'จังหวะท่า: เว้นหลังท่าใหญ่ก่อนท่าถัดไป (สมอ สั่งยิง ถัง โหนเชือก ดวลปืน)', 2, 0, 20, 0.5, 'วิ'),
+      pick('captain.broadsideOn', 'สั่งยิงเต็มกำลัง: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
+      p('captain.broadsideCd', 'สั่งยิงเต็มกำลัง: คูลดาวน์', 25, 3, 180, 1, 'วิ'),
+      p('captain.broadsideFirst', 'สั่งยิงเต็มกำลัง: ครั้งแรกหลังเริ่มสู้', 20, 0, 180, 1, 'วิ'),
+      p('captain.broadsideWarn', 'สั่งยิงเต็มกำลัง: พื้นแดงเตือน', 2, 0.5, 8, 0.1, 'วิ'),
+      p('captain.broadsideMult', 'สั่งยิงเต็มกำลัง: ดาเมจ', 2.5, 0, 20, 0.1, '×ATK'),
+      pick('captain.barrelOn', 'ถังกลิ้ง: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
+      p('captain.barrelCd', 'ถังกลิ้ง: คูลดาวน์', 14, 2, 120, 0.5, 'วิ'),
+      p('captain.barrelFirst', 'ถังกลิ้ง: ครั้งแรกหลังเริ่มสู้', 8, 0, 180, 1, 'วิ'),
+      p('captain.barrelCount', 'ถังกลิ้ง: จำนวนถัง', 3, 1, 8, 1, 'ใบ'),
+      p('captain.barrelAngle', 'ถังกลิ้ง: มุมห่างระหว่างถัง', 30, 0, 90, 5, '°'),
+      p('captain.barrelWindup', 'ถังกลิ้ง: เส้นเตือนก่อนเตะ', 0.8, 0.1, 5, 0.1, 'วิ'),
+      p('captain.barrelSpeed', 'ถังกลิ้ง: ความเร็วกลิ้ง', 6, 1, 20, 0.5, 'หน่วย/วิ'),
+      p('captain.barrelLife', 'ถังกลิ้ง: กลิ้งนานสุดก่อนระเบิดเอง', 3, 0.5, 15, 0.5, 'วิ'),
+      p('captain.barrelRadius', 'ถังกลิ้ง: รัศมีระเบิด', 2.5, 0.5, 8, 0.1),
+      p('captain.barrelMult', 'ถังกลิ้ง: ดาเมจผู้เล่น', 1.8, 0, 20, 0.1, '×ATK'),
+      p('captain.barrelShare', 'ถังกลิ้ง: กัปตันโดน (ส่วนของ HP เต็ม ฆ่าไม่ได้)', 0.02, 0, 0.5, 0.005, '×HP'),
+      p('captain.barrelHp', 'ถังกลิ้ง: HP ถัง (1 = ตีทีเดียวแตก)', 1, 1, 10000000, 1),
+      pick('captain.swingOn', 'โหนเชือก: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
+      p('captain.swingCd', 'โหนเชือก: คูลดาวน์', 18, 2, 120, 0.5, 'วิ'),
+      p('captain.swingFirst', 'โหนเชือก: ครั้งแรกหลังเริ่มสู้', 15, 0, 180, 1, 'วิ'),
+      p('captain.swingMin', 'โหนเชือก: ใช้เมื่อคนไกลสุดห่างอย่างน้อย', 7, 0, 25, 0.5),
+      p('captain.swingGrab', 'โหนเชือก: คว้าเชือก (ก่อนตัวลอย)', 0.6, 0.1, 5, 0.1, 'วิ'),
+      p('captain.swingFly', 'โหนเชือก: เวลาโหนข้ามลาน', 0.8, 0.2, 5, 0.1, 'วิ'),
+      p('captain.swingRadius', 'โหนเชือก: รัศมีจุดลง', 3, 0.5, 10, 0.1),
+      p('captain.swingMult', 'โหนเชือก: ดาเมจตอนลง', 1.8, 0, 20, 0.1, '×ATK'),
+      p('captain.sweepRadius', 'โหนเชือก: ฟันกวาดรัศมี', 4.5, 0.5, 14, 0.1),
+      p('captain.sweepWarn', 'โหนเชือก: ฟันกวาดเตือน', 0.7, 0.1, 5, 0.1, 'วิ'),
+      p('captain.sweepMult', 'โหนเชือก: ฟันกวาดดาเมจ', 1.5, 0, 20, 0.1, '×ATK'),
+      p('captain.sweepKb', 'โหนเชือก: ฟันกวาดกระเด็น', 6, 0, 30, 0.5),
+      pick('captain.duelOn', 'ดวลปืน: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
+      p('captain.duelCd', 'ดวลปืน: คูลดาวน์', 15, 2, 120, 0.5, 'วิ'),
+      p('captain.duelFirst', 'ดวลปืน: ครั้งแรกหลังเริ่มสู้', 12, 0, 180, 1, 'วิ'),
+      p('captain.duelAim', 'ดวลปืน: เส้นเล็งตามตัว', 1.5, 0.2, 8, 0.1, 'วิ'),
+      p('captain.duelFlash', 'ดวลปืน: เส้นกะพริบก่อนยิง', 0.35, 0.05, 3, 0.05, 'วิ'),
+      p('captain.duelRange', 'ดวลปืน: ระยะยิง', 18, 3, 40, 0.5),
+      p('captain.duelWidth', 'ดวลปืน: ความกว้างแนวกระสุน', 0.8, 0.2, 4, 0.1),
+      p('captain.duelMult', 'ดวลปืน: ดาเมจ', 3, 0, 20, 0.1, '×ATK'),
     ],
   },
   // Ghost Ship Graveyard (map 3): the proposed numbers, owner 2026-11-24 (plan 5.3, sim/graveMoves.ts and sim/ghostCaptain.ts).
@@ -187,6 +234,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
     id: 'ghost', title: 'กัปตันผีเรือคนตาย (บอส)', params: [
       p('ghost.hpMult', 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
       p('ghost.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      walk('ghost'),
       p('ghost.fogCd', 'หมอกผี: คูลดาวน์', 22, 3, 120, 1, 'วิ'),
       p('ghost.fogSec', 'หมอกผี: นาน', 7, 1, 60, 0.5, 'วิ'),
       p('ghost.fogSight', 'หมอกผี: มองเห็นรอบตัว', 5, 1, 20, 0.5, 'หน่วย'),
@@ -209,11 +257,13 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('dive.warn', 'โผล่: วงเตือน', 0.6, 0.1, 3, 0.05, 'วิ'),
       p('dive.radius', 'โผล่: รัศมี', 1.8, 0.5, 6, 0.1),
       p('dive.mult', 'โผล่: ดาเมจ', 1.8, 0, 20, 0.1, '×ATK'),
+      pick('dive.hide', 'ตอนมุด: ซ่อนตัว เห็นแค่ครีบ', 1, ['ปิด', 'เปิด']),
     ],
   },
   {
     id: 'bubble', title: 'ม้าน้ำทหาร: ฟองน้ำ', params: [
       p('bubble.sec', 'ติดฟอง (ขยับ/ตี/แดชไม่ได้)', 1.2, 0, 5, 0.1, 'วิ'),
+      p('bubble.guard', 'หลุดฟองแล้วกันติดซ้ำ (โดนแค่ดาเมจ, 0 = ไม่กัน)', 3, 0, 30, 0.5, 'วิ'),
     ],
   },
   {
@@ -292,6 +342,36 @@ export const MOVE_GROUPS: MoveGroup[] = [
   },
 ];
 
+// Floor 1's bosses: the same multipliers floor 2's have, in a group named by the boss's id (owner 2026-12-01).
+for (const def of Object.values(MONSTERS)) {
+  if (def.behavior !== 'boss' || def.brain) continue;
+  MOVE_GROUPS.push({
+    id: def.id, title: def.nameTh, params: [
+      p(`${def.id}.hpMult`, 'ตัวคูณ HP บอส', 1, 0.1, 10, 0.05, '×'),
+      p(`${def.id}.atkMult`, 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
+      ...(def.pattern ? [] : [walk(def.id)]),
+    ],
+  });
+}
+
+// Every monster's own numbers (monsterParams.ts, owner 2026-12-01), added to its group (one is made when it has none).
+for (const def of Object.values(MONSTERS)) {
+  const params = monsterParams(def);
+  if (!params.length) continue;
+  const g = MOVE_GROUPS.find((x) => x.id === def.id);
+  if (g) g.params.push(...params);
+  else MOVE_GROUPS.push({ id: def.id, title: def.nameTh, params });
+}
+
+/** Floor 2's bosses keep their multipliers inside their own group above, named by their brain. */
+const BRAIN_CARD: Record<string, string> = { cannon_crab: 'crab', pegleg_captain: 'captain', ghost_captain: 'ghost', kraken: 'kraken' };
+/**
+ * The key prefix of a boss's own HP / ATK / speed multipliers (`<prefix>.hpMult`), null for anything that is not a boss.
+ * Monster.bossMults and Power both read this.
+ */
+export const bossCardKey = (def: MonsterDef): string | null =>
+  (def.behavior === 'boss' ? BRAIN_CARD[def.brain ?? ''] ?? def.id : null);
+
 export const MOVE_PARAMS: Record<string, MoveParam> = Object.fromEntries(MOVE_GROUPS.flatMap((g) => g.params.map((q) => [q.key, q])));
 
 /** Every move number in use, by key. */
@@ -317,12 +397,12 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
  */
 export function checkMoveTuning(x: unknown, strict: boolean): { tuning: MoveTuning | undefined } | { error: string } {
   if (x === undefined) return { tuning: undefined };
-  if (!isObj(x)) return strict ? { error: 'ค่าท่ามอนชั้น 2 ไม่ถูกต้อง' } : { tuning: undefined };
+  if (!isObj(x)) return strict ? { error: 'ค่าท่ามอน/บอสไม่ถูกต้อง' } : { tuning: undefined };
   const out: MoveTuning = {};
   for (const [k, v] of Object.entries(x)) {
     const q = MOVE_PARAMS[k];
     if (!q) {
-      if (strict) return { error: `ท่ามอนชั้น 2: ไม่รู้จัก "${k.slice(0, 30)}"` };
+      if (strict) return { error: `ท่ามอน/บอส: ไม่รู้จัก "${k.slice(0, 30)}"` };
       continue;
     }
     if (typeof v !== 'number' || !Number.isFinite(v) || v < q.min || v > q.max || (q.step >= 1 && !Number.isInteger(v))) {

@@ -135,9 +135,10 @@ export async function renderSkills(view: HTMLElement, h: H, api: Api, onSaved: (
       numRow('zoomMax', 10, null, '%'),
     );
     cardFx.replaceChildren(
-      h('h2', {}, 'ค่ารวม 4: เอฟเฟกต์พิเศษ'),
+      h('h2', {}, 'ค่ารวม 4: เอฟเฟกต์พิเศษ · วงดาเมจต่อเนื่อง'),
       h('div', { class: 'muted' }, 'เพิ่มเอฟเฟกต์ให้แต่ละสกิลได้ที่แผงของสกิลนั้น (คลิกดาวบนผัง) ส่วนนี้คือค่ากลางของเอฟเฟกต์'),
       numRow('extraStunGap', 0.5, 'มอนตัวเดิมโดนสตันซ้ำจากสกิลเดิมได้เมื่อพ้นเวลานี้ (กันสกิลที่ตีหลายครั้งสตันค้าง) · 0 = สตันทุกครั้งที่โดน', 'วิ'),
+      numRow('zoneSlowLinger', 0.1, 'มอนที่เดินออกจากวงดาเมจต่อเนื่อง (พื้นเพลิง หมอกพิษ วงแหวนสลาย พายุสายฟ้า หนามผลึก ฝนเพลิง สนามเสื่อมสลาย) ยังช้าต่ออีกเท่านี้ · % ช้าตั้งรายสกิลที่ค่า "ช้าลงในวง" ของสกิลนั้น', 'วิ'),
     );
     // Class passives (owner 2026-11-27, src/shared/classPassives.ts): always on from their level, no points.
     const cp = sc.classPassive;

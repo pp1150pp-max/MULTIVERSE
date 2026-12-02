@@ -21,6 +21,7 @@ import { GameWorld } from './world';
 import { bearer, HttpError, readJson, send, str } from './http';
 import { adminApi } from './admin';
 import { mapsPublicApi } from './admin-maps';
+import { CLIENT_MEM_PATH, memConfig } from '../src/shared/fxLayerTuning';
 import { landingPublicApi } from './landing';
 import { contactPublicApi } from './contact';
 import { GAME_ORIGIN, LANDING_HOSTS } from '../src/shared/landing';
@@ -138,6 +139,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
 
   // The browser reads these before it loads pictures (src/client/mapSync.ts).
   if (mapsPublicApi(res, path, method, new URL(req.url ?? '/', 'http://localhost'), db)) return;
+  // Low-memory mode settings (/admin, src/client/lowMem.ts): read before the game's pictures load, no login.
+  if (method === 'GET' && path === CLIENT_MEM_PATH) return send(res, 200, memConfig(currentBalance().fxLayer));
   // The landing page (landing.html, docs/systems/landing.md): close beta window + latest notes, no login.
   if (landingPublicApi(res, path, method, db)) return;
   // Contact channels for the Login screen and the in-game menu (src/shared/contact.ts), no login.

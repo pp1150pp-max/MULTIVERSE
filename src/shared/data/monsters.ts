@@ -21,9 +21,10 @@ export interface ShotDef {
 /**
  * Smugglers' Cove's monster moves (sim/coveMoves.ts, plan 5.2): chainball = slow on its chain, then throws the ball and runs
  * free once hurt · combo = three cuts, the third a short lunge · spread = a fan of pellets · keg = gets up when killed and runs
- * at the nearest player to blow up · parrot = the captain's parrot (sim/peglegCaptain.ts moves it).
+ * at the nearest player to blow up · parrot = the captain's parrot (sim/peglegCaptain.ts moves it) · barrel = a powder keg
+ * the captain kicks (sim/captainMoves.ts rolls it).
  */
-export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot';
+export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot' | 'barrel';
 
 /**
  * The Ghost Ship Graveyard's monster moves (sim/graveMoves.ts, plan 5.3): curse = its thrown skull leaves a ring that slows ·
@@ -70,9 +71,12 @@ export interface MonsterDef {
   /** Ranged monsters: every attack fires this instead of hitting up close. attackRange is how far away it shoots from. */
   shot?: ShotDef;
   /** Thrown at a target standing farther off than minRange. */
-  thrown?: ShotDef & { minRange: number; cooldown: number };
+  /** `lead`: the chance a throw aims where its target is walking to (default 0). */
+  thrown?: ShotDef & { minRange: number; cooldown: number; lead?: number };
   /** Bosses only: radius of the ground slam (default 4.2). */
   slamRadius?: number;
+  /** Bosses only: it starts a ground slam once its target is nearer than this (default: the radius, at least 5). */
+  slamTrigger?: number;
   /** Jumps onto a spot marked on the ground, hurting everyone on it when it lands. */
   leap?: { cooldown: number; windup: number; radius: number; mult: number; minRange: number; maxRange: number };
   /** Bosses only: share of HP at which it enrages (default 0.5). */
@@ -97,6 +101,8 @@ export interface MonsterDef {
   skillCd?: number;
   /** Bosses only: casts the Bog Witch's spells on top of its usual attacks (see sim/bogWitch.ts). */
   spells?: 'witch';
+  /** Bosses only: moves of its own on top of its usual walk, hit, slam and rage: the Forest Bear's (sim/forestBear.ts). */
+  extraMoves?: 'bear';
   /** Fights by a scripted attack pattern and never moves (see sim/volcanoHeart.ts). */
   pattern?: 'volcano_heart';
   /**
@@ -163,7 +169,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'forest_bear', name: 'Forest Bear', nameTh: 'หมี (Mini Boss)', levels: [10, 10],
     hp: 2366, atk: 42, def: 14, speed: 2.03, exp: 600, gold: [80, 140],
     aggroRange: 9, attackRange: 1.9, attackCooldown: 1.8, height: 3.3, radius: 1.2,
-    behavior: 'boss', summon: { monster: 'forest_wolf', count: 4 },
+    behavior: 'boss', summon: { monster: 'forest_wolf', count: 4 }, extraMoves: 'bear',
     fx: { melee: 'boss_bear_claw', slam: 'boss_bear_slam', enrage: 'boss_bear_roar' },
     itemChance: 1, potionChance: 1,
   },
@@ -251,10 +257,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'yeti', name: 'Yeti', nameTh: 'เยติ (Boss)', levels: [30, 30],
     hp: 42500, atk: 320, def: 34, speed: 2.2, exp: 7000, gold: [550, 900],
     aggroRange: 9, attackRange: 2.1, attackCooldown: 1.8, height: 3.9, radius: 1.25,
-    behavior: 'boss', summon: { monster: 'yeti_minion', count: 3, vanish: true }, enrageAt: 0.3, enrageRamp: true, slamRadius: 5.5, skillCd: 0.5,
+    behavior: 'boss', summon: { monster: 'yeti_minion', count: 3, vanish: true }, enrageAt: 0.3, enrageRamp: true, slamRadius: 5.5, slamTrigger: 3, skillCd: 0.5,
     fx: { melee: 'boss_yeti_hit', slam: 'boss_yeti_slam', enrage: 'boss_yeti_snow', jump: 'boss_yeti_snow', summon: 'boss_yeti_blizzard' },
     bossLoot: { items: 6, epics: 1 },
-    thrown: { art: 'snowball', speed: 9, range: 10, mult: 1.3, radius: 0.6, size: 1.5, color: '#e6f2fb', minRange: 5, cooldown: 5 },
+    thrown: { art: 'snowball', speed: 9, range: 10, mult: 1.3, radius: 0.6, size: 1.5, color: '#e6f2fb', minRange: 5, cooldown: 5, lead: 0.5 },
     itemChance: 1, potionChance: 1,
   },
   // Only comes when the yeti calls it, so no EXP, gold or drops (see Sim.killMonster).
@@ -392,6 +398,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hp: 15000, atk: 0, def: 0, speed: 7, exp: 0, gold: [0, 0],
     aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 1.1, radius: 0.45,
     behavior: 'passive', move: 'parrot', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
+  },
+  // A powder keg the captain kicks (sim/captainMoves.ts): rolls straight, blows up on a player, a wall, in time or as soon as
+  // it is hit. No rewards. Its HP is the /admin card's (moveTuning captain.barrelHp, 1 = any hit).
+  powder_barrel: {
+    id: 'powder_barrel', name: 'Rolling Powder Keg', nameTh: 'ถังดินปืนกลิ้ง', levels: [60, 60],
+    hp: 1, atk: 0, def: 0, speed: 6, exp: 0, gold: [0, 0],
+    aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 1.4, radius: 0.6,
+    behavior: 'passive', move: 'barrel', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
   },
 
   // Floor 2, map 3 — Ghost Ship Graveyard (Lv61–70). Every one a ghost. Numbers: owner 2026-11-24 (the proposed table: the cove's

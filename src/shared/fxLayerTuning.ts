@@ -14,10 +14,16 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   debuffs: boolean;
   /** Gold light around a player untouchable after a phoenix revive (off = the character blinks, src/client/views.ts). */
   guardGlow: boolean;
+  /** Faded pictures really turn see-through: ghosts, corpses, wings of the dead (src/client/SpriteActor.ts). Off = solid, as before. */
+  realFade: boolean;
+  /** How solid a faded monster is (ghost sailor, Ghost Captain's warp, diving shark or Kraken), 1 = fully (owner 2026-12-01). */
+  ghostAlpha: number;
   /** Our own skill buffs as icons under our HP and MP bars, with a clock wipe for the time left (src/client/floating.ts). */
   buffIcons: boolean;
   /** The same icons in a row over the skill bar (owner 2026-11-19). */
   barBuffIcons: boolean;
+  /** The time left as a number under every buff icon: both rows above and the chips top left (owner 2026-12-01). */
+  buffTimeNums: boolean;
   /** × the glow around the frames. */
   glow: number;
   /** × the light on the ground. */
@@ -38,6 +44,12 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   mergeSec: number;
   /** Damage numbers only of your own hits and of hits on you (others' are not even sent). */
   ownNumsOnly: boolean;
+  /**
+   * Your own burn / poison ticks on one target add up into one number that counts up (owner 2026-12-02), orange for fire,
+   * green for poison, instead of a small number per tick. It stays while ticks keep coming within `tickHold` seconds.
+   */
+  tickMerge: boolean;
+  tickHold: number;
   /** Bullets fly on smoothly between snapshots instead of snapping back to the server's (older) spot (owner 2026-11-18). */
   smoothShots: boolean;
   /** The Gunslinger's Support Drone is one drone flying after its owner (owner 2026-11-19); off = a picture drawn again at the shoulder each shot. */
@@ -176,6 +188,20 @@ export interface FxLayerConfig extends Record<QuarksKey, boolean> {
   shaderDefault: number;
   shaderTouchDefault: number;
   shaderMax: number;
+  /**
+   * Low-memory mode (owner 2026-12-02, src/client/lowMem.ts): an iPhone 11 crashed right after loading because every
+   * picture (~1.6 GB of pixels) was loaded and sent to the GPU at once. `memMode`: who gets it (0 nobody, 1 touch
+   * screens, 2 everyone). Read before login (GET /api/client-mem), so it applies from the next page load.
+   * `memHalf`: half-size pictures (the build makes them) for files whose longer side is at least `memHalfMin` px.
+   * `memLazy`: monsters and character classes load only when they come on screen, and are freed `memFreeSec` seconds
+   * after they were last on screen. `memSlowUpload`: don't send every picture to the GPU behind the loading screen.
+   */
+  memMode: number;
+  memHalf: boolean;
+  memHalfMin: number;
+  memLazy: boolean;
+  memFreeSec: number;
+  memSlowUpload: boolean;
   /** × how fast the cloud sea drifts, the harbour water flows, and the strength of its waves and of its foam and sparkles. */
   cloudDrift: number;
   waterSpeed: number;
@@ -306,8 +332,10 @@ export const FX_LAYER_RANGE = {
   shake: [0, 3],
   hitstopMs: [0, 120],
   crit: [0.5, 2],
+  ghostAlpha: [0.05, 1],
   maxNums: [10, 200],
   mergeSec: [0, 1],
+  tickHold: [0.5, 5],
   circleGlow: [0, 3],
   slashLift: [0, 2],
   craterBack: [0, 3],
@@ -350,6 +378,9 @@ export const FX_LAYER_RANGE = {
   shaderDefault: [0, 2],
   shaderTouchDefault: [0, 2],
   shaderMax: [0, 2],
+  memMode: [0, 2],
+  memHalfMin: [256, 8192],
+  memFreeSec: [5, 600],
   cloudDrift: [0, 4],
   waterSpeed: [0, 3],
   waterWave: [0, 3],
@@ -391,8 +422,10 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   shake: '× จอสั่น',
   hitstopMs: 'ภาพค้างตอนโดน (ms)',
   crit: '× ขนาดตัวเลขคริ',
+  ghostAlpha: 'ความทึบของมอนล่องหน (0.18 = ในโค้ด, 1 = ทึบเต็ม)',
   maxNums: 'ตัวเลขบนจอสูงสุด',
   mergeSec: 'รวมเลขที่โดนในช่วง (วิ)',
+  tickHold: 'ก้อนเลขทิกค้างรอทิกถัดไป (วิ)',
   circleGlow: '× ความสว่างวงเวท',
   slashLift: 'ความสูงภาพคมดาบตอนฟัน (0 = บนพื้น)',
   craterBack: 'หลุมใต้ศพ: เลื่อนไปข้างหลังตัว (ให้ตัวอยู่กลางหลุม)',
@@ -435,6 +468,9 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   shaderDefault: 'น้ำ ลม และแสง: ระดับเริ่มต้นบนคอม (2 สูง 1 ต่ำ 0 ปิด)',
   shaderTouchDefault: 'น้ำ ลม และแสง: ระดับเริ่มต้นบนจอสัมผัส',
   shaderMax: 'น้ำ ลม และแสง: ระดับสูงสุดที่เลือกได้',
+  memMode: 'โหมดประหยัดแรม: ใช้กับ (0 ไม่มีใคร 1 จอสัมผัส 2 ทุกคน)',
+  memHalfMin: 'โหมดประหยัดแรม: ย่อครึ่งภาพที่ด้านยาวตั้งแต่ (px)',
+  memFreeSec: 'โหมดประหยัดแรม: คืนแรมภาพที่ไม่เห็นเกิน (วินาที)',
   cloudDrift: '× ความเร็วทะเลเมฆ',
   waterSpeed: '× ความเร็วน้ำท่าเรือ',
   waterWave: '× แรงคลื่นน้ำท่าเรือและบ่อน้ำ',
@@ -468,17 +504,20 @@ export const FX_LAYER_NAME: Record<FxLayerNum, string> = {
   lmToneSpeed: '× ความเร็วโทนสี',
 };
 
-const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'buffIcons', 'barBuffIcons', 'mergeNums', 'ownNumsOnly', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone'] as const;
+const BASE_BOOLS = ['enabled', 'debuffs', 'guardGlow', 'realFade', 'buffIcons', 'barBuffIcons', 'buffTimeNums', 'mergeNums', 'ownNumsOnly', 'tickMerge', 'smoothShots', 'droneFollow', 'circles', 'zoneCircles', 'quarks', 'gfxMenu', 'keyRebind', 'settingsTabs', 'menuKeyHints', 'orbsNearBar', 'extras', 'bossFx', 'bossExtras', 'enhAuraSmooth', 'enhOrbGlowFront', 'luNew', 'dashNew', 'shader', 'shWater', 'harborFalls', 'shPost', 'shShafts', 'shWind', 'shLightMove', 'lmShaft', 'lmCloud', 'lmFlicker', 'lmTone', 'memHalf', 'memLazy', 'memSlowUpload'] as const;
 type FxLayerBool = (typeof BASE_BOOLS)[number] | QuarksKey;
 const FX_LAYER_BOOLS: readonly FxLayerBool[] = [...BASE_BOOLS, ...QUARKS_KEYS];
 const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   enabled: 'เอฟเฟกต์สกิล (ชั้นเสริม)',
   debuffs: 'ดีบัฟบนตัวมอน (ไอคอน + เอฟเฟกต์)',
   guardGlow: 'แสงทองรอบตัวตอนอมตะหลังชุบ (ปิด = กะพริบ)',
+  realFade: 'จางจริง: มอนล่องหน ศพมอน ปีกตอนตาย (ปิด = ทึบแบบเดิม)',
   buffIcons: 'ไอคอนบัพสกิลใต้หลอด HP/MP ของตัวเอง',
   barBuffIcons: 'ไอคอนบัพสกิลเหนือกรอบสกิล',
+  buffTimeNums: 'ตัวเลขเวลาที่เหลือใต้ไอคอนบัฟ',
   mergeNums: 'รวมเลขดาเมจที่โดนพร้อมกัน',
   ownNumsOnly: 'เห็นเฉพาะเลขดาเมจของตัวเอง',
+  tickMerge: 'รวมเลขดาเมจต่อเนื่อง (ไฟ/พิษ) ของเราเป็นก้อนเดียว',
   smoothShots: 'กระสุนบินลื่น (ไม่ดึงกลับตาม server)',
   droneFollow: 'โดรนบินตามลื่น (ปิด = วาดภาพโดรนใหม่ที่ไหล่ทุกนัดแบบเดิม)',
   circles: 'วงเวทบนพื้น (บัฟ ดีบัฟ สกิลวงกว้าง)',
@@ -508,14 +547,17 @@ const FX_LAYER_BOOL_NAME: Record<FxLayerBool, string> = {
   lmCloud: 'แสงขยับ: เงาเมฆผ่านพื้น',
   lmFlicker: 'แสงขยับ: แสงไฟกะพริบ',
   lmTone: 'แสงขยับ: ลำแสงสว่างขึ้นลงช้า ๆ',
+  memHalf: 'โหมดประหยัดแรม: ภาพครึ่งขนาด',
+  memLazy: 'โหมดประหยัดแรม: โหลดมอน/คลาสเมื่อเห็น คืนแรมเมื่อไม่เห็น',
+  memSlowUpload: 'โหมดประหยัดแรม: ไม่ส่งภาพทั้งหมดขึ้นการ์ดจอตอนโหลด',
 };
 
 
 /** The code's own numbers (a fresh copy). */
 export function codeFxLayer(): FxLayerConfig {
   return {
-    enabled: true, debuffs: true, guardGlow: true, buffIcons: true, barBuffIcons: true, glow: 1, ground: 1, particles: 1, shake: 1, hitstopMs: 60, crit: 1,
-    maxNums: 40, mergeNums: true, mergeSec: 0.15, ownNumsOnly: false, smoothShots: true, droneFollow: true, droneSpeed: 7, droneDist: 1, circles: true, zoneCircles: true, circleGlow: 1, slashLift: 0.9, craterBack: 1, townEdge: 1.2, townRound: 3, quarks: false, quarksOthers: 0.5, quarksTouch: 0.5, quarksCap: 3000,
+    enabled: true, debuffs: true, guardGlow: true, realFade: true, ghostAlpha: 0.18, buffIcons: true, barBuffIcons: true, buffTimeNums: true, glow: 1, ground: 1, particles: 1, shake: 1, hitstopMs: 60, crit: 1,
+    maxNums: 40, mergeNums: true, mergeSec: 0.15, ownNumsOnly: false, tickMerge: true, tickHold: 1.5, smoothShots: true, droneFollow: true, droneSpeed: 7, droneDist: 1, circles: true, zoneCircles: true, circleGlow: 1, slashLift: 0.9, craterBack: 1, townEdge: 1.2, townRound: 3, quarks: false, quarksOthers: 0.5, quarksTouch: 0.5, quarksCap: 3000,
     paperPlate: 1, paperBubble: 1, plateMaxW: 200, bubbleMaxW: 220, platePadY: 3, platePadX: 14, plateLift: 0, bubblePadY: 7, bubblePadX: 18, paperFoot: 1.6, slotCorner: 1, slotInset: 1, slotIcon: 1, paperOrbLight: 0.95, paperOrbShade: 0.15,
     enhAuraSmooth: true, enhAuraPulse: 0.08, enhAuraBreath: 0, enhAuraSpeed: 3, enhAuraGlow: 1, enhSparkGlow: 1, enhSparkRate: 1, enhSparkFadeIn: 0.3, enhOrbGlowFront: true, enhOrbBackFade: 1,
     gfxMenu: true, keyRebind: true, settingsTabs: true, menuKeyHints: true, orbsNearBar: true, gfxDefault: 3, gfxMax: 3, gfxMid: 0.6, gfxLow: 0.3,
@@ -524,6 +566,7 @@ export function codeFxLayer(): FxLayerConfig {
     luNew: true,
     dashNew: true,
     shader: true, shWater: true, shaderDefault: 2, shaderTouchDefault: 1, shaderMax: 2,
+    memMode: 1, memHalf: true, memHalfMin: 1024, memLazy: true, memFreeSec: 30, memSlowUpload: true,
     cloudDrift: 1, waterSpeed: 1, waterWave: 1, waterFoam: 1, lavaWave: 1, whirlTwist: 1, whirlGlow: 1,
     harborFalls: true, harborFallDepth: 5, harborDeckHeight: 1.3,
     shPost: true, shShafts: true, vignette: 0.22, bossRoomPostK: 0.5, shaftK: 1.7, shaftSpeed: 1, shaftLen: 1, shaftPool: 1, shaftAngle: -28, mistFlow: 0.5,
@@ -534,7 +577,7 @@ export function codeFxLayer(): FxLayerConfig {
 }
 const CODE = codeFxLayer();
 /** Settings that are whole numbers. */
-const WHOLE = new Set<FxLayerNum>(['maxNums', 'quarksCap', 'gfxDefault', 'gfxMax', 'shaderDefault', 'shaderTouchDefault', 'shaderMax']);
+const WHOLE = new Set<FxLayerNum>(['maxNums', 'quarksCap', 'gfxDefault', 'gfxMax', 'shaderDefault', 'shaderTouchDefault', 'shaderMax', 'memMode', 'memHalfMin', 'memFreeSec']);
 
 /** The shader effects' level: 2 high, 1 low, 0 off (the picture as it was before them). */
 export type ShaderLevel = 0 | 1 | 2;
@@ -641,4 +684,19 @@ export function fxLayerChanges(a: FxLayerConfig, b: FxLayerConfig): string[] {
     if (x !== y) out.push(`วงเวท/เอฟเฟกต์ ${id} ${x} → ${y}`);
   }
   return out;
+}
+
+/** GET route with the low-memory settings, open before login (server/main.ts, src/client/lowMem.ts). */
+export const CLIENT_MEM_PATH = '/api/client-mem';
+export const MEM_KEYS = ['memMode', 'memHalf', 'memHalfMin', 'memLazy', 'memFreeSec', 'memSlowUpload'] as const;
+/** The low-memory part of the config. */
+export type MemConfig = Pick<FxLayerConfig, (typeof MEM_KEYS)[number]>;
+export function memConfig(c: FxLayerConfig): MemConfig {
+  return Object.fromEntries(MEM_KEYS.map((k) => [k, c[k]])) as unknown as MemConfig;
+}
+/** The server's answer, cleaned: anything missing or out of range is the code's value. */
+export function checkMemConfig(x: unknown): MemConfig {
+  const only = isObj(x) ? Object.fromEntries(MEM_KEYS.filter((k) => k in x).map((k) => [k, x[k]])) : undefined;
+  const t = checkFxLayerTuning(only, false);
+  return memConfig(mergeFxLayer('tuning' in t ? t.tuning : undefined));
 }

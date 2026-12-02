@@ -3,6 +3,7 @@
 // into a toad. She still walks, hits and slams like other bosses; these come on top, one every SPELL_GAP
 // seconds (twice as often once her frenzy starts). Like the Volcano Heart's attacks, they go out as plain
 // data in `Sim.hazards`, so every player sees the same thing at the same moment.
+import { FIRST_SPELL, GRASP, HEX, SPELL_GAP, SPELL_RANGE, VIAL } from '../data/bossMoves';
 import type { HazardBase } from './volcanoHeart';
 import type { Monster } from './Monster';
 import type { Player } from './Player';
@@ -24,18 +25,8 @@ export interface GraspHazard extends HazardBase { k: 'grasp'; r: number; end: nu
 export interface HexHazard extends HazardBase { k: 'hex'; r: number; pid: number; lock: number }
 export type WitchHazard = VialHazard | PoolHazard | GraspHazard | HexHazard;
 
-/** Seconds between spells (a random time in this range), times her frenzy's `skill` once enraged. */
-export const SPELL_GAP: [number, number] = [8, 12];
-/** Seconds before the first spell of a fight. */
-const FIRST_SPELL = 3;
-/** Players farther than this from her are left alone. */
-export const SPELL_RANGE = 16;
-
-/** Damage numbers are times her ATK, so keys (×ATK) make them stronger too. */
-export const VIAL = { flight: 0.5, hitMult: 0.4, radius: 3.6, poolTime: 5, tickEvery: 1, mult: 0.4, slow: 0.3, slowFor: 0.3 };
-/** One hand under each player and `extra` more around them, `spread` away at most. */
-export const GRASP = { warn: 0.5, radius: 1.4, mult: 1.2, hold: 1.5, show: 0.8, extra: 4, spread: 4 };
-export const HEX = { follow: 2, flash: 0.5, radius: 2.2, toad: 2 };
+/** The code values; the numbers in use are her own (/admin, monsterParams.ts). */
+export { GRASP, HEX, SPELL_GAP, SPELL_RANGE, VIAL };
 
 type Spell = 'vial' | 'grasp' | 'hex';
 const ORDER: Spell[] = ['vial', 'grasp', 'hex'];
@@ -49,13 +40,16 @@ interface Active {
 
 export class WitchSpells {
   /** Counts down with the boss's other skill timers (Monster.update), so ramp and frenzy speed it up. */
-  cd = FIRST_SPELL;
+  cd: number;
   private next = 0;
   private active: Active[] = [];
 
+  /** `first` = seconds before the first spell of the fight. */
+  constructor(first = FIRST_SPELL) { this.cd = first; }
+
   /** Players she may target: alive, near and not in town. */
   private targets(sim: Sim, m: Monster): Player[] {
-    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.x, p.z - m.z) <= SPELL_RANGE);
+    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.x, p.z - m.z) <= m.own('spell.range'));
   }
 
   private add(sim: Sim, h: WitchHazard, cast?: Set<number>): void {
@@ -75,9 +69,9 @@ export class WitchSpells {
   }
 
   /** Back to the start of a fight. */
-  reset(sim: Sim): void {
+  reset(sim: Sim, m: Monster): void {
     this.clear(sim);
-    this.cd = FIRST_SPELL;
+    this.cd = m.own('spell.first');
     this.next = 0;
   }
 
@@ -104,19 +98,22 @@ export class WitchSpells {
           sim.fx('burst', h.x, 0.3, h.z, '#7aff6a', 10, 3);
           sim.sfx('witch_vial', h.x, h.z);
           const p = player(h.pid);
-          if (p) sim.hitPlayer(m, p, VIAL.hitMult, {});
-          added.push({ h: { id: sim.nextHazardId(), k: 'pool', x: h.x, z: h.z, start: h.hit, hit: h.hit, r: h.r, end: h.hit + VIAL.poolTime }, nextHit: new Map() });
+          if (p) sim.hitPlayer(m, p, m.own('vial.hit'), {});
+          added.push({ h: { id: sim.nextHazardId(), k: 'pool', x: h.x, z: h.z, start: h.hit, hit: h.hit, r: h.r, end: h.hit + m.own('vial.pool') }, nextHit: new Map() });
           return false;
         }
         case 'pool':
           for (const p of sim.players) {
             if (!p.alive || p.guardT > 0 || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
             // Slowed while standing in it (and a moment after stepping out).
-            p.slowAmt = Math.max(p.slowT > 0 ? p.slowAmt : 0, VIAL.slow);
-            p.slowT = Math.max(p.slowT, VIAL.slowFor);
+            const slow = m.own('vial.slow');
+            if (slow > 0) {
+              p.slowAmt = Math.max(p.slowT > 0 ? p.slowAmt : 0, slow);
+              p.slowT = Math.max(p.slowT, m.own('vial.slowFor'));
+            }
             if ((a.nextHit.get(p.id) ?? 0) > t) continue;
-            a.nextHit.set(p.id, t + VIAL.tickEvery);
-            sim.hitPlayer(m, p, VIAL.mult, {});
+            a.nextHit.set(p.id, t + m.own('vial.every'));
+            sim.hitPlayer(m, p, m.own('vial.mult'), {});
           }
           return t < h.end;
         case 'grasp':
@@ -128,9 +125,9 @@ export class WitchSpells {
               if (!p.alive || a.cast?.has(p.id) || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
               a.cast?.add(p.id);
               const hurt = p.invulnT <= 0 && p.guardT <= 0 && !sim.inSafe(p);
-              sim.hitPlayer(m, p, GRASP.mult, {});
+              sim.hitPlayer(m, p, m.own('grasp.mult'), {});
               if (hurt && p.alive) {
-                p.snareT = Math.max(p.snareT, GRASP.hold);
+                p.snareT = Math.max(p.snareT, m.own('grasp.hold'));
                 sim.text(p.x, p.topY + 0.4, p.z, 'ติดโคลน!', 'info', 0.8);
               }
             }
@@ -140,8 +137,9 @@ export class WitchSpells {
           const p = player(h.pid);
           sim.sfx('witch_hex', h.x, h.z);
           if (p && p.invulnT <= 0 && p.guardT <= 0 && !sim.inSafe(p) && Math.hypot(p.x - h.x, p.z - h.z) <= h.r) {
-            p.stunT = Math.max(p.stunT, HEX.toad);
-            p.toadT = Math.max(p.toadT, HEX.toad);
+            const toad = m.own('hex.toad');
+            p.stunT = Math.max(p.stunT, toad);
+            p.toadT = Math.max(p.toadT, toad);
             p.interruptPotions();
             sim.cancelReturnCast(p, 'โดนสาป');
             sim.fx('burst', p.x, 1, p.z, '#9a7aff', 16, 4);
@@ -170,28 +168,31 @@ export class WitchSpells {
     if (spell === 'vial') {
       // One at each player, landing on their head however they run.
       for (const p of near) {
-        this.add(sim, { id: sim.nextHazardId(), k: 'vial', pid: p.id, x: p.x, z: p.z, fromX: m.x, fromZ: m.z, start: t, hit: t + VIAL.flight, r: VIAL.radius });
+        this.add(sim, { id: sim.nextHazardId(), k: 'vial', pid: p.id, x: p.x, z: p.z, fromX: m.x, fromZ: m.z, start: t, hit: t + m.own('vial.flight'), r: m.own('vial.radius') });
       }
       sim.text(m.x, m.topY + 0.6, m.z, 'ขวดยาพิษ!', 'info', 1);
     } else if (spell === 'grasp') {
       // One under each player and a few more around them, to catch the way out.
       const caught = new Set<number>();
+      const r = m.own('grasp.radius');
+      const warn = m.own('grasp.warn');
       for (const p of near) {
         const spots = [{ x: p.x, z: p.z }];
-        for (let i = 0; i < GRASP.extra; i++) {
+        for (let i = 0; i < m.own('grasp.extra'); i++) {
           const a = Math.random() * Math.PI * 2;
-          const d = GRASP.radius + Math.random() * (GRASP.spread - GRASP.radius);
+          const d = r + Math.random() * (m.own('grasp.spread') - r);
           spots.push({ x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d });
         }
         for (const s of spots) {
-          this.add(sim, { id: sim.nextHazardId(), k: 'grasp', x: s.x, z: s.z, start: t, hit: t + GRASP.warn, r: GRASP.radius, end: t + GRASP.warn + GRASP.show }, caught);
+          this.add(sim, { id: sim.nextHazardId(), k: 'grasp', x: s.x, z: s.z, start: t, hit: t + warn, r, end: t + warn + GRASP.show }, caught);
         }
       }
       sim.text(m.x, m.topY + 0.6, m.z, 'มือโคลนดูด!', 'info', 1);
     } else {
       // A curse on everyone: it follows them, then stops and flashes, then lands. Dash out when it flashes.
       for (const p of near) {
-        this.add(sim, { id: sim.nextHazardId(), k: 'hex', x: p.x, z: p.z, start: t, lock: t + HEX.follow, hit: t + HEX.follow + HEX.flash, r: HEX.radius, pid: p.id });
+        const lock = t + m.own('hex.follow');
+        this.add(sim, { id: sim.nextHazardId(), k: 'hex', x: p.x, z: p.z, start: t, lock, hit: lock + m.own('hex.flash'), r: m.own('hex.radius'), pid: p.id });
       }
       sim.text(m.x, m.topY + 0.6, m.z, 'คำสาปคางคก!', 'info', 1);
     }

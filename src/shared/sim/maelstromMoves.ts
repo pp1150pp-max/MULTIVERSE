@@ -3,6 +3,7 @@
 //  - dive     (shark knight):     sinks into the ground, only its fin showing (can't be hit), slides under its target and bursts up
 //                                 after a warning circle.
 //  - bubble   (seahorse soldier): its bubble shot traps whoever it hits: they can't move, attack or dash for a moment (a stun).
+//                                 Once out, no bubble traps them again for a while (damage only).
 //  - wave     (ghost pirate king): slashes a wave of power that runs along a straight line, warned of first.
 //  - tentacle (kraken tentacle, and the kraken's arms in its room): never moves; slams a long line at whoever comes within reach.
 import { mv } from './beachMoves';
@@ -39,19 +40,31 @@ const state = (m: Monster): SeaMove => (m.sea ??= { cd: 1.5 + Math.random() * 2,
 
 // ---- bubble
 
-/** A seahorse's bubble landed on a player: held in it (Sim.hitPlayer's stun, so Sword Anchor still keeps them free). */
-export function bubbleStun(): number {
-  return mv('bubble.sec');
+/**
+ * The stun a seahorse's bubble landing on `p` now carries (Sim.hitPlayer's stun, so Sword Anchor still keeps them free):
+ * 0 while they are still safe from the last trap (bubble.guard, any seahorse's), when it only does damage. Judged as it
+ * lands, so a bubble already in the air counts too.
+ */
+export function bubbleStun(sim: Sim, p: Player): number {
+  return sim.time < p.bubbleFreeAt ? 0 : mv('bubble.sec');
 }
 
-/** The bubble around a trapped player. */
-export function bubbleTrapped(sim: Sim, p: Player): void {
-  if (!p.alive || p.stunT <= 0) return;
+/** After the hit (`stun` = what it carried): the bubble round a player it trapped, safe from the next until bubble.guard after it lets go. */
+export function bubbleTrapped(sim: Sim, p: Player, stun: number): void {
+  // Missed (dash) or held off (Sword Anchor): the stun never landed, so nothing starts.
+  if (!p.alive || stun <= 0 || p.stunT < stun) return;
+  const guard = mv('bubble.guard');
+  p.bubbleFreeAt = guard > 0 ? sim.time + p.stunT + guard : 0;
   sim.fx('sprite', 'fx_bubble_trap', p.x, p.z, 1.1, p.stunT, p.id);
   sim.text(p.x, p.topY + 0.4, p.z, 'ติดฟองน้ำ!', 'info', 0.9, p.id);
 }
 
 // ---- dive / wave
+
+/** A shark knight under the ground, drawn as its fin alone (/admin 'dive.hide', owner 2026-12-01). The browser draws it (views.ts). */
+export function finOnly(m: Monster): boolean {
+  return m.fade && m.def.move === 'dive' && mv('dive.hide') > 0;
+}
 
 /**
  * A shark knight's dive or a ghost pirate king's wave, once Monster has done the stun and target checks. True = it acted this tick
@@ -126,7 +139,8 @@ export function seaAct(dt: number, sim: Sim, m: Monster): boolean {
     g.t = mv('dive.sec');
     m.fade = true;
     m.noHit = true;
-    sim.fx('sprite', 'fx_shark_fin', m.x, m.z, 0.9, g.t + 0.2, m.id);
+    // Hidden: the browser draws the fin where it swims. Switch off: a fin picture where it went under.
+    if (!finOnly(m)) sim.fx('sprite', 'fx_shark_fin', m.x, m.z, 0.9, g.t + 0.2, m.id);
     sim.anim(m.id, 'dive', { duration: 0.4, fallback: 'attack' });
     return true;
   }

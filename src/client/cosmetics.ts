@@ -18,6 +18,7 @@ import { levelUpCard, levelUpLookOf } from './levelUpFx';
 import { dashCard, dashLookOf } from './dashFx';
 import { cosTune } from './cosTune';
 import { keyHint } from './keybinds';
+import { imgUrl } from './img';
 import { currentBalance } from '../shared/balance';
 
 type Tab = 'shop' | 'mine';
@@ -117,6 +118,16 @@ export function cosPicture(c: CosmeticDef): HTMLElement {
   const img = el('img', 'cos-pic');
   img.src = src;
   img.alt = c.name;
+  if (c.slot === 'skin' && c.skinKey) {
+    // A skin's card is a painted picture (paper/cosmetics/skin_<skinKey>.png, made by the owner, 2026-12-02);
+    // until the file exists the glow above stays.
+    const glow = src;
+    img.src = imgUrl(`assets/sprites/paper/cosmetics/skin_${c.skinKey}.png`);
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = glow;
+    };
+  }
   return img;
 }
 

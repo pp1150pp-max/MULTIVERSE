@@ -9,6 +9,7 @@ import {
 import { mulberry32, pick, rand, type Rng } from '../rng';
 import type { Vec2 } from '../types';
 import { currentBalance } from '../balance';
+import { WARP_GATE_ART } from '../warpGate';
 import { MapRegistry } from '../mapRegistry';
 import { pointInPolygon, ROOM_EDGE, type MapData, type Pt } from '../mapSchema';
 
@@ -306,6 +307,16 @@ export class Terrain {
   /** Only zones with `npcs` (the hub) have any. */
   readonly npcPos: Partial<Record<NpcId, Vec2>> = {};
   readonly restSpots: RestSpot[] = [];
+  /**
+   * The warp gate in the middle of a floor's town (src/shared/warpGate.ts), or null. It stands where the town's fountain
+   * stood: the maps (in the repo and published in /admin) still call it a `fountain` rest spot, so an old layout needs no
+   * change; it is taken out of restSpots here, since the gate restores nothing (owner 2026-12-01).
+   */
+  readonly warpGate: Vec2 | null;
+  /** The rest spots as a map layout file stores them: the warp gate still counts as its old `fountain` (bake_maps, map-bake test). */
+  layoutRest(): RestSpot[] {
+    return this.warpGate ? [{ ...this.warpGate, kind: 'fountain' }, ...this.restSpots] : [...this.restSpots];
+  }
   /** The map's boss summoner, if it has one (see ZoneDef.lair). */
   readonly summoner: Lair | null;
   /** In a boss room: how far from the boss (the middle) anyone may walk. Null elsewhere. */
@@ -327,12 +338,36 @@ export class Terrain {
     for (const line of map ? map.paths.map((p) => p.pts) : [zone.path, ...zone.branches]) {
       for (let i = 1; i < line.length; i++) this.segs.push([line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]]);
     }
-    if (map) this.loadMap(map);
+    if (map) {
+      this.loadMap(map);
+      this.restyleGate(map);
+    }
     else if (zone.town === 'harbor') this.placeHarbor(mulberry32(zone.seed + 1));
     else this.placeProps(mulberry32(zone.seed + 1));
     for (const id of NPC_IDS) {
       const n = this.npcPos[id];
       if (n && npcHasCollider(id, zone)) this.colliders.push({ ...n, r: 0.45 });
+    }
+    const gate = this.restSpots.findIndex((r) => r.kind === 'fountain');
+    this.warpGate = gate < 0 ? null : { x: this.restSpots[gate].x, z: this.restSpots[gate].z };
+    for (let i = this.restSpots.length - 1; i >= 0; i--) if (this.restSpots[i].kind === 'fountain') this.restSpots.splice(i, 1);
+  }
+
+  /**
+   * A layout names the gate's picture as the old fountain prop at the old height; stand the gate's own picture on the same
+   * spot (placeTown/placeHarbor's formula: the picture's foot lands on the plaza's middle). Only layouts: the generators
+   * (tools/bake_maps.ts) keep the fountain prop, so a baked file stays what it was.
+   */
+  private restyleGate(map: MapData): void {
+    const f = map.rest.find((r) => r.kind === 'fountain');
+    if (!f) return;
+    for (const p of this.props) {
+      const art = WARP_GATE_ART[p.key];
+      if (!art) continue;
+      const d = (art.height * art.foot) / 0.716 / Math.SQRT2;
+      p.x = f.x + d;
+      p.z = f.z + d;
+      p.height = art.height;
     }
   }
 

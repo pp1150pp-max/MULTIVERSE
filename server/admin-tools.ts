@@ -34,6 +34,7 @@ import { checkOrbItems, checkOrbName, orbItemId, orbItemsChanges, ORB_ITEM_MAX, 
 import { COS_SLOT_NAME, cosById } from '../src/shared/data/cosmetics';
 import { balanceChanges, checkBalance, currentBalance, currentBalanceTuning, sameBalance, withHudLayout, withItemStatMult, withMenuLayout, withStatT1, type BalanceTuning } from '../src/shared/balance';
 import { STAT_T1_SETTING, statT1Key, upgradeSavedItems } from './itemRewrite';
+import { takeMobPart } from '../src/shared/mobPart';
 import { checkMenuLayoutTuning, freeBtnDomId } from '../src/shared/menuLayout';
 import { checkHudLayoutTuning, HOSHI_FRAME_PARTS, HUD_DEVICES, hudLayoutChanges, isFreeBtnPart, mergeHudLayout, withHoshiFrames, type HudLayoutTuning } from '../src/shared/hudLayout';
 import type { AdminBalance, AdminHudLayout, AdminMenuLayout } from '../src/shared/admin';
@@ -205,7 +206,7 @@ export async function ownerToolsApi(
       });
       const stash = world.liveStash(id) ?? db.savedStash(id);
       const body: AdminAccountDetail = {
-        account: row, characters, stash: row.guest || !stash ? null : stash, cosmetics: row.guest ? null : db.cosmeticsOwned(id), crystals: row.guest ? null : db.crystals(id), vipUntil: row.guest ? null : db.vipUntil(id), cosHidden: cosHiddenIds(db.cosShop()), orbItems: db.orbItems().items,
+        account: row, characters, stash: row.guest || !stash ? null : stash, cosmetics: row.guest ? null : db.cosmeticsOwned(id), crystals: row.guest ? null : db.crystals(id), crystalsBound: row.guest ? null : db.crystalsBound(id), vipUntil: row.guest ? null : db.vipUntil(id), cosHidden: cosHiddenIds(db.cosShop()), orbItems: db.orbItems().items,
         album: row.guest ? null : (() => {
           const cards = db.loadAlbum(id);
           return { cards, bonus: albumBonus(cards) };
@@ -279,12 +280,16 @@ export async function ownerToolsApi(
       if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > ADMIN_CRYSTAL_MAX) {
         throw new HttpError(400, `จำนวนคริสตัลต้องเป็นเลขเต็ม ไม่ใช่ 0 และไม่เกิน ${ADMIN_CRYSTAL_MAX.toLocaleString()}`);
       }
-      const before = db.crystals(id);
-      const after = db.crystalsAdd(id, delta);
-      if (after === null) throw new HttpError(400, `คริสตัลไม่พอที่จะลด (มี ${before.toLocaleString()})`);
+      // Which pool (docs/systems/crystal-economy.md): bound unless the staff ask for sellable ones.
+      const pool = body.pool ?? 'bound';
+      if (pool !== 'bound' && pool !== 'sell') throw new HttpError(400, 'กองคริสตัลไม่ถูกต้อง');
+      const poolName = pool === 'sell' ? 'ขายได้' : 'ผูกบัญชี';
+      const before = pool === 'sell' ? db.crystals(id) : db.crystalsBound(id);
+      const after = pool === 'sell' ? db.crystalsAdd(id, delta) : db.crystalsBoundAdd(id, delta);
+      if (after === null) throw new HttpError(400, `คริสตัล${poolName}ไม่พอที่จะลด (มี ${before.toLocaleString()})`);
       world.crystalsChanged(id);
-      log(db, a, delta > 0 ? 'crystal-give' : 'crystal-take', `${row.username} (#${id})`, `${before} → ${after} (${delta > 0 ? '+' : ''}${delta})`);
-      send(res, 200, { msg: `${delta > 0 ? 'ให้' : 'ลด'}คริสตัลมิติ ${Math.abs(delta).toLocaleString()} แก่ ${row.username} (เหลือ ${after.toLocaleString()})` });
+      log(db, a, delta > 0 ? 'crystal-give' : 'crystal-take', `${row.username} (#${id})`, `กอง${poolName} ${before} → ${after} (${delta > 0 ? '+' : ''}${delta})`);
+      send(res, 200, { msg: `${delta > 0 ? 'ให้' : 'ลด'}คริสตัลมิติ${poolName} ${Math.abs(delta).toLocaleString()} แก่ ${row.username} (กองนี้เหลือ ${after.toLocaleString()})` });
       return true;
     }
 
@@ -701,16 +706,18 @@ export async function ownerToolsApi(
     const body = await readJson(req);
     // `reset: true` = everything back to the code; otherwise `tuning` is the whole new set of changes.
     // `part` (owner 2026-11-19, the skills tab is its own page): 'skills' = only the skills come from the body (or the
-    // code on a reset) and the rest stays as saved; 'rest' = the other way round. No part = the whole tuning, as before.
+    // code on a reset) and the rest stays as saved. 'mob' (owner 2026-12-01, the "ปรับ มอน-บอส" menu) = the same for its
+    // keys (mobPart.ts). 'rest' (the balance tab) = everything but those two. No part = the whole tuning, as before.
     const part = body.part;
-    if (part !== undefined && part !== 'skills' && part !== 'rest') throw new HttpError(400, 'part ไม่ถูกต้อง');
+    if (part !== undefined && part !== 'skills' && part !== 'rest' && part !== 'mob') throw new HttpError(400, 'part ไม่ถูกต้อง');
     const c = body.reset === true ? { tuning: {} as BalanceTuning } : checkBalance(body.tuning, true);
     if (!c.tuning) throw new HttpError(400, c.error);
     const before = currentBalanceTuning();
     const { skills: bodySkills, ...bodyRest } = c.tuning;
     const { skills: savedSkills, ...savedRest } = before;
     const merged: BalanceTuning = part === 'skills' ? { ...savedRest, ...(bodySkills ? { skills: bodySkills } : {}) }
-      : part === 'rest' ? { ...bodyRest, ...(savedSkills ? { skills: savedSkills } : {}) }
+      : part === 'rest' ? takeMobPart({ ...bodyRest, ...(savedSkills ? { skills: savedSkills } : {}) }, before)
+      : part === 'mob' ? takeMobPart(before, c.tuning)
       : c.tuning;
     // The item stat multipliers are never changed here (not even by the reset): only the owner's confirm below does.
     // The menu layout and the HUD layout have their own saves below (their own switches), so this one never changes them either.
@@ -719,7 +726,10 @@ export async function ownerToolsApi(
     if (!sameBalance(before, next)) {
       db.setBalance(next);
       const changes = balanceChanges(before, next);
-      log(db, a, 'balance', part === 'skills' ? 'ระบบสกิล ทั้งเซิร์ฟ' : 'ปรับสมดุล ทั้งเซิร์ฟ', (body.reset === true ? (part === 'skills' ? 'คืนค่าในโค้ด (ระบบสกิล): ' : part === 'rest' ? 'คืนค่าในโค้ด (ยกเว้นระบบสกิล): ' : 'คืนค่าในโค้ด: ') : '') + (changes.length > 1500 ? changes.slice(0, 1500) + '…' : changes));
+      const [title, resetNote] = part === 'skills' ? ['ระบบสกิล ทั้งเซิร์ฟ', 'คืนค่าในโค้ด (ระบบสกิล): ']
+        : part === 'mob' ? ['ปรับ มอน-บอส ทั้งเซิร์ฟ', 'คืนค่าในโค้ด (ปรับ มอน-บอส): ']
+        : ['ปรับสมดุล ทั้งเซิร์ฟ', part === 'rest' ? 'คืนค่าในโค้ด (ยกเว้นระบบสกิลและปรับ มอน-บอส): ' : 'คืนค่าในโค้ด: '];
+      log(db, a, 'balance', title, (body.reset === true ? resetNote : '') + (changes.length > 1500 ? changes.slice(0, 1500) + '…' : changes));
       world.balanceChanged(next);
     }
     send(res, 200, { tuning: currentBalanceTuning() } satisfies AdminBalance);

@@ -167,16 +167,19 @@ export async function openAccount(id: number, note?: { text: string; ok: boolean
       h('code', {}, note.password)));
   }
   if (d.crystals !== null && d.crystals !== undefined) {
-    sections.push(h('div', { class: 'muted' }, `คริสตัลมิติ (แคชช็อป): ${d.crystals.toLocaleString()}`));
+    const bound = d.crystalsBound ?? 0;
+    sections.push(h('div', { class: 'muted' }, `คริสตัลมิติ (แคชช็อป): ${(d.crystals + bound).toLocaleString()} (ขายได้ ${d.crystals.toLocaleString()} · ผูกบัญชี ${bound.toLocaleString()})`));
     if (can('crystalGrant')) {
       // Give (+) or take (−) crystals, like the gold tool on a character.
       const amount = h('input', { type: 'number', min: '1', max: String(ADMIN_CRYSTAL_MAX), placeholder: 'จำนวน', style: 'width:110px' });
+      const pool = h('select', { title: 'ผูกบัญชี = ใช้ในแคชช็อปได้อย่างเดียว · ขายได้ = ลงขายในตลาดคริสตัลได้ด้วย' },
+        h('option', { value: 'bound' }, 'ผูกบัญชี'), h('option', { value: 'sell' }, 'ขายได้')) as HTMLSelectElement;
       const send = (sign: 1 | -1) => async () => {
         const n = Math.floor(Number(amount.value));
         if (!Number.isFinite(n) || n < 1 || n > ADMIN_CRYSTAL_MAX) return fail(new Error(`ใส่จำนวน 1–${ADMIN_CRYSTAL_MAX.toLocaleString()}`));
         if (sign < 0 && !confirm(`ลดคริสตัลมิติ ${n.toLocaleString()} จาก ${display}?`)) return;
         try {
-          after((await api<{ msg: string }>('POST', `/admin/accounts/${id}/crystals`, { delta: sign * n })).msg);
+          after((await api<{ msg: string }>('POST', `/admin/accounts/${id}/crystals`, { delta: sign * n, pool: pool.value })).msg);
         } catch (e) {
           fail(e);
         }
@@ -185,7 +188,7 @@ export async function openAccount(id: number, note?: { text: string; ok: boolean
       give.onclick = send(1);
       const take = h('button', { class: 'danger' }, 'ลดคริสตัล');
       take.onclick = send(-1);
-      sections.push(h('div', { class: 'row' }, h('label', {}, 'เสกคริสตัลมิติ', amount), give, take));
+      sections.push(h('div', { class: 'row' }, h('label', {}, 'เสกคริสตัลมิติ', amount), pool, give, take));
     }
   }
   if (d.vipUntil !== null && d.vipUntil !== undefined) {

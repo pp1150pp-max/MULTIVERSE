@@ -1,6 +1,8 @@
 // The shared online world: one Sim per zone, driven by the input of the players in it. Walking
 // through a portal moves a player's session to the other zone's Sim. The server decides all combat,
 // loot and EXP; clients only move their own character, and the server checks those moves are possible.
+import { DmgMeter } from '../src/shared/sim/dmgMeter';
+import { meterAllowed } from '../src/shared/dmgMeterTuning';
 import { markCode } from '../src/shared/sim/elements';
 import type { AutoTally } from '../src/shared/sim/autoTally';
 import { suctionSpeed } from '../src/shared/sim/kraken';
@@ -44,6 +46,7 @@ import type { AnimTuning } from '../src/shared/animTuning';
 import { currentCardTuning, type CardTuning } from '../src/shared/cardTuning';
 import { banMessage } from '../src/shared/api';
 import { Market, type MarketNote } from './market';
+import { CrystalMarket } from './crystal-market';
 import { Daily } from './daily';
 import type { QuestKind } from '../src/shared/dailyQuests';
 import { DailyQuests } from './dailyQuests';
@@ -57,6 +60,7 @@ import { TUT_STEPS, TUT_STEP_NAME, type TutorialData, type TutStep } from '../sr
 import { Reports } from './reports';
 import { REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
 import type { MarketCall } from '../src/shared/sim/market';
+import { CMK_FAST_MSG } from '../src/shared/crystalMarket';
 import { Parties, type PartyChar } from './party';
 import { Trades, type TradeActor } from './trade';
 import { Friends, type FriendActor } from './friends';
@@ -120,7 +124,7 @@ const TRADE_LOCKED = new Set([
   'equip', 'unequip', 'drop', 'buy', 'move', 'sort', 'bagExpand', 'buyBack', 'sell', 'split', 'sellRarity', 'sellMany', 'enhance', 'reroll',
   'drill', 'socketCard', 'unsocketCard', 'fuseCards',
   'stashPut', 'stashTake', 'stashMove', 'stashSort', 'stashBuy', 'stashGold', 'stashSplit',
-  'mktSearch', 'mktMine', 'mktPrice', 'mktList', 'mktCancel', 'mktBuy', 'mktClaim',
+  'mktSearch', 'mktMine', 'mktPrice', 'mktList', 'mktCancel', 'mktBuy', 'mktClaim', 'cmk',
   'mailList', 'mailRead', 'mailReadAll', 'mailClaim', 'mailDelete', 'mailDeleteRead', 'roomOpen', 'buyPhoenix', 'tutAccept', 'albumRegister',
 ]);
 const TRADE_LOCKED_MSG = 'กำลังเทรดอยู่ — ปิดหน้าต่างเทรดก่อนถึงจะจัดการของได้';
@@ -199,6 +203,8 @@ interface Session {
   lastChatAt: number;
   /** When this session last used the market (performance.now()), to keep searches from flooding the server. */
   lastMarketAt: number;
+  /** The same for the crystal market: looking at its board, asking for a quote, and orders. */
+  crystalAt: { view: number; quote: number; act: number };
   /** The same for the mailbox. */
   lastMailAt: number;
   /** performance.now() of the last cash shop purchase (one per CASH_BUY_MS). */
@@ -224,6 +230,17 @@ interface Session {
   skipped: number;
   /** Owner or GM when joining: their snapshots carry the whole server's player count. */
   staff: boolean;
+  /** The account's staff role has the damage meter tool (`dmgMeter`, /admin → สิทธิ์). */
+  dmStaff: boolean;
+  /**
+   * Our damage meter (src/shared/sim/dmgMeter.ts, docs/systems/dmg-meter.md): made when the window is first opened, then
+   * counts for the rest of this connection (null = never opened, nothing counted). Sent only while `dmOpen`.
+   */
+  dm: DmgMeter | null;
+  dmOpen: boolean;
+  /** The meter's rev last sent and when (ms), so it goes out only when it changed, at most every sendSec. */
+  dmRev: number;
+  dmAt: number;
   /** The connection negotiated compression (WS_DEFLATE); logged at join and in the per-minute line when off. */
   deflate: boolean;
   /** When the last pong went out (null before the first ping). The client's next ping says it got it. */
@@ -436,6 +453,7 @@ export class GameWorld {
   /** One live card album per account with a character online (src/shared/cardAlbum.ts). */
   private readonly albums = new Map<number, CardId[]>();
   private readonly market: Market;
+  private readonly crystalMarket: CrystalMarket;
   readonly mail: Mail;
   readonly daily: Daily;
   /** Daily and weekly quests, per account (server/dailyQuests.ts). */
@@ -508,6 +526,7 @@ export class GameWorld {
     setInterval(() => this.logPings(), PING_LOG_MS);
     setInterval(() => this.logPerf(), PERF_LOG_MS);
     this.market = new Market(db);
+    this.crystalMarket = new CrystalMarket(db);
     this.mail = new Mail(db);
     this.daily = new Daily(db);
     this.quests = new DailyQuests(db);
@@ -649,6 +668,8 @@ export class GameWorld {
     setInterval(() => this.waveRooms.tick(), 250);
     this.expireMarket();
     setInterval(() => this.expireMarket(), MARKET_EXPIRE_MS);
+    this.expireCrystals();
+    setInterval(() => this.expireCrystals(), MARKET_EXPIRE_MS);
   }
 
   /**
@@ -909,8 +930,8 @@ export class GameWorld {
     const s: Session = {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], dash: false, potion: null, recall: false,
-      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
-      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), pongAt: null, slowSnapAt: -Infinity,
+      auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
+      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
       lastFriendAt: -Infinity, friendKey: '', lastCh: back?.channel.ch ?? this.lastChOf(sim), fight: new FightClock(Math.max(player.lastHurt, player.lastAttack)), lastChListAt: -Infinity, lastChAt: -Infinity,
@@ -945,16 +966,41 @@ export class GameWorld {
     // The close beta refund (once per account, after the owner switched it on), before the welcome carries the crystals.
     const refunded = !acc.guest && !pv ? this.topup.refundOnJoin(acc.id, acc.username) : 0;
     if (refunded) this.crystalsChanged(acc.id);
-    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on });
+    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on, ...(s.dmStaff ? { dmStaff: true } : {}) });
     if (!pv) this.broadcastSystem(`${player.name} เข้าสู่โลก`);
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
     if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'news', v: this.newsView() }), MARKET_JOIN_NOTE_MS);
     if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'lbConf', v: this.leaderboard.publicConfig() }), MARKET_JOIN_NOTE_MS);
-    if (!acc.guest && !pv) setTimeout(() => this.sessions.has(s) && (this.marketOnJoin(s), this.dailyCheck(s), this.questJoin(s), this.mailNote(s, true), refunded && this.send(s.ws, { t: 'chat', name: '', text: `ได้รับคริสตัลมิติคืนจากช่วง Close Beta ${refunded.toLocaleString('en-US')} (รวมโบนัส)` })), MARKET_JOIN_NOTE_MS);
+    if (!acc.guest && !pv) setTimeout(() => this.sessions.has(s) && (this.marketOnJoin(s), this.crystalOnJoin(s), this.dailyCheck(s), this.questJoin(s), this.mailNote(s, true), refunded && this.send(s.ws, { t: 'chat', name: '', text: `ได้รับคริสตัลมิติคืนจากช่วง Close Beta ${refunded.toLocaleString('en-US')} (รวมโบนัส)` })), MARKET_JOIN_NOTE_MS);
     const extra = [rejoin && `reconnected: ${rejoin}`, back && 'back at the same spot', s.auto && 'Auto on'].filter(Boolean).join(' · ');
     console.log(`[world] ${acc.username} joined as ${player.name}${acc.guest ? ' (guest)' : ''} from ${ip}${edge === 'direct' ? ' direct (past Cloudflare)' : edge ? ` via Cloudflare ${edge}` : ''}${s.deflate ? '' : ' (no compression)'}${extra ? ` — ${extra}` : ''} (${this.onlineText()})`);
     return s;
+  }
+
+  /** This account's staff role has the damage meter tool (docs/systems/dmg-meter.md). */
+  private hasMeterTool(acc: { id: number; guest: boolean }): boolean {
+    if (acc.guest) return false;
+    const role = this.db.adminRole(acc.id);
+    return !!role && this.db.roleFeatures(role).includes('dmgMeter');
+  }
+
+  /** The damage meter window opened / closed / reset: only for who may (the /admin switches or the role's tool). */
+  private onMeter(s: Session, op: unknown): void {
+    if (op === 'close') {
+      s.dmOpen = false;
+      return;
+    }
+    if (op !== 'open' && op !== 'reset') return;
+    if (!meterAllowed(currentBalance().dmgMeter, s.dmStaff)) {
+      s.dmOpen = false;
+      return;
+    }
+    s.dm ??= new DmgMeter();
+    if (op === 'reset') s.dm.reset();
+    else s.dmOpen = true;
+    s.dmRev = -1;
+    s.dmAt = -Infinity;
   }
 
   /** The room for a map-editor preview, when this account may open one (a staff role with the mapEdit tool) and the zone's layout passes the check. */
@@ -1553,11 +1599,14 @@ export class GameWorld {
     if (m.a === 'roomOpen' || m.a === 'roomAnswer' || m.a === 'roomStart' || m.a === 'roomCancel') {
       if (m.a !== 'roomOpen' || !this.trades.busy(s.charId)) return this.onRoom(s, m);
     }
-    if (TRADE_LOCKED.has(m.a) && this.trades.busy(s.charId)) {
+    // Looking at the crystal market's board moves nothing (the open tab asks every few seconds).
+    const looks = m.a === 'cmk' && (m.call as { op?: unknown } | undefined)?.op === 'view';
+    if (TRADE_LOCKED.has(m.a) && !looks && this.trades.busy(s.charId)) {
       this.send(s.ws, { t: 'chat', name: '', text: TRADE_LOCKED_MSG });
       // The market and the mailbox wait for an answer: tell them "no" so their windows don't hang.
       const req = num((m as { req?: unknown }).req, -1);
       if (req >= 0 && m.a.startsWith('mkt')) this.send(s.ws, { t: 'market', req, ok: false, msg: TRADE_LOCKED_MSG });
+      else if (req >= 0 && m.a === 'cmk') this.send(s.ws, { t: 'cmk', req, ok: false, msg: TRADE_LOCKED_MSG });
       else if (req >= 0 && m.a.startsWith('mail')) this.send(s.ws, { t: 'mail', req, ok: false, msg: TRADE_LOCKED_MSG });
       else if (m.a === 'enhance') this.send(s.ws, { t: 'enhanced', req: num((m as { req?: unknown }).req), result: null, item: null });
       else if (m.a === 'reroll') this.send(s.ws, { t: 'rerolled', req: num((m as { req?: unknown }).req), item: null });
@@ -1720,6 +1769,9 @@ export class GameWorld {
       case 'sort':
         if (SORT_KEYS.includes(m.key)) sim.sortBag(p, m.key, m.desc === true);
         break;
+      case 'dmeter':
+        this.onMeter(s, (m as { op?: unknown }).op);
+        break;
       case 'buyBack':
         if (Number.isInteger(i) && i >= 0 && i < p.buyback.length && typeof m.uid === 'string') sim.buyBack(p, i, m.uid);
         break;
@@ -1805,6 +1857,9 @@ export class GameWorld {
       case 'mktBuy':
       case 'mktClaim':
         this.onMarket(s, m);
+        break;
+      case 'cmk':
+        this.onCrystalMarket(s, m);
         return;
       case 'mailList':
       case 'mailRead':
@@ -1868,6 +1923,10 @@ export class GameWorld {
       case 'floorTravel':
         // Sim.floorTravel checks the distance to the navigator and that the way is open for this character.
         sim.floorTravel(p);
+        break;
+      case 'warpTravel':
+        // Sim.warpTravel checks the gate, the distance, the floor listed and that this character may go there.
+        if (typeof m.floor === 'number') sim.warpTravel(p, m.floor);
         break;
       case 'reroll': {
         // Sim.reroll checks the NPC distance, ownership, the item's lines and gold itself.
@@ -2187,6 +2246,78 @@ export class GameWorld {
     if (m.a === 'mktList' && out.reply.ok && s.sim.tutTask(s.player, 'marketList')) this.save(s);
     if (out.sold) this.tellSeller(out.sold.seller_account, [out.sold]);
     for (const acc of out.boxChanged ?? []) this.sendMarketBox(acc);
+  }
+
+  // ------------------------------------------------------------ crystal market (server/crystal-market.ts)
+
+  private onCrystalMarket(s: Session, m: { req?: unknown; call?: unknown }): void {
+    const req = num(m.req);
+    const now = performance.now();
+    const c = (m.call ?? {}) as { op?: unknown; side?: unknown; id?: unknown; qty?: unknown; price?: unknown; gold?: unknown };
+    // The open tab asks for the board every few seconds, and a quote is followed by its order as fast as the player
+    // confirms: each has its own limit, so neither ever holds an order up.
+    const look = c.op === 'view';
+    const clock = look ? 'view' : c.op === 'quote' ? 'quote' : 'act';
+    if (now - s.crystalAt[clock] < CASH_BUY_MS) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: CMK_FAST_MSG });
+    s.crystalAt[clock] = now;
+    if (s.preview) return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ใช้ตลาดคริสตัลในโหมดพรีวิวไม่ได้' });
+    let out;
+    try {
+      out = this.crystalMarket.handle(s, m.call);
+    } catch (e) {
+      console.error('[crystal-market] failed for', s.username, e);
+      return this.send(s.ws, { t: 'cmk', req, ok: false, msg: 'ตลาดคริสตัลขัดข้อง ลองใหม่อีกครั้ง' });
+    }
+    this.send(s.ws, { t: 'cmk', req, ...out.reply });
+    // A request that went through carries checked values; only those are logged.
+    if (out.reply.ok && !look && c.op !== 'quote') {
+      console.log(`[crystal-market] ${s.username} (${s.player.name}) ${String(c.op)} ${String(c.side ?? '-')} id=${String(c.id ?? '-')} qty=${String(c.qty ?? '-')} price=${String(c.price ?? '-')} gold=${String(c.gold ?? '-')}`);
+    }
+    for (const acc of out.crystalsChanged ?? []) this.crystalsChanged(acc);
+    for (const acc of out.filled ?? []) this.tellCrystal(acc);
+    for (const acc of out.boxChanged ?? []) this.sendCrystalBox(acc);
+  }
+
+  /** Tells the account's characters online what matched of its resting orders; offline ones hear on joining. */
+  private tellCrystal(accountId: number): void {
+    const online = [...this.sessions].filter((o) => o.accountId === accountId && !o.guest);
+    if (!online.length) return;
+    for (const note of this.crystalMarket.tell(accountId)) for (const o of online) this.send(o.ws, { t: 'marketNote', ...note });
+  }
+
+  private crystalOnJoin(s: Session): void {
+    try {
+      for (const note of this.crystalMarket.tell(s.accountId, true)) this.send(s.ws, { t: 'marketNote', ...note });
+      const n = this.crystalMarket.boxCount(s.accountId);
+      if (n) this.send(s.ws, { t: 'cmkBox', n });
+    } catch (e) {
+      console.error('[crystal-market] join notes failed', e);
+    }
+  }
+
+  private sendCrystalBox(accountId: number): void {
+    const online = [...this.sessions].filter((o) => o.accountId === accountId);
+    if (!online.length) return;
+    const n = this.crystalMarket.boxCount(accountId);
+    for (const o of online) this.send(o.ws, { t: 'cmkBox', n });
+  }
+
+  /** Orders whose time is up: crystals go back to the account, gold to the claim box; its characters online are told. */
+  private expireCrystals(): void {
+    try {
+      const ended = this.crystalMarket.expire();
+      for (const e of ended) {
+        if (e.side === 'sell') this.crystalsChanged(e.account);
+        else this.sendCrystalBox(e.account);
+        const text = e.side === 'sell'
+          ? `⌛ คำสั่งขายในตลาดคริสตัลหมดเวลา — คืน ${e.qty.toLocaleString('en-US')} เม็ดเข้าบัญชี`
+          : `⌛ คำสั่งซื้อในตลาดคริสตัลหมดเวลา — ทอง ${(e.qty * e.price).toLocaleString('en-US')} G อยู่ในกล่องรับเงิน`;
+        for (const o of this.sessions) if (o.accountId === e.account) this.send(o.ws, { t: 'chat', name: '', text });
+      }
+      if (ended.length) console.log(`[crystal-market] ${ended.length} order(s) expired`);
+    } catch (e) {
+      console.error('[crystal-market] expiring orders failed', e);
+    }
   }
 
   /** On joining: what sold or expired while away, and how much waits in the claim box. */
@@ -2631,6 +2762,8 @@ export class GameWorld {
     // The pet loots inside the Auto circle while Auto runs (src/shared/sim/petLoot.ts).
     p.autoAnchor = s.auto?.anchorPoint ?? null;
     p.autoTally = s.auto?.tally ?? null;
+    // The damage meter lives on the connection (the character is made anew on every map change); off in /admin = not counting.
+    p.dmgMeter = s.dm && meterAllowed(currentBalance().dmgMeter, s.dmStaff) ? s.dm : null;
     if (s.auto) s.tally = s.auto.tally;
     // VIP bonuses (src/shared/vip.ts) stop the moment it runs out.
     p.vip = s.vipUntil > Date.now();
@@ -2920,6 +3053,15 @@ export class GameWorld {
     if (stash !== s.lastStash) {
       s.lastStash = stash;
       me.stash = p.stash;
+    }
+    // The damage meter (docs/systems/dmg-meter.md): only to its owner, only while the window is open and it changed.
+    const dmCfg = currentBalance().dmgMeter;
+    if (s.dm && s.dmOpen && s.dm.rev !== s.dmRev && now - s.dmAt >= dmCfg.sendSec * 1000) {
+      if (meterAllowed(dmCfg, s.dmStaff)) {
+        me.dm = s.dm.snap();
+        s.dmRev = s.dm.rev;
+        s.dmAt = now;
+      } else s.dmOpen = false;
     }
     // The away summary's gear pictures (owner 2026-11-28): only when a piece was picked up or a new Auto run began.
     const ag = summaryTally ? `${summaryTally.id}:${summaryTally.gearN ?? 0}` : '';
@@ -3373,6 +3515,11 @@ export class GameWorld {
     } else {
       const c = cosById(id);
       if (!c || c.slot !== key) return;
+      // A skin is for one class only: the character's own class decides, never the client.
+      if (c.cls && c.cls !== p.cls.id) {
+        this.send(s.ws, { t: 'chat', name: '', text: 'สกินนี้ใช้กับอาชีพอื่น สวมกับตัวละครนี้ไม่ได้' });
+        return;
+      }
       if (!s.cosOwned.includes(c.id)) {
         this.send(s.ws, { t: 'chat', name: '', text: s.guest ? 'Guest ใช้ Cosmetics ไม่ได้ สมัครสมาชิกเพื่อรับของ' : 'ยังไม่มี Cosmetics ชิ้นนี้' });
         return;

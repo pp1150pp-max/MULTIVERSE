@@ -8,6 +8,7 @@ import { itemName } from '../shared/data/enhance';
 import { expGapMult } from '../shared/formulas';
 import { iconImg, skillIcon } from './icons';
 import { imgUrl, paperUiOn } from './img';
+import { buffTimeText } from '../shared/buffTime';
 import { PAPER_TITLES } from './paperTitles';
 import { questRows, seekerMark } from '../shared/quests';
 import { currentBalance } from '../shared/balance';
@@ -21,6 +22,7 @@ import { shownCos } from './cosLook';
 import { isTouchMode } from './touch/device';
 import { rideScale, seatOf } from './cosmeticViews';
 import { keyHint } from './keybinds';
+import { finOnly } from '../shared/sim/maelstromMoves';
 
 interface Num {
   el: HTMLDivElement; x: number; y: number; z: number; t: number; life: number; height: number; dx: number; dy: number; pop: number;
@@ -29,6 +31,8 @@ interface Num {
   /** Merge key (target id + kind) and the number shown so far; key '' = never merges. */
   key: string;
   value: number;
+  /** Our own damage-over-time ticks added up (tickMerge): seconds since the last tick came in; it hangs while ticks keep coming. */
+  tick?: number;
 }
 /** Cached last-written values (w = fill width, f = class flags), so unchanged plates touch no styles. */
 interface Plate { el: HTMLDivElement; fill: HTMLDivElement; title?: HTMLDivElement; name?: HTMLDivElement; cos?: string; debuffs?: HTMLDivElement; mask?: number; w?: string; f?: number }
@@ -117,8 +121,9 @@ export class Floating {
    * A floating number or text. `on` = the unit it's over: with merging on (/admin effects card), a damage number on
    * the same unit and of the same kind (crit with crit) within the merge window adds to the one already showing.
    */
-  text(x: number, y: number, z: number, text: string, cls: string, life = 0.9, on?: number): void {
+  text(x: number, y: number, z: number, text: string, cls: string, life = 0.9, on?: number, dot?: 'f' | 'p'): void {
     const fx = currentBalance().fxLayer;
+    if (dot && on !== undefined && fx.tickMerge && NUMBER.test(text)) return this.tickNum(x, y, z, text, on, dot, fx.tickHold);
     const row = GLYPH_ROW[cls];
     const drawn = row !== undefined && NUMBER.test(text);
     const key = drawn && on !== undefined && fx.mergeNums && fx.mergeSec > 0 ? `${on}:${cls}` : '';
@@ -160,9 +165,50 @@ export class Floating {
       dy: drawn ? Math.min(below, MAX_STACK) : cls === 'exp' ? -30 : 0,
       pop: !drawn ? 0 : cls === 'crit' ? 0.8 : 0.3,
     });
-    // Past the cap (/admin, owner 2026-11-17) the oldest go.
-    const max = Math.max(1, Math.round(fx.maxNums));
-    while (this.nums.length > max) this.freeNum(this.nums.shift()!);
+    this.capNums();
+  }
+
+  /** Past the cap (/admin, owner 2026-11-17) the oldest go; a tick total still counting goes last. */
+  private capNums(): void {
+    const max = Math.max(1, Math.round(currentBalance().fxLayer.maxNums));
+    while (this.nums.length > max) {
+      const i = this.nums.findIndex((n) => n.tick === undefined);
+      this.freeNum(this.nums.splice(Math.max(0, i), 1)[0]);
+    }
+  }
+
+  /**
+   * Our own burn / poison tick on `on` (owner 2026-12-02): added to the total already over that target while ticks
+   * keep coming within `hold` seconds, so the number counts up (crit ticks too, without the crit burst); else a new total.
+   */
+  private tickNum(x: number, y: number, z: number, text: string, on: number, dot: 'f' | 'p', hold: number): void {
+    const key = `${on}:dot${dot}`;
+    const add = Math.abs(parseInt(text, 10));
+    const cls = dot === 'p' ? 'dotp' : 'dotf';
+    const row = dot === 'p' ? GLYPH_ROW.heal : GLYPH_ROW.crit;
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i];
+      if (n.key !== key || n.tick === undefined || n.tick >= hold) continue;
+      n.value += add;
+      n.el.innerHTML = glyphs(String(n.value), row, false);
+      n.tick = 0;
+      n.popT = 0;
+      // Follows the target as it moves.
+      n.x = x;
+      n.y = y;
+      n.z = z;
+      return;
+    }
+    const el = this.freeNums.pop() ?? document.createElement('div');
+    el.className = `fnum ${cls}`;
+    el.style.display = '';
+    el.style.opacity = '';
+    el.style.scale = '';
+    el.innerHTML = glyphs(String(add), row, false);
+    if (!el.isConnected) this.root.append(el);
+    // Hangs a little higher than the hits, so the hits' numbers don't cover it.
+    this.nums.push({ el, x, y, z, t: 0, life: 0.9, popT: 0, key, value: add, height: 0, dx: 0, dy: 18, pop: 0.35, tick: 0 });
+    this.capNums();
   }
 
   /** Hides a number and keeps its element for the next one (a few spare at most). */
@@ -328,6 +374,34 @@ export class Floating {
     });
   }
 
+  private gateEl: HTMLDivElement | null = null;
+  /** Badge over a floor town's warp gate (owner 2026-12-01): where the fountain's "ฟื้นพลัง" badge was. */
+  gateBadge(g: Game, gate: { x: number; z: number } | null): void {
+    if (!gate) {
+      this.gateEl?.classList.add('hidden');
+      return;
+    }
+    if (!this.gateEl) {
+      const el = document.createElement('div');
+      el.className = 'npc-badge rest-badge';
+      el.innerHTML = '<div class="npc-bob"><div class="npc-role"></div><div class="npc-name"></div></div>';
+      this.root.append(el);
+      this.gateEl = el;
+    }
+    const el = this.gateEl;
+    const role = 'ประตูวาร์ป';
+    const name = `เลือกชั้น · ${isTouchMode() ? 'แตะ' : `กด ${keyHint('talk')}`}`;
+    const roleEl = el.querySelector('.npc-role')!;
+    const nameEl = el.querySelector('.npc-name')!;
+    if (roleEl.textContent !== role) roleEl.textContent = role;
+    if (nameEl.textContent !== name) nameEl.textContent = name;
+    const s = g.toScreen(gate.x, Floating.GATE_BADGE_Y, gate.z);
+    el.classList.toggle('hidden', !s.on);
+    el.style.transform = `translate(${s.sx}px, ${s.sy}px) translate(-50%, -100%)`;
+  }
+  /** World height of the gate's badge: low on the dais, under the portal. */
+  static readonly GATE_BADGE_Y = 0.4;
+
   private portalEls: HTMLDivElement[] = [];
   /**
    * Power (owner 2026-11-30): over each portal near the player that leads to a farm map, where it goes and the Power
@@ -408,7 +482,7 @@ export class Floating {
       const s = g.toScreen(n.x, 2.45, n.z);
       el.classList.toggle('hidden', !s.on);
       // Gold or items wait in your claim box at the market broker.
-      el.classList.toggle('alert', n.id === 'broker' && g.backend.marketBox > 0);
+      el.classList.toggle('alert', (n.id === 'broker' && g.backend.marketBox > 0) || (n.id === 'crystal' && g.backend.crystalBox > 0));
       // The Seeker's quests, or a tutorial step at the NPC that runs that system (src/shared/tutorial.ts).
       const floor = floorOf(g.backend.zone);
       // floor 1's Seeker also shows the way up to floor 2 when it is offered (owner 2026-11-30: his "ไปมิติอื่น").
@@ -437,6 +511,11 @@ export class Floating {
       const n = this.nums[i];
       n.t += dt;
       n.popT += dt;
+      // A tick total waiting for the next tick stays up, fully shown; once they stop it fades out as usual.
+      if (n.tick !== undefined) {
+        n.tick += dt;
+        if (n.tick < currentBalance().fxLayer.tickHold) n.t = Math.min(n.t, n.life * 0.55);
+      }
       if (n.t >= n.life) {
         this.freeNum(n);
         this.nums.splice(i, 1);
@@ -461,7 +540,7 @@ export class Floating {
       // A debuffed monster shows its plate too, for the debuff icons (owner 2026-11-15).
       // The element mark rides along in the same key (bits 8+), so the icons row redraws when either changes.
       const shownDebuffs = debuffsOn() ? m.debuffs | (m.elemShown << 8) : 0;
-      if (!m.alive || !(m === g.hovered || m.hp < m.maxHp || m.isBoss || shownDebuffs)) continue;
+      if (!m.alive || finOnly(m) || !(m === g.hovered || m.hp < m.maxHp || m.isBoss || shownDebuffs)) continue;
       const s = g.toScreen(m.x, m.topY + 0.3, m.z);
       if (!s.on) continue;
       seen.add(m);
@@ -700,6 +779,11 @@ function setWidth(pl: Plate, pct: number): void {
   pl.fill.style.width = w;
 }
 
+/** Writes an element's text only when it changed. */
+function setText(el: Element | null | undefined, text: string): void {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
 /** A merged damage total written like the hit it came from: "-123" for hurt, "123!" for a crit. */
 function numText(value: number, like: string): string {
   return `${like.startsWith('-') ? '-' : like.startsWith('+') ? '+' : ''}${value}${like.endsWith('!') ? '!' : ''}`;
@@ -712,17 +796,21 @@ function headY(p: Player): number {
 
 /**
  * Paints a row of skill-buff icons (each darkening clockwise like a clock as its time runs out) and returns the row's
- * new signature. `at` = when the seconds in `list` came from the server; we count down from then.
+ * new signature. `at` = when the seconds in `list` came from the server; we count down from then. With the /admin
+ * switch `buffTimeNums` the time left is also written under each icon.
  */
 function paintBuffRow(row: HTMLElement, list: readonly { id: string; left: number; total: number }[], sig: string, at: number): string {
-  const next = list.map((b) => b.id).join(',');
-  if (next !== sig) row.innerHTML = list.map((b) => `<div class="vbuff" data-skill="${b.id}">${skillIcon(b.id)}<i></i></div>`).join('');
+  const timed = currentBalance().fxLayer.buffTimeNums;
+  const next = (timed ? 't:' : '') + list.map((b) => b.id).join(',');
+  if (next !== sig) row.innerHTML = list.map((b) => `<div class="vbuff${timed ? ' timed' : ''}" data-skill="${b.id}">${skillIcon(b.id)}<i></i>${timed ? '<b class="vbt"></b>' : ''}</div>`).join('');
   if (!list.length) return next;
   const gone = performance.now() / 1000 - at;
   list.forEach((b, i) => {
     const left = Math.max(0, b.left - gone);
     const done = b.total > 0 ? 1 - left / b.total : 1;
-    (row.children[i] as HTMLElement | undefined)?.style.setProperty('--gone', `${Math.min(360, Math.max(0, done * 360)).toFixed(1)}deg`);
+    const cell = row.children[i] as HTMLElement | undefined;
+    cell?.style.setProperty('--gone', `${Math.min(360, Math.max(0, done * 360)).toFixed(1)}deg`);
+    if (timed) setText(cell?.querySelector('.vbt'), buffTimeText(left));
   });
   return next;
 }

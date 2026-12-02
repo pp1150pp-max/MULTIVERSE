@@ -9,6 +9,7 @@
 // (everything that stacks), so the row reads กระเป๋า | ประเภทใช้งาน | แฟชั่น. The HUD draws the bag tab picked here.
 import type { Game } from './Game';
 import { COSMETICS, COS_SLOTS, COS_SLOT_NAME, cosById, cosPerk, type CosmeticDef, type CosSlot } from '../shared/data/cosmetics';
+import { CLASSES } from '../shared/data/classes';
 import { cosPicture } from './cosmetics';
 import { cosHiddenKey, isCosHidden } from './cosTune';
 import { orbItemsVersion } from '../shared/orbItems';
@@ -35,14 +36,16 @@ const PLATE_Y = [388, 579];
 const PLATE_W = 98;
 const PLATE_H = 21;
 /** Shorter names where COS_SLOT_NAME doesn't fit on a plate (owner 2026-11-18); the full name stays in the tooltip. */
-const PLATE_NAME: Partial<Record<CosSlot, string>> = { title: 'กรอบชื่อ/แชท', levelup: 'เลเวลอัป', dash: 'แดช' };
+const PLATE_NAME: Partial<Record<CosSlot, string>> = { title: 'กรอบชื่อ/แชท', levelup: 'เลเวลอัป', dash: 'แดช', skin: 'สกิน' };
 /**
  * The art has six frames; the seventh slot (the level-up effect, owner 2026-11-25) gets a small frame drawn in code
  * on the dark area right of the heading, its name plate just above it. The eighth (the dash effect, 2026-11-26)
  * the same, mirrored left of the heading.
  */
-const EXTRA_FRAMES: Box[] = [[604, 140, 108, 94], [103, 140, 108, 94]];
-const EXTRA_PLATES: Box[] = [[604, 114, 108, 22], [103, 114, 108, 22]];
+const EXTRA_FRAMES: Box[] = [[604, 140, 108, 94], [103, 140, 108, 94], [353, 108, 108, 56]];
+/** The ninth (the skin, 2026-12-02): a small frame above the heading, no plate (no room until the owner's new window
+ * art with a skin slot replaces inventory_fashion.png); empty it says "สกิน" inside. */
+const EXTRA_PLATES: (Box | null)[] = [[604, 114, 108, 22], [103, 114, 108, 22], null];
 /** The heading plate, and the line of help text under the frames: [left, top, width, height]. */
 const HEAD: Box = [268, 172, 288, 30];
 const NOTE: Box = [90, 607, 635, 26];
@@ -255,11 +258,10 @@ export class FashionBag {
         if (!frame) return;
         const [fx, fy, fw, fh] = frame;
         cell.title = COS_SLOT_NAME[s];
-        parts.push(
-          place(el('div', 'fashion-extra-frame'), frame),
-          place(cell, [fx + 6, fy + 6, fw - 12, fh - 12]),
-          place(el('div', 'fashion-slot-name fashion-extra-plate', PLATE_NAME[s] ?? COS_SLOT_NAME[s]), EXTRA_PLATES[i - 6]),
-        );
+        const plate = EXTRA_PLATES[i - 6];
+        if (!c && !plate) cell.textContent = PLATE_NAME[s] ?? COS_SLOT_NAME[s];
+        parts.push(place(el('div', 'fashion-extra-frame'), frame), place(cell, [fx + 6, fy + 6, fw - 12, fh - 12]));
+        if (plate) parts.push(place(el('div', 'fashion-slot-name fashion-extra-plate', PLATE_NAME[s] ?? COS_SLOT_NAME[s]), plate));
         return;
       }
       const x = FRAME_X[i % 3];
@@ -288,7 +290,13 @@ export class FashionBag {
   private toggleWear(c: CosmeticDef): void {
     if (this.g.hud.shopBlocksEquip()) return;
     const isWorn = this.g.player.cosmetics[c.slot] === c.id;
+    if (!isWorn && this.wrongClass(c)) return this.g.hud.log(`สกินนี้สำหรับ${CLASSES[c.cls!].nameTh} ตัวละครนี้สวมไม่ได้`, '#ffcf6a');
     this.g.backend.cosWear(c.slot, isWorn ? null : c.id);
+  }
+
+  /** A skin of another class than this character (the server refuses it too). */
+  private wrongClass(c: CosmeticDef): boolean {
+    return !!c.cls && c.cls !== this.g.player.cls.id;
   }
 
   private showTip(c: CosmeticDef, e: MouseEvent): void {
@@ -300,6 +308,7 @@ export class FashionBag {
       `<div class="tt-sub">ของแต่งตัว · ${COS_SLOT_NAME[c.slot]}${isWorn ? ' · สวมอยู่' : ''}</div>` +
       `<div class="tt-stats"><div>${esc(c.desc)}</div>${cosPerk(c) ? `<div>${esc(cosPerk(c)!)}</div>` : ''}</div>` +
       (isCosHidden(c.id) ? '<div class="tt-req">ปิดชั่วคราว ถอดแล้วสวมใหม่ไม่ได้</div>' : '') +
+      (c.cls ? `<div class="tt-req">สำหรับ${CLASSES[c.cls].nameTh}${this.wrongClass(c) ? ' · ตัวละครนี้สวมไม่ได้' : ''}</div>` : '') +
       `<div class="tt-hint">คลิก: ${isWorn ? 'ถอด' : 'สวม'}</div>`;
     tip.classList.remove('hidden');
     const x = Math.min(e.clientX + 16, window.innerWidth - tip.offsetWidth - 8);
@@ -333,9 +342,11 @@ export class FashionBag {
     const perk = cosPerk(c);
     if (perk) info.append(el('div', 'tt-stats', perk));
     if (isCosHidden(c.id)) info.append(el('div', 'tt-req', 'ปิดชั่วคราว ถอดแล้วสวมใหม่ไม่ได้'));
+    if (c.cls) info.append(el('div', 'tt-req', `สำหรับ${CLASSES[c.cls].nameTh}${this.wrongClass(c) ? ' · ตัวละครนี้สวมไม่ได้' : ''}`));
     top.append(icon, info);
     const acts = el('div', 'idt-acts');
     const btn = el('button', 'primary', isWorn ? 'ถอด' : 'สวม');
+    btn.disabled = !isWorn && this.wrongClass(c);
     btn.onclick = () => {
       this.toggleWear(c);
       this.closeSheet();

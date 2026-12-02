@@ -1,6 +1,8 @@
 // The game rules, with no rendering. The game server runs one of these per zone. Whoever drives it calls step() every frame and reads drainEvents()
 // to show effects, damage numbers and messages.
 import { hitElement, markDamageMult, runReaction } from './elements';
+import { meterKey } from './dmgMeter';
+import { skillElement } from '../elementTuning';
 import type { ReactionId } from '../elementTuning';
 import { addExp as tallyExp, addGot, addItem, potKey, stoneKey, type AutoTally, type ExpBlock } from './autoTally';
 import { floorOf, FLOOR_HUBS, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type MonsterBoost, type SafeArea, type ZoneDef, type SpawnArea } from '../data/zones';
@@ -19,7 +21,7 @@ import {
   announceFrom, bannerFrom, dropsOnFail, forgeCd, enhanceCost, itemName, maxPlus, plusOf, rollEnhance, stonesNeeded, type EnhanceResult,
 } from '../data/enhance';
 import { dropPotionSize, entryName, pctDropChance, PCT_SIZE, potionName, potionPrice, shopSells, stackLimit } from '../data/potions';
-import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BOUND_MSG, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
+import { BOX_OPEN_COOLDOWN, BOSS_KEY, BOSS_QUEST_KEY, BOSS_STONE_CHANCE, BUFF_LABEL, BUFF_MAX, BUFF_MULT, BUFF_TIME, fmtBuff, PHOENIX_PRICE, QUEST_KILLS, REVIVES_PER_KEY, useStack, KEY_DROP_CHANCE, MONSTER_STONE_CHANCE, MONSTER_STONES, REROLL_STONE, RETURN_CAST, RETURN_SCROLL_PRICE, STONE_COLOR, STONE_NAME } from '../data/stones';
 import { NPC_USE_RANGE, npcLook, type NpcId } from '../data/npcs';
 import { pick, rand, randInt, type Rng } from '../rng';
 import { splitExp } from '../party';
@@ -30,7 +32,7 @@ import { cleanPickup } from '../autoTuning';
 import { vipDropMult, vipExp } from '../vip';
 import { COS_SLOT_NAME, cosById, MOUNT_CALM } from '../data/cosmetics';
 import {
-  isBound, isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
+  isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
   BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPots, petFilterOf, Player, sortEntries,
@@ -48,13 +50,15 @@ import { SHRINE_BUFFS, type MapChest, type MapShrine, type ShrineBuff } from '..
 import { nextRowPrice, STASH_GOLD_MAX, STASH_ROW } from './stash';
 import { splitInto, mergeStacks } from './split';
 import { questRows } from '../quests';
-import { portalLock } from '../floors';
+import { floorAccess, portalLock, warpFloors } from '../floors';
+import { WARP_GATE_REACH } from '../warpGate';
 import { FLOOR2_UNLOCK, floorGateReward, navState } from '../floorGate';
 import { HARBOR_ID } from '../data/harbor';
 import { GEAR_PART_NAME, gearKills, gearOn, gearReward, gearRow } from '../gearQuests';
 import { TUT_ACCEPT_GOLD, TUT_ACCEPT_STONES, TUT_NPC, TUT_STEPS, TUT_STEP_NAME, TUT_TASKS, TUT_TASK_NAME, tutRows, tutTurnInReward, type TutStep, type TutTask } from '../tutorial';
 import { putAll, type MailAttach } from '../mail';
 import { addGotEntry, emptyGot } from '../claimGot';
+import { BOUND_ACTION_MSG, lockedFor, type BoundAction } from '../boundRules';
 import { freeSlot, nextExpand, TAB_FULL, TAB_NAME, tabOf, type BagSlots, type BagTab } from '../bagTabs';
 import { RARITY_COLOR } from '../types';
 import { passiveOnCrit, passiveDealMult, passiveTakenMult } from '../passives';
@@ -70,16 +74,11 @@ import { albumOn, albumPageOf } from '../cardAlbum';
 import { CARD_RARITY_NAME, cardName, isCardId, type CardId } from '../data/cards';
 
 /** Gear of this rarity that "sell all" may take: never potions or enhanced items. */
-/** Seconds of warning before a freshly summoned minion pounces. */
-const MINION_POUNCE_WINDUP = 0.35;
 /** Hub spawn: random distance from the fountain centre, between these (fountain blocks ~1.7, rest range 4.5). */
 // Outside the fountain and its benches (HUB_FOUNTAIN_RADIUS), within its rest range (REST_RANGE.fountain).
 export const HUB_SPAWN_RING: [number, number] = [4.4, 6.1];
 /** Drops land where a player of this radius could stand (Player.radius), so they can always be picked up. */
 const LOOT_STAND_R = 0.4;
-/** A vanished boss gives up on its fight when no living player has been this close for VANISH_GIVE_UP seconds. */
-const VANISH_LEASH = 30;
-const VANISH_GIVE_UP = 20;
 /** Players more than BOSS_LEVEL_GAP levels below a boss deal only this share of their damage to it, without telling them (owner). */
 const BOSS_LEVEL_GAP = 5;
 const BOSS_UNDERLEVEL_MULT = 0.1;
@@ -193,6 +192,10 @@ function fmtWait(sec: number): string {
   return m > 0 ? (s ? `${m} นาที ${s} วิ` : `${m} นาที`) : `${s} วิ`;
 }
 
+/** Takes no part in pushing apart: the captain's flying parrot, his rolling kegs, and him swinging overhead on his rope. */
+const offDeck = (m: Monster): boolean =>
+  m.def.move === 'parrot' || m.def.move === 'barrel' || (m.def.brain === 'pegleg_captain' && m.lift > 0);
+
 export class Sim {
   readonly terrain: Terrain;
   players: Player[] = [];
@@ -232,7 +235,6 @@ export class Sim {
   readonly waveRun: {
     cfg: WaveConfig; wave: number; nextAt: number | null; ids: Set<number>; won: boolean;
     queue: WaveRole[]; budget: number; ring: { n: number; of: number; turn: number };
-    vel: Map<number, { x: number; z: number; vx: number; vz: number }>;
   } | null = null;
   /** Where getting up / leaving takes a player from this Sim (a wave run: back out by the door they came through). */
   private readonly exitTo: { field: string; x: number; z: number } | undefined;
@@ -261,7 +263,7 @@ export class Sim {
     if (opts.waves && zone.waves) {
       this.waveRun = {
         cfg: { ...opts.waves }, wave: 0, nextAt: waveHold ? null : opts.waves.countdown, ids: new Set(), won: false,
-        queue: [], budget: 0, ring: { n: 0, of: 1, turn: 0 }, vel: new Map(),
+        queue: [], budget: 0, ring: { n: 0, of: 1, turn: 0 },
       };
     }
     else {
@@ -376,8 +378,14 @@ export class Sim {
   }
 
   /** A damage number over `on`, belonging to player `by` (who dealt it, or who took it). */
-  private dmgText(u: { id: number; x: number; z: number; topY: number }, text: string, cls: string, by: number): void {
-    this.events.push({ t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id });
+  private dmgText(u: { id: number; x: number; z: number; topY: number }, text: string, cls: string, by: number, dot?: 'f' | 'p'): void {
+    this.events.push(dot ? { t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id, dot } : { t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id });
+  }
+
+  /** A tick's colour on screen: poison green (a poison skill, the poison mark, a poison reaction without fire), else fire orange. */
+  private dotKind(src: string): 'f' | 'p' {
+    if (src.startsWith('el_')) return src.includes('poison') && !src.includes('fire') ? 'p' : 'f';
+    return skillElement(currentBalance().skills.elements, src) === 'poison' ? 'p' : 'f';
   }
 
   /** Shakes the screen of one player (a skill's caster) or of the players near a spot (a boss). */
@@ -627,6 +635,8 @@ export class Sim {
     // Overkill doesn't count: shares and lifesteal use the HP actually taken.
     const dealt = Math.min(dmg, Math.max(0, m.hp));
     m.damageBy.set(p.id, m.damageBy.get(p.id)! + dealt);
+    // The damage meter (owner 2026-12-02, sim/dmgMeter.ts): only for players who have it on (the server sets it).
+    if (p.dmgMeter) p.dmgMeter.record(meterKey(opts, this.casterSkill), dealt, crit, currentBalance().dmgMeter.fightGap);
     if (this.hexSeeds.length) noteHexHit(this, p, m, dealt, opts.skill?.id ?? this.casterSkill);
     m.hp -= dmg;
     // Sword-storm lifesteal while it runs, plus the cards' "ดูดเลือด %" always (added together, card plan 5.1).
@@ -640,7 +650,7 @@ export class Sim {
       }
     }
     this.events.push({ t: 'flash', id: m.id });
-    this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id);
+    this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id, opts.dot ? this.dotKind(opts.dot) : undefined);
     if (crit) {
       this.sfx('crit', m.x, m.z);
       passiveOnCrit(this, p, m);
@@ -677,16 +687,38 @@ export class Sim {
     // A spike turtle bounces part of a close hit back (never a hit that was itself bounced back, see opts.reflected).
     if (m.def.move === 'thorns' && !opts.reflected) thornsReflect(this, m, p, dealt);
     if (m.hp <= 0) {
-      // The captain's parrot never dies: its brain takes it down for a while (sim/peglegCaptain.ts).
-      if (m.def.move === 'parrot') {
+      // The captain's parrot never dies: its brain takes it down for a while (sim/peglegCaptain.ts). A rolling keg
+      // he kicked blows up instead (sim/captainMoves.ts).
+      if (m.def.move === 'parrot' || m.def.move === 'barrel') {
         m.hp = 1;
         m.knockedDown = true;
+        if (m.def.move === 'barrel') {
+          m.noHit = true;
+          m.knockedBy = p;
+        }
         return;
       }
       this.killMonster(m);
       p.onKill(m);
     }
     if (reaction) runReaction(this, p, m, reaction);
+  }
+
+  /**
+   * A boss caught in its own blast (the captain's rolling kegs): a set amount off its HP, no defense, never to death. The
+   * damage counts for `by` (whoever set it off) in the boss's shares, like any hit of theirs.
+   */
+  hurtBoss(m: Monster, amount: number, by: Player | null): void {
+    if (by && this.players.includes(by) && !m.damageBy.has(by.id)) {
+      m.damageBy.set(by.id, 0);
+      m.addFighter(m.damageBy.size);
+    }
+    const dealt = Math.max(0, Math.min(Math.round(amount), Math.floor(m.hp) - 1));
+    if (!dealt) return;
+    if (by && m.damageBy.has(by.id)) m.damageBy.set(by.id, m.damageBy.get(by.id)! + dealt);
+    m.hp -= dealt;
+    this.events.push({ t: 'flash', id: m.id });
+    this.text(m.x, m.topY + 0.3, m.z, `-${dealt}`, 'crit', 0.9);
   }
 
   hitPlayer(m: Monster, p: Player, mult: number, opts: HitOpts): void {
@@ -829,7 +861,7 @@ export class Sim {
     this.shake(0.3, m);
     if (!m.def.fx?.enrage) this.sfx('boss_arrive', m.x, m.z);
     if (m.def.fx?.enrage) this.fx('effect', m.def.fx.enrage, m.x, m.z, 0, Math.max(2.5, m.radius * 2.5));
-    if (m.def.summon && !m.def.summon.vanish) this.summonMinions(m, m.def.summon.monster, m.def.summon.count);
+    if (m.def.summon && !m.def.summon.vanish) this.summonMinions(m, m.def.summon.monster, m.own('summon.count'));
     // His crew call, over the ENRAGED! word.
     if (m.def.brain === 'pegleg_captain') captainYell(this, m, 'captain.crew', 1.4);
   }
@@ -852,16 +884,16 @@ export class Sim {
   onBossGone(boss: Monster): void {
     boss.gone = true;
     const s = boss.def.summon!;
-    this.vanished = { boss, minions: this.summonMinions(boss, s.monster, s.count), awayT: 0 };
+    this.vanished = { boss, minions: this.summonMinions(boss, s.monster, boss.own('summon.count')), awayT: 0 };
   }
 
   /** Brings a vanished boss back once its minions are dead, or if everyone has left it for a while. */
   private tickVanished(dt: number): void {
     const v = this.vanished;
     if (!v) return;
-    const near = this.players.filter((p) => p.alive && Math.hypot(p.x - v.boss.x, p.z - v.boss.z) < VANISH_LEASH);
+    const near = this.players.filter((p) => p.alive && Math.hypot(p.x - v.boss.x, p.z - v.boss.z) < v.boss.own('summon.near'));
     v.awayT = near.length ? 0 : v.awayT + dt;
-    if (v.awayT > VANISH_GIVE_UP) {
+    if (v.awayT > v.boss.own('summon.away')) {
       for (const m of v.minions) {
         m.alive = false;
         m.deadT = 1;
@@ -903,7 +935,7 @@ export class Sim {
       // They pounce at once, with only a short warning line. Leapers mark their landing spot instead.
       if (m.target?.alive) {
         if (def.leap) m.startLeap(this, m.target.x, m.target.z);
-        else m.startCharge(this, m.target.x, m.target.z, MINION_POUNCE_WINDUP);
+        else m.startCharge(this, m.target.x, m.target.z, m.own('pounce.warn'), 'pounce');
       }
       this.monsters.push(m);
       minions.push(m);
@@ -919,10 +951,11 @@ export class Sim {
     m.deadT = 0;
     m.hp = 0;
     this.sfx(m.isBoss ? 'boss_die' : 'monster_die', m.x, m.z);
-    if (m.def.pattern || m.def.spells || m.def.brain) this.hazards = [];
-    m.spells?.reset(this);
+    if (m.def.pattern || m.def.spells || m.def.brain || m.def.extraMoves) this.hazards = [];
+    m.bear?.reset(this, m);
+    m.spells?.reset(this, m);
     m.crab?.reset(this, m);
-    m.captain?.remove(this);
+    m.captain?.remove(this, m);
     m.ghostCaptain?.remove(this);
     m.kraken?.remove(this);
     // A gull shot down with stolen gold: it goes back (sim/beachMoves.ts).
@@ -1764,6 +1797,27 @@ export class Sim {
     return true;
   }
 
+  /**
+   * The warp gate in a floor's town (src/shared/warpGate.ts, owner 2026-12-01): takes a player to another floor's town when
+   * floorAccess says they may go. Checks everything the browser sent: the gate on, standing at it, a listed floor.
+   */
+  warpTravel(p: Player, floor: number): boolean {
+    const g = this.terrain.warpGate;
+    const b = currentBalance();
+    if (!p.alive || !g || !b.warpGate.on || Math.hypot(p.x - g.x, p.z - g.z) > WARP_GATE_REACH) return false;
+    if (!Number.isInteger(floor) || !warpFloors(b.warpGate.hide).includes(floor)) return false;
+    const a = floorAccess(p, floor, floorOf(this.zone), b);
+    if (a.state !== 'go') {
+      if (a.state !== 'here') this.log(`ไปชั้น ${floor} ไม่ได้ — ${a.reason}`, '#ff8a6a', p.id);
+      return false;
+    }
+    this.fx('burst', g.x, 2, g.z, '#8fdcff', 22, 4);
+    this.fx('burst', p.x, 1.4, p.z, '#6affd0', 18, 3);
+    // atCamp: they come out on the ring round the other town's gate (spawnPoint).
+    this.events.push({ t: 'travel', to: p.id, zone: FLOOR_HUBS[floor], atCamp: true });
+    return true;
+  }
+
   // ------------------------------------------------------------ gear quests (src/shared/gearQuests.ts): The Seeker / the navigator
 
   gearAccept(p: Player, id: string): boolean {
@@ -2142,19 +2196,19 @@ export class Sim {
     return true;
   }
 
-  /** A quest key would leave the bag: say why, and refuse. */
-  private refuseBound(p: Player): false {
-    this.log(BOUND_MSG, '#ff8a6a', p.id);
+  /** A bound item may not do this (boundRules.ts): say why, and refuse. */
+  private refuseBound(p: Player, action: BoundAction): false {
+    this.log(BOUND_ACTION_MSG[action], '#ff8a6a', p.id);
     return false;
   }
 
   /**
    * Throws a bag slot away for good (owner 2026-11-23: nothing is left on the ground; the browser asks first).
-   * Returns what was destroyed, or null (empty slot, or a quest key, which can't leave the bag).
+   * Returns what was destroyed, or null (empty slot, or a bound item that may not be thrown away).
    */
   dropFromBag(p: Player, i: number): BagEntry | null {
-    if (isBound(p.bag[i])) {
-      this.refuseBound(p);
+    if (lockedFor(p.bag[i], 'drop')) {
+      this.refuseBound(p, 'drop');
       return null;
     }
     const item = p.takeFromBag(i);
@@ -2481,7 +2535,7 @@ export class Sim {
   sellItem(p: Player, i: number, n?: number): number {
     const item = p.bag[i];
     if (!item || !this.near(p, 'merchant')) return 0;
-    if (isBound(item)) return this.refuseBound(p), 0;
+    if (lockedFor(item, 'sell')) return this.refuseBound(p, 'sell'), 0;
     if (isStone(item) && isOrbStone(item.stone)) return this.log('พ่อค้าไม่รับซื้อลูกแก้ว — เทรดหรือลงขายในตลาดแทน', '#ff8a6a', p.id), 0;
     if (n !== undefined && (!isStack(item) || !Number.isInteger(n) || n < 1 || n > item.count)) return 0;
     const part = n !== undefined && isStack(item) && n < item.count ? n : undefined;
@@ -2512,7 +2566,7 @@ export class Sim {
       const e = p.bag[i];
       if (!e) continue;
       const same = isItem(e) ? pk.uid === e.uid : pk.k === sellPickKey(e);
-      if (!same || isBound(e) || (isStone(e) && isOrbStone(e.stone))) {
+      if (!same || lockedFor(e, 'sell') || (isStone(e) && isOrbStone(e.stone))) {
         skipped++;
         continue;
       }
@@ -2561,7 +2615,7 @@ export class Sim {
     const st = p.stash;
     if (!this.near(p, 'keeper') || !validSlot(bagI, p.bag.length) || (to !== -1 && !validSlot(to, st.size))) return false;
     if (!p.bag[bagI]) return false;
-    if (isBound(p.bag[bagI])) return this.refuseBound(p);
+    if (lockedFor(p.bag[bagI], 'stash')) return this.refuseBound(p, 'stash');
     // A swap brings the stash entry back into this bag slot: only if it belongs in this tab.
     const back = to === -1 ? null : st.items[to];
     if (back && !sameStack(p.bag[bagI], back) && p.tabAt(bagI) !== tabOf(back)) return false;
@@ -2583,6 +2637,8 @@ export class Sim {
     if (!a) return false;
     // Onto a bag slot: only one of the tab it belongs in (a swap sends the bag entry to the stash, which takes anything).
     if (to !== -1 && p.tabAt(to) !== tabOf(a)) return false;
+    // A swap (another kind in that bag slot) sends the bag entry into the stash: only if it may go there.
+    if (to !== -1 && !sameStack(a, p.bag[to]) && lockedFor(p.bag[to], 'stash')) return this.refuseBound(p, 'stash');
     const ok = to === -1 ? fillInto(st.items, i, p.bag, p.bagSlots) : dropOnto(st.items, i, p.bag, to);
     if (!ok) {
       this.log(TAB_FULL[tabOf(a)], '#ff8a6a', p.id);
@@ -2608,7 +2664,7 @@ export class Sim {
     const a = list(from);
     const b = list(to);
     if (!a || !b) return false;
-    if (from === 'bag' && to === 'stash' && isBound(a[i])) return this.refuseBound(p);
+    if (from === 'bag' && to === 'stash' && lockedFor(a[i], 'stash')) return this.refuseBound(p, 'stash');
     if (to === 'bag' && p.tabAt(j) !== 'use') return false;
     if (!splitInto(a, i, b, j, n)) return false;
     if (from === 'bag' && to === 'stash') this.tutTask(p, 'stashItem');
@@ -2936,6 +2992,7 @@ export class Sim {
         if (sp.boss && this.bossAt !== null) this.bossArrives(sp.area);
       }
     }
+    this.trackWalk(dt);
     if (this.waveRun) this.tickWaves(dt);
   }
 
@@ -2950,14 +3007,8 @@ export class Sim {
     return n;
   }
 
-  /** How a player is walking (m/s, smoothed over a few ticks) in a wave run; standing still elsewhere. */
-  waveVel(p: Player): { vx: number; vz: number } {
-    return this.waveRun?.vel.get(p.id) ?? { vx: 0, vz: 0 };
-  }
-
   private tickWaves(dt: number): void {
     const w = this.waveRun!;
-    this.trackWaveVel(w, dt);
     if (w.won || !this.players.length) return;
     if (w.nextAt !== null) {
       if (this.time >= w.nextAt) {
@@ -2992,17 +3043,25 @@ export class Sim {
     this.events.push({ t: 'banner', text: 'รอดครบทุกระลอก!', sub: this.zone.nameTh, x: s.x, z: s.z });
   }
 
+  /** Where each player was last tick and how they walk (trackWalk). */
+  private readonly walk = new Map<number, { x: number; z: number; vx: number; vz: number }>();
+
+  /** How a player is walking (m/s, smoothed over a few ticks). */
+  walkVel(p: Player): { vx: number; vz: number } {
+    return this.walk.get(p.id) ?? { vx: 0, vz: 0 };
+  }
+
   /**
-   * Each player's walk, smoothed (online the position comes from the browser in steps): what the cutting-off monsters aim ahead of.
-   * A jump past what anyone runs (a dash, a warp, getting up) counts as standing.
+   * Each player's walk, smoothed (online the position comes from the browser in steps): what cutting-off wave monsters and
+   * leading throws aim ahead of. A jump past what anyone runs (a dash, a warp, getting up) counts as standing.
    */
-  private trackWaveVel(w: NonNullable<Sim['waveRun']>, dt: number): void {
+  private trackWalk(dt: number): void {
     if (dt <= 0) return;
     const k = Math.min(1, dt * 6);
     for (const p of this.players) {
-      const v = w.vel.get(p.id);
+      const v = this.walk.get(p.id);
       if (!v) {
-        w.vel.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 });
+        this.walk.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 });
         continue;
       }
       let vx = (p.x - v.x) / dt;
@@ -3013,7 +3072,7 @@ export class Sim {
       v.x = p.x;
       v.z = p.z;
     }
-    if (w.vel.size > this.players.length) for (const id of w.vel.keys()) if (!this.players.some((p) => p.id === id)) w.vel.delete(id);
+    if (this.walk.size > this.players.length) for (const id of this.walk.keys()) if (!this.players.some((p) => p.id === id)) this.walk.delete(id);
   }
 
   /** Wave `n` begins: its monsters are queued with their roles and come out of the map's wave spots (releaseWave). */
@@ -3222,7 +3281,7 @@ export class Sim {
     const key = (cx: number, cz: number): number => (cx + 32768) * 65536 + (cz + 32768);
     for (let i = 0; i < ms.length; i++) {
       const m = ms[i];
-      if (!m.alive || m.def.move === 'parrot') continue;
+      if (!m.alive || offDeck(m)) continue;
       const k = key(Math.floor(m.x / cell), Math.floor(m.z / cell));
       let at = cells.get(k);
       if (!at) cells.set(k, (at = []));
@@ -3231,7 +3290,7 @@ export class Sim {
     const near: number[] = [];
     for (let a = 0; a < ms.length; a++) {
       const m = ms[a];
-      if (!m.alive || m.def.move === 'parrot') continue;
+      if (!m.alive || offDeck(m)) continue;
       near.length = 0;
       const cx = Math.floor(m.x / cell);
       const cz = Math.floor(m.z / cell);
@@ -3251,16 +3310,17 @@ export class Sim {
     const ms = this.monsters;
     for (let a = 0; a < ms.length; a++) {
       const m = ms[a];
-      // The captain's parrot flies: it sits on shoulders and heads, pushing nobody (sim/peglegCaptain.ts).
-      if (!m.alive || m.def.move === 'parrot') continue;
+      // The captain's parrot flies (it sits on shoulders and heads), his kegs roll through and he swings overhead: none
+      // of them pushes anybody (sim/peglegCaptain.ts, captainMoves.ts).
+      if (!m.alive || offDeck(m)) continue;
       for (let b = a + 1; b < ms.length; b++) this.separatePair(m, ms[b]);
       this.separateFromPlayers(m);
     }
   }
 
-  /** Two monsters standing in each other: pushed apart (a dead one or the parrot: nothing). */
+  /** Two monsters standing in each other: pushed apart (a dead one, or one off the deck: nothing). */
   private separatePair(m: Monster, n: Monster): void {
-    if (!n.alive || n.def.move === 'parrot') return;
+    if (!n.alive || offDeck(n)) return;
     const dx = n.x - m.x;
     const dz = n.z - m.z;
     const min = m.radius + n.radius;
@@ -3283,10 +3343,10 @@ export class Sim {
     }
   }
 
-  /** A monster standing in a player: pushed out (a dashing player goes through; the kraken never moves). */
+  /** A monster standing in a player: pushed out (a dashing player goes through; the kraken never moves, a rushing bear runs on). */
   private separateFromPlayers(m: Monster): void {
     for (const p of this.players) {
-      if (!p.alive || p.isDashing || m.def.anchored) continue;
+      if (!p.alive || p.isDashing || m.def.anchored || m.bear?.rushing) continue;
       const dx = m.x - p.x;
       const dz = m.z - p.z;
       const min = m.radius + p.radius;

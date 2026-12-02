@@ -1,5 +1,6 @@
 // WebSocket messages between the browser and the game server (JSON). The server runs the
 // simulation; clients send their input and get snapshots of what is near them plus SimEvents.
+import type { MeterSnap } from '../sim/dmgMeter';
 import type { SellPick } from '../sim/Sim';
 import type { AutoTally, GearPick } from '../sim/autoTally';
 import type { SkillSlot, WearSlot } from '../data/classes';
@@ -29,6 +30,7 @@ import type { StashData } from '../sim/stash';
 import type { Hazard } from '../sim/volcanoHeart';
 import type { ChatLink, ChatLinkRef } from '../chatLinks';
 import type { MarketCall, MarketReply } from '../sim/market';
+import type { CrystalCall, CrystalReply } from '../crystalMarket';
 import type { MailCall, MailReply } from '../mail';
 import type { ReportCall, ReportReply } from '../reports';
 import type { PartyFound, PartySnap } from '../party';
@@ -125,6 +127,8 @@ export type ActionMsg =
   | { t: 'act'; a: 'dailyMakeup'; day: number }
   | { t: 'act'; a: 'leaderboard'; q: LbQuery }
   | { t: 'act'; a: 'sort'; key: SortKey; desc: boolean }
+  /** The damage meter window opened / closed, or its numbers reset (docs/systems/dmg-meter.md); the server checks who may. */
+  | { t: 'act'; a: 'dmeter'; op: 'open' | 'close' | 'reset' }
   | { t: 'act'; a: 'move'; from: number; to: number }
   /** Auto Play on/off. The server plays it, so it keeps farming while the browser tab is hidden. */
   | { t: 'act'; a: 'auto'; on: boolean }
@@ -170,6 +174,8 @@ export type ActionMsg =
   | { t: 'act'; a: 'stashGold'; amount: number }
   /** Market broker (consignment market). The server answers each with a `market` message of the same `req`. */
   | ({ t: 'act'; req: number } & MarketCall)
+  /** Crystal market at the crystal merchant (server/crystal-market.ts). Answered with a `cmk` message of the same `req`. */
+  | { t: 'act'; a: 'cmk'; req: number; call: CrystalCall }
   /** Mailbox (server/mail.ts). Answered with a `mail` message of the same `req`. */
   | ({ t: 'act'; req: number } & MailCall)
   /** Bug report / feedback (server/reports.ts). Answered with a `report` message of the same `req`. */
@@ -228,6 +234,8 @@ export type ActionMsg =
   // opens floor 2, and be taken up to the harbour.
   | { t: 'act'; a: 'floorTurnIn' }
   | { t: 'act'; a: 'floorTravel' }
+  // The warp gate in a floor's town (Sim.warpTravel, src/shared/warpGate.ts): go to that floor's town.
+  | { t: 'act'; a: 'warpTravel'; floor: number }
   /** Buy `n` phoenix feathers from the merchant. */
   | { t: 'act'; a: 'buyPhoenix'; n: number }
   /** Dead in a boss room: get up where you fell, for one phoenix feather. */
@@ -418,6 +426,8 @@ export interface PrivateSnap {
   cosOwned?: string[];
   /** The account's stash, only when it changed since the last snapshot. */
   stash?: StashData;
+  /** Our damage meter (sim/dmgMeter.ts): only while its window is open, about once a second and only when it changed. */
+  dm?: MeterSnap;
 }
 
 export interface SnapshotMsg {
@@ -448,7 +458,7 @@ export interface SnapshotMsg {
 export type ServerMsg =
   /** `guest`: playing a guest character (no stash, deleted after a day offline). */
   /** `ch`: the channel of that zone (1 when it has none). */
-  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean }
+  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean; /** This account's staff role has the damage meter tool (`dmgMeter`). */ dmStaff?: boolean }
   /** The cash shop's catalogue changed (the owner saved /admin, or a cosmetic's price / hiding changed). */
   | { t: 'cash'; cat: CashCatalog }
   /** Your account's crystals and purchase counts changed (a purchase by any of its characters). */
@@ -525,6 +535,10 @@ export type ServerMsg =
   | { t: 'marketNote'; text: string; sub?: string }
   /** How many listings wait in your claim box at the market broker (sent on joining and when it changes). */
   | { t: 'marketBox'; n: number }
+  /** The answer to a crystal market action with this `req`. */
+  | ({ t: 'cmk'; req: number } & CrystalReply)
+  /** How many sales wait in your claim box at the crystal merchant (sent on joining and when it changes). */
+  | { t: 'cmkBox'; n: number }
   | ({ t: 'mail'; req: number } & MailReply)
   /** Your unread mail count (badge), sent on joining and when mail arrives; `fresh` = mail you haven't been told about (a chat line and a sound). */
   | { t: 'mailNote'; unread: number; fresh: number }

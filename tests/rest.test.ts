@@ -1,4 +1,5 @@
-// Resting at the hub's fountain and the zone camps' campfires: HP/MP full, a shared 30 s cooldown.
+// Resting at the zone camps' campfires: HP/MP full, a shared 30 s cooldown. The floor towns' fountains became warp gates
+// (owner 2026-12-01, tests/warp-gate.test.ts) and restore nothing.
 import { ok, finish } from './check';
 import { ZONES, ZONE_HUB, isHub } from '../src/shared/data/zones';
 import { Sim } from '../src/shared/sim/Sim';
@@ -7,11 +8,15 @@ import { REST_CD, REST_RANGE } from '../src/shared/sim/terrain';
 const hero = () => ({ name: 'T', classId: 'sword' as const, level: 30, exp: 0, gold: 0, equipment: {}, bag: [] });
 const TICK = 1 / 30;
 
-// ---- every zone has exactly one spot: the fountain in the hub, a campfire elsewhere
+// ---- every zone but the floor towns has exactly one spot, a campfire; the towns have none (their warp gate instead)
 for (const zone of Object.values(ZONES)) {
   const sim = new Sim(zone);
   const spots = sim.terrain.restSpots;
-  ok(spots.length === 1 && spots[0].kind === (isHub(zone) ? 'fountain' : 'campfire'), `${zone.id}: one ${spots[0]?.kind}`);
+  if (isHub(zone)) {
+    ok(spots.length === 0 && !!sim.terrain.warpGate, `${zone.id}: no rest spot, a warp gate`);
+    continue;
+  }
+  ok(spots.length === 1 && spots[0].kind === 'campfire', `${zone.id}: one ${spots[0]?.kind}`);
   const r = spots[0];
   // Somewhere to stand next to it.
   let free = false;
@@ -31,12 +36,12 @@ for (const zone of Object.values(ZONES)) {
 
 // ---- resting
 {
-  const sim = new Sim(ZONE_HUB);
+  const sim = new Sim(ZONES.emerald_forest);
   const r = sim.terrain.restSpots[0];
   const p = sim.addPlayer(hero());
-  p.x = r.x + 3;
-  p.z = r.z + 3;
-  ok(Math.hypot(p.x - r.x, p.z - r.z) <= REST_RANGE.fountain, 'new arrivals can use the fountain');
+  p.x = r.x + 1.5;
+  p.z = r.z;
+  ok(Math.hypot(p.x - r.x, p.z - r.z) <= REST_RANGE.campfire, 'beside the campfire');
   p.hp = 1;
   p.mp = 0;
   ok(sim.rest(p) && p.hp === p.maxHp && p.mp === p.stats.maxMp, 'HP and MP full');
@@ -48,7 +53,7 @@ for (const zone of Object.values(ZONES)) {
   p.restCd = 0;
   p.x = r.x + 10;
   ok(!sim.rest(p), 'not from too far away');
-  p.x = r.x + 3;
+  p.x = r.x + 1.5;
   p.alive = false;
   ok(!sim.rest(p), 'not while dead');
 }
@@ -61,11 +66,14 @@ for (const zone of Object.values(ZONES)) {
   p.x = fire.x + 1.5;
   p.z = fire.z;
   ok(forest.rest(p), 'campfire works');
-  const hub = new Sim(ZONE_HUB);
-  const q = hub.addPlayer({ ...p.toData() });
+  const marsh = new Sim(ZONES.misty_marsh);
+  const other = marsh.terrain.restSpots[0];
+  const q = marsh.addPlayer({ ...p.toData() });
   q.restCd = p.restCd; // the server copies it across like the potion cooldown
+  q.x = other.x + 1.5;
+  q.z = other.z;
   q.hp = 1;
-  ok(!hub.rest(q), 'the fountain waits for the same cooldown');
+  ok(!marsh.rest(q), 'another campfire waits for the same cooldown');
 }
 
 finish('rest');

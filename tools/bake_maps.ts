@@ -107,7 +107,7 @@ export function bakeZone(zone: ZoneDef): MapData {
     colliders,
     walkable: { half: t.bound },
     npcs,
-    rest: t.restSpots.map((r) => ({ kind: r.kind, x: r.x, z: r.z })),
+    rest: t.layoutRest().map((r) => ({ kind: r.kind, x: r.x, z: r.z })),
     portals: zone.portals.map((p) => ({
       to: p.to, x: p.x, z: p.z, minLevel: p.minLevel,
       ...(p.requires ? { requires: p.requires } : {}), ...(p.soonName ? { soonName: p.soonName } : {}), ...(p.prop ? { prop: p.prop } : {}),

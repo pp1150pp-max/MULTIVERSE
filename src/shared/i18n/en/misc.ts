@@ -81,7 +81,8 @@ export const EN_MISC: Record<string, string> = {
   'สัตว์ขี่: เดินเร็วขึ้น 30% กด {0} เพื่อขึ้น/ลง โจมตี ใช้สกิล หรือโดนตีจะลงเอง ขึ้นใหม่ได้หลังเลิกสู้ 3 วิ ขี่ในห้องบอสไม่ได้': "Mounts: 30% faster movement. Press {0} to mount / dismount; attacking, using a skill or being hit dismounts you. Mount again 3 s after combat. No riding in boss rooms",
 
   // ---- loading tips
-  'กด {0} ใกล้น้ำพุหรือกองไฟ เพื่อฟื้น HP และ MP': 'Press {0} near a fountain or camp fire to restore HP and MP',
+  'กด {0} ใกล้กองไฟในแคมป์ เพื่อฟื้น HP และ MP': 'Press {0} near a camp fire to restore HP and MP',
+  'ประตูวาร์ปกลางเมืองพาไปเมืองของชั้นอื่นที่ไปได้แล้ว': 'The warp gate in the middle of town takes you to the towns of floors you can already reach',
   'กด {0} เปิด Auto Play แล้วตัวละครจะฟาร์มต่อแม้สลับแท็บไปทำอย่างอื่น': 'Press {0} for Auto Play — your character keeps farming even if you switch tabs',
   'กด {0} หรือ {1} เพื่อดื่มยา HP หรือ MP คลิกยาในกระเป๋าเพื่อเลือกขนาดที่จะใช้': 'Press {0} or {1} to drink an HP or MP potion; click a potion in the bag to choose the size',
   'กด {0} เพื่อพุ่งหลบการโจมตี': 'Press {0} to dash out of attacks',

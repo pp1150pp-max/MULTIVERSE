@@ -32,10 +32,10 @@ export interface ProjOpts {
   art?: ShotArt;
   /** Monster shots: runs where it ends, on a player or at the end of its flight (a ghost monkey's curse ring). */
   onEnd?: (x: number, z: number) => void;
-  /** Monster shots: holds the player it hits this long (Sim.hitPlayer's stun: a seahorse's bubble). */
-  stun?: number;
-  /** Monster shots: runs on the player it hit, after the hit (the seahorse's bubble, the kraken's ink). */
-  onHitPlayer?: (p: Player) => void;
+  /** Monster shots: how long it holds the player it lands on (Sim.hitPlayer's stun: a seahorse's bubble), asked as it lands. */
+  stun?: (p: Player) => number;
+  /** Monster shots: runs on the player it hit, after the hit (the seahorse's bubble, the kraken's ink); `stun` = what the hit carried. */
+  onHitPlayer?: (p: Player, stun: number) => void;
   /** Player shots: extra damage multiplier (× ATK) on this target, worked out as it lands (execute, stacks, weak spots). */
   bonus?: (m: Monster) => number;
   /** Player shots: runs after a single-target or piercing hit lands on `m` (bounces, burning, marks). */
@@ -76,8 +76,9 @@ export class EnemyShot {
     this.traveled += step;
     for (const p of sim.players) {
       if (p.alive && Math.hypot(p.x - this.x, p.z - this.z) < this.o.radius + p.radius) {
-        sim.hitPlayer(this.owner, p, this.o.mult, { kb: this.o.kb ?? 2, fromX: this.x - this.dx, fromZ: this.z - this.dz, ...(this.o.stun ? { stun: this.o.stun } : {}) });
-        if (p.alive) this.o.onHitPlayer?.(p);
+        const stun = this.o.stun?.(p) ?? 0;
+        sim.hitPlayer(this.owner, p, this.o.mult, { kb: this.o.kb ?? 2, fromX: this.x - this.dx, fromZ: this.z - this.dz, ...(stun ? { stun } : {}) });
+        if (p.alive) this.o.onHitPlayer?.(p, stun);
         sim.fx('burst', this.x, 0.85, this.z, this.o.color, 7, 3);
         this.dead = true;
         this.o.onEnd?.(this.x, this.z);
@@ -138,7 +139,8 @@ export class Projectile {
     }
 
     for (const m of sim.monsters) {
-      if (!m.alive || this.hit.has(m)) continue;
+      // One that can't be hit (under the ground, faded out): the shot flies on past it.
+      if (!m.alive || m.untargetable || this.hit.has(m)) continue;
       if (carry > 0 && !m.isBoss && !m.def.pattern) {
         if (this.carried.has(m)) continue;
         if (Math.hypot(m.x - this.x, m.z - this.z) < this.o.radius + carry + m.radius) this.carried.add(m);

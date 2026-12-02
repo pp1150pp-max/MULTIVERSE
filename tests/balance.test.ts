@@ -182,8 +182,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
   ok(JSON.stringify(rowRanges('weapon_3', 'rare', 10, [...stats])) === before, 'a stat\'s own chances do not move any range');
   ok(near(tierChances('moveSpeed', 1)[0], 1) && near(tierChances('atk', 1)[0], 0.03), 'the stat uses its own chances, the others the central ones');
   ok(near(tierChances('moveSpeed', 1, true)[0], 1) && tierChances('atk', 1, true)[0] > 0.03, 'boss boost per stat (own 0, central 1.5)');
-  // 13 extra stats equally likely (owner 2026-11-19): moveSpeed is 1/13 of the row.
-  ok(near(statRerollOdds().tiers[0], (12 / 13) * 0.03 + (1 / 13) * 1), 'the blacksmith row is every stat\'s chances together');
+  // 14 extra stats equally likely (owner 2026-11-19, + dotRate 2026-12-02): moveSpeed is 1/14 of the row.
+  ok(near(statRerollOdds().tiers[0], (13 / 14) * 0.03 + (1 / 14) * 1), 'the blacksmith row is every stat\'s chances together');
   const drops = Array.from({ length: 400 }, (_, i) => rollItem(mulberry32(500 + i), 20, 'mage', 1.5)).flatMap((it) => it.lines ?? []);
   const move = drops.filter((l) => l.stat === 'moveSpeed');
   ok(move.length > 10 && move.every((l) => l.tier === 1), `real drops: every moveSpeed line rolls T1 (${move.length} lines)`);
@@ -528,6 +528,25 @@ async function run(): Promise<void> {
   ok(rr.data.tuning.hpRegenMult === undefined && rr.data.tuning.skills?.maxRank === 12, 'reset of the rest keeps the skills');
   await api('POST', '/admin/balance', { reset: true }, tok.owner1);
   ok(settingRow() === null, 'a full reset still clears everything');
+
+  // The "ปรับ มอน-บอส" menu saves its own part too (owner 2026-12-01).
+  await api('POST', '/admin/balance', { tuning: { hpRegenMult: 0.5, bossSwitchSec: 20, fxLayer: { glow: 2 }, skills: { maxRank: 12 } } }, tok.owner1);
+  const mob = await api('POST', '/admin/balance', { tuning: { hpRegenMult: 2, bossSwitchSec: 30, moves: { 'yeti.hpMult': 2 }, fxLayer: { townEdge: 3 } }, part: 'mob' }, tok.owner1);
+  const mt = mob.data.tuning;
+  ok(mt.bossSwitchSec === 30 && mt.moves?.['yeti.hpMult'] === 2 && mt.fxLayer?.townEdge === 3, 'part mob: its keys are saved');
+  ok(mt.hpRegenMult === 0.5 && mt.fxLayer?.glow === 2 && mt.skills?.maxRank === 12, 'part mob: the rest and the skills stay as saved');
+  ok(dbRead((db) => (db.prepare("SELECT target FROM admin_audit WHERE action = 'balance' ORDER BY id DESC LIMIT 1").get() as { target: string }).target).includes('ปรับ มอน-บอส'), 'logged under the menu name');
+  const stale = await api('POST', '/admin/balance', { tuning: { hpRegenMult: 0.7, bossSwitchSec: 5, fxLayer: { glow: 3 } }, part: 'rest' }, tok.owner1);
+  const st = stale.data.tuning;
+  ok(st.hpRegenMult === 0.7 && st.fxLayer?.glow === 3, 'part rest: the balance tab saves its own');
+  ok(st.bossSwitchSec === 30 && st.moves?.['yeti.hpMult'] === 2 && st.fxLayer?.townEdge === 3, "part rest: an old draft does not write over the menu's values");
+  const rm = await api('POST', '/admin/balance', { reset: true, part: 'rest' }, tok.owner1);
+  ok(rm.data.tuning.hpRegenMult === undefined && rm.data.tuning.bossSwitchSec === 30 && rm.data.tuning.fxLayer?.townEdge === 3 && rm.data.tuning.fxLayer?.glow === undefined, "reset of the balance tab keeps the menu's");
+  await api('POST', '/admin/balance', { tuning: { hpRegenMult: 0.5 }, part: 'rest' }, tok.owner1);
+  const mr = await api('POST', '/admin/balance', { reset: true, part: 'mob' }, tok.owner1);
+  ok(mr.data.tuning.bossSwitchSec === undefined && mr.data.tuning.moves === undefined && mr.data.tuning.fxLayer === undefined && mr.data.tuning.hpRegenMult === 0.5 && mr.data.tuning.skills?.maxRank === 12,
+    'reset of the menu keeps the balance tab and the skills');
+  await api('POST', '/admin/balance', { reset: true }, tok.owner1);
   p1.ws.close();
 
   // Item stat multipliers: owner only, scales every item in play and saved, backs up first.

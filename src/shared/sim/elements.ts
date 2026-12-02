@@ -109,7 +109,7 @@ export function runReaction(sim: Sim, p: Player, m: Monster, rid: ReactionId): v
     if (rc.dmg > 0) {
       const kb = rc.kb > 0 ? { kb: rc.kb * KB_PER_METRE, fromX: m.x, fromZ: m.z } : {};
       const slow = rc.slow > 0 && rc.slowSec > 0 ? { slow: rc.slow / 100, slowT: rc.slowSec } : {};
-      sim.hitMonster(p, t, rc.dmg / 100, { noExtra: true, noElem: true, ...kb, ...slow, ...(rc.stun > 0 ? { stun: rc.stun } : {}) });
+      sim.hitMonster(p, t, rc.dmg / 100, { noExtra: true, noElem: true, rx: rid, ...kb, ...slow, ...(rc.stun > 0 ? { stun: rc.stun } : {}) });
     } else {
       // No damage: a slow goes on as hitMonster would put it (the stronger one stays for its time).
       if (rc.slow > 0 && rc.slowSec > 0) {

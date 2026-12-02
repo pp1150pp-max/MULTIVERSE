@@ -106,6 +106,20 @@ deploy() {
     if [ $running = 0 ]; then node tools/autostart.mjs -Start; fi
     exit 6
   fi
+  # Keep the previous build's assets/ files one more deploy. A page opened before the restart (or an old
+  # tab / phone) still points at the old hashed CSS/JS; without them it shows as raw HTML. Only the previous
+  # build's own files are carried (listed in .own-assets before any copy), so old files never pile up.
+  ls -1 dist-next/assets >dist-next/.own-assets
+  if [ -d dist/assets ]; then
+    local f n kept=0
+    for f in dist/assets/*; do
+      n=${f##*/}
+      [ -f "$f" ] && [ ! -e "dist-next/assets/$n" ] || continue
+      if [ -f dist/.own-assets ] && ! grep -qxF "$n" dist/.own-assets; then continue; fi
+      cp -p "$f" dist-next/assets/ && kept=$((kept + 1))
+    done
+    echo "เก็บไฟล์ assets รุ่นก่อนไว้ $kept ไฟล์"
+  fi
   rm -rf dist-old
   if [ -d dist ]; then mv dist dist-old; fi
   mv dist-next dist

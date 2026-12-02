@@ -61,6 +61,13 @@ import { cashBuyError, cashCatalog, checkCashShop, emptyCashShop, CASH_STONE_PRI
   ok(cashBuyError(cat, 'cos:wings_angel', 2, 100, { crystals: 500, bought: {} }, [], false, now) !== null, 'two of a cosmetic refused');
   ok(cashBuyError(cashCatalog(emptyCashShop(), {}, now), 'stone:exp_scroll', 1, 50, st, [], false, now) === 'แคชช็อปยังไม่เปิดขาย', 'closed by default');
   ok(cashBuyError(cat, 'stone:exp_scroll', 1, 40, st, [], true, now) !== null, 'guests refused');
+  // Skins (owner 2026-12-02): sold only once priced and not hidden, once per account, like any cosmetic.
+  ok(!ids.some((i) => i.startsWith('cos:skin_')), 'no skin is listed while unpriced');
+  const skinCat = cashCatalog(cfg, { skin_pirate_captain: { price: 300 }, skin_flame_dragon: { price: 300, hidden: true } }, now);
+  ok(skinCat.items.some((i) => i.id === 'cos:skin_pirate_captain' && i.now === 300 && i.limit === 1), 'a priced skin is listed, once per account');
+  ok(!skinCat.items.some((i) => i.id === 'cos:skin_flame_dragon' || i.id === 'cos:skin_neon_cyber'), 'a hidden or unpriced skin stays out of the shop');
+  ok(cashBuyError(skinCat, 'cos:skin_pirate_captain', 1, 300, { crystals: 300, bought: {} }, [], false, now) === null, 'a priced skin is buyable');
+  ok(cashBuyError(skinCat, 'cos:skin_pirate_captain', 1, 300, { crystals: 300, bought: {} }, ['skin_pirate_captain'], false, now) !== null, 'an owned skin is refused');
 }
 
 // ------------------------------------------------------------ the real server
@@ -239,6 +246,31 @@ async function run(): Promise<void> {
   r = await A.buy('cos:wings_angel', 1, 120);
   ok(!r.ok && r.msg.includes('ชิ้นนี้แล้ว') && crystals() === 500, `already owned: nothing taken (${r.msg})`);
 
+  // ---- skins: unpriced = not sold; priced = bought like any cosmetic; only the matching class can wear it
+  ok(!A.cat().items.some((i: any) => i.id === 'cos:skin_pirate_captain'), 'an unpriced skin is not in the shop');
+  await sleep(320);
+  r = await A.buy('cos:skin_pirate_captain', 1, 300);
+  ok(!r.ok && crystals() === 500, `an unpriced skin cannot be bought (${r.msg})`);
+  const adm2 = (await api('GET', '/admin/cash-shop', undefined, ownerTok)).data;
+  const priced = await api('POST', '/admin/cash-shop', { cfg: adm2.cfg, cosPrices: { wings_angel: 120, skin_pirate_captain: 300 }, base: { cfg: adm2.cfg, cosShop: adm2.cosShop } }, ownerTok);
+  ok(priced.status === 200, `owner prices the pirate skin (${priced.status} ${priced.data.error ?? ''})`);
+  await sleep(200);
+  ok(A.cat().items.some((i: any) => i.id === 'cos:skin_pirate_captain' && i.now === 300), 'the priced skin is on sale');
+  ok(!A.cat().items.some((i: any) => i.id === 'cos:skin_flame_dragon' || i.id === 'cos:skin_neon_cyber'), 'the other skins stay off the shop');
+  await sleep(320);
+  r = await A.buy('cos:skin_pirate_captain', 1, 300);
+  ok(r.ok && crystals() === 200, `bought the skin (${r.msg}, ${crystals()} left)`);
+  const skinOwned = db.prepare("SELECT COUNT(*) AS n FROM account_cosmetics WHERE account_id = ? AND cosmetic_id = 'skin_pirate_captain'").get(accId) as { n: number };
+  ok(Number(skinOwned.n) === 1, 'the account owns the skin');
+  const refused = (w: ReturnType<typeof joinWorld>) => w.msgs.some((m) => m.t === 'chat' && String(m.text).includes('อาชีพอื่น'));
+  B.ws.send(JSON.stringify({ t: 'act', a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' }));
+  await sleep(300);
+  ok(refused(B), 'the mage (Bravo) cannot wear the sword skin: the server refuses');
+  A.ws.send(JSON.stringify({ t: 'act', a: 'cosWear', slot: 'skin', id: 'skin_pirate_captain' }));
+  await sleep(300);
+  ok(!refused(A), 'the sword (Alpha) wears it without a refusal');
+  setCrystals(500);
+
   // ---- time window
   const now = Date.now();
   const st2 = (await api('GET', '/admin/cash-shop', undefined, ownerTok)).data;
@@ -252,15 +284,15 @@ async function run(): Promise<void> {
   ok(!r.ok && crystals() === 500, `ended refused (${r.msg})`);
 
   const hist = (await api('GET', '/admin/cash-shop', undefined, ownerTok)).data.recent as any[];
-  ok(hist.length === 2 && hist.some((p) => p.item === 'stone:enhance' && p.qty === 2 && p.price === 90 && p.username === 'cashbuyer'), `purchase history (${hist.length})`);
+  ok(hist.length === 3 && hist.some((p) => p.item === 'cos:skin_pirate_captain' && p.price === 300) && hist.some((p) => p.item === 'stone:enhance' && p.qty === 2 && p.price === 90 && p.username === 'cashbuyer'), `purchase history (${hist.length})`);
 
   // ---- the owner gives / takes crystals on the account sheet (feature crystalGrant)
   const before = crystals();
-  const give = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 300 }, ownerTok);
+  const give = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 300, pool: 'sell' }, ownerTok);
   ok(give.status === 200 && crystals() === before + 300, `owner gives 300 crystals (${give.status} ${give.data.error ?? ''})`);
-  const take = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -50 }, ownerTok);
+  const take = await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -50, pool: 'sell' }, ownerTok);
   ok(take.status === 200 && crystals() === before + 250, 'owner takes 50 crystals');
-  ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -(before + 251) }, ownerTok)).status === 400 && crystals() === before + 250, 'taking more than the account has: refused, unchanged');
+  ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: -(before + 251), pool: 'sell' }, ownerTok)).status === 400 && crystals() === before + 250, 'taking more than the account has: refused, unchanged');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 0 }, ownerTok)).status === 400, 'zero refused');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 1.5 }, ownerTok)).status === 400, 'fraction refused');
   ok((await api('POST', `/admin/accounts/${accId}/crystals`, { delta: 1_000_001 }, ownerTok)).status === 400, 'over the limit refused');

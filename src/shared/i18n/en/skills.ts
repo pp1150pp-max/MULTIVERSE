@@ -70,6 +70,7 @@ export const EN_SKILLS: Record<string, string> = {
   'อยู่นาน': 'Duration',
   'หมอกพิษที่เมาส์ ศัตรูที่โดนติดพิษติดตัวไปแม้ออกจากวง (ดาเมจต่อวิ)': 'Poison mist at the mouse; poisoned enemies stay poisoned after leaving (damage per second)',
   'เวลาพิษ': 'Poison time',
+  'ช้าลงในวง': 'Slow inside',
   'ยิงตราติดศัตรูตัวแรก ครบเวลาตราระเบิดรอบตัวมัน': 'Brand the first enemy hit; when time runs out the brand explodes around it',
   'ระเบิดหลัง': 'Explodes after',
   'วงกัดกร่อนติดตัว ศัตรูในวงโดนทุกวิและเกราะลด (ดาเมจต่อวิ)': 'A corroding ring around you; enemies inside are hit every second and lose armour (damage per second)',

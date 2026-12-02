@@ -99,7 +99,7 @@ export class Redeem {
           throw new Refused(c.perAccount ? 'บัญชีนี้ใช้โค้ดนี้แล้ว' : 'ตัวละครนี้ใช้โค้ดนี้แล้ว');
         }
         if (!this.db.redeemCount(c.id)) throw new Refused('โค้ดนี้มีคนใช้ครบจำนวนแล้ว');
-        if (c.reward.crystals && this.db.crystalsAdd(w.accountId, c.reward.crystals) === null) throw new Refused('ไม่พบบัญชีนี้');
+        if (c.reward.crystals && this.db.crystalsBoundAdd(w.accountId, c.reward.crystals) === null) throw new Refused('ไม่พบบัญชีนี้');
         if (mailed) {
           const sendId = this.db.mailSendInsert({
             senderId: null, senderName: REDEEM_SENDER, target: `โค้ด ${c.code}: ${w.charName}`,

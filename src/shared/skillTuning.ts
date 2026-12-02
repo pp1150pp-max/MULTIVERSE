@@ -144,6 +144,11 @@ export interface SkillConfig {
    * so a skill that hits many times (ticks, waves) cannot keep a monster stunned (owner 2026-11-20, code 2 s).
    */
   extraStunGap: number;
+  /**
+   * Monsters stay slowed this many seconds after leaving a damage-over-time circle (owner 2026-12-02, code 0.5 s;
+   * each skill's own `zoneSlow` param says how much).
+   */
+  zoneSlowLinger: number;
   /** Extra effects per skill id (learnable or basic); none in code. */
   effects: Record<string, ExtraEffect[]>;
   /** Each class's always-on passive (owner 2026-11-27, classPassives.ts). */
@@ -168,6 +173,7 @@ export interface SkillTuning {
   mineGap?: number;
   mineNoRoot?: boolean;
   extraStunGap?: number;
+  zoneSlowLinger?: number;
   skills?: Record<string, SkillValuesTuning>;
   basicRate?: Partial<Record<ClassId, number>>;
   /** Saved whole per skill (a skill with none is left out). */
@@ -194,6 +200,7 @@ export const SKILL_RANGE = {
   mineMax: [1, MINE_RANK_SLOTS],
   mineGap: [0, 10],
   extraStunGap: [0, 30],
+  zoneSlowLinger: [0, 5],
 } as const satisfies Record<string, readonly [number, number]>;
 export const SKILL_NUM_NAME: Record<keyof typeof SKILL_RANGE, string> = {
   pointsPerLevel: 'แต้มสกิลต่อเลเวล',
@@ -206,6 +213,7 @@ export const SKILL_NUM_NAME: Record<keyof typeof SKILL_RANGE, string> = {
   mineMax: 'กับระเบิด: สแตคสูงสุด',
   mineGap: 'กับระเบิด: หน่วงวางติด (วิ)',
   extraStunGap: 'เอฟเฟกต์พิเศษ: สตันมอนตัวเดิมซ้ำได้ทุก (วิ)',
+  zoneSlowLinger: 'วงดาเมจต่อเนื่อง: ออกจากวงแล้วยังช้าต่อ (วิ)',
 };
 const NUMS = Object.keys(SKILL_RANGE) as (keyof typeof SKILL_RANGE)[];
 
@@ -246,6 +254,7 @@ export function codeSkills(): SkillConfig {
     skills,
     basicRate: Object.fromEntries(CLASS_IDS.map((c) => [c, CLASSES[c].attackRate])) as Record<ClassId, number>,
     extraStunGap: 2,
+    zoneSlowLinger: 0.5,
     effects: {},
     classPassive: codeClassPassive(),
     elements: codeElements(),

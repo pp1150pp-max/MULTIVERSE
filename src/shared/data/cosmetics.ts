@@ -8,10 +8,12 @@
  * An `orb` is a look for the enhancement orbs (src/shared/orbItems.ts), made in /admin while the server runs.
  * A `levelup` is the level-up effect's look (owner 2026-11-25, src/client/levelUpFx.ts): six styles drawn in code.
  * A `dash` is the dash button's look (owner 2026-11-26, src/client/dashFx.ts): six styles drawn in code.
+ * A `skin` is a whole-body look for one class (gender-swap skins, docs/systems/cosmetics.md "สกิน"): `cls` says which
+ * class may wear it (the server checks), `skinKey` names the art folder paper/player/<cls>_skin_<key>.
  * Only add slots at the end: the order of the others is part of their snapshot codes.
  */
-export type CosSlot = 'wings' | 'mount' | 'pet' | 'aura' | 'title' | 'orb' | 'levelup' | 'dash';
-export const COS_SLOTS: readonly CosSlot[] = ['wings', 'mount', 'pet', 'aura', 'title', 'orb', 'levelup', 'dash'];
+export type CosSlot = 'wings' | 'mount' | 'pet' | 'aura' | 'title' | 'orb' | 'levelup' | 'dash' | 'skin';
+export const COS_SLOTS: readonly CosSlot[] = ['wings', 'mount', 'pet', 'aura', 'title', 'orb', 'levelup', 'dash', 'skin'];
 
 export const COS_SLOT_NAME: Record<CosSlot, string> = {
   wings: 'ปีก',
@@ -23,6 +25,7 @@ export const COS_SLOT_NAME: Record<CosSlot, string> = {
   orb: 'ลูกแก้วตีบวก',
   levelup: 'เอฟเฟกต์เลเวลอัป',
   dash: 'เอฟเฟกต์แดช',
+  skin: 'สกิน',
 };
 
 export interface CosmeticDef {
@@ -37,10 +40,20 @@ export interface CosmeticDef {
   color2: string;
   /** Title sets only: a title for over the name, kept for later (owner 2026-11-10: not shown for now). */
   title?: string;
+  /** Skins only: the one class that may wear it. */
+  cls?: SkinClass;
+  /** Skins only: the art folder's key, paper/player/<cls>_skin_<skinKey>. */
+  skinKey?: string;
 }
+
+export type SkinClass = 'sword' | 'mage' | 'gunslinger';
 
 const def = (slot: CosSlot, n: number, id: string, name: string, desc: string, color: string, color2: string, title?: string): CosmeticDef => ({
   id, code: COS_SLOTS.indexOf(slot) * 16 + n, slot, name, desc, color, color2, ...(title ? { title } : {}),
+});
+
+const skin = (cls: SkinClass, skinKey: string, n: number, id: string, name: string, desc: string, color: string, color2: string): CosmeticDef => ({
+  ...def('skin', n, id, name, desc, color, color2), cls, skinKey,
 });
 
 /**
@@ -97,6 +110,12 @@ export const COSMETICS: CosmeticDef[] = [
   def('dash', 4, 'dash_leaf', 'แดช: ใบไม้', 'ลมหมุนสีเขียวสองปลาย ใบไม้ปลิวตามทาง', '#a8ff6a', '#2fa84a'),
   def('dash', 5, 'dash_star', 'แดช: ดาว', 'หางดาวหางสีทอง ดาวกะพริบตามทาง ดาวแตกที่จุดปลาย', '#ffe27a', '#ff9f1a'),
   def('dash', 6, 'dash_shadow', 'แดช: เงา', 'ควันม่วงดำตามทาง เงามืดของตัวละครหลายชั้น', '#c48aff', '#3a1060'),
+
+  // Owner 2026-12-02: gender-swap skins, one per class. No price is set on purpose = not for sale; they stay that way
+  // (and are not handed out) until every pose of the art is done. Codes 129–131 (slot index 8 * 16 + n).
+  skin('sword', 'pirate', 1, 'skin_pirate_captain', 'สกิน: กัปตันโจรสลัด', 'นักดาบเวอร์ชันหญิง กัปตันโจรสลัดสาวสุดเท่ พร้อมออกทะเลมิติ', '#c0392b', '#f1c40f'),
+  skin('mage', 'flame', 2, 'skin_flame_dragon', 'สกิน: จอมเวทมังกรเพลิง', 'นักเวทเวอร์ชันชาย จอมเวทผู้ควบคุมมังกรเพลิง', '#ff5a1f', '#ffd04a'),
+  skin('gunslinger', 'cyber', 3, 'skin_neon_cyber', 'สกิน: สาวไซเบอร์นีออน', 'มือปืนเวอร์ชันหญิง สาวไซเบอร์แสงนีออนจากอนาคต', '#2ad8ff', '#ff3ad0'),
 ];
 
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));

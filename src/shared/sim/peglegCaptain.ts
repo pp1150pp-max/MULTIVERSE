@@ -4,11 +4,15 @@
 //  - parrot: his parrot leaves his shoulder, flies onto a player and squawks; the gunboats at the edge of the arena
 //            shell the spot where that player stands, a few times. Shot down it is gone for a while (it never dies),
 //            then it flies back to his shoulder. On his shoulder it can't be hit;
-//  - shout:  he and his crew nearby run faster for a while.
+//  - shout:  he and his crew nearby run faster for a while;
+//  - broadside, powder kegs, rope swing and pistol duel: sim/captainMoves.ts (owner 2026-12-02).
+// After a big move (anchor or one of those four) he waits a moment before the next, so they don't pile up; of the ones
+// ready, the one that has waited longest goes first, so none is crowded out.
 // His moves are shouted in words over his head (src/shared/bossShout.ts). Its numbers are in src/shared/moveTuning.ts
 // (/admin). Damage is times his ATK, so keys make it hit harder too.
 // The gunboat shells go out in `Sim.hazards` like the crab's (k 'shell', drawn by src/client/hazards.ts).
 import { arenaRadius } from '../data/zones';
+import { CaptainDeckMoves } from './captainMoves';
 import { GUNBOAT_ANGLES, gunboatDist } from './terrain';
 import type { ShellHazard } from './cannonCrab';
 import type { Monster } from './Monster';
@@ -64,6 +68,10 @@ export class PeglegCaptainBrain {
   private shotT = 0;
   private shotsLeft = 0;
   private downT = 0;
+  /** His broadside, powder kegs, rope swing and duel. */
+  readonly moves = new CaptainDeckMoves((sim, m, move) => captainYell(sim, m, move), (sim) => this.publish(sim));
+  /** Sim time he may start his next big move. */
+  private freeAt = 0;
 
   /** The parrot's state, for tests. */
   get parrotState(): ParrotState {
@@ -71,11 +79,13 @@ export class PeglegCaptainBrain {
   }
 
   private publish(sim: Sim): void {
-    sim.hazards = this.active.map((a) => a.h);
+    sim.hazards = [...this.active.map((a) => a.h), ...this.moves.hazards];
   }
 
   /** Fight over (home, reset): no shells in the air, nobody dragged, the parrot back on his shoulder, next fight from the start. */
   reset(sim: Sim, m: Monster): void {
+    this.moves.reset(sim, m);
+    this.freeAt = 0;
     if (this.active.length) {
       this.active = [];
       this.publish(sim);
@@ -92,8 +102,8 @@ export class PeglegCaptainBrain {
     }
   }
 
-  /** He is dead: the parrot flies off for good. */
-  remove(sim: Sim): void {
+  /** He is dead: the parrot flies off for good, his kegs and warnings go, and he comes down off his rope. */
+  remove(sim: Sim, m: Monster): void {
     const b = this.parrot;
     this.parrot = null;
     if (b) {
@@ -103,6 +113,7 @@ export class PeglegCaptainBrain {
       b.gone = true;
     }
     this.active = [];
+    this.moves.clear(m);
     this.publish(sim);
   }
 
@@ -125,6 +136,9 @@ export class PeglegCaptainBrain {
     this.active = keep;
     if (changed) this.publish(sim);
     this.tickParrot(dt, sim, m);
+    const doing = this.moves.busy;
+    this.moves.tick(dt, sim, m);
+    if (doing && !this.moves.busy) this.rest(sim);
     // Dragged by the anchor's chain.
     if (this.pullT > 0) {
       const p = this.pulled;
@@ -137,6 +151,11 @@ export class PeglegCaptainBrain {
       }
       if (this.pullT <= 0) this.pulled = null;
     }
+  }
+
+  /** A big move is over: the next one no sooner than the gap set on /admin. */
+  private rest(sim: Sim, after = 0): void {
+    this.freeAt = sim.time + after + mv('captain.moveGap');
   }
 
   /** His parrot: made on first use, sitting on his shoulder. */
@@ -304,9 +323,11 @@ export class PeglegCaptainBrain {
     this.anchorCd -= t;
     this.parrotCd -= t;
     this.shoutCd -= t;
+    this.moves.cool(t);
     this.ensureParrot(sim, m);
     const p = m.target;
 
+    if (this.moves.busy) return true;
     if (this.shoutT > 0) {
       this.shoutT -= dt;
       if (this.shoutT <= 0) this.shout(sim, m);
@@ -314,7 +335,10 @@ export class PeglegCaptainBrain {
     }
     if (this.anchorT > 0) {
       this.anchorT -= dt;
-      if (this.anchorT <= 0) this.throwAnchor(sim, m);
+      if (this.anchorT <= 0) {
+        this.throwAnchor(sim, m);
+        this.rest(sim, PULL_TIME);
+      }
       return true;
     }
     if (!p || m.state !== 'chase' || m.windupT > 0) return false;
@@ -325,7 +349,10 @@ export class PeglegCaptainBrain {
       sim.anim(m.id, 'shout', { duration: SHOUT_WINDUP, fallback: 'attack' });
       return true;
     }
-    if (this.parrotCd <= 0 && this.pState === 'shoulder' && this.parrot) {
+    // The broadside waits for the sky and the deck to clear (the parrot's shells and rolling kegs could shut the safe half),
+    // and while it waits he starts neither.
+    const waiting = this.moves.broadsideReady;
+    if (!waiting && this.parrotCd <= 0 && this.pState === 'shoulder' && this.parrot) {
       // On whoever he is not fighting when he can (the parrot singles someone else out), else his target.
       const others = sim.players.filter((o) => o.alive && o !== p && !sim.inSafe(o) && Math.hypot(o.x - m.area.x, o.z - m.area.z) <= arenaRadius(sim.zone) + 2);
       const on = others.length ? others[Math.floor(Math.random() * others.length)] : p;
@@ -337,19 +364,29 @@ export class PeglegCaptainBrain {
       sim.anim(this.parrot.id, 'attack', { duration: 0.4 });
       return false;
     }
+    if (sim.time < this.freeAt) return false;
+    const clear = (this.pState === 'shoulder' || this.pState === 'down') && !this.active.length && !this.moves.rolling;
+    if (waiting && clear && this.moves.tryBroadside(sim, m, p)) return true;
+    const next = this.moves.choices(sim, m, p, !waiting);
     const d = Math.hypot(p.x - m.x, p.z - m.z);
     if (this.anchorCd <= 0 && d >= ANCHOR_MIN && d <= mv('captain.anchorRange')) {
-      const windup = mv('captain.anchorWindup');
-      this.anchorCd = mv('captain.anchorCd');
-      this.anchorT = windup;
-      this.anchorAngle = Math.atan2(p.z - m.z, p.x - m.x);
-      m.face(p.x - m.x, p.z - m.z);
-      sim.fx('lineTelegraph', m.x, m.z, this.anchorAngle, mv('captain.anchorRange'), ANCHOR_HALF * 2, windup);
-      sim.anim(m.id, 'anchor', { duration: windup, fallback: 'attack' });
-      captainYell(sim, m, 'captain.anchor');
-      return true;
+      next.push({ cd: this.anchorCd, go: () => this.windAnchor(sim, m, p) });
     }
-    return false;
+    // The one that has waited longest first; one that can't be used now (nobody far enough…) lets the next have it.
+    return next.sort((x, y) => x.cd - y.cd).some((c) => c.go());
+  }
+
+  /** Marks the anchor's line at `p` and raises it. */
+  private windAnchor(sim: Sim, m: Monster, p: Player): boolean {
+    const windup = mv('captain.anchorWindup');
+    this.anchorCd = mv('captain.anchorCd');
+    this.anchorT = windup;
+    this.anchorAngle = Math.atan2(p.z - m.z, p.x - m.x);
+    m.face(p.x - m.x, p.z - m.z);
+    sim.fx('lineTelegraph', m.x, m.z, this.anchorAngle, mv('captain.anchorRange'), ANCHOR_HALF * 2, windup);
+    sim.anim(m.id, 'anchor', { duration: windup, fallback: 'attack' });
+    captainYell(sim, m, 'captain.anchor');
+    return true;
   }
 
   /** Down the marked line: the first player on it is hurt and dragged to just in front of him. */

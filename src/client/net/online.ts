@@ -2,6 +2,7 @@
 // copies of nearby players, monsters, projectiles and loot (real shared classes, so the views, HUD
 // and Auto Play work unchanged), smooths their movement between snapshots, and walks your own
 // character immediately so controls feel instant. The server checks every reported position.
+import { meterWanted, setMeterSnap, setMeterStaff } from '../dmgMeterState';
 import { suctionStep } from '../../shared/sim/kraken';
 import { Terrain } from '../../shared/sim/terrain';
 import { cleanAlbum } from '../../shared/cardAlbum';
@@ -47,6 +48,7 @@ import type { Backend, EnhanceOutcome, ProjectileLike } from '../backend';
 import type { RerollKind } from '../../shared/data/reroll';
 import type { Hazard } from '../../shared/sim/volcanoHeart';
 import type { MarketCall, MarketReply } from '../../shared/sim/market';
+import type { CrystalCall, CrystalReply } from '../../shared/crystalMarket';
 import type { RoomLobbyView, RoomSnap } from '../../shared/bossRoom';
 import type { WaveSnap } from '../../shared/waveGame';
 import { defaultBagSlots, type BagPay, type BagTab } from '../../shared/bagTabs';
@@ -129,6 +131,7 @@ function useWelcome(m: WelcomeMsg): void {
   useCashState(m.cashState);
   useTopup(m.topup);
   useRedeem(m.redeem);
+  setMeterStaff(m.dmStaff);
 }
 
 /** Opens the connection (direct or through the tunnel: route.ts), joins with the chosen character and resolves once the first snapshot arrives. */
@@ -331,6 +334,9 @@ export class OnlineBackend implements Backend {
   private marketReq = 0;
   private readonly marketWait = new Map<number, (r: MarketReply) => void>();
   marketBox = 0;
+  private crystalReq = 0;
+  private readonly crystalWait = new Map<number, (r: CrystalReply) => void>();
+  crystalBox = 0;
   /** Something of yours sold or expired at the market. */
   onMarketNote: ((text: string, sub?: string) => void) | null = null;
   private mailReq = 0;
@@ -583,6 +589,8 @@ export class OnlineBackend implements Backend {
           if (this.trying !== att) return;
           this.trying = null;
           this.rejoined(ws, w, m);
+          // A new connection has no damage meter running: open it again when its window is up.
+          if (meterWanted()) this.dmgMeter('open');
           for (const x of queue) this.receive(x);
         });
       }
@@ -796,6 +804,16 @@ export class OnlineBackend implements Backend {
         break;
       case 'marketBox':
         this.marketBox = m.n;
+        break;
+      case 'cmk': {
+        const done = this.crystalWait.get(m.req);
+        this.crystalWait.delete(m.req);
+        const { t: _t, req: _r, ...reply } = m;
+        done?.(reply);
+        break;
+      }
+      case 'cmkBox':
+        this.crystalBox = m.n;
         break;
       case 'mail': {
         const done = this.mailWait.get(m.req);
@@ -1192,6 +1210,7 @@ export class OnlineBackend implements Backend {
     me.shrineCd = Object.fromEntries(Object.entries(pv.shr?.cd ?? {}).map(([id, left]) => [`${this.zone.id}:${id}`, left]));
     me.buffs = pv.buffs ?? {};
     if (typeof pv.buybackLeft === 'number') me.buybackLeft = pv.buybackLeft;
+    if (pv.dm) setMeterSnap(pv.dm);
     if (pv.inv) {
       me.equipment = pv.inv.equipment;
       me.bag = pv.inv.bag;
@@ -1446,6 +1465,7 @@ export class OnlineBackend implements Backend {
   dailyMakeup(day: number): void { this.send({ t: 'act', a: 'dailyMakeup', day }); }
   leaderboard(q: LbQuery): void { this.send({ t: 'act', a: 'leaderboard', q }); }
   sortBag(key: SortKey, desc: boolean): void { this.send({ t: 'act', a: 'sort', key, desc }); }
+  dmgMeter(op: 'open' | 'close' | 'reset'): void { this.send({ t: 'act', a: 'dmeter', op }); }
   moveInBag(from: number, to: number): void { this.send({ t: 'act', a: 'move', from, to }); }
   setAuto(on: boolean): void { this.send({ t: 'act', a: 'auto', on }); }
   setLootFilter(filter: LootFilter): void {
@@ -1567,6 +1587,17 @@ export class OnlineBackend implements Backend {
     });
   }
 
+  crystalMarket(call: CrystalCall): Promise<CrystalReply> {
+    const req = ++this.crystalReq;
+    this.send({ t: 'act', a: 'cmk', req, call });
+    return new Promise((resolve) => {
+      this.crystalWait.set(req, resolve);
+      setTimeout(() => {
+        if (this.crystalWait.delete(req)) resolve({ ok: false, msg: 'ตลาดไม่ตอบ ลองใหม่อีกครั้ง' });
+      }, 8000);
+    });
+  }
+
   cashBuy(id: string, qty: number, price: number): Promise<{ ok: boolean; msg: string }> {
     const req = ++this.cashReq;
     this.send({ t: 'act', a: 'cashBuy', req, id, qty, price });
@@ -1644,6 +1675,7 @@ export class OnlineBackend implements Backend {
   tutTurnIn(step: TutStep): void { this.send({ t: 'act', a: 'tutTurnIn', step }); }
   floorTurnIn(): void { this.send({ t: 'act', a: 'floorTurnIn' }); }
   floorTravel(): void { this.send({ t: 'act', a: 'floorTravel' }); }
+  warpTravel(floor: number): void { this.send({ t: 'act', a: 'warpTravel', floor }); }
   buyPhoenix(n: number): void { this.send({ t: 'act', a: 'buyPhoenix', n }); }
   roomRevive(): void { this.send({ t: 'act', a: 'roomRevive' }); }
   roomLeave(): void { this.send({ t: 'act', a: 'roomLeave' }); }

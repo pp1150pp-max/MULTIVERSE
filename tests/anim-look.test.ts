@@ -27,6 +27,8 @@ ok(dirOfWorld(1, 0) === 'se' && dirOfWorld(0, 1) === 'sw' && dirOfWorld(0, -1) =
 
 const good = checkAnimTuning({ 'sword.old.run': { n: { rate: 0.72, row: 'up', flip: false, x: 0.1, y: -0.05, scale: 1.1 } }, 'sword.rig.run': { s: { rate: 0.8 } } }, true);
 ok(JSON.stringify(good.tuning) === '{"sword.old.run":{"n":{"row":"up","flip":false,"rate":0.72,"x":0.1,"y":-0.05,"scale":1.1}},"sword.rig.run":{"s":{"rate":0.8}}}', `a good tuning is kept in a fixed order (${JSON.stringify(good.tuning)})`);
+ok(checkAnimTuning({ 'sword.skin_pirate.run': { n: { rate: 0.8 } } }, true).tuning?.['sword.skin_pirate.run']?.n?.rate === 0.8, 'a skin art can be tuned by its own class');
+ok(!!checkAnimTuning({ 'mage.skin_pirate.run': { n: { rate: 0.8 } } }, true).error, 'a skin art of another class is refused');
 ok(JSON.stringify(checkAnimTuning({ 'mage.paper.idle': { e: { rate: 1, x: 0, scale: 1 } } }, true).tuning) === '{}', 'values equal to the code are not stored');
 ok(checkAnimTuning({ 'mage.old.run': { e: { rate: 1.23456 } } }, true).tuning?.['mage.old.run']?.e?.rate === 1.23, 'numbers are rounded to 2 decimals');
 for (const [what, v] of [

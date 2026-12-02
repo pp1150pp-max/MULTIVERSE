@@ -7,7 +7,7 @@
 import { checkDodgeTuning, codeDodge, dodgeChanges, mergeDodge, type DodgeConfig, type DodgeTuning } from './dodgeTuning';
 import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
-  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, setAffixWeights, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
+  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, CODE_STAT_REROLL_DUP, setAffixWeights, setStatRerollDup, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
 import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
@@ -31,8 +31,12 @@ import { checkHoshiTuning, codeHoshi, hoshiChanges, mergeHoshi, type HoshiConfig
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
+import { checkDmgMeterTuning, codeDmgMeter, dmgMeterChanges, mergeDmgMeter, type DmgMeterConfig, type DmgMeterTuning } from './dmgMeterTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
 import { checkClaimWin, claimWinChanges, codeClaimWin, mergeClaimWin, type ClaimWinConfig, type ClaimWinTuning } from './claimWinTuning';
+import { checkWarpGate, codeWarpGate, mergeWarpGate, warpGateChanges, type WarpGateConfig, type WarpGateTuning } from './warpGate';
+import { checkCrystalMarket, codeCrystalMarket, crystalMarketChanges, mergeCrystalMarket, type CrystalMarketConfig, type CrystalMarketTuning } from './crystalMarket';
+import { boundItemChanges, checkBoundItems, codeBoundItems, mergeBoundItems, type BoundConfig, type BoundTuning } from './boundTuning';
 import { checkPowerTuning, codePower, mergePower, powerChanges, type PowerConfig, type PowerTuning } from './powerTuning';
 import { checkCritRangeTuning, codeCritRange, critRangeChanges, mergeCritRange, type CritRangeConfig, type CritRangeTuning } from './critRangeTuning';
 import { checkStatT1Tuning, codeStatT1, mergeStatT1, statT1Changes, type StatT1Config, type StatT1Tuning } from './statT1Tuning';
@@ -80,6 +84,8 @@ export const CODE_USE_STACK = 20;
 /** Ordinary monsters give up after this many seconds without a hit (owner 2026-11-17: off). */
 export const CODE_MOB_GIVE_UP_SEC = 0;
 export const CODE_MOB_RETURN_IGNORE_HITS = true;
+/** Divine (% of max) potions restore all at once instead of over POTION_TIME, so a hit cannot spill them (owner 2026-12-02); off = the slow fill. */
+export const CODE_PCT_INSTANT = true;
 /** The HUD's buff chips show the total EXP / drop bonus (scrolls × VIP), sources and times on hover (owner 2026-11-25); off = the old scroll chips. */
 export const CODE_BUFF_TOTAL = true;
 /** Ordinary monsters drop a target that is in a safe area / left / died at once and walk home (owner 2026-11-20). */
@@ -106,6 +112,8 @@ export const CODE_MAP_ZOOM = true;
 export const CODE_MAP_ZOOM_MAX = 400;
 /** The full map's "whole floor" tab: pick a map of this floor and the character walks there through the portals. */
 export const CODE_MAP_FLOOR = true;
+/** The full map with a mouse: right click walks and left click pins (owner 2026-12-01); off = left walks, right pins. */
+export const CODE_MAP_RIGHT_WALK = true;
 /** Portals that need an unlock (PortalDef.requires, e.g. the way up to floor 2) let anyone through who has it; off = closed to everyone. Off in the code (owner 2026-11-24: floor 2 shut to players on main, admins go in with the /admin teleport) until the owner opens it in /admin. */
 export const CODE_FLOOR_GATE_OPEN = false;
 /** Those portals check the unlock (The Seeker's quest) (owner 2026-11-19: on); off = anyone at minLevel walks through. */
@@ -118,6 +126,8 @@ export const CODE_CONFIRM_KEYS = true;
 export const CODE_TOUCH_FIT = true;
 /** Touch screens: a small 💬 button by the chat log opens the chat box (there is no Enter key on a phone). */
 export const CODE_TOUCH_CHAT = true;
+/** The EXP bar says the amount held / needed next to the percent (off = the percent only; owner 2026-12-01). */
+export const CODE_EXP_NUM = true;
 /** The item tooltip in its tier-aware look (two sections, coloured T badges, quality bars, Shift panel; owner 2026-11-30). Browser side only. */
 export const CODE_ITEM_TIP = true;
 /** The players' starting choice (they can change it in the settings): the small quality bar at the end of each tooltip line. */
@@ -140,6 +150,10 @@ export const CODE_CHAT_LINKS = true;
 export const CODE_HUB_CHANNELS = true;
 /** Boss room: the boss keeps its HP and waits when the whole group is down (owner 2026-11-17); off = it walks home and heals. */
 export const CODE_BOSS_WIPE_KEEP_HP = true;
+/** Boss room: while anyone is up in it the boss goes after them however far (owner 2026-12-01); off = it walks home as on a map. */
+export const CODE_BOSS_ROOM_HUNT = true;
+/** Boss room with players in it: a boss that breaks off the fight heals nothing back (owner 2026-12-01); off = it heals on the way home. */
+export const CODE_BOSS_ROOM_KEEP_HP = true;
 /** Seconds a boss-room group that is all down has to get someone up with a feather (owner: 5). */
 export const CODE_ROOM_WIPE_SECONDS = 5;
 /** Volcano Heart big blast (owner 2026-11-22): safe spots scattered over the arena, away from players but reachable; off = the old ring around the boss. */
@@ -170,6 +184,11 @@ export const CODE_REVIVE_GUARD_SEC = 5;
  * no cap on the total from items, but a safety stop at 75% in case the multipliers are set high).
  */
 export const CODE_CDR_CAP = 75;
+/**
+ * Most the "ความถี่ดาเมจต่อเนื่อง %" item stat can add, in % (owner 2026-12-02): 100 = damage-over-time ticks at most
+ * twice as often (twice the total damage in the same time).
+ */
+export const CODE_DOT_RATE_CAP = 100;
 
 /** Most a character's crit rate can be, in % (owner 2026-11-25: tops out at 100, gear and buffs past it do nothing). */
 export const CODE_CRIT_CAP = 100;
@@ -260,6 +279,8 @@ export interface Balance {
   affixWeight: Record<StatKey, number>;
   /** Most the "ลดคูลดาวน์สกิล %" stat can cut a skill's cooldown, in %. */
   cdrCap: number;
+  /** Most the "ความถี่ดาเมจต่อเนื่อง %" stat counts, in %. */
+  dotRateCap: number;
   /** Most a character's crit rate can be, in % (stats shown and every crit roll). */
   critCap: number;
   /** Most move speed % from items (gear + set bonuses); class, passives, buffs and the mount come on top. */
@@ -285,6 +306,8 @@ export interface Balance {
   potions: PotionBalance;
   /** Most of one kind a usable-tab slot holds: potions, stones, keys, scrolls, cards, orbs (owner 2026-11-29; mystery boxes keep their own). */
   useStack: number;
+  /** Divine potions (% of max) restore all at once, not over 3 s, and a hit cannot stop them (owner 2026-12-02). */
+  pctInstant: boolean;
   /** Boss swaps to another player who hurt it after this many seconds on one target; 0 = never (owner 2026-11-17). */
   bossSwitchSec: number;
   /** Ordinary monsters stop chasing after this many seconds without being hit; 0 = they never give up (the leash still holds). */
@@ -301,6 +324,8 @@ export interface Balance {
   mapFromDb: boolean;
   /** "เพิ่มเวลาบัฟ %" counts for summons too (turret, drone, land mine lifetime); off = only buffs. */
   buffDurSummons: boolean;
+  /** "สุ่มสเตตัส" may repeat an extra stat the item already has, with no limit (owner 2026-12-02); off = extras stay different. Drops never repeat. */
+  statRerollDup: boolean;
   /** Blacksmith Auto enhance button shown (owner 2026-11-18); off = hidden and a running Auto stops. Browser side only. */
   forgeAuto: boolean;
   /** "ภาษาอังกฤษ": players may switch the game to English (docs/systems/i18n.md); off = Thai for everyone, no language button. */
@@ -317,12 +342,16 @@ export interface Balance {
   mapZoomMax: number;
   /** The full map's "whole floor" tab (pick a map, walk there); off = this map only. */
   mapFloor: boolean;
+  /** The full map with a mouse: right click walks, left click pins; off = the other way round. */
+  mapRightWalk: boolean;
   /** Portals with an unlock (PortalDef.requires) open at all; off = closed to everyone (src/shared/floors.ts). */
   floorGateOpen: boolean;
   /** Those portals need the unlock (quest done); off = level only. */
   floorGateQuest: boolean;
   /** The navigator's quest that opens floor 2: level, boss, reward (src/shared/floorGate.ts). */
   floorGate: FloorGateConfig;
+  /** The warp gate in each floor's town: on/off and the floors it hides (src/shared/warpGate.ts). */
+  warpGate: WarpGateConfig;
   /** Gear quests: per floor a switch and the kills, per map the rarity (src/shared/gearTuning.ts). */
   gear: GearConfig;
   /** No wearing/taking off gear (or fashion items) while the merchant window is open. Browser side only. */
@@ -333,6 +362,8 @@ export interface Balance {
   touchFit: boolean;
   /** Touch screens: the 💬 chat button by the chat log. Browser side only. */
   touchChat: boolean;
+  /** The EXP bar shows held / needed numbers (src/client/expText.ts). Browser side only. */
+  expNum: boolean;
   /** Item tooltip with tier badges, sections and the Shift panel (docs/systems/items-and-forge.md). Off = the old tooltip. Browser side only. */
   itemTip: boolean;
   /** Starting value of the players' "quality bar" choice. */
@@ -353,6 +384,10 @@ export interface Balance {
   hubChannels: boolean;
   /** Boss room: when every player is down the boss keeps its HP and waits (no walking home, healing or reset); off = the old behaviour. */
   bossWipeKeepHp: boolean;
+  /** Boss room: with anyone up in it the boss never loses them for distance or time and never walks home. */
+  bossRoomHunt: boolean;
+  /** Boss room with players in it: walking home or restarting its moves, the boss keeps its HP, enrage and damage shares. */
+  bossRoomKeepHp: boolean;
   /** Seconds a boss-room group that is all down has to revive someone before it has lost. */
   roomWipeSec: number;
   /** Seconds a boss room counts down before its boss appears. */
@@ -387,6 +422,8 @@ export interface Balance {
   treasure: TreasureConfig;
   /** Buying more bag slots (bagTabs.ts), off in the code. */
   bagExpand: BagExpandCfg;
+  /** What character-bound items may still do (boundTuning.ts, owner 2026-12-01). */
+  boundItems: BoundConfig;
   /** The skill effects' extra layer: glow, ground light, particles, hit feel (fxLayerTuning.ts). */
   fxLayer: FxLayerConfig;
   /** Which papercraft sword / armour each item shows on the sword rig (rigLookTuning.ts). */
@@ -419,8 +456,12 @@ export interface Balance {
   moves: MoveConfig;
   /** Pets pick up loot (petLootTuning.ts, owner 2026-11-27). */
   petLoot: PetLootConfig;
+  /** The damage meter window (dmgMeterTuning.ts, owner 2026-12-02). */
+  dmgMeter: DmgMeterConfig;
   /** The "what you got" window, per place (claimWinTuning.ts, owner 2026-12-01). */
   claimWin: ClaimWinConfig;
+  /** The crystal market at the crystal merchant (crystalMarket.ts, owner 2026-12-01). */
+  crystalMarket: CrystalMarketConfig;
   /** Crit lines on items: a fixed T1 top (critRangeTuning.ts, owner 2026-11-30). */
   critRange: CritRangeConfig;
   /** Every stat line on items: the owner's T1 top table (statT1Tuning.ts, owner 2026-11-30). Saved only by its own endpoint. */
@@ -453,6 +494,8 @@ export interface BalanceTuning {
   affixWeight?: Partial<Record<StatKey, number>>;
   /** Cooldown cut cap %, when not the code's. */
   cdrCap?: number;
+  /** Damage-over-time tick rate cap %, when not the code's. */
+  dotRateCap?: number;
   /** Crit rate cap %, when not the code's. */
   critCap?: number;
   /** Item move speed cap %, when not the code's. */
@@ -474,6 +517,8 @@ export interface BalanceTuning {
   potions?: PotionTuning;
   /** Usable-tab stack size, when not the code's. */
   useStack?: number;
+  /** Divine potions instant, when not the code's (on). */
+  pctInstant?: boolean;
   /** Boss target switch seconds, when not the code's. */
   bossSwitchSec?: number;
   /** Ordinary monsters' give-up seconds, when not the code's. */
@@ -489,6 +534,8 @@ export interface BalanceTuning {
   mapFromDb?: boolean;
   /** Buff-time stat on summons, when not the code's (on). */
   buffDurSummons?: boolean;
+  /** Repeated extras from "สุ่มสเตตัส", when not the code's (on). */
+  statRerollDup?: boolean;
   /** Blacksmith Auto enhance, when not the code's (on). */
   forgeAuto?: boolean;
   /** English allowed, when not the code's (on). */
@@ -505,12 +552,15 @@ export interface BalanceTuning {
   mapZoomMax?: number;
   /** Full map whole-floor tab, when not the code's (on). */
   mapFloor?: boolean;
+  /** Full map right-click walking, when not the code's (on). */
+  mapRightWalk?: boolean;
   /** Unlock portals open, when not the code's (on). */
   floorGateOpen?: boolean;
   /** Unlock portals check the quest, when not the code's (on). */
   floorGateQuest?: boolean;
   /** The floor-2 quest's level, boss and reward, where they differ from the code. */
   floorGate?: FloorGateTuning;
+  warpGate?: WarpGateTuning;
   gear?: GearTuning;
   /** No wear/take off while the merchant window is open, when not the code's (on). */
   shopNoEquip?: boolean;
@@ -520,6 +570,8 @@ export interface BalanceTuning {
   touchFit?: boolean;
   /** Touch chat button, when not the code's (on). */
   touchChat?: boolean;
+  /** EXP numbers on the bar, when not the code's (on). */
+  expNum?: boolean;
   /** Item tooltip look, when not the code's (on). */
   itemTip?: boolean;
   itemTipBar?: boolean;
@@ -537,6 +589,10 @@ export interface BalanceTuning {
   hubChannels?: boolean;
   /** Boss keeps its HP when the group is all down, when not the code's (on). */
   bossWipeKeepHp?: boolean;
+  /** Boss goes after whoever is up in its room, when not the code's (on). */
+  bossRoomHunt?: boolean;
+  /** Boss keeps its HP in a room with players, when not the code's (on). */
+  bossRoomKeepHp?: boolean;
   /** Wipe revive seconds, when not the code's. */
   roomWipeSec?: number;
   /** Boss countdown seconds, when not the code's. */
@@ -566,6 +622,7 @@ export interface BalanceTuning {
   treasure?: TreasureTuning;
   /** Bag slot buying settings that differ from the code. */
   bagExpand?: BagExpandTuning;
+  boundItems?: BoundTuning;
   /** Skill effect extra-layer numbers that differ from the code. */
   fxLayer?: FxLayerTuning;
   /** Sword rig item pictures that differ from the code. */
@@ -596,7 +653,9 @@ export interface BalanceTuning {
   moves?: MoveTuning;
   /** Pet loot settings that differ from the code. */
   petLoot?: PetLootTuning;
+  dmgMeter?: DmgMeterTuning;
   claimWin?: ClaimWinTuning;
+  crystalMarket?: CrystalMarketTuning;
   /** Crit T1 top settings that differ from the code. */
   critRange?: CritRangeTuning;
   /** T1 table changes (only the T1 save endpoint changes them; the balance save keeps the ones in use). */
@@ -608,7 +667,7 @@ export interface BalanceTuning {
 /** Highest Lv1 / per-level value of each stat (owner 2026-11-11); the lowest is 0. */
 export const STAT_MAX: Record<StatKey, number> = {
   maxHp: 100000, maxMp: 100000, atk: 10000, def: 10000, crit: 100, critDmg: 1000, atkSpeed: 300, moveSpeed: 300, hpRegen: 1000, mpRegen: 1000,
-  cdr: 100, buffDur: 300, armorPen: 100,
+  cdr: 100, buffDur: 300, armorPen: 100, dotRate: 300,
 };
 /** Ranges of the other numbers (owner 2026-11-11), both ends allowed. */
 export const BALANCE_RANGE = {
@@ -623,6 +682,7 @@ export const BALANCE_RANGE = {
   itemStatMult: [0.1, 10],
   affixWeight: [0, 100],
   cdrCap: [0, 95],
+  dotRateCap: [0, 300],
   critCap: [0, 100],
   moveCap: [0, 300],
   moveGrowth: [0, 0.12],
@@ -677,6 +737,7 @@ export function codeBalance(): Balance {
     itemStatMult: full(undefined, 1),
     affixWeight: full(undefined, 1),
     cdrCap: CODE_CDR_CAP,
+    dotRateCap: CODE_DOT_RATE_CAP,
     critCap: CODE_CRIT_CAP,
     moveCap: CODE_MOVE_CAP,
     moveGrowth: CODE_MOVE_GROWTH,
@@ -688,6 +749,7 @@ export function codeBalance(): Balance {
     expMult: {},
     potions: codePotions(),
     useStack: CODE_USE_STACK,
+    pctInstant: CODE_PCT_INSTANT,
     bossSwitchSec: CODE_BOSS_SWITCH_SEC,
     mobGiveUpSec: CODE_MOB_GIVE_UP_SEC,
     mobReturnIgnoreHits: CODE_MOB_RETURN_IGNORE_HITS,
@@ -696,6 +758,7 @@ export function codeBalance(): Balance {
     mobRoamReach: CODE_MOB_ROAM_REACH,
     mapFromDb: CODE_MAP_FROM_DB,
     buffDurSummons: CODE_BUFF_DUR_SUMMONS,
+    statRerollDup: CODE_STAT_REROLL_DUP,
     forgeAuto: CODE_FORGE_AUTO,
     english: CODE_ENGLISH,
     forge: codeForge(),
@@ -704,14 +767,17 @@ export function codeBalance(): Balance {
     mapZoom: CODE_MAP_ZOOM,
     mapZoomMax: CODE_MAP_ZOOM_MAX,
     mapFloor: CODE_MAP_FLOOR,
+    mapRightWalk: CODE_MAP_RIGHT_WALK,
     floorGateOpen: CODE_FLOOR_GATE_OPEN,
     floorGateQuest: CODE_FLOOR_GATE_QUEST,
     floorGate: codeFloorGate(),
+    warpGate: codeWarpGate(),
     gear: codeGear(),
     shopNoEquip: CODE_SHOP_NO_EQUIP,
     confirmKeys: CODE_CONFIRM_KEYS,
     touchFit: CODE_TOUCH_FIT,
     touchChat: CODE_TOUCH_CHAT,
+    expNum: CODE_EXP_NUM,
     itemTip: CODE_ITEM_TIP,
     itemTipBar: CODE_ITEM_TIP_BAR,
     itemTipHint: CODE_ITEM_TIP_HINT,
@@ -722,6 +788,8 @@ export function codeBalance(): Balance {
     chatLinks: CODE_CHAT_LINKS,
     hubChannels: CODE_HUB_CHANNELS,
     bossWipeKeepHp: CODE_BOSS_WIPE_KEEP_HP,
+    bossRoomHunt: CODE_BOSS_ROOM_HUNT,
+    bossRoomKeepHp: CODE_BOSS_ROOM_KEEP_HP,
     roomWipeSec: CODE_ROOM_WIPE_SECONDS,
     roomBossDelay: CODE_ROOM_BOSS_DELAY,
     roomLoadWait: CODE_ROOM_LOAD_WAIT,
@@ -742,6 +810,7 @@ export function codeBalance(): Balance {
     waves: codeWaves(),
     treasure: codeTreasure(),
     bagExpand: codeBagExpand(),
+    boundItems: codeBoundItems(),
     fxLayer: codeFxLayer(),
     rigLook: codeRigLook(),
     attackRoot: codeAttackRoot(),
@@ -758,7 +827,9 @@ export function codeBalance(): Balance {
     skills: codeSkills(),
     moves: codeMoves(),
     petLoot: codePetLoot(),
+    dmgMeter: codeDmgMeter(),
     claimWin: codeClaimWin(),
+    crystalMarket: codeCrystalMarket(),
     critRange: codeCritRange(),
     statT1: codeStatT1(),
     simPerf: codeSimPerf(),
@@ -790,6 +861,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   Object.assign(b.itemStatMult, t.itemStatMult);
   Object.assign(b.affixWeight, t.affixWeight);
   if (t.cdrCap !== undefined) b.cdrCap = t.cdrCap;
+  if (t.dotRateCap !== undefined) b.dotRateCap = t.dotRateCap;
   if (t.critCap !== undefined) b.critCap = t.critCap;
   if (t.moveCap !== undefined) b.moveCap = t.moveCap;
   if (t.moveGrowth !== undefined) b.moveGrowth = t.moveGrowth;
@@ -808,10 +880,13 @@ export function mergeBalance(t: BalanceTuning): Balance {
     }
   }
   if (t.useStack !== undefined) b.useStack = t.useStack;
+  if (t.pctInstant !== undefined) b.pctInstant = t.pctInstant;
   if (t.bossSwitchSec !== undefined) b.bossSwitchSec = t.bossSwitchSec;
   if (t.mobGiveUpSec !== undefined) b.mobGiveUpSec = t.mobGiveUpSec;
   if (t.mobRoamReach !== undefined) b.mobRoamReach = t.mobRoamReach;
   if (t.bossWipeKeepHp !== undefined) b.bossWipeKeepHp = t.bossWipeKeepHp;
+  if (t.bossRoomHunt !== undefined) b.bossRoomHunt = t.bossRoomHunt;
+  if (t.bossRoomKeepHp !== undefined) b.bossRoomKeepHp = t.bossRoomKeepHp;
   if (t.roomWipeSec !== undefined) b.roomWipeSec = t.roomWipeSec;
   if (t.roomBossDelay !== undefined) b.roomBossDelay = t.roomBossDelay;
   if (t.roomLoadWait !== undefined) b.roomLoadWait = t.roomLoadWait;
@@ -833,6 +908,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mobRoam !== undefined) b.mobRoam = t.mobRoam;
   if (t.mapFromDb !== undefined) b.mapFromDb = t.mapFromDb;
   if (t.buffDurSummons !== undefined) b.buffDurSummons = t.buffDurSummons;
+  if (t.statRerollDup !== undefined) b.statRerollDup = t.statRerollDup;
   if (t.forgeAuto !== undefined) b.forgeAuto = t.forgeAuto;
   if (t.english !== undefined) b.english = t.english;
   b.forge = mergeForge(t.forge);
@@ -841,14 +917,17 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.mapZoom !== undefined) b.mapZoom = t.mapZoom;
   if (t.mapZoomMax !== undefined) b.mapZoomMax = t.mapZoomMax;
   if (t.mapFloor !== undefined) b.mapFloor = t.mapFloor;
+  if (t.mapRightWalk !== undefined) b.mapRightWalk = t.mapRightWalk;
   if (t.floorGateOpen !== undefined) b.floorGateOpen = t.floorGateOpen;
   if (t.floorGateQuest !== undefined) b.floorGateQuest = t.floorGateQuest;
   b.floorGate = mergeFloorGate(t.floorGate);
+  b.warpGate = mergeWarpGate(t.warpGate);
   b.gear = mergeGear(t.gear);
   if (t.shopNoEquip !== undefined) b.shopNoEquip = t.shopNoEquip;
   if (t.confirmKeys !== undefined) b.confirmKeys = t.confirmKeys;
   if (t.touchFit !== undefined) b.touchFit = t.touchFit;
   if (t.touchChat !== undefined) b.touchChat = t.touchChat;
+  if (t.expNum !== undefined) b.expNum = t.expNum;
   if (t.itemTip !== undefined) b.itemTip = t.itemTip;
   if (t.itemTipBar !== undefined) b.itemTipBar = t.itemTipBar;
   if (t.itemTipHint !== undefined) b.itemTipHint = t.itemTipHint;
@@ -862,6 +941,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.waves = mergeWaves(t.waves);
   b.treasure = mergeTreasure(t.treasure);
   b.bagExpand = mergeBagExpand(t.bagExpand);
+  b.boundItems = mergeBoundItems(t.boundItems);
   b.fxLayer = mergeFxLayer(t.fxLayer);
   b.rigLook = mergeRigLook(t.rigLook);
   b.attackRoot = mergeAttackRoot(t.attackRoot);
@@ -878,7 +958,9 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.skills = mergeSkills(t.skills);
   b.moves = mergeMoves(t.moves);
   b.petLoot = mergePetLoot(t.petLoot);
+  b.dmgMeter = mergeDmgMeter(t.dmgMeter);
   b.claimWin = mergeClaimWin(t.claimWin);
+  b.crystalMarket = mergeCrystalMarket(t.crystalMarket);
   b.critRange = mergeCritRange(t.critRange);
   b.statT1 = mergeStatT1(t.statT1);
   b.simPerf = mergeSimPerf(t.simPerf);
@@ -897,6 +979,7 @@ export function applyBalance(t: BalanceTuning): void {
   setTierTables((stat, band) => statTierTable(b, stat, band));
   setItemStatMult(b.itemStatMult);
   setAffixWeights(b.affixWeight);
+  setStatRerollDup(b.statRerollDup);
   setMoveGrowth(b.moveGrowth);
   setCritRange(b.critRange);
   setStatT1(b.statT1);
@@ -1027,7 +1110,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'cdrCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'tutorial', 'dailyQuests', 'claimWin', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1104,7 +1187,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   }
 
   // Single numbers
-  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'mapZoomMax' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
+  const one = (key: 'hpRegenMult' | 'mpRegenMult' | 'rangeFloor' | 'bossTierBoost' | 'bossSwitchSec' | 'mobGiveUpSec' | 'mobRoamReach' | 'mapZoomMax' | 'roomWipeSec' | 'roomBossDelay' | 'roomLoadWait' | 'bossLootBase' | 'bossLootK' | 'bossLootMax' | 'vipExpPct' | 'vipDropPct' | 'reviveGuardSec' | 'cdrCap' | 'dotRateCap' | 'critCap' | 'moveCap' | 'moveGrowth' | 'heartBlastSpots' | 'heartBlastMinDist' | 'heartBlastReach', range: readonly [number, number], what: string): string | null => {
     const n = num(o[key], range[0], range[1], what);
     if (typeof n === 'string') return n;
     if (n !== undefined && n !== CODE[key]) out[key] = n;
@@ -1121,6 +1204,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์มอนเกิดใหม่สุ่มที่ต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.mobRoam) out.mobRoam = x;
+    return null;
+  };
+  const pctInstant = (): string | null => {
+    const x = o.pctInstant;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์ยาเทพเติมทันทีต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.pctInstant) out.pctInstant = x;
     return null;
   };
   const returnIgnore = (): string | null => {
@@ -1158,6 +1248,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x !== CODE.buffDurSummons) out.buffDurSummons = x;
     return null;
   };
+  const statRerollDup = (): string | null => {
+    const x = o.statRerollDup;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์สุ่มสเตตัสซ้ำได้ต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.statRerollDup) out.statRerollDup = x;
+    return null;
+  };
   const forgeAuto = (): string | null => {
     const x = o.forgeAuto;
     if (x === undefined) return null;
@@ -1186,7 +1283,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x !== CODE.questWalk) out.questWalk = x;
     return null;
   };
-  const mapFlag = (key: 'mapZoom' | 'mapFloor', name: string) => (): string | null => {
+  const mapFlag = (key: 'mapZoom' | 'mapFloor' | 'mapRightWalk', name: string) => (): string | null => {
     const x = o[key];
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? `สวิตช์${name}ต้องเป็นเปิด/ปิด` : null;
@@ -1228,6 +1325,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์ปุ่มแชทบนจอสัมผัสต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.touchChat) out.touchChat = x;
+    return null;
+  };
+  const expNum = (): string | null => {
+    const x = o.expNum;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์ตัวเลขบนแถบ EXP ต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.expNum) out.expNum = x;
     return null;
   };
   const itemTip = (): string | null => {
@@ -1284,6 +1388,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์บอสไม่ฟื้นเลือดตอนทีมตายหมดต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.bossWipeKeepHp) out.bossWipeKeepHp = x;
+    return null;
+  };
+  const roomBoss = (key: 'bossRoomHunt' | 'bossRoomKeepHp', what: string): string | null => {
+    const x = o[key];
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? `สวิตช์${what}ต้องเป็นเปิด/ปิด` : null;
+    if (x !== CODE[key]) out[key] = x;
     return null;
   };
   const heartRandom = (): string | null => {
@@ -1665,6 +1776,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.floorGate = c.tuning;
     return null;
   };
+  const warpGate = (): string | null => {
+    const c = checkWarpGate(o.warpGate, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.warpGate = c.tuning;
+    return null;
+  };
   const gear = (): string | null => {
     const c = checkGearTuning(o.gear, strict);
     if ('error' in c) return c.error;
@@ -1681,6 +1798,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     const c = checkTreasureTuning(o.treasure, strict);
     if ('error' in c) return c.error;
     if (c.tuning) out.treasure = c.tuning;
+    return null;
+  };
+  const boundItems = (): string | null => {
+    const c = checkBoundItems(o.boundItems, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.boundItems = c.tuning;
     return null;
   };
   const bagExpand = (): string | null => {
@@ -1767,10 +1890,22 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.petLoot = c.tuning;
     return null;
   };
+  const dmgMeter = (): string | null => {
+    const c = checkDmgMeterTuning(o.dmgMeter, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.dmgMeter = c.tuning;
+    return null;
+  };
   const claimWin = (): string | null => {
     const c = checkClaimWin(o.claimWin, strict);
     if ('error' in c) return c.error;
     if (c.tuning) out.claimWin = c.tuning;
+    return null;
+  };
+  const crystalMarket = (): string | null => {
+    const c = checkCrystalMarket(o.crystalMarket, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.crystalMarket = c.tuning;
     return null;
   };
   const simPerf = (): string | null => {
@@ -1833,6 +1968,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     itemMult() ??
     affixWeight() ??
     one('cdrCap', BALANCE_RANGE.cdrCap, 'ลดคูลดาวน์ได้สูงสุด %') ??
+    one('dotRateCap', BALANCE_RANGE.dotRateCap, 'ความถี่ดาเมจต่อเนื่องสูงสุด %') ??
     one('critCap', BALANCE_RANGE.critCap, 'อัตราคริสูงสุด %') ??
     one('moveCap', BALANCE_RANGE.moveCap, 'ความเร็วเคลื่อนที่จากไอเทมสูงสุด %') ??
     one('moveGrowth', BALANCE_RANGE.moveGrowth, 'ค่าหลักความเร็วเคลื่อนที่โตต่อเลเวล') ??
@@ -1845,6 +1981,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     stack() ??
     one('bossSwitchSec', BALANCE_RANGE.bossSwitchSec, 'บอสเปลี่ยนเป้าหมายทุก (วินาที)') ??
     one('mobGiveUpSec', BALANCE_RANGE.mobGiveUpSec, 'มอนธรรมดาเลิกไล่เมื่อไม่โดนตี (วินาที)') ??
+    pctInstant() ??
     returnIgnore() ??
     buffTotal() ??
     roam() ??
@@ -1852,6 +1989,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     dropOnSafe() ??
     mapFromDb() ??
     buffDurSummons() ??
+    statRerollDup() ??
     forgeAuto() ??
     english() ??
     forge() ??
@@ -1859,15 +1997,18 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     questWalk() ??
     mapFlag('mapZoom', 'ซูมแผนที่')() ??
     mapFlag('mapFloor', 'แผนที่ทั้งชั้น')() ??
+    mapFlag('mapRightWalk', 'คลิกขวาเดินบนแผนที่')() ??
     one('mapZoomMax', BALANCE_RANGE.mapZoomMax, 'ซูมแผนที่สูงสุด') ??
     gateOpen() ??
     gateQuest() ??
     floorGate() ??
+    warpGate() ??
     gear() ??
     shopNoEquip() ??
     confirmKeys() ??
     touchFit() ??
     touchChat() ??
+    expNum() ??
     itemTip() ??
     loginLook() ??
     tryOnTown() ??
@@ -1875,6 +2016,8 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     chatLinks() ??
     hubChannels() ??
     wipeKeep() ??
+    roomBoss('bossRoomHunt', 'บอสรู้ตัวทั้งลาน') ??
+    roomBoss('bossRoomKeepHp', 'บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้') ??
     one('roomWipeSec', BALANCE_RANGE.roomWipeSec, 'เวลาชุบตอนตายหมดทีม (วินาที)') ??
     one('roomBossDelay', BALANCE_RANGE.roomBossDelay, 'นับถอยหลังก่อนบอสเกิด (วินาที)') ??
     one('roomLoadWait', BALANCE_RANGE.roomLoadWait, 'เวลารอผู้เล่นโหลดสูงสุด (วินาที)') ??
@@ -1894,6 +2037,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     waves() ??
     treasure() ??
     bagExpand() ??
+    boundItems() ??
     tutorial() ??
     dailyQuests() ??
     npcTalk() ??
@@ -1910,7 +2054,9 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     sets() ??
     moves() ??
     petLoot() ??
+    dmgMeter() ??
     claimWin() ??
+    crystalMarket() ??
     critRange() ??
     statT1() ??
     simPerf() ??
@@ -1982,6 +2128,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
     if (a.affixWeight[k] !== b.affixWeight[k]) out.push(`น้ำหนักสุ่ม${STAT_LABEL[k]} ${a.affixWeight[k]} → ${b.affixWeight[k]}`);
   }
   if (a.cdrCap !== b.cdrCap) out.push(`ลดคูลดาวน์ได้สูงสุด ${a.cdrCap}% → ${b.cdrCap}%`);
+  if (a.dotRateCap !== b.dotRateCap) out.push(`ความถี่ดาเมจต่อเนื่องสูงสุด ${a.dotRateCap}% → ${b.dotRateCap}%`);
   if (a.critCap !== b.critCap) out.push(`อัตราคริสูงสุด ${a.critCap}% → ${b.critCap}%`);
   if (a.moveCap !== b.moveCap) out.push(`ความเร็วเคลื่อนที่จากไอเทมสูงสุด ${a.moveCap}% → ${b.moveCap}%`);
   if (a.moveGrowth !== b.moveGrowth) out.push(`ค่าหลักความเร็วเคลื่อนที่โตต่อเลเวล ${a.moveGrowth} → ${b.moveGrowth}`);
@@ -2031,10 +2178,13 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.useStack !== b.useStack) out.push(`จำนวนซ้อนต่อช่อง (แท็บประเภทใช้งาน) ${a.useStack} → ${b.useStack}`);
   if (a.potions.dropXl !== b.potions.dropXl) out.push(`มอนดรอปยาใหญ่พิเศษตั้งแต่ Lv ${a.potions.dropXl} → ${b.potions.dropXl}`);
   if (a.potions.pctMob !== b.potions.pctMob) out.push(`มอนธรรมดาดรอปยาเทพ ${a.potions.pctMob}% → ${b.potions.pctMob}%`);
+  if (a.pctInstant !== b.pctInstant) out.push(`ยาเทพเติมทันที ${a.pctInstant ? 'เปิด' : 'ปิด'} → ${b.pctInstant ? 'เปิด' : 'ปิด'}`);
   if (a.potions.pctBoss !== b.potions.pctBoss) out.push(`บอสดรอปยาเทพ ${a.potions.pctBoss}% → ${b.potions.pctBoss}%`);
   if (a.bossSwitchSec !== b.bossSwitchSec) out.push(`บอสเปลี่ยนเป้าหมายทุก ${a.bossSwitchSec || 'ปิด'} → ${b.bossSwitchSec || 'ปิด'} วิ`);
   if (a.mobGiveUpSec !== b.mobGiveUpSec) out.push(`มอนธรรมดาเลิกไล่เมื่อไม่โดนตี ${a.mobGiveUpSec || 'ไม่เลิก'} → ${b.mobGiveUpSec || 'ไม่เลิก'} วิ`);
   if (a.bossWipeKeepHp !== b.bossWipeKeepHp) out.push(`บอสไม่ฟื้นเลือดตอนทีมตายหมด ${a.bossWipeKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossWipeKeepHp ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomHunt !== b.bossRoomHunt) out.push(`บอสในห้องไล่หาผู้เล่นทั้งลาน ${a.bossRoomHunt ? 'เปิด' : 'ปิด'} → ${b.bossRoomHunt ? 'เปิด' : 'ปิด'}`);
+  if (a.bossRoomKeepHp !== b.bossRoomKeepHp) out.push(`บอสในห้องไม่ฟื้นเลือดตอนเลิกสู้ ${a.bossRoomKeepHp ? 'เปิด' : 'ปิด'} → ${b.bossRoomKeepHp ? 'เปิด' : 'ปิด'}`);
   if (a.roomWipeSec !== b.roomWipeSec) out.push(`เวลาชุบตอนตายหมดทีม ${a.roomWipeSec} → ${b.roomWipeSec} วิ`);
   if (a.roomBossDelay !== b.roomBossDelay) out.push(`นับถอยหลังก่อนบอสเกิด ${a.roomBossDelay} → ${b.roomBossDelay} วิ`);
   if (a.roomLoadWait !== b.roomLoadWait) out.push(`เวลารอผู้เล่นโหลดสูงสุด ${a.roomLoadWait} → ${b.roomLoadWait} วิ`);
@@ -2060,6 +2210,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.shopNoEquip !== b.shopNoEquip) out.push(`ห้ามถอด/สวมขณะเปิดร้าน ${a.shopNoEquip ? 'เปิด' : 'ปิด'} → ${b.shopNoEquip ? 'เปิด' : 'ปิด'}`);
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);
   if (a.touchChat !== b.touchChat) out.push(`ปุ่มแชทบนจอสัมผัส ${a.touchChat ? 'เปิด' : 'ปิด'} → ${b.touchChat ? 'เปิด' : 'ปิด'}`);
+  if (a.expNum !== b.expNum) out.push(`ตัวเลขบนแถบ EXP ${a.expNum ? 'เปิด' : 'ปิด'} → ${b.expNum ? 'เปิด' : 'ปิด'}`);
   if (a.itemTip !== b.itemTip) out.push(`tooltip ไอเทมแบบใหม่ ${a.itemTip ? 'เปิด' : 'ปิด'} → ${b.itemTip ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipBar !== b.itemTipBar) out.push(`tooltip: แถบความดี (ค่าเริ่มต้นผู้เล่น) ${a.itemTipBar ? 'เปิด' : 'ปิด'} → ${b.itemTipBar ? 'เปิด' : 'ปิด'}`);
   if (a.itemTipHint !== b.itemTipHint) out.push(`tooltip: ข้อความบอกให้กด Shift + ป้าย ⇧ ${a.itemTipHint ? 'เปิด' : 'ปิด'} → ${b.itemTipHint ? 'เปิด' : 'ปิด'}`);
@@ -2070,22 +2221,26 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.mapZoom !== b.mapZoom) out.push(`ซูม/เลื่อนแผนที่ใหญ่ ${a.mapZoom ? 'เปิด' : 'ปิด'} → ${b.mapZoom ? 'เปิด' : 'ปิด'}`);
   if (a.mapZoomMax !== b.mapZoomMax) out.push(`ซูมแผนที่ใหญ่สูงสุด ${a.mapZoomMax}% → ${b.mapZoomMax}%`);
   if (a.mapFloor !== b.mapFloor) out.push(`แผนที่ทั้งชั้น (กดแมพแล้วเดินไปเอง) ${a.mapFloor ? 'เปิด' : 'ปิด'} → ${b.mapFloor ? 'เปิด' : 'ปิด'}`);
+  if (a.mapRightWalk !== b.mapRightWalk) out.push(`คลิกขวาเดิน/ซ้ายปักหมุดบนแผนที่ใหญ่ ${a.mapRightWalk ? 'เปิด' : 'ปิด'} → ${b.mapRightWalk ? 'เปิด' : 'ปิด'}`);
   if (a.questWalk !== b.questWalk) out.push(`เดินไปจุดเควส (📍 ในตัวติดตามเควส) ${a.questWalk ? 'เปิด' : 'ปิด'} → ${b.questWalk ? 'เปิด' : 'ปิด'}`);
   if (a.walkHidden !== b.walkHidden) out.push(`เดินต่อเมื่อสลับแท็บ ${a.walkHidden ? 'เปิด' : 'ปิด'} → ${b.walkHidden ? 'เปิด' : 'ปิด'}`);
   if (a.floorGateOpen !== b.floorGateOpen) out.push(`ประตูที่ต้องทำเควส (ทางขึ้นชั้น 2) ${a.floorGateOpen ? 'เปิด' : 'ปิด'} → ${b.floorGateOpen ? 'เปิด' : 'ปิด'}`);
   if (a.floorGateQuest !== b.floorGateQuest) out.push(`ต้องทำเควสก่อนผ่านประตู ${a.floorGateQuest ? 'เปิด' : 'ปิด'} → ${b.floorGateQuest ? 'เปิด' : 'ปิด'}`);
   if (a.buffDurSummons !== b.buffDurSummons) out.push(`เพิ่มเวลาบัฟนับ summon (ป้อมปืน โดรน กับระเบิด) ${a.buffDurSummons ? 'เปิด' : 'ปิด'} → ${b.buffDurSummons ? 'เปิด' : 'ปิด'}`);
+  if (a.statRerollDup !== b.statRerollDup) out.push(`สุ่มสเตตัสซ้ำค่าเสริมได้ ${a.statRerollDup ? 'เปิด' : 'ปิด'} → ${b.statRerollDup ? 'เปิด' : 'ปิด'}`);
   if (a.mobDropOnSafe !== b.mobDropOnSafe) out.push(`มอนเลิกไล่เมื่อผู้เล่นเข้าเมือง/safe zone ${a.mobDropOnSafe ? 'เปิด' : 'ปิด'} → ${b.mobDropOnSafe ? 'เปิด' : 'ปิด'}`);
   if (a.mapFromDb !== b.mapFromDb) out.push(`ใช้แมพจาก DB ${a.mapFromDb ? 'เปิด' : 'ปิด'} → ${b.mapFromDb ? 'เปิด' : 'ปิด'}`);
   if (a.mobRoamReach !== b.mobRoamReach) out.push(`ระยะที่จุดเกิดมอนย้ายได้จากจุดเดิม ${a.mobRoamReach} → ${b.mobRoamReach}`);
   if (a.mobRoam !== b.mobRoam) out.push(`มอนแมพฟาร์ม (ชั้น 1–2) เกิดใหม่สุ่มที่ ${a.mobRoam ? 'เปิด' : 'ปิด'} → ${b.mobRoam ? 'เปิด' : 'ปิด'}`);
   if (a.mobReturnIgnoreHits !== b.mobReturnIgnoreHits) out.push(`มอนเดินกลับบ้านไม่สนการโจมตี ${a.mobReturnIgnoreHits ? 'เปิด' : 'ปิด'} → ${b.mobReturnIgnoreHits ? 'เปิด' : 'ปิด'}`);
   out.push(...floorGateChanges(a.floorGate, b.floorGate));
+  out.push(...warpGateChanges(a.warpGate, b.warpGate));
   out.push(...gearChanges(a.gear, b.gear));
   out.push(...autoChanges(a.auto, b.auto));
   out.push(...waveChanges(a.waves, b.waves));
   out.push(...treasureChanges(a.treasure, b.treasure));
   out.push(...bagExpandChanges(a.bagExpand, b.bagExpand));
+  out.push(...boundItemChanges(a.boundItems, b.boundItems));
   out.push(...tutorialChanges(a.tutorial, b.tutorial));
   out.push(...dailyQuestChanges(a.dailyQuests, b.dailyQuests));
   out.push(...npcTalkChanges(a.npcTalk, b.npcTalk));
@@ -2101,7 +2256,9 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...setChanges(a.sets, b.sets));
   out.push(...moveChanges(a.moves, b.moves));
   out.push(...petLootChanges(a.petLoot, b.petLoot));
+  out.push(...dmgMeterChanges(a.dmgMeter, b.dmgMeter));
   out.push(...claimWinChanges(a.claimWin, b.claimWin));
+  out.push(...crystalMarketChanges(a.crystalMarket, b.crystalMarket));
   out.push(...critRangeChanges(a.critRange, b.critRange));
   out.push(...statT1Changes(a.statT1, b.statT1));
   out.push(...simPerfChanges(a.simPerf, b.simPerf));

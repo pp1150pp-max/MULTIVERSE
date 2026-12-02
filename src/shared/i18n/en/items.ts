@@ -70,7 +70,11 @@ export const EN_ITEMS: Record<string, string> = {
   'วงระเบิดใหญ่ขึ้น': 'Larger blasts',
 
   // ---- stones, keys, consumables
-  'ของชิ้นนี้ผูกกับตัวละคร — ขาย ทิ้ง ฝากคลัง เทรด หรือลงตลาดไม่ได้': "This item is character-bound — can't be sold, dropped, stored, traded or listed",
+  'ของชิ้นนี้ผูกกับตัวละคร — ขายไม่ได้': "This item is character-bound — it can't be sold",
+  'ของชิ้นนี้ผูกกับตัวละคร — ทิ้งไม่ได้': "This item is character-bound — it can't be dropped",
+  'ของชิ้นนี้ผูกกับตัวละคร — ฝากคลังไม่ได้': "This item is character-bound — it can't be stored",
+  'ของชิ้นนี้ผูกกับตัวละคร — เทรดไม่ได้': "This item is character-bound — it can't be traded",
+  'ของชิ้นนี้ผูกกับตัวละคร — ลงตลาดไม่ได้': "This item is character-bound — it can't be listed",
   'หินกันระดับลด': 'Protection Stone',
   'หินตีบวก': 'Enhancement Stone',
   'หินสุ่มค่า': 'Value Reroll Stone',
@@ -135,6 +139,7 @@ export const EN_ITEMS: Record<string, string> = {
   'HP สูงสุด %': 'Max HP %',
   'MP สูงสุด %': 'Max MP %',
   'เจาะเกราะ %': 'Armour pierce %',
+  'ความถี่ดาเมจต่อเนื่อง %': 'Damage-over-time tick rate %',
   'ดูดเลือด %': 'Lifesteal %',
   'ลดดาเมจที่ได้รับ %': 'Damage reduction %',
   'ดาเมจต่อบอส %': 'Damage to bosses %',

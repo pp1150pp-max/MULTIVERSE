@@ -1,11 +1,12 @@
 // Blacksmith stones: dropped by bosses (reroll stones rarely by other monsters too), stacked in the bag like potions.
 // Boss keys (Artifacts) share the stone stack: they stack, sell, trade and list on the market the same way.
-import { isBoundKind, isBuffScroll, isCardStone, isConsumable, isOrbStone, RARITY_COLOR, type BaseStoneKind, type BossKey, type BuffScroll, type OrbStoneKind, type QuestKey, type StoneKind, type StoneStack } from '../types';
+import { isBuffScroll, isCardStone, isConsumable, isOrbStone, RARITY_COLOR, type BaseStoneKind, type BossKey, type BuffScroll, type OrbStoneKind, type QuestKey, type StoneKind, type StoneStack } from '../types';
 import { cosById } from './cosmetics';
 import { CARD_GROUP_NAME, CARD_RARITY_NAME, cardFxLines, cardName, type CardId } from './cards';
 import { cardDef, cardNum } from '../cardTuning';
 import type { RerollKind } from './reroll';
 import { currentBalance } from '../balance';
+import { isRuleKind } from '../boundTuning';
 
 /**
  * Most of one kind a bag or stash slot holds, for everything in the usable tab but mystery boxes: potions, stones,
@@ -60,7 +61,6 @@ export const BOSS_QUEST_KEY: Record<string, QuestKey> = {
 /** The Seeker's key quest: kill this many monsters of the boss's map (owner: 30). */
 export const QUEST_KILLS = 30;
 /** Said whenever a quest key would leave the bag. */
-export const BOUND_MSG = 'ของชิ้นนี้ผูกกับตัวละคร — ขาย ทิ้ง ฝากคลัง เทรด หรือลงตลาดไม่ได้';
 /** Chance that a monster from a boss's map drops that boss's key, also when it stands in the hub (owner: 1%, lowered to 0.3% on 2026-11-10). */
 export const KEY_DROP_CHANCE = 0.003;
 
@@ -212,8 +212,8 @@ export function stoneSellPrice(k: StoneKind): number {
   }
   // Orb items are sold on the market or traded, never to the merchant.
   if (isOrbStone(k)) return 0;
-  // Bound rewards never reach the merchant.
-  if (isBoundKind(k)) return 0;
+  // Bound rewards: what /admin lets the merchant pay (boundTuning.ts; 0 = not for sale).
+  if (isRuleKind(k)) return currentBalance().boundItems[k].sell;
   return isConsumable(k) ? Math.floor(RETURN_SCROLL_PRICE / 2) : STONE_SELL;
 }
 

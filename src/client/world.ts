@@ -35,6 +35,8 @@ import { cloneShared } from './texShare';
 
 /** Size of the picture the maps are cut from, and of the ground rendered for it. */
 const MAP_SIZE = 1400;
+/** Height of the warp gate's portal glow over its middle (the portal's middle, just above the dais). */
+const WARP_GLOW_Y = 1.8;
 const MAP_GROUND_SIZE = 1024;
 /** Trees and buildings are drawn smaller than life on the map; anything shorter is left out as clutter. */
 const MAP_PROP_SCALE = 0.7;
@@ -752,8 +754,8 @@ export class World {
       const to = zoneById(p.to);
       this.portals.push(this.glow(p.x, 1.5, p.z, to?.npcs ? '#ffd98a' : PALETTES[to?.theme ?? terrain.zone.theme].portalGlow, 0.5));
     }
-    // The fountain glows like a portal, so it reads as something to use (campfires have their flame).
-    for (const r of terrain.restSpots) if (r.kind === 'fountain') this.portals.push(this.glow(r.x, 2, r.z, '#8fdcff', 0.45));
+    // The warp gate in a floor's town (owner 2026-12-01): its portal glows and pulses like the other portals.
+    if (terrain.warpGate) this.portals.push(this.glow(terrain.warpGate.x, WARP_GLOW_Y, terrain.warpGate.z, '#8fdcff', 0.45));
     if (!harbor) this.addFog(mulberry32(terrain.zone.seed + 7));
     if (terrain.zone.theme === 'snow') this.addSnow(mulberry32(terrain.zone.seed + 41));
     if (terrain.zone.theme === 'volcano') {

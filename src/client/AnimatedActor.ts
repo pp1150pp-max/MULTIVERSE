@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { disposeShadow, shadowFade, shadowGeometry, sharedShadowMat } from './SpriteActor';
+import { disposeShadow, setPictureOpacity, shadowFade, shadowGeometry, sharedShadowMat } from './SpriteActor';
 import { animTuneAt } from './animTune';
 import type { DirTune } from '../shared/animTuning';
 import { cloneShared } from './texShare';
@@ -309,9 +309,7 @@ export class AnimatedActor implements Actor {
   }
 
   setOpacity(o: number): void {
-    this.mat.transparent = o < 1;
-    this.mat.alphaTest = o < 1 ? 0.02 : 0.5;
-    this.mat.opacity = o;
+    setPictureOpacity(this.mat, o);
     shadowFade(this.shadow, o);
   }
 

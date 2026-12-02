@@ -19,6 +19,7 @@ import type { TutStep } from '../shared/tutorial';
 import type { RerollKind } from '../shared/data/reroll';
 import type { BuffScroll, EquipSlot, Item, PotionKind, PotionSize, Rarity } from '../shared/types';
 import type { MarketCall, MarketReply } from '../shared/sim/market';
+import type { CrystalCall, CrystalReply } from '../shared/crystalMarket';
 import type { MailCall, MailReply } from '../shared/mail';
 import type { ReportReply } from '../shared/reports';
 import type { RoomSnap } from '../shared/bossRoom';
@@ -115,6 +116,8 @@ export interface Backend {
   /** Asks for a leaderboard (answered through onLeaderboard). */
   leaderboard(q: LbQuery): void;
   sortBag(key: SortKey, desc: boolean): void;
+  /** The damage meter window opened / closed, or its numbers reset (the server checks who may; numbers come in PrivateSnap.dm). */
+  dmgMeter(op: 'open' | 'close' | 'reset'): void;
   /** Drag & drop between two bag slots (swap, or merge the same potion). */
   moveInBag(from: number, to: number): void;
   /** The server runs Auto Play, so it keeps going in a hidden tab. */
@@ -195,6 +198,10 @@ export interface Backend {
   market(call: MarketCall): Promise<MarketReply>;
   /** Listings waiting in this account's claim box at the market broker. */
   readonly marketBox: number;
+  /** Crystal market at the crystal merchant: one request and the server's answer. */
+  crystalMarket(call: CrystalCall): Promise<CrystalReply>;
+  /** Sales waiting in this account's claim box at the crystal merchant. */
+  readonly crystalBox: number;
   /** Mailbox: one request and the server's answer. */
   mail(call: MailCall): Promise<MailReply>;
   /** Bug report / feedback: the server checks everything and answers (see server/reports.ts). */
@@ -268,6 +275,8 @@ export interface Backend {
   /** The navigator (src/shared/floorGate.ts): hand in the floor-2 quest / be taken up to the harbour. The server checks it all. */
   floorTurnIn(): void;
   floorTravel(): void;
+  /** The warp gate (src/shared/warpGate.ts): go to that floor's town. The server checks it all. */
+  warpTravel(floor: number): void;
   buyPhoenix(n: number): void;
   /** Dead in a boss room: get up here for one phoenix feather. */
   roomRevive(): void;

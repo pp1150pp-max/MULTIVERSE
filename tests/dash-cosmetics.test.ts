@@ -17,7 +17,7 @@ import type { ClassId } from '../src/shared/types';
 // ---- the pieces
 const pieces = COSMETICS.filter((c) => c.slot === 'dash');
 ok(pieces.length === 6, `six dash pieces (${pieces.length})`);
-ok(COS_SLOTS[COS_SLOTS.length - 1] === 'dash' && COS_SLOTS.indexOf('levelup') === 6, 'the new slot is last: older slots keep their codes');
+ok(COS_SLOTS.indexOf('dash') === 7 && COS_SLOTS.indexOf('levelup') === 6, 'dash comes after level-up: older slots keep their codes');
 ok(cosById('wings_angel')?.code === 1 && cosById('levelup_shadow')?.code === 102, 'older codes unchanged');
 ok(pieces.map((c) => c.code).join(',') === '113,114,115,116,117,118', `codes 113–118 (${pieces.map((c) => c.code)})`);
 ok(new Set(COSMETICS.map((c) => c.code)).size === COSMETICS.length, 'every code unique');

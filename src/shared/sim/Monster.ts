@@ -5,7 +5,8 @@ import type { Player } from './Player';
 import type { MonsterDef, ShotDef } from '../data/monsters';
 import { NO_BOOST, type MonsterBoost, type SpawnArea } from '../data/zones';
 import { VolcanoHeartBrain } from './volcanoHeart';
-import { SPELL_GAP, WitchSpells } from './bogWitch';
+import { BearBrain } from './forestBear';
+import { WitchSpells } from './bogWitch';
 import { CannonCrabBrain } from './cannonCrab';
 import { chainStrike, chainWarn, mv, shellCounter, shellOnHit, stealGold, stealTick, type StolenGold } from './beachMoves';
 import { chainballOnHit, chainballSpeed, comboCut, kegTick, spreadFire, spreadWarn, type KegRun } from './coveMoves';
@@ -16,6 +17,8 @@ import { bubbleStun, bubbleTrapped, seaAct, tentacleTick, type SeaMove } from '.
 import { KrakenBrain } from './kraken';
 import type { WaveRole } from '../waveGame';
 import { currentBalance, monsterMults, NO_MONSTER_MULT, type MonsterMults } from '../balance';
+import { bossCardKey } from '../moveTuning';
+import { ownKey } from '../monsterParams';
 
 /** A wave monster re-works out where it steers this often (s), gives steering up this long (s) once stuck, and walks along what it is stuck on this long (s) (Monster.waveWalk). */
 const WAVE_STEER_EVERY = 0.2;
@@ -28,24 +31,15 @@ const WAVE_RING_ON_SIDE = 0.4;
 const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
-const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'keg', 'tentacle']);
-const BOSS_RAMP_PER_SEC = 0.2;
-const BOSS_RAMP_MAX = 3;
+const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle']);
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
-/** Enrage-ramp bosses wait this many seconds after landing a hit before speeding up again. */
-const RAGE_RAMP_COOLDOWN = 3;
-/** Their climb is steeper and goes higher than other bosses'. Only running uses the part above BOSS_RAMP_MAX. */
-const RAGE_RAMP_PER_SEC = 0.5;
-const RAGE_RAMP_MAX = 4;
-
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
 const JUMP_OUT_TIME = 0.9;
 const FALL_TIME = 1.1;
 const JUMP_HEIGHT = 16;
 const LEAP_TIME = 0.45;
 const LEAP_HEIGHT = 3;
-const DEFAULT_SLAM_RADIUS = 4.2;
 
 type State = 'idle' | 'chase' | 'return' | 'charge' | 'leap';
 type Windup = 'melee' | 'slam' | 'charge' | 'throw' | 'leap' | 'chain';
@@ -103,7 +97,7 @@ export class Monster extends Unit {
   deadT = 0;
   /** Called in by a boss: gives no EXP, gold or items, and never respawns. Set with markSummoned. */
   summoned = false;
-  /** The admin's multipliers in use for it (×1 for bosses; minions use their kind's), see retune. */
+  /** The admin's multipliers in use for it (bosses: their own HP, ATK and walking speed; minions: their kind's), see retune. */
   mult: Readonly<MonsterMults> = NO_MONSTER_MULT;
   /** Bosses: seconds of fighting since they last landed a hit. They speed up the longer it gets. */
   rampT = 0;
@@ -129,6 +123,8 @@ export class Monster extends Unit {
   private chargeDx = 0;
   private chargeDz = 0;
   private chargeHit = false;
+  /** Which numbers the charge under way takes: its own charge, or the pounce of a boss's helper. */
+  private chargeKind: 'charge' | 'pounce' = 'charge';
   private slamCd = 5;
   private thrownCd = 2;
   private rampWait = 0;
@@ -147,6 +143,8 @@ export class Monster extends Unit {
   private brain: VolcanoHeartBrain | null = null;
   /** The Bog Witch's spells (def.spells). Made on first use, so only the server has them. */
   spells: WitchSpells | null = null;
+  /** The Forest Bear's own moves (def.extraMoves). Made on first use, so only the server has them. */
+  bear: BearBrain | null = null;
   /** The Giant Cannon Crab's moves (def.brain). Made on first use, so only the server has them. */
   crab: CannonCrabBrain | null = null;
   /** Takes this share less damage until guardUntil (sim time): hiding in a shell (sim/beachMoves.ts). */
@@ -179,8 +177,10 @@ export class Monster extends Unit {
   hasteT = 0;
   /** Max HP set outright instead of from the def (the parrot's, /admin captain.parrotHp × keys). */
   hpOverride: number | null = null;
-  /** The parrot's HP ran out: its captain's brain takes it down for a while instead of it dying. */
+  /** The parrot's or a rolling keg's HP ran out: its captain's brain takes it down (the parrot) or blows it up (the keg). */
   knockedDown = false;
+  /** Who set off a rolling keg. */
+  knockedBy: Player | null = null;
   /** The Ghost Captain's moves (def.brain). Made on first use, so only the server has them. */
   ghostCaptain: GhostCaptainBrain | null = null;
   /** A ghost sailor's or siren's own move (sim/graveMoves.ts). */
@@ -255,12 +255,28 @@ export class Monster extends Unit {
     if (this.alive && share > 0) this.hp = Math.max(1, Math.min(this.maxHp, share * this.maxHp));
   }
 
-  /** Bosses are not in the monster multipliers; floor 2's own boss cards scale their HP and ATK (moveTuning.ts). */
+  /**
+   * Bosses are not in the monster multipliers; each boss's own numbers scale its HP, ATK and walking speed (moveTuning.ts).
+   * Speed covers every walk (chase, home, wander); dashes, leaps and warps have their own. A boss that never walks has none.
+   */
   private bossMults(): Readonly<MonsterMults> {
-    const card = this.def.brain === 'cannon_crab' ? 'crab' : this.def.brain === 'pegleg_captain' ? 'captain' : this.def.brain === 'ghost_captain' ? 'ghost'
-      : this.def.brain === 'kraken' ? 'kraken' : null;
+    const card = bossCardKey(this.def);
     if (!card) return NO_MONSTER_MULT;
-    return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult') };
+    return { ...NO_MONSTER_MULT, hp: mv(card + '.hpMult'), atk: mv(card + '.atkMult'), speed: mv(card + '.speedMult') ?? 1 };
+  }
+
+  /** One of this kind's own numbers (monsterParams.ts, /admin). Only ask for what its kind can do. */
+  own(name: string): number { return mv(ownKey(this.def, name)); }
+
+  /** Its shot or throw with the numbers in use. */
+  shotOf(kind: 'shot' | 'thrown'): ShotDef {
+    const s = this.def[kind]!;
+    // The blunderbuss fan has no reach or damage of its own here: its move's numbers do that (coveMoves.ts).
+    const fan = kind === 'shot' && this.def.move === 'spread';
+    return {
+      ...s, speed: this.own(`${kind}.speed`), radius: this.own(`${kind}.radius`),
+      range: fan ? s.range : this.own(`${kind}.range`), mult: fan ? s.mult : this.own(`${kind}.mult`),
+    };
   }
 
   /** Runs away from its target for `sec` seconds, faster than it chases (a thief gull with gold). */
@@ -332,7 +348,7 @@ export class Monster extends Unit {
     const every = currentBalance().bossSwitchSec;
     if (!this.isBoss || every <= 0 || !this.target) return;
     this.swT += dt;
-    if (this.swT < every || this.state !== 'chase' || this.windupT > 0 || this.stunT > 0) return;
+    if (this.swT < every || this.state !== 'chase' || this.windupT > 0 || this.stunT > 0 || this.bear?.busy) return;
     const others: Player[] = [];
     for (const id of this.damageBy.keys()) {
       const o = sim.players.find((x) => x.id === id);
@@ -385,7 +401,7 @@ export class Monster extends Unit {
   }
   /** In the air after vanishing or on its way back: can't be hit. */
   get untargetable(): boolean { return this.jumpOutT > 0 || this.fallT > 0 || this.noHit; }
-  private get slamRadius(): number { return this.def.slamRadius ?? DEFAULT_SLAM_RADIUS; }
+  private get slamRadius(): number { return this.own('slam.radius'); }
 
   /**
    * A boss in a boss room whose whole group is down waits where it is with its HP (owner 2026-11-17), so a
@@ -394,6 +410,22 @@ export class Monster extends Unit {
   holdsOnWipe(sim: Sim): boolean {
     return this.isBoss && !!sim.zone.roomOf && !sim.cleared && sim.players.length > 0 && sim.players.every((p) => !p.alive) &&
       currentBalance().bossWipeKeepHp;
+  }
+
+  /**
+   * A boss in a boss room with someone up in it never loses them (owner 2026-12-01): no walking home for distance, giving
+   * up or not seeing them (someone who got up far away). Balance switch `bossRoomHunt`.
+   */
+  huntsRoom(sim: Sim): boolean {
+    return this.isBoss && !!sim.zone.roomOf && !sim.cleared && sim.players.some((p) => p.alive) && currentBalance().bossRoomHunt;
+  }
+
+  /**
+   * A boss in a boss room with players in it (up or down) heals nothing back and keeps its fight (enrage, damage shares)
+   * however the fight breaks off (owner 2026-12-01). An empty room: as before. Balance switch `bossRoomKeepHp`.
+   */
+  keepsRoomHp(sim: Sim): boolean {
+    return this.isBoss && !!sim.zone.roomOf && sim.players.length > 0 && currentBalance().bossRoomKeepHp;
   }
 
   /** Walking home (leash or hurt after a fight): with the Balance switch on, hits no longer turn it around (owner 2026-11-17). */
@@ -409,12 +441,13 @@ export class Monster extends Unit {
     this.aggroT = this.aggroTime;
     if (!this.target?.alive) this.target = attacker;
     if (this.state !== 'charge' && this.state !== 'leap') this.state = 'chase';
-    if (this.def.behavior === 'skittish' && Math.random() < 0.4) this.fleeT = 1.2;
+    if (this.def.behavior === 'skittish' && Math.random() < this.own('flee.chance')) this.fleeT = this.own('flee.sec');
     if (this.def.move === 'shell') shellOnHit(sim, this);
     if (this.def.move === 'chainball') chainballOnHit(sim, this, attacker);
     if (this.def.pack) {
+      const range = this.own('pack.range');
       for (const m of sim.monsters) {
-        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < 9) {
+        if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < range) {
           m.aggroT = m.aggroTime;
           m.state = 'chase';
           if (!m.target?.alive) m.target = attacker;
@@ -488,13 +521,14 @@ export class Monster extends Unit {
       return;
     }
     this.moving = false;
-    // A powder-keg prisoner's last run, and the captain's parrot (his brain moves it): nothing else (sim/coveMoves.ts, peglegCaptain.ts).
+    // A powder-keg prisoner's last run, and the captain's parrot and rolling kegs (his brain moves them): nothing else
+    // (sim/coveMoves.ts, peglegCaptain.ts, captainMoves.ts).
     if (this.keg) {
       this.tickStatus(dt, sim.terrain);
       kegTick(dt, sim, this);
       return;
     }
-    if (this.def.move === 'parrot') return;
+    if (this.def.move === 'parrot' || this.def.move === 'barrel') return;
     // Never moves (the kraken and its tentacles round a whirlpool): no knockback, no chase, no walking home.
     if (this.def.anchored) {
       this.kbx = this.kbz = 0;
@@ -513,11 +547,17 @@ export class Monster extends Unit {
       return;
     }
     if (this.def.spells) {
-      this.spells ??= new WitchSpells();
+      this.spells ??= new WitchSpells(this.own('spell.first'));
       // Out of the fight: her pools and curses go and the next fight starts fresh.
-      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.spells.reset(sim);
+      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.spells.reset(sim, this);
       // Before any early return below, so a stunned witch's pools still hurt and curses still land.
       this.spells.update(sim, this);
+    }
+    if (this.def.extraMoves === 'bear') {
+      this.bear ??= new BearBrain(this);
+      if (!this.holdsOnWipe(sim) && (this.state === 'return' || (this.state === 'idle' && !this.target))) this.bear.reset(sim, this);
+      // Before any early return below, so its thrown rocks still land while it is stunned.
+      this.bear.tick(sim, this);
     }
     if (this.def.brain === 'cannon_crab') {
       this.crab ??= new CannonCrabBrain();
@@ -597,11 +637,19 @@ export class Monster extends Unit {
     if (this.holdsOnWipe(sim)) {
       // Whole boss-room group down: stand still, keep HP / enrage / damage shares, drop any wind-up (owner 2026-11-17).
       this.windupT = 0;
+      this.bear?.interrupt(sim, this);
       this.aggroT = 0;
       this.target = null;
       this.state = 'idle';
       this.wandering = false;
       return;
+    }
+    const hunts = this.huntsRoom(sim);
+    if (hunts) {
+      // Lost its target: the nearest one up, however far. Who it stays on is then switchTarget's rule as usual.
+      if (!this.target) this.target = this.nearestPlayer(sim)?.p ?? null;
+      this.aggroT = Math.max(this.aggroT, 4);
+      if (this.state === 'return') this.state = 'idle';
     }
     this.switchTarget(dt, sim);
     if (this.hunter) {
@@ -629,6 +677,7 @@ export class Monster extends Unit {
 
     if (this.stunT > 0 || sim.time < this.pinnedUntil) {
       this.windupT = 0;
+      this.bear?.interrupt(sim, this);
       if (this.state === 'charge') this.state = 'chase';
       return;
     }
@@ -639,6 +688,8 @@ export class Monster extends Unit {
       if (this.hideT <= 0) shellCounter(sim, this);
       return;
     }
+    // The Forest Bear's own moves (sim/forestBear.ts); when it does none this tick it chases, hits and slams as usual.
+    if (this.bear && this.state !== 'return' && this.bear.act(dt, sim, this)) return;
     // The Giant Cannon Crab's own moves (sim/cannonCrab.ts); when it does none this tick it chases and hits as usual.
     if (this.crab && this.state !== 'return' && this.crab.act(dt, sim, this)) return;
     // The Peg-Leg Captain's own moves (sim/peglegCaptain.ts).
@@ -671,12 +722,12 @@ export class Monster extends Unit {
       this.chargeT -= dt;
       mx = this.chargeDx;
       mz = this.chargeDz;
-      spd *= 3.6;
+      spd *= this.own(`${this.chargeKind}.speed`);
       if (!this.chargeHit) {
         for (const pl of sim.players) {
           if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) < this.radius + pl.radius + 0.3) {
             this.chargeHit = true;
-            sim.hitPlayer(this, pl, 1.6, { kb: 9, fromX: this.x, fromZ: this.z });
+            sim.hitPlayer(this, pl, this.own(`${this.chargeKind}.mult`), { kb: this.own(`${this.chargeKind}.kb`), fromX: this.x, fromZ: this.z });
             break;
           }
         }
@@ -687,7 +738,7 @@ export class Monster extends Unit {
       }
     } else {
       const leash = Math.hypot(this.x - this.area.x, this.z - this.area.z);
-      if (!this.hunter && this.state !== 'return' && leash > (this.isBoss ? 18 : 22 + 2 * this.area.radius * (this.spread - 1))) {
+      if (!this.hunter && !hunts && this.state !== 'return' && leash > (this.isBoss ? 18 : 22 + 2 * this.area.radius * (this.spread - 1))) {
         this.state = 'return';
         this.aggroT = 0;
         this.target = null;
@@ -696,12 +747,15 @@ export class Monster extends Unit {
         const hx = this.area.x - this.x;
         const hz = this.area.z - this.z;
         const hd = Math.hypot(hx, hz);
-        this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25 * dt);
+        const keeps = this.keepsRoomHp(sim);
+        if (!keeps) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25 * dt);
         if (hd < 1) {
           this.state = 'idle';
-          this.enraged = false;
-          this.vanished = false;
-          this.resetFight();
+          if (!keeps) {
+            this.enraged = false;
+            this.vanished = false;
+            this.resetFight();
+          }
         } else {
           mx = hx / hd;
           mz = hz / hd;
@@ -713,18 +767,18 @@ export class Monster extends Unit {
         if (hostile && this.fleeT > 0) {
           mx = -dx / d;
           mz = -dz / d;
-          spd *= this.fleeFast ? mv('steal.fleeSpeed') : 1.1;
+          spd *= this.fleeFast ? mv('steal.fleeSpeed') : this.own('flee.speed');
           this.state = 'chase';
         } else if (hostile) {
           this.fleeFast = false;
           this.state = 'chase';
           // A vanish comes first, so a hit past both marks still sends the minions before the rage.
-          if (this.def.summon?.vanish && !this.vanished && this.hp < this.maxHp * 0.5) {
+          if (this.def.summon?.vanish && !this.vanished && this.hp < this.maxHp * this.own('summon.at')) {
             this.vanished = true;
             sim.onBossVanish(this);
             return;
           }
-          if (this.isBoss && !this.enraged && this.hp < this.maxHp * (this.def.enrageAt ?? 0.5)) {
+          if (this.isBoss && !this.enraged && this.hp < this.maxHp * this.own('rage.at')) {
             this.enraged = true;
             sim.onBossEnrage(this);
           }
@@ -732,34 +786,36 @@ export class Monster extends Unit {
           const frenzy = this.enraged ? this.def.frenzy : undefined;
           const leap = this.def.leap;
           const thrown = this.def.thrown;
-          if (b === 'charger' && this.chargeCd <= 0 && d > 2.5 && d < 8) {
-            this.startCharge(sim, p.x, p.z, 0.65);
-          } else if (leap && this.leapCd <= 0 && d >= leap.minRange && d <= leap.maxRange) {
+          if (b === 'charger' && this.chargeCd <= 0 && d > this.own('charge.min') && d < this.own('charge.max')) {
+            this.startCharge(sim, p.x, p.z, this.own('charge.warn'));
+          } else if (leap && this.leapCd <= 0 && d >= this.own('leap.min') && d <= this.own('leap.max')) {
             this.startLeap(sim, p.x, p.z);
           } else if (this.spells && this.spells.cd <= 0 && this.spells.cast(sim, this, p)) {
-            const [lo, hi] = SPELL_GAP;
-            this.spells.cd = (lo + Math.random() * (hi - lo)) * (frenzy ? frenzy.skill : 1) * (this.def.skillCd ?? 1);
+            const lo = this.own('spell.gapMin');
+            const hi = this.own('spell.gapMax');
+            this.spells.cd = (lo + Math.random() * (hi - lo)) * (frenzy ? this.own('rage.skill') : 1) * (this.def.skillCd ?? 1);
           } else if (this.def.move === 'chain' && this.chainCd <= 0 && d <= mv('chain.range')) {
             this.windKind = 'chain';
             this.windupT = mv('chain.warn');
             this.chainCd = mv('chain.cd');
             chainWarn(sim, this, p, this.windupT);
-          } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < Math.max(5, this.slamRadius)) {
+          } else if (this.isBoss && !this.def.brain && this.slamCd <= 0 && d < this.own('slam.trigger')) {
             this.windKind = 'slam';
-            this.windupT = 1.1 * this.skillMult();
-            this.slamCd = (frenzy ? 7 * frenzy.skill : this.enraged ? 5 : 7) * (this.def.skillCd ?? 1);
+            this.windupT = this.own('slam.warn') * this.skillMult();
+            this.slamCd = (frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd')) * this.fury;
             sim.fx('telegraph', this.x, this.z, this.slamRadius, this.windupT);
-          } else if (thrown && this.thrownCd <= 0 && d > thrown.minRange && d <= thrown.range) {
+          } else if (thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
             this.windKind = 'throw';
-            this.windupT = 0.8 * this.skillMult();
-            this.thrownCd = thrown.cooldown * (this.def.skillCd ?? 1);
-            this.warnShot(sim, p, thrown);
+            this.windupT = this.own('thrown.warn') * this.skillMult();
+            this.thrownCd = this.own('thrown.cd');
+            const shot = this.shotOf('thrown');
+            this.warnShot(sim, Math.random() < this.own('thrown.lead') ? this.leadSpot(sim, p, shot.speed) : p, shot);
           } else if (d <= reach) {
             if (this.atkCd <= 0) {
               this.windKind = 'melee';
-              this.windupT = (this.isBoss ? 0.5 : this.def.shot ? 0.5 : 0.35) * this.skillMult();
-              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? frenzy.skill : this.enraged ? 0.75 : 1);
-              if (this.def.shot) this.warnShot(sim, p, this.def.shot);
+              this.windupT = this.own('hit.warn') * this.skillMult();
+              this.atkCd = (this.def.attackCooldown / (this.zoneSpeed * this.mult.atkSpeed)) * (frenzy ? this.own('rage.skill') : this.enraged ? this.own('rage.atkcd') : 1) * this.fury;
+              if (this.def.shot) this.warnShot(sim, p, this.shotOf('shot'));
               this.comboStep = 0;
             }
           } else {
@@ -768,7 +824,9 @@ export class Monster extends Unit {
             mz = st ? st.z : dz / d;
             spd = this.chaseSpeed();
           }
-        } else if (!this.hunter && (this.hp < this.maxHp || this.enraged)) {
+        } else if (!this.hunter && (this.hp < this.maxHp || this.enraged) &&
+          // Kept its HP and already home (keepsRoomHp): it stays hurt, so it idles there instead of walking home again.
+          !(this.keepsRoomHp(sim) && leash <= this.area.radius * this.spread + 1)) {
           // The fight is over (everyone died, left or stopped hitting it) but it is still hurt:
           // walk home like a leashed monster, healing on the way, then reset fully (HP, enrage, damage shares).
           this.state = 'return';
@@ -859,13 +917,13 @@ export class Monster extends Unit {
       this.steerAt = sim.time;
       this.steerOff = null;
       if (this.waveRole === 'cut') {
-        const v = sim.waveVel(p);
+        const v = sim.walkVel(p);
         // Where they will be `lead` seconds from now: it runs there (past them, from behind) and meets them head on.
         if (Math.hypot(v.vx, v.vz) > 0.5 && cfg.lead > 0) this.steerOff = { x: v.vx * cfg.lead, z: v.vz * cfg.lead };
       } else {
         // Spiral in round the player (round where they will be in `lead` s, if they walk) towards its own side, at most
         // WAVE_RING_STEP round per aim so not through them, onto the ring, then in.
-        const v = sim.waveVel(p);
+        const v = sim.walkVel(p);
         const lx = v.vx * cfg.lead;
         const lz = v.vz * cfg.lead;
         const at = Math.atan2(this.z - p.z - lz, this.x - p.x - lx);
@@ -891,24 +949,30 @@ export class Monster extends Unit {
   /** It landed a hit: back to normal speed. */
   resetRamp(): void {
     this.rampT = 0;
-    if (this.def.enrageRamp) this.rampWait = RAGE_RAMP_COOLDOWN;
+    if (this.def.enrageRamp) this.rampWait = this.own('ramp.wait');
   }
 
   /** The ramp as it applies to attacks: wind-ups stay readable however fast it runs. */
   private get skillRamp(): number {
-    return Math.min(BOSS_RAMP_MAX, this.ramp);
+    const r = this.ramp;
+    // Above 1 only for a walking boss, which has the number.
+    return r > 1 ? Math.min(this.own('ramp.skillMax'), r) : r;
   }
 
   private get ramping(): boolean {
     return this.isBoss && (!this.def.enrageRamp || this.enraged);
   }
 
-  /** 1 normally; bosses climb 20% per second of not landing a hit, up to 3x. */
+  /** 1 normally; a walking boss climbs while it lands no hit, up to its own maximum (/admin). */
   get ramp(): number {
-    if (!this.ramping) return 1;
-    return this.def.enrageRamp
-      ? Math.min(RAGE_RAMP_MAX, 1 + RAGE_RAMP_PER_SEC * this.rampT)
-      : Math.min(BOSS_RAMP_MAX, 1 + BOSS_RAMP_PER_SEC * this.rampT);
+    // Only a walking boss ever gathers ramp time (the heart and the kraken have no such numbers).
+    if (!this.ramping || this.rampT <= 0) return 1;
+    return Math.min(this.own('ramp.max'), 1 + this.own('ramp.step') * this.rampT);
+  }
+
+  /** Cooldowns × this: the bear's once it has roared (sim/forestBear.ts). */
+  private get fury(): number {
+    return this.bear?.cdMult(this) ?? 1;
   }
 
   /** Wind-ups shrink while a frenzy boss is enraged, and as a boss's ramp climbs. */
@@ -918,18 +982,19 @@ export class Monster extends Unit {
   }
 
   skillMult(): number {
-    return (this.enraged && this.def.frenzy ? this.def.frenzy.skill : 1) / this.skillRamp;
+    return (this.enraged && this.def.frenzy ? this.own('rage.skill') : 1) / this.skillRamp;
   }
 
   /** Speed while running at its target (before slows). */
   private chaseSpeed(): number {
-    const frenzy = this.enraged ? this.def.frenzy : undefined;
-    const rage = frenzy ? frenzy.speed : this.def.enrageRamp ? 1 : 1.3;
-    return this.baseSpeed * (this.enraged ? rage : 1) * this.ramp;
+    // A boss whose rage is its speed-up (enrageRamp) runs no faster for the rage itself.
+    const rage = !this.enraged || (this.def.enrageRamp && !this.def.frenzy) ? 1 : this.own('rage.speed');
+    return this.baseSpeed * rage * this.ramp;
   }
 
-  /** Wind up a straight-line charge at (tx, tz), with a warning line on the ground. */
-  startCharge(sim: Sim, tx: number, tz: number, windup: number): void {
+  /** Wind up a straight-line charge at (tx, tz), with a warning line on the ground. 'pounce' = a boss's helper appearing. */
+  startCharge(sim: Sim, tx: number, tz: number, windup: number, kind: 'charge' | 'pounce' = 'charge'): void {
+    this.chargeKind = kind;
     const dx = tx - this.x;
     const dz = tz - this.z;
     const d = Math.hypot(dx, dz) || 0.001;
@@ -937,35 +1002,34 @@ export class Monster extends Unit {
     this.chargeDz = dz / d;
     this.windKind = 'charge';
     this.windupT = windup;
-    this.chargeCd = 6;
-    sim.fx('lineTelegraph', this.x, this.z, Math.atan2(dz, dx), 8, this.radius * 2, windup);
+    if (kind === 'charge') this.chargeCd = this.own('charge.cd');
+    sim.fx('lineTelegraph', this.x, this.z, Math.atan2(dz, dx), this.own(`${kind}.len`), this.radius * 2, windup);
     this.face(dx, dz);
   }
 
   /** Mark a spot on the ground, wait, then jump onto it. The mark stays until it lands. */
   startLeap(sim: Sim, tx: number, tz: number): void {
-    const leap = this.def.leap!;
     this.leapToX = tx;
     this.leapToZ = tz;
     this.windKind = 'leap';
-    this.windupT = leap.windup;
-    this.leapCd = leap.cooldown;
-    sim.fx('telegraph', tx, tz, leap.radius, leap.windup + LEAP_TIME);
+    this.windupT = this.own('leap.warn');
+    this.leapCd = this.own('leap.cd');
+    sim.fx('telegraph', tx, tz, this.own('leap.radius'), this.windupT + LEAP_TIME);
     this.face(tx - this.x, tz - this.z);
   }
 
   private landLeap(sim: Sim): void {
-    const leap = this.def.leap!;
+    const radius = this.own('leap.radius');
     this.lift = 0;
     this.state = 'chase';
     this.atkCd = 0.8;
     sim.terrain.resolve(this);
-    sim.fx('ring', this.x, this.z, leap.radius, '#cfe8f7', 0.35);
+    sim.fx('ring', this.x, this.z, radius, '#cfe8f7', 0.35);
     sim.fx('burst', this.x, 0.3, this.z, '#dcecf7', 10, 4);
     sim.sfx('boss_slam', this.x, this.z);
     for (const pl of sim.players) {
-      if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= leap.radius + pl.radius) {
-        sim.hitPlayer(this, pl, leap.mult, { kb: 5, fromX: this.x, fromZ: this.z });
+      if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
+        sim.hitPlayer(this, pl, this.own('leap.mult'), { kb: this.own('leap.kb'), fromX: this.x, fromZ: this.z });
       }
     }
   }
@@ -988,12 +1052,26 @@ export class Monster extends Unit {
     this.aggroT = target ? this.aggroTime : 0;
     this.state = target ? 'chase' : 'idle';
     this.rampT = 0;
-    this.slamCd = 7 * (this.def.skillCd ?? 1);
+    this.slamCd = this.own('slam.cd');
     sim.fx('telegraph', this.x, this.z, this.slamRadius, FALL_TIME);
   }
 
-  /** Locks the aim for the coming shot and marks its path on the ground, so it can be stepped out of. */
-  private warnShot(sim: Sim, p: Player, shot: ShotDef): void {
+  /** Where `p` will be as a throw winding up now (windupT) reaches them, if they walk on as they do. Standing: where they are. */
+  private leadSpot(sim: Sim, p: Player, speed: number): { x: number; z: number } {
+    const v = sim.walkVel(p);
+    let x = p.x;
+    let z = p.z;
+    // The flight depends on the spot and the spot on the flight: a few rounds settle it.
+    for (let i = 0; i < 4; i++) {
+      const t = this.windupT + Math.hypot(x - this.x, z - this.z) / speed;
+      x = p.x + v.vx * t;
+      z = p.z + v.vz * t;
+    }
+    return { x, z };
+  }
+
+  /** Locks the aim for the coming shot at `p` and marks its path on the ground, so it can be stepped out of. */
+  private warnShot(sim: Sim, p: { x: number; z: number }, shot: ShotDef): void {
     this.shotAngle = Math.atan2(p.z - this.z, p.x - this.x);
     if (this.def.move === 'spread') {
       spreadWarn(sim, this, this.shotAngle, this.windupT);
@@ -1010,14 +1088,16 @@ export class Monster extends Unit {
       // A ghost monkey's skull leaves a curse ring where it lands (sim/graveMoves.ts).
       ...(this.def.move === 'curse' ? { onEnd: (x: number, z: number) => curseLand(sim, x, z) } : {}),
       // A seahorse soldier's bubble holds whoever it hits (sim/maelstromMoves.ts).
-      ...(this.def.move === 'bubble' ? { kb: 0, stun: bubbleStun(), onHitPlayer: (p: Player) => bubbleTrapped(sim, p) } : {}),
+      ...(this.def.move === 'bubble'
+        ? { kb: 0, stun: (p: Player) => bubbleStun(sim, p), onHitPlayer: (p: Player, stun: number) => bubbleTrapped(sim, p, stun) }
+        : {}),
     });
   }
 
   private resolveWindup(sim: Sim, d: number): void {
     const p = this.target;
     if (this.windKind === 'throw') {
-      this.fire(sim, this.def.thrown!);
+      this.fire(sim, this.shotOf('thrown'));
     } else if (this.windKind === 'leap') {
       this.state = 'leap';
       this.leapT = LEAP_TIME;
@@ -1029,7 +1109,7 @@ export class Monster extends Unit {
     } else if (this.windKind === 'melee' && this.def.move === 'spread') {
       spreadFire(sim, this, this.shotAngle);
     } else if (this.windKind === 'melee' && this.def.shot) {
-      this.fire(sim, this.def.shot);
+      this.fire(sim, this.shotOf('shot'));
     } else if (this.windKind === 'melee' && this.def.move === 'combo') {
       // Three cuts in a row, the third a lunge (sim/coveMoves.ts); each next one winds up quickly.
       if (comboCut(sim, this, p, this.comboStep, this.attackRange) && p?.alive) {
@@ -1057,12 +1137,12 @@ export class Monster extends Unit {
       if (!this.def.fx?.slam) sim.sfx('boss_slam', this.x, this.z);
       for (const pl of sim.players) {
         if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
-          sim.hitPlayer(this, pl, 2, { stun: 0.7, kb: 7, fromX: this.x, fromZ: this.z });
+          sim.hitPlayer(this, pl, this.own('slam.mult'), { stun: this.own('slam.stun'), kb: this.own('slam.kb'), fromX: this.x, fromZ: this.z });
         }
       }
     } else {
       this.state = 'charge';
-      this.chargeT = 8 / (this.baseSpeed * 3.6);
+      this.chargeT = this.own(`${this.chargeKind}.len`) / (this.baseSpeed * this.own(`${this.chargeKind}.speed`));
       this.chargeHit = false;
     }
   }

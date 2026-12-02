@@ -11,6 +11,7 @@ import { passiveOnBasic, passiveSkillScale } from '../passives';
 import { castSword } from './swordSkills';
 import { castHexSeed } from './hexSeed';
 import { buffEnds, buffMask, noteSkillBuffs } from './debuffs';
+import { currentBalance } from '../balance';
 
 // ------------------------------------------------------------ Gunslinger's basic shot and its buffs
 
@@ -228,16 +229,58 @@ export function tickFor(sim: Sim, p: Player, every: number, times: number, fn: (
   for (let i = 0; i < times; i++) sim.schedule(first + i * every, () => { if (live(sim, p)) fn(i); });
 }
 
-/** Damage over time (burning / poison): `perTick` × ATK each second for `seconds`, through hitMonster (boss rules, crit, aggro). */
+/**
+ * `base` damage-over-time ticks `every` s apart, spread by the "ความถี่ดาเมจต่อเนื่อง %" item stat (owner 2026-12-02):
+ * `n` ticks `gap` s apart over the same time, each `mult` × a base tick, so the total is × (1 + rate) and every 1% counts
+ * (a rate too small for one more tick makes each tick that much stronger). `rate` is a fraction (Player.dotRate).
+ * 0 = exactly the old schedule (n = base, gap = every, mult = 1).
+ */
+export function spreadTicks(rate: number, base: number, every: number): { n: number; gap: number; mult: number } {
+  const r = 1 + Math.max(0, rate);
+  const n = Math.max(base, Math.round(base * r));
+  if (n === base) return { n, gap: every, mult: r };
+  return { n, gap: (every * base) / n, mult: (base * r) / n };
+}
+/** spreadTicks with the caster's rate, read once when the skill is cast (gear swapped later does not change it). */
+export const dotTicks = (p: Player, base: number, every: number): { n: number; gap: number; mult: number } => spreadTicks(p.dotRate(), base, every);
+/** Is tick `i` of `n` (spread from `base`) one that lines up with a base tick (the first one included)? For things done once a base tick. */
+export const baseTick = (i: number, base: number, n: number): boolean => n === base || Math.floor((i * base) / n) !== Math.floor(((i - 1) * base) / n);
+
+/**
+ * Damage over time (burning / poison): `perTick` × ATK each second for `seconds`, through hitMonster (boss rules, crit,
+ * aggro). The caster's tick rate makes the ticks come more often in the same time (dotTicks).
+ */
 export function dot(sim: Sim, p: Player, m: Monster, perTick: number, seconds: number, sk: SkillDef, color: string): void {
   const ticks = Math.max(1, Math.round(seconds));
   m.dotUntil = Math.max(m.dotUntil, sim.time + ticks);
   m.debuffSkill = sk.id;
-  tickFor(sim, p, 1, ticks, () => {
+  const { n, gap, mult } = dotTicks(p, ticks, 1);
+  tickFor(sim, p, gap, n, () => {
     if (!m.alive) return;
-    sim.hitMonster(p, m, perTick, { skill: sk });
+    sim.hitMonster(p, m, perTick * mult, { skill: sk, dot: sk.id });
     sim.fx('puff', m.x, 0.9, m.z, color, 0.5, 0.5);
-  }, 1);
+  }, gap);
+}
+
+const ZONE_SLOW_STEP = 0.25;
+/**
+ * Monsters standing in a damage-over-time circle are slowed `pct` % (owner 2026-12-02, each skill's `zoneSlow` param),
+ * checked every ZONE_SLOW_STEP s for `secs`, and stay slowed the skills tab's zoneSlowLinger seconds after they leave.
+ * No damage and no aggro; never weakens a stronger slow already on them; bosses too (like a skill's slow). `at` is read
+ * on each check, so circles that follow the caster move with them.
+ */
+export function zoneSlow(sim: Sim, p: Player, at: () => Vec2, r: number, secs: number, pct: number): void {
+  const slow = Math.min(100, pct) / 100;
+  if (slow <= 0 || secs <= 0) return;
+  const hold = ZONE_SLOW_STEP + currentBalance().skills.zoneSlowLinger;
+  tickFor(sim, p, ZONE_SLOW_STEP, Math.max(1, Math.ceil(secs / ZONE_SLOW_STEP - 1e-6)), () => {
+    const c = at();
+    forCircle(sim, c.x, c.z, r, (m) => {
+      if (m.untargetable || (m.slowT > 0 && m.slowAmt > slow)) return;
+      m.slowAmt = slow;
+      m.slowT = Math.max(m.slowT, hold);
+    });
+  });
 }
 
 /** Every living player (the caster too) within `r` of a point. Area buffs reach all of them, party or not (owner). */
@@ -256,7 +299,7 @@ function nearestTo(sim: Sim, x: number, z: number, r: number, skip?: Set<Monster
   let best: Monster | null = null;
   let bd = Infinity;
   for (const m of sim.monsters) {
-    if (!m.alive || skip?.has(m)) continue;
+    if (!m.alive || m.untargetable || skip?.has(m)) continue;
     const d = Math.hypot(m.x - x, m.z - z) - m.radius;
     if (d <= r && d < bd) {
       bd = d;
@@ -469,13 +512,15 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const r = P('radius');
       const ticks = Math.max(1, Math.round(P('duration')));
       sim.fx('zone', 'mg_firefield', c.x, c.z, r, ticks);
-      tickFor(sim, p, 1, ticks, () => {
+      const { n, gap, mult } = dotTicks(p, ticks, 1);
+      tickFor(sim, p, gap, n, () => {
         forCircle(sim, c.x, c.z, r, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { skill: sk });
+          sim.hitMonster(p, m, dmg * mult, { skill: sk, dot: sk.id });
         });
       });
+      zoneSlow(sim, p, () => c, r, ticks, P('zoneSlow'));
       return true;
     }
     case 'mg_poisonmist': {
@@ -483,6 +528,7 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const r = P('radius');
       sim.fx('zone', 'mg_poison', c.x, c.z, r, MIST_ZONE);
       forCircle(sim, c.x, c.z, r, (m) => dot(sim, p, m, dmg, P('dotTime'), sk, VENOM));
+      zoneSlow(sim, p, () => c, r, MIST_ZONE, P('zoneSlow'));
       return true;
     }
     case 'mg_searingmark': {
@@ -507,13 +553,15 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const ab = P('armorBreak') / 100;
       const abT = P('armorBreakTime');
       sim.fx('zone', 'mg_decay', p.x, p.z, far, ticks, p.id);
-      tickFor(sim, p, 1, ticks, () => {
+      const { n, gap, mult } = dotTicks(p, ticks, 1);
+      tickFor(sim, p, gap, n, () => {
         forCircle(sim, p.x, p.z, far, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: abT, skill: sk });
+          sim.hitMonster(p, m, dmg * mult, { armorBreak: ab, armorBreakT: abT, skill: sk, dot: sk.id });
         });
       });
+      zoneSlow(sim, p, () => p, far, ticks, P('zoneSlow'));
       return true;
     }
     case 'mg_thunderstorm': {
@@ -522,13 +570,15 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const strikes = Math.round(P('strikes'));
       const every = P('every');
       sim.fx('ring', c.x, c.z, r, '#bfd0ff', 0.3 + strikes * every);
-      tickFor(sim, p, every, strikes, () => {
-        const inside = sim.monsters.filter((m) => m.alive && Math.hypot(m.x - c.x, m.z - c.z) <= r + m.radius);
+      zoneSlow(sim, p, () => c, r, 0.3 + strikes * every, P('zoneSlow'));
+      const { n, gap, mult } = dotTicks(p, strikes, every);
+      tickFor(sim, p, gap, n, () => {
+        const inside = sim.monsters.filter((m) => m.alive && !m.untargetable && Math.hypot(m.x - c.x, m.z - c.z) <= r + m.radius);
         if (!inside.length) return;
         const m = inside[Math.floor(Math.random() * inside.length)];
         sim.fx('effect', 'mg_lightning', m.x, m.z, 0, 1.3);
         sim.fx('burst', m.x, 2, m.z, '#dfe8ff', 10, 4);
-        sim.hitMonster(p, m, dmg, { skill: sk });
+        sim.hitMonster(p, m, dmg * mult, { skill: sk });
       }, 0.3);
       return true;
     }
@@ -543,41 +593,85 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const life = pulses * every;
       const maxStacks = Math.max(1, Math.round(P('maxStacks')));
       const poisonLife = P('poisonLife');
-      // Per monster: stacks, poison end, and how far its ticks have been paid.
-      const venom = new Map<Monster, { n: number; until: number; paid: number }>();
+      // Per monster: stacks, poison end, how far its ticks have been paid, and poison owed for stacks added after that.
+      const venom = new Map<Monster, { n: number; until: number; paid: number; owed: number }>();
       quarksCue(sim, p, sk.id, 0, c.x, c.z);
       // The crystal itself stands there the whole time (owner 2026-11-15: the spikes seemed to come from nowhere).
       sim.fx('crystal', c.x, c.z, life + 0.3, VENOM);
-      tickFor(sim, p, every, pulses, () => {
+      zoneSlow(sim, p, () => c, r, life, P('zoneSlow'));
+      // The tick rate stat (owner 2026-12-02): stacks still come every `pulse` s, but the poison is paid `n` times instead
+      // of `pulses` over the crystal's time, all of it × the rate. Without enough rate for one more tick (`spread` false)
+      // it is the old schedule exactly: stack, then pay `every` ahead, at each pulse.
+      const rate = 1 + p.dotRate();
+      const { n, gap } = dotTicks(p, pulses, every);
+      const spread = n > pulses;
+      const addStacks = (): void => {
         sim.fx('ring', c.x, c.z, r, VENOM, 0.45);
         sim.fx('puff', c.x, 1.1, c.z, VENOM, 0.3, 1.6);
         forCircle(sim, c.x, c.z, r, (m) => {
-          const v = venom.get(m) ?? { n: 0, until: 0, paid: sim.time };
-          v.n = Math.min(maxStacks, v.n + 1);
+          const v = venom.get(m) ?? { n: 0, until: 0, paid: sim.time, owed: 0 };
+          const more = Math.min(maxStacks, v.n + 1);
+          if (spread) {
+            // Between payments: the new stack's poison for the time already paid ahead is owed, and a poison that ran
+            // out starts again from now.
+            if (v.until <= sim.time) v.paid = sim.time;
+            else if (v.paid > sim.time) v.owed += (more - v.n) * dmg * (v.paid - sim.time) * rate;
+          }
+          v.n = more;
           v.until = sim.time + poisonLife;
           venom.set(m, v);
           m.dotUntil = Math.max(m.dotUntil, v.until);
           m.debuffSkill = sk.id;
         });
-        // Each poisoned monster takes its stacks up to the next pulse (or until its poison ends).
+      };
+      const payVenom = (): void => {
+        // Each poisoned monster takes its stacks up to the next tick (or until its poison ends).
         for (const [m, v] of venom) {
           // (A hair's breadth of float left over is no tick: every hit does at least 1.)
-          if (!m.alive || !sim.monsters.includes(m) || v.until <= sim.time + 1e-6) {
+          if (!m.alive || !sim.monsters.includes(m)) {
             venom.delete(m);
             continue;
           }
-          const span = Math.min(every, v.until - sim.time);
-          v.paid = sim.time + span;
-          sim.hitMonster(p, m, v.n * dmg * span, { skill: sk });
+          let hit = v.owed;
+          v.owed = 0;
+          if (spread) {
+            // From where it was paid to one tick ahead (or its end).
+            const to = Math.min(sim.time + gap, v.until);
+            if (to - v.paid > 1e-6) hit += v.n * dmg * (to - v.paid) * rate;
+            v.paid = Math.max(v.paid, to);
+          } else if (v.until > sim.time + 1e-6) {
+            const span = Math.min(every, v.until - sim.time);
+            v.paid = sim.time + span;
+            hit += v.n * dmg * span * rate;
+          }
+          if (v.until <= sim.time + 1e-6) venom.delete(m);
+          if (hit <= 1e-9) continue;
+          sim.hitMonster(p, m, hit, { skill: sk, dot: sk.id });
           sim.fx('puff', m.x, 0.9, m.z, VENOM, 0.5, 0.4 + 0.12 * v.n);
         }
-      });
+      };
+      // One timer per moment: a pulse (stacks) and/or a payment; at 0% every pulse is both, as before.
+      const moments: { t: number; stack: boolean; pay: boolean }[] = [];
+      for (let i = 0; i < pulses; i++) moments.push({ t: i * every, stack: true, pay: false });
+      for (let i = 0; i < n; i++) {
+        const t = i * gap;
+        const same = moments.find((x) => Math.abs(x.t - t) < 1e-6);
+        if (same) same.pay = true;
+        else moments.push({ t, stack: false, pay: true });
+      }
+      for (const e of moments) {
+        sim.schedule(e.t, () => {
+          if (!live(sim, p)) return;
+          if (e.stack) addStacks();
+          if (e.pay) payVenom();
+        });
+      }
       sim.schedule(life, () => {
         if (!live(sim, p)) return;
         sim.fx('effect', 'mg_burst', c.x, c.z, 0, Math.min(r, 2.5));
         quarksCue(sim, p, sk.id, 0, c.x, c.z);
         for (const [m, v] of venom) {
-          const left = v.until - v.paid > 1e-6 ? v.n * dmg * (v.until - v.paid) : 0;
+          const left = (v.until - v.paid > 1e-6 ? v.n * dmg * (v.until - v.paid) * rate : 0) + v.owed;
           if (m.alive && sim.monsters.includes(m) && left > 0) {
             sim.fx('burst', m.x, 1, m.z, VENOM, 8, 3);
             sim.hitMonster(p, m, left, { skill: sk });
@@ -614,12 +708,16 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const every = P('every');
       const hits = Math.max(1, Math.round(P('duration') / every));
       sim.fx('zone', 'mg_firefield', c.x, c.z, r, hits * every + 0.2);
-      tickFor(sim, p, every, hits, () => {
-        const s = spotIn(c.x, c.z, r * 0.8);
-        sim.fx('burst', s.x, 2.5, s.z, FIRE, 8, 4);
+      zoneSlow(sim, p, () => c, r, hits * every + 0.2, P('zoneSlow'));
+      const { n, gap, mult } = dotTicks(p, hits, every);
+      tickFor(sim, p, gap, n, (i) => {
+        if (baseTick(i, hits, n)) {
+          const s = spotIn(c.x, c.z, r * 0.8);
+          sim.fx('burst', s.x, 2.5, s.z, FIRE, 8, 4);
+        }
         forCircle(sim, c.x, c.z, r, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + every + 0.1);
-          sim.hitMonster(p, m, dmg, { skill: sk });
+          sim.hitMonster(p, m, dmg * mult, { skill: sk, dot: sk.id });
         });
       }, 0.2);
       return true;
@@ -629,14 +727,16 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const ab = P('armorBreak') / 100;
       const weak = P('weak') / 100;
       sim.fx('zone', 'mg_decay', p.x, p.z, far, ticks, p.id);
-      tickFor(sim, p, 1, ticks, () => {
+      const { n, gap, mult } = dotTicks(p, ticks, 1);
+      tickFor(sim, p, gap, n, () => {
         // Statuses last a little past each tick, so they hold while the monster stays inside.
         forCircle(sim, p.x, p.z, far, (m) => {
           m.dotUntil = Math.max(m.dotUntil, sim.time + 1.1);
           m.debuffSkill = sk.id;
-          sim.hitMonster(p, m, dmg, { armorBreak: ab, armorBreakT: 1.2, weak, weakT: 1.2, skill: sk });
+          sim.hitMonster(p, m, dmg * mult, { armorBreak: ab, armorBreakT: 1.2, weak, weakT: 1.2, skill: sk, dot: sk.id });
         });
       });
+      zoneSlow(sim, p, () => p, far, ticks, P('zoneSlow'));
       return true;
     }
 
@@ -940,14 +1040,16 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       muzzle(sim, p, ang, 0.8);
       return true;
     case 'gs_incendiary': {
-      const burn = P('burn') * sc.dmg;
       const ticks = Math.max(1, Math.round(P('burnTime')));
+      // The tick rate stat: more burn ticks in the same time (read when fired).
+      const { n, gap, mult } = dotTicks(p, ticks, 1);
+      const burn = P('burn') * sc.dmg * mult;
       sim.addProjectile(p, shotFrom(p, ang, far, dmg, {
         color: '#ff8a3a', size: 0.6, fxSkill: sk.id,
-        after: (m) => repeat(sim, 1, ticks, () => {
+        after: (m) => repeat(sim, gap, n, () => {
           if (!m.alive || !live(sim, p)) return false;
           sim.fx('effect', 'gs_burn', m.x, m.z, 0, 0.6);
-          sim.hitMonster(p, m, burn);
+          sim.hitMonster(p, m, burn, { dot: sk.id });
         }),
       }));
       muzzle(sim, p, ang, 0.7);
@@ -983,10 +1085,13 @@ function cast(sim: Sim, p: Player, sk: SkillDef, aim: Vec2, rank: number): boole
       const at = clampPoint(p, aim, far);
       const radius = A('radius');
       const slow = P('slow') / 100;
-      repeat(sim, 1, Math.max(1, Math.round(P('time'))), () => {
+      const ticks = Math.max(1, Math.round(P('time')));
+      // The tick rate stat: the smoke's damage ticks come more often in the same time (the cloud is drawn once a second).
+      const { n, gap, mult } = dotTicks(p, ticks, 1);
+      repeat(sim, gap, n, (i) => {
         if (!live(sim, p)) return false;
-        sim.fx('effect', 'gs_smoke', at.x, at.z, 0, radius);
-        forCircle(sim, at.x, at.z, radius, (m) => sim.hitMonster(p, m, dmg, { slow, slowT: 1.2 }));
+        if (baseTick(i, ticks, n)) sim.fx('effect', 'gs_smoke', at.x, at.z, 0, radius);
+        forCircle(sim, at.x, at.z, radius, (m) => sim.hitMonster(p, m, dmg * mult, { slow, slowT: 1.2 }));
       }, 0.3);
       sim.fx('telegraph', at.x, at.z, radius, 0.3, '#8a9aa0');
       return true;

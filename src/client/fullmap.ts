@@ -4,6 +4,7 @@ import type { NpcId } from '../shared/data/npcs';
 import { MONSTERS } from '../shared/data/monsters';
 import { zoneById } from '../shared/data/zones';
 import { sheets } from './assets';
+import { wantTexture } from './lowMem';
 import { drawMapIcon, drawPin, facingAngle, partyDot } from './mapIcons';
 import { bossShortName } from '../shared/bossRoom';
 import type { MapIcon } from './mapIconNames';
@@ -136,6 +137,8 @@ export class FullMap {
       else dot(m.x, m.z, 2.8, '#f2a640');
     }
     for (const r of g.backend.terrain.restSpots) icon('camp', r.x, r.z, 20);
+    const wg = g.backend.terrain.warpGate;
+    if (wg) icon('portal', wg.x, wg.z, 26);
     for (const n of g.shownNpcs) icon(NPC_MAP_ICON[n.id], n.x, n.z, 22);
     for (const p of g.backend.players) if (p !== me && !g.party.memberOf(p)) icon('ally', p.x, p.z, 24, facingAngle(p.faceX, p.faceZ));
     // Party members on this map, wherever they are.
@@ -221,6 +224,8 @@ export class FullMap {
       const sheet = sheets[sp.monster];
       label(sx, sy, `${d.nameTh} Lv.${d.levels[0]}-${d.levels[1]}`, dangerColour(d.levels[1], me.level), {
         art: (ax, ay, s) => {
+          // Low-memory mode: a monster not seen yet has no picture; ask for it (there next time the map opens).
+          if (!wantTexture(sheet.texture)) return;
           // The first frame of the sheet: the monster facing the camera.
           const image = sheet.texture.image as HTMLImageElement;
           const fw = image.width / sheet.cols;
