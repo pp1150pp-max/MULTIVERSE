@@ -60,6 +60,14 @@ export interface HitOpts {
   noExtra?: boolean;
   /** No element mark or reaction from this hit (a reaction's own hits, sim/elements.ts). */
   noElem?: boolean;
+  /**
+   * A burn / poison tick, and where it came from: a skill id (its own damage over time, or an extra burn the owner
+   * added), `el_fire` / `el_poison` (an element mark) or `el_<reaction>`. Only for the damage meter (sim/dmgMeter.ts)
+   * and the tick number on screen: it changes nothing else.
+   */
+  dot?: string;
+  /** An element reaction's own hit (its id), for the damage meter only. */
+  rx?: string;
 }
 
 /** Visual effects the renderer knows how to draw. The client's Effects class implements this. */
@@ -173,7 +181,7 @@ export type SimEvent =
    * numbers" switch; `on` = the unit it's over, so hits on one target can merge into one number. Both optional (old
    * events and non-damage texts have neither).
    */
-  | { t: 'text'; x: number; y: number; z: number; text: string; cls: string; life?: number; to?: number; by?: number; on?: number }
+  | { t: 'text'; x: number; y: number; z: number; text: string; cls: string; life?: number; to?: number; by?: number; on?: number; /** A damage-over-time tick: 'p' poison, 'f' fire and the rest (the browser adds `by`'s own up, src/client/floating.ts). */ dot?: 'f' | 'p' }
   /** Screen shake: for one player (`to`), or for players near (x, z). Never the whole zone. */
   | { t: 'shake'; amount: number; to?: number; x?: number; z?: number }
   | { t: 'sfx'; name: SfxName; x: number; z: number; to?: number }

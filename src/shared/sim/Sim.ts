@@ -1,6 +1,8 @@
 // The game rules, with no rendering. The game server runs one of these per zone. Whoever drives it calls step() every frame and reads drainEvents()
 // to show effects, damage numbers and messages.
 import { hitElement, markDamageMult, runReaction } from './elements';
+import { meterKey } from './dmgMeter';
+import { skillElement } from '../elementTuning';
 import type { ReactionId } from '../elementTuning';
 import { addExp as tallyExp, addGot, addItem, potKey, stoneKey, type AutoTally, type ExpBlock } from './autoTally';
 import { floorOf, FLOOR_HUBS, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type MonsterBoost, type SafeArea, type ZoneDef, type SpawnArea } from '../data/zones';
@@ -376,8 +378,14 @@ export class Sim {
   }
 
   /** A damage number over `on`, belonging to player `by` (who dealt it, or who took it). */
-  private dmgText(u: { id: number; x: number; z: number; topY: number }, text: string, cls: string, by: number): void {
-    this.events.push({ t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id });
+  private dmgText(u: { id: number; x: number; z: number; topY: number }, text: string, cls: string, by: number, dot?: 'f' | 'p'): void {
+    this.events.push(dot ? { t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id, dot } : { t: 'text', x: u.x, y: u.topY, z: u.z, text, cls, by, on: u.id });
+  }
+
+  /** A tick's colour on screen: poison green (a poison skill, the poison mark, a poison reaction without fire), else fire orange. */
+  private dotKind(src: string): 'f' | 'p' {
+    if (src.startsWith('el_')) return src.includes('poison') && !src.includes('fire') ? 'p' : 'f';
+    return skillElement(currentBalance().skills.elements, src) === 'poison' ? 'p' : 'f';
   }
 
   /** Shakes the screen of one player (a skill's caster) or of the players near a spot (a boss). */
@@ -627,6 +635,8 @@ export class Sim {
     // Overkill doesn't count: shares and lifesteal use the HP actually taken.
     const dealt = Math.min(dmg, Math.max(0, m.hp));
     m.damageBy.set(p.id, m.damageBy.get(p.id)! + dealt);
+    // The damage meter (owner 2026-12-02, sim/dmgMeter.ts): only for players who have it on (the server sets it).
+    if (p.dmgMeter) p.dmgMeter.record(meterKey(opts, this.casterSkill), dealt, crit, currentBalance().dmgMeter.fightGap);
     if (this.hexSeeds.length) noteHexHit(this, p, m, dealt, opts.skill?.id ?? this.casterSkill);
     m.hp -= dmg;
     // Sword-storm lifesteal while it runs, plus the cards' "ดูดเลือด %" always (added together, card plan 5.1).
@@ -640,7 +650,7 @@ export class Sim {
       }
     }
     this.events.push({ t: 'flash', id: m.id });
-    this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id);
+    this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id, opts.dot ? this.dotKind(opts.dot) : undefined);
     if (crit) {
       this.sfx('crit', m.x, m.z);
       passiveOnCrit(this, p, m);

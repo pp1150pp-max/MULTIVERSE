@@ -23,7 +23,7 @@ const skill = (cls: ClassId, id: string): SkillDef => CLASSES[cls].skills.filter
 /**
  * A sim with one tough normal monster pinned at (2, 0), and a player at 0 whose ring carries `rate` % dotRate. `hits`
  * are the hits on it from `src`: a skill id (hits carrying that skill), 'added' (added burns: extra effects / element
- * marks) or 'plain' (hits with no options, e.g. Incendiary's burn). The element marks' own burns are left out otherwise.
+ * marks) or 'plain' (hits with no options but the meter's `dot` tag, e.g. Incendiary's burn). The element marks' own burns are left out otherwise.
  */
 function arena(cls: ClassId, rate: number, src = ''): { sim: Sim; p: Player; m: Monster; hits: { t: number; mult: number }[] } {
   const sim = new Sim(ZONE_1);
@@ -43,8 +43,8 @@ function arena(cls: ClassId, rate: number, src = ''): { sim: Sim; p: Player; m: 
   sim.monsters = [m];
   const hits: { t: number; mult: number }[] = [];
   const real = sim.hitMonster.bind(sim);
-  sim.hitMonster = ((q: Player, t: Monster, mult: number, opts?: { skill?: SkillDef; noExtra?: boolean }) => {
-    const from = opts?.skill?.id ?? (opts?.noExtra ? 'added' : opts ? 'other' : 'plain');
+  sim.hitMonster = ((q: Player, t: Monster, mult: number, opts?: { skill?: SkillDef; noExtra?: boolean; dot?: string }) => {
+    const from = opts?.skill?.id ?? (opts?.noExtra ? 'added' : opts && !(Object.keys(opts).length === 1 && opts.dot) ? 'other' : 'plain');
     if (t === m && from === src) hits.push({ t: sim.time, mult });
     return real(q, t, mult, opts as never);
   }) as typeof sim.hitMonster;

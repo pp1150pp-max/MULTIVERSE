@@ -41,6 +41,7 @@ import { lootCat } from './Loot';
 import { newPetWalk, type PetWalk } from './petWalk';
 import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDERS, AUTO_OUT_ACTIONS, AUTO_TARGET_MODES, type AutoDefaults, type AutoLootOrder, type AutoOutAction, type AutoTargetMode } from '../autoTuning';
 import { MONSTERS } from '../data/monsters';
+import type { DmgMeter } from './dmgMeter';
 import type { ShrineBuff } from '../mapSchema';
 
 /** Seconds after the last hit taken, attack or skill before out-of-combat regen kicks in. */
@@ -605,6 +606,8 @@ export class Player extends Unit {
   pet: PetWalk = newPetWalk();
   /** What the running Auto Play has earned (the server's AutoPlay keeps it; the browser's copy comes from the snapshot). Never saved. */
   autoTally: AutoTally | null = null;
+  /** The damage meter this player's hits go in (sim/dmgMeter.ts): the server sets the connection's own each tick, null = not counting. Never saved. */
+  dmgMeter: DmgMeter | null = null;
   /** Browser only: the away summary's gear pictures of that run (PrivateSnap.ag, sent apart from autoTally). */
   autoGear: GearPick[] = [];
   /** The account's VIP is running (src/shared/vip.ts; set by the server, kept per account, never saved here). */

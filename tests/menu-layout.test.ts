@@ -27,8 +27,8 @@ ok(JSON.stringify(mergeBalance({}).menuLayout) === JSON.stringify(code), 'the ba
 ok(JSON.stringify(checkBalance({ menuLayout: code }, true).tuning) === '{}', 'the code layout is not stored');
 const moved = { menu: ['mail', 'bag', 'news', 'settings'], top: ['auto', 'trade', 'menu'] };
 // A saved layout without the card album gets it in the top row, before เมนู (ADDED_LATER_TOP, owner 2026-11-25).
-// Likewise the daily quests button, put in the menu window before ตั้งค่า (ADDED_LATER) and อันดับ (owner 2026-11-29).
-const movedFull = { ...code, ...moved, menu: ['mail', 'bag', 'news', 'dquests', 'contact', 'rank', 'settings'], top: ['auto', 'trade', 'album', 'facebook', 'discord', 'menu'] };
+// Likewise the daily quests button, put in the menu window before ตั้งค่า (ADDED_LATER) and อันดับ (owner 2026-11-29), มิเตอร์ดาเมจ (2026-12-02).
+const movedFull = { ...code, ...moved, menu: ['mail', 'bag', 'news', 'dquests', 'contact', 'rank', 'dmeter', 'settings'], top: ['auto', 'trade', 'album', 'facebook', 'discord', 'menu'] };
 const t = checkBalance({ menuLayout: moved }, true).tuning!;
 ok(JSON.stringify(t) === JSON.stringify({ menuLayout: moved }), 'a moved / hidden layout is stored whole');
 ok(JSON.stringify(mergeBalance(t).menuLayout) === JSON.stringify(movedFull), 'and merged back as it is');

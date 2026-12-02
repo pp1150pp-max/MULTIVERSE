@@ -1,3 +1,4 @@
+import { DmgMeterUI } from './dmgMeterUI';
 import * as THREE from 'three';
 import { SHRINE_BUFF_NAME, shrinePct } from '../shared/treasure';
 import type { ShrineKind } from '../shared/mapSchema';
@@ -150,6 +151,7 @@ export class Game {
   readonly leaderboard: LeaderboardUI;
   readonly album: AlbumUI;
   readonly news: NewsUI;
+  readonly dmgMeter: DmgMeterUI;
   readonly skillWin: SkillWindow;
   /** Another player under the mouse (when no monster or usable thing is): a left click offers a party invite. */
   private hoveredPlayer: Player | null = null;
@@ -295,6 +297,7 @@ export class Game {
     this.dailyQuests = new DailyQuestsUI(this);
     this.album = new AlbumUI(this);
     this.news = new NewsUI(this);
+    this.dmgMeter = new DmgMeterUI(this);
     this.leaderboard = new LeaderboardUI(this);
     this.skillWin = new SkillWindow(this);
     initDraggableWindows(document.getElementById('hud')!);
@@ -597,7 +600,7 @@ export class Game {
         // A worn level-up style draws its own "LEVEL UP !" title: no floating text on top of it (not worn = the old one).
         if (ev.cls === 'lvl' && ev.text === 'LEVEL UP!' && this.fx.drewLevelUpTitle(ev.x, ev.z)) break;
         if (ev.to === me && (ev.text === 'กระเป๋าเต็ม' || ev.text === 'ช่องประเภทใช้งานเต็ม')) this.hoshi.event('bagFull');
-        this.floating.text(ev.x, ev.y, ev.z, ev.text, ev.cls, ev.life, ev.on);
+        this.floating.text(ev.x, ev.y, ev.z, ev.text, ev.cls, ev.life, ev.on, ev.dot && ev.by === me ? ev.dot : undefined);
         break;
       case 'shake':
         this.shake(ev.amount);

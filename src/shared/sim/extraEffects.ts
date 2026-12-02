@@ -104,7 +104,7 @@ export function addDot(sim: Sim, p: Player, m: Monster, src: string, mult: numbe
       return;
     }
     d.done++;
-    sim.hitMonster(p, m, d.mult * k, { noExtra: true });
+    sim.hitMonster(p, m, d.mult * k, { noExtra: true, dot: src });
     sim.fx('puff', m.x, 0.9, m.z, BURN_COLOR, 0.5, 0.5);
     if (d.done < plan().n) sim.schedule(gap, tick);
     else m.extraDots.delete(key);

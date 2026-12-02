@@ -116,6 +116,8 @@ export interface Backend {
   /** Asks for a leaderboard (answered through onLeaderboard). */
   leaderboard(q: LbQuery): void;
   sortBag(key: SortKey, desc: boolean): void;
+  /** The damage meter window opened / closed, or its numbers reset (the server checks who may; numbers come in PrivateSnap.dm). */
+  dmgMeter(op: 'open' | 'close' | 'reset'): void;
   /** Drag & drop between two bag slots (swap, or merge the same potion). */
   moveInBag(from: number, to: number): void;
   /** The server runs Auto Play, so it keeps going in a hidden tab. */
