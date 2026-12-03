@@ -110,7 +110,7 @@ export interface MarketInsert {
 export interface SessionAccount { id: number; username: string; guest: boolean }
 /** One row of map_layouts. */
 export interface MapLayoutRow { id: number; zoneId: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updatedAt: number; bytes?: number }
-/** One row of rig_layouts (the /admin bone editor, server/admin-rigs.ts). `json` = {views} only. */
+/** One row of rig_layouts (the /admin bone editor, server/admin-rigs.ts). `json` = {views, anims?} (anims = only the edited ones). */
 export interface RigLayoutRow { id: number; rigId: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updatedAt: number; bytes?: number }
 /** One row of custom_zones: a map made in the editor. */
 export interface CustomZoneRow { id: string; def: string; status: 'live' | 'hidden'; author: string; createdAt: number; updatedAt: number }
@@ -298,8 +298,8 @@ export class Db {
       CREATE UNIQUE INDEX IF NOT EXISTS map_layouts_draft ON map_layouts(zone_id) WHERE status = 'draft';
       CREATE UNIQUE INDEX IF NOT EXISTS map_layouts_rev ON map_layouts(zone_id, rev) WHERE status = 'published';
       -- Bone layouts of the papercraft rigs the owner edits in /admin (docs/systems/rig-editor.md), like map_layouts: one 'draft'
-      -- row per rig, a new 'published' row per publish (newest RIG_KEEP_REVS kept). json = {views} only: the animations and
-      -- pxPerUnit always come from rig.json in the repo. No published row = rig.json as it ships.
+      -- row per rig, a new 'published' row per publish (newest RIG_KEEP_REVS kept). json = {views, anims?}: anims holds only the
+      -- animations edited in /admin; the others and pxPerUnit come from rig.json in the repo. No published row = rig.json as it ships.
       CREATE TABLE IF NOT EXISTS rig_layouts (
         id INTEGER PRIMARY KEY,
         rig_id TEXT NOT NULL,

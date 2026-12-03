@@ -1,7 +1,8 @@
 // The /admin bone editor's server side (server/admin-rigs.ts, docs/systems/rig-editor.md), against a real game server this
 // script starts on a free port with a throwaway database (never the real server or server/data), then stops.
-// Covers: who may do what (401 / 403), bad views refused, draft → publish → rollback with revs going up, the public
-// route the game reads (404 before the first publish, the file's animations always), and admin_audit.
+// Covers: who may do what (401 / 403), bad views and animations refused, draft → publish → rollback with revs going up,
+// the public route the game reads (404 before the first publish; edited animations from the DB, the rest the file's),
+// old views-only rows, and admin_audit.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -110,9 +111,28 @@ async function run(): Promise<void> {
   await bad('a bone left out of the order', (v) => { v.back.order.pop(); });
   await bad('root far away', (v) => { v.front.root = [0, 99999]; });
   await bad('a loop of parents', (v) => { bone(v, 'front', 'hips').parent = 'torso'; bone(v, 'front', 'hips').at = [0.5, 0.5]; });
-  const big = await api('PUT', '/admin/rigs/sword/draft', JSON.stringify({ views: FILE.views, note: 'x'.repeat(70 * 1024) }), owner);
+  const big = await api('PUT', '/admin/rigs/sword/draft', JSON.stringify({ views: FILE.views, note: 'x'.repeat(300 * 1024) }), owner);
   ok(big.status === 413, `too big a body → 413 (${big.status})`);
   ok((await api('POST', '/admin/rigs/sword/publish', {}, owner)).status === 400, 'publishing with no draft is refused');
+
+  // ---------------------------------------------------------- bad animations are refused
+  const badAnim = async (what: string, change: (a: any) => void) => {
+    const a = { attack: clone(FILE.anims.attack) } as any;
+    change(a);
+    const r = await api('PUT', '/admin/rigs/sword/draft', { views: FILE.views, anims: a }, owner);
+    ok(r.status === 400 && typeof r.data.error === 'string', `refused animation: ${what} (${r.status} ${r.data.error ?? ''})`);
+  };
+  await badAnim('an animation the file does not have', (a) => { a.junk = clone(a.attack); });
+  await badAnim('not an object', (a) => { a.attack = 5; });
+  await badAnim('a track on an unknown bone', (a) => { a.attack.tracks.tail = [{ t: 0, r: 0 }]; });
+  await badAnim('keys out of time order', (a) => { a.attack.tracks.head = [{ t: 0.5, r: 0 }, { t: 0.2, r: 3 }]; });
+  await badAnim('t outside 0..1', (a) => { a.attack.tracks.head = [{ t: 1.5, r: 0 }]; });
+  await badAnim('loop switched', (a) => { a.attack.loop = true; });
+  await badAnim('too long', (a) => { a.attack.duration = 60; });
+  await badAnim('unknown ease', (a) => { a.attack.tracks.head[0].e = 'bounce'; });
+  await badAnim('an angle far too big', (a) => { a.attack.tracks.head[0].r = 5000; });
+  await badAnim('the body moved far away', (a) => { a.attack.root[0].y = 9000; });
+  await badAnim('too many keys', (a) => { a.attack.tracks.head = Array.from({ length: 80 }, (_, i) => ({ t: i / 80, r: 0 })); });
 
   // ---------------------------------------------------------- draft → publish
   const v1 = clone(FILE.views) as any;
@@ -122,10 +142,14 @@ async function run(): Promise<void> {
   v1.front.order.reverse();
   v1.front.root = [3, 200];
   ok((await api('PUT', '/admin/rigs/sword/draft', { views: v1, baseRev: 0, note: 'หัว' }, plain)).status === 403, 'a player cannot save a draft');
-  const saved = await api('PUT', '/admin/rigs/sword/draft', { views: v1, baseRev: 0, note: 'หัว', anims: { junk: 1 } }, gm);
+  const atk = clone(FILE.anims.attack) as any;
+  atk.duration = 0.5;
+  atk.tracks.head = [{ t: 0, r: 0 }, { t: 0.4, r: 25, e: 'out' }, { t: 1, r: 0 }];
+  const saved = await api('PUT', '/admin/rigs/sword/draft', { views: v1, baseRev: 0, note: 'หัว', anims: { attack: atk, idle: clone(FILE.anims.idle) } }, gm);
   ok(saved.status === 200, `GM saves a draft (${saved.data.error ?? ''})`);
   const d = await api('GET', '/admin/rigs/sword/draft', undefined, owner);
   ok(d.data.source === 'draft' && bone(d.data.views, 'front', 'head').pivot[0] === 0.52 && d.data.views.front.root[0] === 3, 'the draft comes back as saved');
+  ok(Object.keys(d.data.anims ?? {}).join() === 'attack' && d.data.anims.attack.tracks.head[1].r === 25, 'only the edited animation is stored (idle equals the file, so it is not)');
   ok((await api('GET', '/rigs/sword')).status === 404, 'a draft is not in the game');
   const p1 = await api('POST', '/admin/rigs/sword/publish', { note: 'ครั้งแรก' }, gm);
   ok(p1.status === 200 && p1.data.rev === 1, `GM publishes rev 1 (${JSON.stringify(p1.data)})`);
@@ -135,14 +159,18 @@ async function run(): Promise<void> {
   ok(pub.status === 200 && pub.data.rev === 1, 'the game reads rev 1');
   const game = parseRig(pub.data);
   ok(bone(game.views, 'front', 'sword').rot === 150 && bone(game.views, 'back', 'hand_f').part === 'hand_r', 'the game rig has the edited bones');
-  ok(JSON.stringify(game.anims) === JSON.stringify(FILE.anims) && game.pxPerUnit === FILE.pxPerUnit, 'animations and scale are the file’s, whatever the page sent');
+  ok(game.anims.attack.duration === 0.5 && game.anims.attack.tracks.head[1].r === 25, 'the game rig has the edited animation');
+  ok(['idle', 'run', 'attack_2', 'attack_3'].every((n) => JSON.stringify(game.anims[n]) === JSON.stringify(FILE.anims[n])) && game.pxPerUnit === FILE.pxPerUnit, 'the other animations and the scale are the file’s');
+  ok(rigFileText(game) !== FILE_TEXT.replace(/\r\n/g, '\n') && parseRig(JSON.parse(rigFileText(game))).anims.attack.duration === 0.5, 'an export carries the edited animation');
 
-  // a second publish, then the owner goes back to rev 1
+  // a second publish (the animation put back as the file has it), then the owner goes back to rev 1
   const v2 = clone(v1);
   bone(v2, 'front', 'head').pivot = [0.6, 0.9];
   await api('PUT', '/admin/rigs/sword/draft', { views: v2, baseRev: 1 }, owner);
+  ok(Object.keys((await api('GET', '/admin/rigs/sword/draft', undefined, owner)).data.anims ?? {}).length === 0, 'a draft without animations stores none');
   const p2 = await api('POST', '/admin/rigs/sword/publish', {}, owner);
   ok(p2.data.rev === 2, 'rev 2');
+  ok(JSON.stringify(parseRig((await api('GET', '/rigs/sword')).data).anims.attack) === JSON.stringify(FILE.anims.attack), 'rev 2 has no edited animation: the game uses the file’s again');
   const revs = await api('GET', '/admin/rigs/sword/revisions', undefined, gm);
   ok(revs.data.revisions?.map((r: any) => r.rev).join() === '2,1', 'revisions listed newest first');
   const r1 = await api('GET', '/admin/rigs/sword/revisions/1', undefined, gm);
@@ -153,6 +181,17 @@ async function run(): Promise<void> {
   ok(rb.status === 200 && rb.data.rev === 3, 'owner rolls back: published as rev 3');
   const now = parseRig((await api('GET', '/rigs/sword')).data);
   ok(bone(now.views, 'front', 'head').pivot[0] === 0.52, 'the game now reads rev 1’s layout again');
+  ok(now.anims.attack.duration === 0.5, 'and rev 1’s edited animation');
+  ok((await api('GET', '/admin/rigs/sword/revisions/1', undefined, gm)).data.anims?.attack?.duration === 0.5, 'an old revision shows its animations');
+
+  // an old row (views only, as PR 1 saved them) still loads, and an override that no longer fits today's file is dropped
+  dbw.prepare("UPDATE rig_layouts SET json = ? WHERE rig_id = 'sword' AND status = 'published' AND rev = 3")
+    .run(JSON.stringify({ views: v1, anims: { attack: { ...atk, tracks: { ...atk.tracks, gone_bone: [{ t: 0, r: 1 }] } }, run: clone(FILE.anims.run) } }));
+  const old = await api('GET', '/rigs/sword');
+  ok(old.status === 200 && JSON.stringify(parseRig(old.data).anims.attack) === JSON.stringify(FILE.anims.attack), 'an override that no longer fits is dropped (the file’s animation is used)');
+  dbw.prepare("UPDATE rig_layouts SET json = ? WHERE rig_id = 'sword' AND status = 'published' AND rev = 3").run(JSON.stringify({ views: v1 }));
+  const old2 = await api('GET', '/rigs/sword');
+  ok(old2.status === 200 && bone(parseRig(old2.data).views, 'front', 'head').pivot[0] === 0.52 && JSON.stringify(parseRig(old2.data).anims) === JSON.stringify(FILE.anims), 'a views-only row loads with the file’s animations');
 
   // throwing a draft away
   await api('PUT', '/admin/rigs/sword/draft', { views: v2 }, owner);
