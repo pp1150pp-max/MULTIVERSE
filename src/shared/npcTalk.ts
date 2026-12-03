@@ -35,6 +35,9 @@ export interface NpcTalkConfig {
   marketPane: boolean;
   /** What the broker says there; {0} = the values MARKET_LINES names. */
   market: Record<MarketLineKey, string[]>;
+  /** The blacksmith and the market in the talk window get a layout made for the narrow left panel (owner 2026-11-29),
+   *  text as big as the shop's. Off = their old windows zoomed down to fit. */
+  paneFit: boolean;
   /** The cash shop opens inside the talk window with the crystal merchant, from the NPC and the top icon (owner 2026-11-28). Off = the old window. */
   cashPane: boolean;
   /** What the crystal merchant says there; {0} = the values CASH_LINES names. */
@@ -160,6 +163,7 @@ export interface NpcTalkTuning {
   stashPane?: boolean;
   stash?: Partial<Record<StashLineKey, string[]>>;
   marketPane?: boolean;
+  paneFit?: boolean;
   market?: Partial<Record<MarketLineKey, string[]>>;
   cashPane?: boolean;
   cash?: Partial<Record<CashLineKey, string[]>>;
@@ -273,6 +277,7 @@ export function codeNpcTalk(): NpcTalkConfig {
       guest: ['Guest ยังใช้คลังไม่ได้นะ สมัครสมาชิกก่อนแล้วค่อยมาใหม่'],
     },
     marketPane: true,
+    paneFit: true,
     market: {
       open: ['ตลาดวันนี้คึกคักดี อยากหาอะไรก็ค้นได้เลย'],
       box: ['เงินกับของที่รอเจ้าอยู่ในกล่องนี้ รับไปได้เลย'],
@@ -321,6 +326,7 @@ export function mergeNpcTalk(t: NpcTalkTuning | undefined): NpcTalkConfig {
   if (t.stashPane !== undefined) c.stashPane = t.stashPane;
   for (const k of STASH_LINE_KEYS) if (t.stash?.[k]) c.stash[k] = [...t.stash[k]!];
   if (t.marketPane !== undefined) c.marketPane = t.marketPane;
+  if (t.paneFit !== undefined) c.paneFit = t.paneFit;
   for (const k of MARKET_LINE_KEYS) if (t.market?.[k]) c.market[k] = [...t.market[k]!];
   if (t.cashPane !== undefined) c.cashPane = t.cashPane;
   for (const k of CASH_LINE_KEYS) if (t.cash?.[k]) c.cash[k] = [...t.cash[k]!];
@@ -352,7 +358,7 @@ export function checkNpcTalkTuning(x: unknown, strict: boolean): { tuning: NpcTa
   if (!isObj(x)) return strict ? { error: 'ค่าหน้าต่างคุย NPC ไม่ถูกต้อง' } : { tuning: undefined };
   const out: NpcTalkTuning = {};
   const fail = (msg: string): { error: string } | null => (strict ? { error: `หน้าต่างคุย NPC: ${msg}` } : null);
-  for (const k of ['on', 'shopPane', 'forgePane', 'stashPane', 'marketPane', 'cashPane', 'seekerPane', 'paneSort', 'bubbles'] as const) {
+  for (const k of ['on', 'shopPane', 'forgePane', 'stashPane', 'marketPane', 'paneFit', 'cashPane', 'seekerPane', 'paneSort', 'bubbles'] as const) {
     if (x[k] === undefined) continue;
     if (typeof x[k] !== 'boolean') { const f = fail('สวิตช์ไม่ถูกต้อง'); if (f) return f; continue; }
     if (x[k] !== CODE[k]) out[k] = x[k] as boolean;
@@ -412,6 +418,7 @@ export function npcTalkChanges(a: NpcTalkConfig, b: NpcTalkConfig): string[] {
   if (a.seekerPane !== b.seekerPane) out.push(`เควส The Seeker ในหน้าต่างคุย ${onOff(a.seekerPane)} → ${onOff(b.seekerPane)}`);
   if (a.paneSort !== b.paneSort) out.push(`ปุ่มเรียงในแผงกระเป๋า ${onOff(a.paneSort)} → ${onOff(b.paneSort)}`);
   if (a.cashPane !== b.cashPane) out.push(`แคชช็อปในหน้าต่างคุย ${onOff(a.cashPane)} → ${onOff(b.cashPane)}`);
+  if (a.paneFit !== b.paneFit) out.push(`จัดหน้าช่างตีเหล็ก/ตลาดให้พอดีแผง ${onOff(a.paneFit)} → ${onOff(b.paneFit)}`);
   if (a.marketPane !== b.marketPane) out.push(`ตลาดในหน้าต่างคุย ${onOff(a.marketPane)} → ${onOff(b.marketPane)}`);
   if (a.stashPane !== b.stashPane) out.push(`คลังในหน้าต่างคุย ${onOff(a.stashPane)} → ${onOff(b.stashPane)}`);
   if (a.forgePane !== b.forgePane) out.push(`ช่างตีเหล็กในหน้าต่างคุย ${onOff(a.forgePane)} → ${onOff(b.forgePane)}`);

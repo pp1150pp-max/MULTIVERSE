@@ -36,6 +36,11 @@ export interface HostPaneSpec {
   hint: (touch: boolean) => string;
   /** The width (px) the NPC window's layout was made for; a narrower panel zooms it down. */
   designW: number;
+  /** With the /admin switch `npcTalk.paneFit` on: the width (px) of its narrow layout (the CSS under `.nh-fit`); the
+   *  window is zoomed to the panel both ways, so its text grows with the talk window like the shop's. */
+  fitW?: number;
+  /** In that layout it also shrinks to the panel's height when it would not fit (it never scrolls: the blacksmith). */
+  fitH?: boolean;
   /** The NPC window fills the panel's height too (it scrolls inside itself, not the panel): the cash shop's new layout. */
   fill?(): boolean;
   /** `index` = its bag slot, or its place in EQUIP_SLOTS on the worn tab. */
@@ -125,6 +130,7 @@ export class NpcHostPane {
     if (host && this.home) {
       host.style.zoom = '';
       host.style.height = '';
+      host.style.width = '';
       this.home.parent.insertBefore(host, this.home.next);
     }
     this.home = null;
@@ -151,7 +157,33 @@ export class NpcHostPane {
     const w = this.box.clientWidth;
     const host = document.getElementById(this.spec.hostId);
     if (w > 0 && host) {
-      const zn = Math.min(1, w / this.spec.designW);
+      const fit = !!this.spec.fitW && currentBalance().npcTalk.paneFit;
+      this.root.classList.toggle('nh-fit', fit);
+      let zn = fit ? w / this.spec.fitW! : Math.min(1, w / this.spec.designW);
+      // Laid out at its own width, so its height (in its own px) is the same at any zoom and the fit below does not swing.
+      const wid = fit ? `${this.spec.fitW}px` : '';
+      if (host.style.width !== wid) host.style.width = wid;
+      const fitH = fit && !!this.spec.fitH;
+      // It never scrolls: no scroll bar to come and go (that changed the width and the zoom back and forth).
+      this.box.classList.toggle('nh-still', fitH);
+      if (fitH) {
+        const room = this.box.clientHeight - 2;
+        const cur = Number(host.style.zoom) || 0;
+        const natural = cur ? host.getBoundingClientRect().height / cur : 0;
+        if (natural > 0) {
+          const most = Math.floor((room / natural) * 1000) / 1000;
+          // Shrinks when it would not fit; grows back only for a clear gain, so text that measures a pixel
+          // differently at each zoom does not make it swing.
+          zn = Math.min(zn, most < cur || most - cur > 0.03 ? most : cur);
+          // Text does not scale quite evenly: settle now (a few layouts) rather than over the next frames.
+          for (let i = 0; i < 4; i++) {
+            host.style.zoom = String(zn);
+            const h = host.getBoundingClientRect().height;
+            if (h <= room) break;
+            zn = Math.floor(zn * (room / h) * 1000) / 1000;
+          }
+        }
+      }
       const z = String(zn);
       if (host.style.zoom !== z) host.style.zoom = z;
       // Zoom scales its lengths too: the panel's height ÷ zoom shows as the panel's height.

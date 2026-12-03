@@ -19,6 +19,8 @@ export function npcForgePane(g: Game, say: (text: string) => void): NpcHostPane 
     views: [['worn', 'สวมอยู่'], ['gear', 'กระเป๋า'], ['use', 'ประเภทใช้งาน']],
     hint: (touch) => `${touch ? 'แตะ' : 'คลิก'}อุปกรณ์ = วางบนแท่นช่างตีเหล็ก · เมนูรวมการ์ด: ${touch ? 'แตะ' : 'คลิก'}การ์ดในแท็บประเภทใช้งาน`,
     designW: 740,
+    fitW: 440,
+    fitH: true,
     cell(e) {
       const fusing = forge().fusing;
       const usable = isItem(e) ? !fusing : isStone(e) && isCardId(e.stone) && fusing;

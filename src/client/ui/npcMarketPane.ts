@@ -16,6 +16,7 @@ export function npcMarketPane(g: Game, say: (text: string) => void): NpcHostPane
     views: [['gear', 'กระเป๋า'], ['use', 'ประเภทใช้งาน']],
     hint: (touch) => `${touch ? 'แตะ' : 'คลิก'}ของในกระเป๋า = เลือกมาลงขาย · ยาและของผูกตัวลงขายไม่ได้`,
     designW: 660,
+    fitW: 440,
     cell: (e, _view, i) => (marketSellable(e)
       ? { usable: true, on: i === market().picked, tip: 'คลิก: เลือกมาลงขาย' }
       : { usable: false, tip: 'ลงขายในตลาดไม่ได้' }),
