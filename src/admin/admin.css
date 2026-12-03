@@ -685,7 +685,10 @@ details.bal-line { overflow-x: auto; }
 .ipick-body h4 { margin: 10px 0 4px; font-size: 13px; color: var(--ink-dim); }
 .ipick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .ipick-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; min-width: 0; font-size: 11px; line-height: 1.2; }
-.ipick-tile.card .ipick-ic { width: 56px; height: 84px; }
+/* Card tiles: a big picture (~2×). padding/margin 0: the page's panel rule `.card` (padding 14px 16px)
+   also matches this `.ipick-ic.card` box and squeezed the picture to a sliver. */
+.ipick-grid:has(> .ipick-tile.card) { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.ipick-tile.card .ipick-ic { width: 100px; height: 150px; padding: 0; margin: 0; }
 .ipick-tile.sel { outline: 2px solid var(--gold-hi); outline-offset: 1px; background: color-mix(in srgb, var(--gold-hi) 14%, transparent); }
 .ipick-tname { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ipick-sub { font-size: 10px; color: var(--ink-dim); }
