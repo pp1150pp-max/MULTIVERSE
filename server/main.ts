@@ -21,6 +21,7 @@ import { GameWorld } from './world';
 import { bearer, HttpError, readJson, send, str } from './http';
 import { adminApi } from './admin';
 import { mapsPublicApi } from './admin-maps';
+import { rigsPublicApi } from './admin-rigs';
 import { CLIENT_MEM_PATH, memConfig } from '../src/shared/fxLayerTuning';
 import { landingPublicApi } from './landing';
 import { contactPublicApi } from './contact';
@@ -139,6 +140,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
 
   // The browser reads these before it loads pictures (src/client/mapSync.ts).
   if (mapsPublicApi(res, path, method, new URL(req.url ?? '/', 'http://localhost'), db)) return;
+  // The papercraft rig's published bone layout (/admin bone editor), read by src/client/rig/RigActor.ts; 404 = rig.json.
+  if (rigsPublicApi(res, path, method, db)) return;
   // Low-memory mode settings (/admin, src/client/lowMem.ts): read before the game's pictures load, no login.
   if (method === 'GET' && path === CLIENT_MEM_PATH) return send(res, 200, memConfig(currentBalance().fxLayer));
   // The landing page (landing.html, docs/systems/landing.md): close beta window + latest notes, no login.

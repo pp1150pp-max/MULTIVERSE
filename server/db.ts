@@ -110,6 +110,8 @@ export interface MarketInsert {
 export interface SessionAccount { id: number; username: string; guest: boolean }
 /** One row of map_layouts. */
 export interface MapLayoutRow { id: number; zoneId: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updatedAt: number; bytes?: number }
+/** One row of rig_layouts (the /admin bone editor, server/admin-rigs.ts). `json` = {views} only. */
+export interface RigLayoutRow { id: number; rigId: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updatedAt: number; bytes?: number }
 /** One row of custom_zones: a map made in the editor. */
 export interface CustomZoneRow { id: string; def: string; status: 'live' | 'hidden'; author: string; createdAt: number; updatedAt: number }
 /** One character as the leaderboards read it (guests left out). */
@@ -128,6 +130,8 @@ export interface LbTestRow { accountId: number; username: string; at: number; by
 export interface LbBossFind { boss?: string; mode?: string; q?: string; account?: number; char?: number; from?: number; to?: number }
 /** How many published revisions of one map are kept (older ones are deleted when a new one is published). */
 export const MAP_KEEP_REVS = 20;
+/** How many published revisions of one rig are kept. */
+export const RIG_KEEP_REVS = 20;
 
 /** Guests nobody has played for this long are deleted, character and all. */
 export const GUEST_TTL_MS = GUEST_TTL_HOURS * 60 * 60 * 1000;
@@ -293,6 +297,21 @@ export class Db {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS map_layouts_draft ON map_layouts(zone_id) WHERE status = 'draft';
       CREATE UNIQUE INDEX IF NOT EXISTS map_layouts_rev ON map_layouts(zone_id, rev) WHERE status = 'published';
+      -- Bone layouts of the papercraft rigs the owner edits in /admin (docs/systems/rig-editor.md), like map_layouts: one 'draft'
+      -- row per rig, a new 'published' row per publish (newest RIG_KEEP_REVS kept). json = {views} only: the animations and
+      -- pxPerUnit always come from rig.json in the repo. No published row = rig.json as it ships.
+      CREATE TABLE IF NOT EXISTS rig_layouts (
+        id INTEGER PRIMARY KEY,
+        rig_id TEXT NOT NULL,
+        rev INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
+        author TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS rig_layouts_draft ON rig_layouts(rig_id) WHERE status = 'draft';
+      CREATE UNIQUE INDEX IF NOT EXISTS rig_layouts_rev ON rig_layouts(rig_id, rev) WHERE status = 'published';
       -- Maps made in the map editor with "＋ แมพใหม่" (src/shared/customZones.ts): their settings (CustomZoneDef JSON). Their layouts
       -- are in map_layouts under the same id. 'hidden' = kept but out of the game. Deleting one deletes its map_layouts rows too.
       CREATE TABLE IF NOT EXISTS custom_zones (
@@ -975,6 +994,56 @@ export class Db {
       this.db.prepare('DELETE FROM map_layouts WHERE zone_id = ?').run(id);
       this.db.prepare('DELETE FROM custom_zones WHERE id = ?').run(id);
     });
+  }
+
+  // ------------------------------------------------------------ rig layouts (server/admin-rigs.ts)
+
+  rigDraft(rigId: string): RigLayoutRow | undefined {
+    return this.rigRow(this.db.prepare("SELECT * FROM rig_layouts WHERE rig_id = ? AND status = 'draft'").get(rigId));
+  }
+
+  /** The newest published layout of a rig, or the one with this revision. */
+  rigPublished(rigId: string, rev?: number): RigLayoutRow | undefined {
+    return this.rigRow(rev === undefined
+      ? this.db.prepare("SELECT * FROM rig_layouts WHERE rig_id = ? AND status = 'published' ORDER BY rev DESC LIMIT 1").get(rigId)
+      : this.db.prepare("SELECT * FROM rig_layouts WHERE rig_id = ? AND status = 'published' AND rev = ?").get(rigId, rev));
+  }
+
+  /** The published revisions of a rig, newest first (without their JSON). */
+  rigRevisions(rigId: string): Omit<RigLayoutRow, 'json'>[] {
+    const rows = this.db.prepare("SELECT id, rig_id, rev, status, author, note, updated_at, length(json) AS bytes FROM rig_layouts WHERE rig_id = ? AND status = 'published' ORDER BY rev DESC").all(rigId) as
+      { id: number; rig_id: string; rev: number; status: 'published'; author: string; note: string; updated_at: number; bytes: number }[];
+    return rows.map((r) => ({ id: r.id, rigId: r.rig_id, rev: r.rev, status: r.status, author: r.author, note: r.note, updatedAt: r.updated_at, bytes: r.bytes }));
+  }
+
+  /** Saves a rig's draft over the old one. `baseRev` = the published revision it was edited from (0 = the file). */
+  saveRigDraft(rigId: string, baseRev: number, json: string, author: string, note: string): void {
+    this.db.prepare(`INSERT INTO rig_layouts (rig_id, rev, json, status, author, note, updated_at) VALUES (?, ?, ?, 'draft', ?, ?, ?)
+      ON CONFLICT(rig_id) WHERE status = 'draft' DO UPDATE SET rev = excluded.rev, json = excluded.json, author = excluded.author, note = excluded.note, updated_at = excluded.updated_at`)
+      .run(rigId, baseRev, json, author, note, Date.now());
+  }
+
+  /** Throws away a rig's draft (the editor then starts from the newest published layout). */
+  deleteRigDraft(rigId: string): void {
+    this.db.prepare("DELETE FROM rig_layouts WHERE rig_id = ? AND status = 'draft'").run(rigId);
+  }
+
+  /** Adds the next published revision of a rig and drops the oldest beyond RIG_KEEP_REVS. Returns the new revision. */
+  publishRig(rigId: string, json: string, author: string, note: string): number {
+    return this.transaction(() => {
+      const r = this.db.prepare("SELECT MAX(rev) AS m FROM rig_layouts WHERE rig_id = ? AND status = 'published'").get(rigId) as { m: number | null };
+      const rev = (r.m ?? 0) + 1;
+      this.db.prepare("INSERT INTO rig_layouts (rig_id, rev, json, status, author, note, updated_at) VALUES (?, ?, ?, 'published', ?, ?, ?)")
+        .run(rigId, rev, json, author, note, Date.now());
+      this.db.prepare(`DELETE FROM rig_layouts WHERE rig_id = ? AND status = 'published'
+        AND rev NOT IN (SELECT rev FROM rig_layouts WHERE rig_id = ? AND status = 'published' ORDER BY rev DESC LIMIT ?)`).run(rigId, rigId, RIG_KEEP_REVS);
+      return rev;
+    });
+  }
+
+  private rigRow(r: unknown): RigLayoutRow | undefined {
+    const x = r as { id: number; rig_id: string; rev: number; json: string; status: 'draft' | 'published'; author: string; note: string; updated_at: number } | undefined;
+    return x && { id: x.id, rigId: x.rig_id, rev: x.rev, json: x.json, status: x.status, author: x.author, note: x.note, updatedAt: x.updated_at };
   }
 
   private mapRow(r: unknown): MapLayoutRow | undefined {
