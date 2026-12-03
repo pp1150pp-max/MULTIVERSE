@@ -2,7 +2,7 @@
 // it sends. The editor changes only where the bones sit (`views`): pivot, at, rest angle, picture, draw order, root.
 // It never adds, removes or re-parents a bone, so the animations in rig.json (which name the bones) stay valid; the
 // animations and pxPerUnit always come from the rig.json in the repo, never from the page.
-import { parseRig, RIG_VIEWS, partOf, type RigDef, type RigViewDef, type RigViewName } from './rigMath';
+import { parseRig, RIG_VIEWS, partOf, type RigBoneDef, type RigDef, type RigViewDef, type RigViewName } from './rigMath';
 
 /** Rigs the editor knows (folder under public/assets/sprites/player/<id>_rig/). */
 export const RIG_IDS = ['sword'] as const;
@@ -68,4 +68,17 @@ export function checkRigViews(x: unknown, base: RigDef): { views: RigViews } | {
     if (v.root.some((n) => Math.abs(n) > RIG_ROOT_MAX)) return { error: `${label}: ตำแหน่งรากต้องไม่เกิน ±${RIG_ROOT_MAX}` };
   }
   return { views: rig.views };
+}
+
+/** A rig written the way rig.json is (keys in the file's order, one-space indent), for the repo. */
+export function rigFileText(rig: RigDef): string {
+  const bone = (b: RigBoneDef) => ({
+    id: b.id,
+    ...(b.part !== undefined ? { part: b.part } : {}),
+    ...(b.parent !== undefined ? { parent: b.parent, at: b.at } : {}),
+    pivot: b.pivot,
+    ...(b.rot !== undefined ? { rot: b.rot } : {}),
+  });
+  const v = (x: RigViewDef) => ({ root: x.root, bones: x.bones.map(bone), order: x.order });
+  return `${JSON.stringify({ version: 1, pxPerUnit: rig.pxPerUnit, views: { front: v(rig.views.front), back: v(rig.views.back) }, anims: rig.anims }, null, 1)}\n`;
 }

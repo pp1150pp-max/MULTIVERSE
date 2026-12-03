@@ -23,6 +23,7 @@ import { renderTopup } from './topup';
 import { renderRedeem } from './redeem';
 import { ADMIN_TOKEN, h, read, store, token, setToken, hooks, ApiError, api, root, me, setMe, setMeta, type Tab, tab, setCurrentTab, view, stopRefresh, closeSheet, can } from './core';
 import { stopOrbBench, setOrbOpenId, renderOrbs, renderCos, renderRig, renderAnim } from './tabs/orbBench';
+import { renderRigEdit, stopRigEditor } from './tabs/rigEditor';
 import { renderCards } from './tabs/cards';
 import { renderOnline } from './tabs/online';
 import { renderRoles } from './tabs/permissions';
@@ -176,13 +177,13 @@ const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number] | 'ปรับ มอ
   { name: 'สื่อสาร', tabs: ['mail', 'reports', 'broadcast', 'news'] },
   { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'hoshi', 'maps', 'leaderboard'] },
   { name: 'ปรับ มอน-บอส', tabs: ['mobUnits', 'mobMaps', 'mobServer'] },
-  { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'anim'] },
+  { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'rigEdit', 'anim'] },
   { name: 'ระบบ', tabs: ['server', 'roles'] },
 ];
 const TAB_LABEL: Record<Tab, string> = {
   online: 'ออนไลน์', users: 'ผู้ใช้และตัวละคร', stats: 'สถิติ', sessions: 'การเข้าเล่น', chat: 'แชท', trades: 'เทรด',
   audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', mobUnits: 'มอนและบอสรายตัว', mobMaps: 'แมพและช่วงเลเวล', mobServer: 'ค่าทั้งเซิร์ฟ', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
-  orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
+  orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', rigEdit: 'แก้กระดูก', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
 };
 
 /** Whether the signed-in role may see a tab (the server checks again on every call). */
@@ -219,6 +220,7 @@ function tabAllowed(t: Tab): boolean {
     case 'cosManage': return f.includes('cosManage');
     // The papercraft sword trial bench: whoever may use the cosmetics bench (it changes nothing on the server).
     case 'rig': return f.includes('cosPreview');
+    case 'rigEdit': return f.includes('rigEdit');
     case 'anim': return f.includes('animPreview');
     case 'server': return me.role === 'owner' || f.includes('backup') || f.includes('shutdownText') || f.includes('netDelta') || f.includes('directWs') || f.includes('googleLogin') || f.includes('accountAuth') || f.includes('contact');
   }
@@ -229,7 +231,7 @@ const catOf = (t: Tab) => CATEGORIES.find((c) => c.tabs.includes(t))!;
 /** An icon per tab in the side menu (looks only). */
 const TAB_ICON: Record<Tab, string> = {
   online: '🟢', users: '👤', stats: '📈', sessions: '🕒', chat: '💬', trades: '🤝', audit: '📜', mail: '✉️', reports: '🚩',
-  broadcast: '📢', news: '🆕', balance: '⚖️', mobUnits: '👾', mobMaps: '📍', mobServer: '⚙️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️',
+  broadcast: '📢', news: '🆕', balance: '⚖️', mobUnits: '👾', mobMaps: '📍', mobServer: '⚙️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️', rigEdit: '🦴',
   anim: '🏃', server: '🖥️', roles: '🔑',
 };
 
@@ -428,6 +430,7 @@ function setTab(t: Tab): void {
   setCurrentTab(t);
   stopRefresh();
   stopOrbBench();
+  stopRigEditor();
   void checkStale();
   if (location.hash !== `#${t}`) history.replaceState(null, '', `#${t}`);
   sideNav?.querySelectorAll<HTMLElement>('button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
@@ -446,6 +449,7 @@ function setTab(t: Tab): void {
   else if (t === 'orbs') void renderOrbs();
   else if (t === 'cos') void renderCos();
   else if (t === 'rig') void renderRig();
+  else if (t === 'rigEdit') void renderRigEdit();
   else if (t === 'anim') void renderAnim();
   else if (t === 'balance') void renderBalance(view, h, api, (tuning) => applyBalance(tuning), can('itemStatMult'));
   else if (t === 'mobUnits' || t === 'mobMaps' || t === 'mobServer') {

@@ -10,13 +10,15 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { parseRig } from '../src/shared/rig/rigMath';
+import { rigFileText, withViews } from '../src/shared/rig/rigEdit';
 import { finish, ok } from './check';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dir = mkdtempSync(join(tmpdir(), 'multiverse-rig-test-'));
 const DB_FILE = join(dir, 'test.db');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const FILE = parseRig(JSON.parse(readFileSync(join(ROOT, 'public/assets/sprites/player/sword_rig/rig.json'), 'utf8')));
+const FILE_TEXT = readFileSync(join(ROOT, 'public/assets/sprites/player/sword_rig/rig.json'), 'utf8');
+const FILE = parseRig(JSON.parse(FILE_TEXT));
 
 const PORT = await new Promise<number>((res, rej) => {
   const s = createServer();
@@ -74,6 +76,10 @@ async function run(): Promise<void> {
   const dbw = new DatabaseSync(DB_FILE);
   dbw.prepare("UPDATE accounts SET admin_role = 'owner' WHERE username = 'owner1'").run();
   dbw.prepare("UPDATE accounts SET admin_role = 'gm' WHERE username = 'gm1'").run();
+
+  // ---------------------------------------------------------- export: unchanged bones give back the file exactly (no diff in the repo)
+  ok(rigFileText(FILE) === FILE_TEXT.replace(/\r\n/g, '\n'), 'exporting the file’s own rig writes the same text as rig.json');
+  ok(parseRig(JSON.parse(rigFileText(withViews(FILE, FILE.views)))).anims.idle !== undefined, 'an export reads back as a rig');
 
   // ---------------------------------------------------------- who may use it
   ok((await api('GET', '/admin/rigs/sword/draft')).status === 401, 'no login → 401');

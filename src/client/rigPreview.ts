@@ -178,7 +178,7 @@ export async function mountRigPreview(root: HTMLElement): Promise<() => void> {
     h('h2', {}, 'หันไปทาง'),
     dirBox,
     h('h2', {}, 'จุดหมุน (มุมที่แสดงอยู่)'),
-    h('div', { class: 'note' }, 'ปรับจุดต่อของแต่ละชิ้น เห็นผลทันที · ยังไม่บันทึกลงเกม: กด "คัดลอก rig.json" แล้วส่งให้ผู้พัฒนาใส่ไฟล์'),
+    h('div', { class: 'note' }, 'ลองปรับเร็ว ๆ ที่นี่ (ไม่บันทึก) · แก้จริงแล้วบันทึก/เผยแพร่ลงเกม ใช้แท็บ "แก้กระดูก" (ลากบนภาพได้)'),
     boneBox,
     h('div', { class: 'row' }, h('button', { onclick: copyRig }, 'คัดลอก rig.json'), copyOut),
     h('h2', {}, 'ซูม'),
