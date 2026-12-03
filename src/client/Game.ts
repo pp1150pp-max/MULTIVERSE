@@ -243,6 +243,11 @@ export class Game {
       hitstop: (sec) => { this.hitstopT = Math.max(this.hitstopT, sec); },
     };
     this.fx.posOf = (id) => this.backend.players.find((p) => p.id === id) ?? null;
+    this.fx.skinKeyOf = (id) => {
+      const p = this.backend.players.find((q) => q.id === id);
+      const def = p && shownCos(p, 'skin');
+      return def && def.cls === p.cls.id ? def.skinKey : undefined;
+    };
     this.fx.levelUpOf = (id) => {
       const p = this.backend.players.find((q) => q.id === id);
       return p && shownCos(p, 'levelup')?.id;

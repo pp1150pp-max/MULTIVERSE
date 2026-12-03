@@ -104,6 +104,9 @@ export class Projectile {
   /** Monsters swept along by a carrying orb. */
   private readonly carried = new Set<Monster>();
 
+  /** The shooter's id (sent in snapshots so other screens can draw a worn skin's shot). */
+  get by(): number { return this.owner.id; }
+
   constructor(readonly id: number, private readonly sim: Sim, private readonly owner: Player, readonly o: ProjOpts) {
     this.x = o.x;
     this.z = o.z;
