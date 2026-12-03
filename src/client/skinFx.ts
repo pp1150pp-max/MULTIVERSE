@@ -26,8 +26,9 @@ export const SKIN_EFFECT: Record<SkinTheme, Partial<Record<SkillEffect, FxSheet>
 
 /** Flying shots: the colour the Sim gives the class's own shot → the skin's picture (size as the original's SHOT_ART). */
 export const SKIN_SHOT: Partial<Record<SkinTheme, Record<string, { sheet: FxSheet; scale: number }>>> = {
-  dragon: { '#ff7a2a': { sheet: 'skin_dragon_fireball', scale: 2.4 } },
-  cyber: { '#ffe08a': { sheet: 'skin_cyber_bolt', scale: 2.4 }, '#ffc85a': { sheet: 'skin_cyber_bolt', scale: 2.4 } },
+  // dragon: the mage's basic bolt (#9fd8ff) and the Fireball skill (#ff7a2a); cyber: the basic shot, the buffed one (#ffb040), the burst (#ffc85a)
+  dragon: { '#9fd8ff': { sheet: 'skin_dragon_fireball', scale: 2.6 }, '#ff7a2a': { sheet: 'skin_dragon_fireball', scale: 2.4 } },
+  cyber: { '#ffe08a': { sheet: 'skin_cyber_bolt', scale: 2.4 }, '#ffb040': { sheet: 'skin_cyber_bolt', scale: 2.4 }, '#ffc85a': { sheet: 'skin_cyber_bolt', scale: 2.4 } },
 };
 
 /** Theme colours: [from, to] for the particles' gradient, the first one for the glow. */
