@@ -34,12 +34,28 @@ export interface RigAssets {
 let loading: Promise<RigAssets> | null = null;
 let loaded: RigAssets | null = null;
 
-/** Loads rig.json and every piece once (later calls share it). */
+/** The rig.json that ships with the game. */
+export async function fileRig(): Promise<RigDef> {
+  const res = await fetch(`${BASE}${RIG_DIR}/rig.json`);
+  if (!res.ok) throw new Error(`rig.json: ${res.status}`);
+  return parseRig(await res.json());
+}
+
+/** The bone layout published from /admin → แก้กระดูก (server/admin-rigs.ts); null when none, or it fails (then the file is used). */
+async function publishedRig(): Promise<RigDef | null> {
+  try {
+    const res = await fetch('/api/rigs/sword', { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    return parseRig(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+/** Loads the rig (published layout, else rig.json) and every piece once (later calls share it). */
 export function loadSwordRig(): Promise<RigAssets> {
   loading ??= (async () => {
-    const res = await fetch(`${BASE}${RIG_DIR}/rig.json`);
-    if (!res.ok) throw new Error(`rig.json: ${res.status}`);
-    const rig = parseRig(await res.json());
+    const rig = (await publishedRig()) ?? (await fileRig());
     const parts = new Set<string>();
     for (const v of Object.values(rig.views)) for (const b of v.bones) {
       const p = partOf(b);

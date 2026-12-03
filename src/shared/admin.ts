@@ -206,7 +206,7 @@ export interface AdminDirectWs {
  * switch: the Permissions tab, the audit log, restarting / stopping the server, deleting accounts or
  * characters, and making someone owner (command line).
  */
-export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean' | 'dmgMeter';
+export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'rigEdit' | 'rigRollback' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean' | 'dmgMeter';
 
 /**
  * The defaults: which built-in role may use each tool (owner always has all). The owner can change
@@ -328,6 +328,9 @@ export const FEATURE_ROLES: Record<AdminFeature, AdminRole[]> = {
   mapExport: ['owner'],
   mapCreate: ['owner', 'gm'],
   mapDelete: ['owner', 'gm'],
+  // The bone editor of the papercraft rigs (docs/systems/rig-editor.md, 2026-12-03): drafts and publishing owner + GM like the map editor; going back to an old revision owner only.
+  rigEdit: ['owner', 'gm'],
+  rigRollback: ['owner'],
   // Spawning a whole set (every wear slot) at one rarity / tier / level / +N into the bag (owner 2026-11-21: owner and GMs).
   spawnSet: ['owner', 'gm'],
 };
@@ -426,6 +429,8 @@ export const FEATURE_INFO: Record<AdminFeature, { name: string; desc: string; gr
   mapExport: { name: 'ส่งออกแมพเข้า repo', desc: 'ดึง JSON ของแมพที่เผยแพร่แล้วไปเป็นไฟล์ค่าตั้งต้นใน repo (ต้องมี "แก้แมพ" ด้วย)', group: 'ปรับเกม' },
   mapCreate: { name: 'สร้างแมพใหม่', desc: 'ปุ่ม "＋ แมพใหม่" (คัดลอกแมพเดิม / พื้นเปล่า / นำเข้าไฟล์ JSON) แก้ชื่อ ชั้น เลเวล เขตปลอดภัย แชนแนล ของแมพที่สร้างเอง และซ่อน/แสดงแมพนั้น (ต้องมี "แก้แมพ" ด้วย) ลง audit', group: 'ปรับเกม' },
   mapDelete: { name: 'ลบแมพที่สร้างเอง', desc: 'ลบแมพที่สร้างด้วย "＋ แมพใหม่" ถาวร พร้อมร่างและประวัติทั้งหมด (แมพที่มากับเกมลบไม่ได้, ลบไม่ได้ถ้ายังมีประตูจากแมพอื่นชี้มา) ผู้เล่นที่อยู่ในแมพนั้นย้ายไปเมืองกลาง (ต้องมี "แก้แมพ" ด้วย) ลง audit', group: 'ปรับเกม' },
+  rigEdit: { name: 'แก้กระดูกตัวละคร', desc: 'แท็บ "แก้กระดูก": ลากแก้จุดหมุน/จุดต่อ/มุมพัก/ชิ้นภาพ/ลำดับวาดของนักดาบกระดาษ บันทึกร่าง และเผยแพร่ (ผู้เล่นที่เปิดนักดาบกระดาษเห็นตอนเข้าเกมครั้งถัดไป) ลง audit ทุกครั้ง', group: 'หน้าตา' },
+  rigRollback: { name: 'ย้อนกระดูกกลับ revision เก่า', desc: 'ย้อนกระดูกไปใช้ revision ก่อนหน้า เผยแพร่เป็น revision ใหม่ทันที (ต้องมี "แก้กระดูกตัวละคร" ด้วย)', group: 'หน้าตา' },
   cardTune: { name: 'แก้ค่าการ์ดทั้งเซิร์ฟ', desc: 'แก้และบันทึกค่าการ์ดที่ใช้ทั้งเซิร์ฟ (ต้องมี "ดูค่าการ์ด" ด้วย)', group: 'ปรับเกม' },
 };
 
