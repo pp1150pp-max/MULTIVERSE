@@ -67,8 +67,52 @@ export interface WingPose {
   alpha: number;
 }
 
+/** A wing's tip may not hang lower than this above the ground: the ground and its rings are in the depth buffer and cut a tip that dips into them flat. */
+const TIP_CLEARANCE = 0.06;
+
+/**
+ * Per sheet row and flap frame, the lowest opaque point of the wing as fractions of its cell (x from the root edge,
+ * y from the top). Read once from the picture; null when it can't be read (not loaded yet), then nothing is lifted.
+ */
+function lowestPoints(sheet: SheetInfo): { x: number; y: number }[][] | null {
+  const img = sheet.texture.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!img || img.width < sheet.cols * 8 || typeof document === 'undefined') return null;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = img.width;
+    cv.height = img.height;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, cv.width, cv.height).data;
+    const cw = cv.width / sheet.cols;
+    const ch = cv.height / sheet.rows;
+    const rows: { x: number; y: number }[][] = [];
+    for (let r = 0; r < sheet.rows; r++) {
+      const cols: { x: number; y: number }[] = [];
+      for (let c = 0; c < sheet.cols; c++) {
+        let low = { x: 0, y: 0.5 };
+        for (let y = Math.floor(ch) - 1; y >= 0; y--) {
+          let hit = -1;
+          for (let x = 0; x < Math.floor(cw); x++) {
+            // alphaTest 0.5: only what is really drawn counts.
+            if (px[(Math.floor(r * ch + y) * cv.width + Math.floor(c * cw + x)) * 4 + 3] > 128) { hit = x; break; }
+          }
+          if (hit >= 0) { low = { x: hit / cw, y: y / ch }; break; }
+        }
+        cols.push(low);
+      }
+      rows.push(cols);
+    }
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
 export class WingPair {
   private readonly parts: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; tex: THREE.Texture }[] = [];
+  private readonly lowest: { x: number; y: number }[][] | null;
   private readonly clip = new THREE.Plane();
   private alpha = 1;
 
@@ -83,6 +127,7 @@ export class WingPair {
       this.parts.push({ sprite, mat, tex });
     }
     this.parts[2].mat.clippingPlanes = [this.clip];
+    this.lowest = lowestPoints(sheet);
   }
 
   update(w: WingPose): void {
@@ -124,6 +169,9 @@ export class WingPair {
         .addScaledVector(RIGHT, part.x * PX * side)
         .add(new THREE.Vector3(w.dx, w.dy, w.dz))
         .addScaledVector(ISO_DIR, (part.front ? 1 : -1) * w.depth + (part.order ?? 0) * 0.01);
+      // The lowest tip of any flap frame must stay above the ground, or the ground cuts it flat: lift the whole wing.
+      const need = this.lowest ? this.tipLift(pos.y, part, h, h * (cellW / cellH) * part.squeeze) : 0;
+      if (need > 0) pos.addScaledVector(UP, need);
       p.sprite.position.copy(pos);
     });
     if (w.view === 1) {
@@ -131,6 +179,20 @@ export class WingPair {
       this.clip.normal.copy(RIGHT).multiplyScalar(side);
       this.clip.constant = -(this.clip.normal.dot(feet) + PAST_ARM * PX);
     }
+  }
+
+  /** How far (along screen up) a part must rise so that its lowest tip of every flap frame clears the ground. */
+  private tipLift(rootY: number, part: WingPart, h: number, width: number): number {
+    const rot = Math.abs(part.tilt);
+    let need = 0;
+    for (const low of this.lowest![part.row] ?? []) {
+      // Below the root (the middle of the cell) and out from it, turned by the tilt: the worst case of the turn.
+      const down = (low.y - 0.5) * h;
+      const out = low.x * width;
+      const drop = (down * Math.cos(rot) + out * Math.sin(rot)) * UP.y;
+      need = Math.max(need, (TIP_CLEARANCE + drop - rootY) / UP.y);
+    }
+    return need;
   }
 
   dispose(): void {
