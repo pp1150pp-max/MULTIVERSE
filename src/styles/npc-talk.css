@@ -322,15 +322,24 @@
    row of tabs on top, the slot with the menu's note and the odds link under it on the left, the item's info on the right,
    the buttons last. A very long item shrinks it to the panel's height (fitH: the blacksmith never scrolls). Only inside the talk window: the blacksmith's own window keeps its layout. */
 #npc-talk .nh-fit .nh-box > .panel { margin: 0 auto; }
-#npc-talk .nh-fit #forge-body { grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: auto auto auto 1fr; gap: 6px; min-height: 0; }
+#npc-talk .nh-fit #forge-body { grid-template-columns: repeat(10, minmax(0, 1fr)) 28px; grid-template-rows: auto auto auto 1fr; gap: 6px; min-height: 0; }
 #npc-talk .nh-fit #forge-menu { display: contents; }
 #npc-talk .nh-fit #forge-menu [data-mode] { grid-row: 1; grid-column: span 2; padding: 6px 2px; }
 #npc-talk .nh-fit #forge-stage { grid-row: 2; grid-column: 1 / span 4; min-height: 190px; }
 #npc-talk .nh-fit #forge-desc { grid-row: 3; grid-column: 1 / span 4; margin: 0; }
 #npc-talk .nh-fit #forge .forge-link { grid-row: 4; grid-column: 1 / span 4; margin: 0; align-self: end; }
-#npc-talk .nh-fit #forge-info { grid-row: 2 / span 3; grid-column: 5 / span 6; }
+#npc-talk .nh-fit #forge-info { grid-row: 2 / span 3; grid-column: 5 / -1; }
+/* The last, narrow column is empty on the tab row: Hoshi's help button (hs-corner, top right) sits there, not on a tab. */
+#npc-talk .nh-fit #forge > .hs-help.hs-corner { top: 10px; right: 6px; width: 28px; height: 28px; }
 #npc-talk .nh-fit #forge-actions { margin-top: 8px; gap: 10px; }
 #npc-talk .nh-fit #forge-foot { margin-top: 6px; }
+/* Stat lines (tier tag, bar, 🔒 lock box since 2026-12-02): the result ("เดิม …", ▲/▼) goes under the line instead of a
+   112px column beside it, which squeezed the stat name into a word per line in the narrow info column. */
+#npc-talk .nh-fit #forge-info .fd-line:has(.fd-stat) { grid-template-columns: minmax(0, 1fr); }
+#npc-talk .nh-fit #forge-info .fd-line:has(.fd-stat) > .was,
+#npc-talk .nh-fit #forge-info .fd-line:has(.fd-stat) > .up,
+#npc-talk .nh-fit #forge-info .fd-line:has(.fd-stat) > .down { grid-column: 1; }
+#npc-talk .nh-fit #forge-info .fd-stat .tt-bar { width: 36px; }
 #npc-talk .nh-box.nh-still { overflow: hidden; }
 /* Card fusion: three card slots across the narrower stage, and a shorter card list (it scrolls inside), so picking
    cards does not make the window shrink. */
