@@ -659,8 +659,20 @@ export type FxSheet = 'sword' | 'mage' | 'gun' | 'gun_ult' | 'enhance'
   // Bosses' skills (owner 2026-11-21, tools/cut_boss_fx.cjs): papercraft only, there is no old sheet.
   | 'boss_bear' | 'boss_witch' | 'boss_yeti' | 'boss_heart'
   // Area skills' standing layer (zoneProps.ts, art_templates/skills/AOE_PROPS.md); missing ones just aren't drawn.
+  // Skin-themed basic attacks (src/client/skinFx.ts): one row of 6 frames each, loaded when first played.
+  | 'skin_pirate_slash' | 'skin_pirate_thrust' | 'skin_pirate_burst'
+  | 'skin_dragon_fireball' | 'skin_dragon_explosion' | 'skin_dragon_burst'
+  | 'skin_cyber_muzzle' | 'skin_cyber_bolt' | 'skin_cyber_impact'
   | PropSheet;
 export const fxSheets: Partial<Record<FxSheet, THREE.Texture>> = {};
+
+const fxSheetLoads = new Set<FxSheet>();
+/** Loads a sheet that isn't part of the start-up set, once (the skin pictures); until it is in `fxSheets` callers draw the class's own. */
+export function ensureFxSheet(name: FxSheet): void {
+  if (fxSheets[name] || fxSheetLoads.has(name)) return;
+  fxSheetLoads.add(name);
+  void loadFxSheet(name).then(() => { if (!fxSheets[name]) fxSheetLoads.delete(name); });
+}
 
 async function loadFxSheet(name: FxSheet): Promise<void> {
   try {

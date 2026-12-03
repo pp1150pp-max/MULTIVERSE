@@ -36,6 +36,8 @@ export interface ProjectileLike {
   readonly x: number;
   readonly z: number;
   readonly o: { readonly color: string; readonly size: number; readonly art?: ShotArt };
+  /** The player who fired it (not for monsters' shots). */
+  readonly by?: number;
 }
 
 export type EnhanceOutcome = { result: EnhanceResult; item: Item } | null;

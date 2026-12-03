@@ -145,6 +145,10 @@ export const CODE_LOGIN_LOOK = true;
 export const CODE_TRY_ON_TOWN_ONLY = true;
 /** Worn skins drawn in the game (gender-swap skins, docs/systems/cosmetics.md); off = everyone looks like their class. Browser side only. */
 export const CODE_SKIN_SHOW = true;
+/** Worn skins swap the class's basic-attack effect pictures for the skin's own (src/client/skinFx.ts). */
+export const CODE_SKIN_FX = true;
+/** ...and tint the extra glow / three.quarks particles of those basic attacks in the skin's colours (needs the quarks switch). */
+export const CODE_SKIN_FX_LAYER = true;
 /** The "แต่งตัว" window and its menu button (owner 2026-11-28: off). The fashion bag is not affected. Browser side only. */
 export const CODE_WARDROBE_MENU = false;
 /** Item links in chat: Ctrl+click an item to put a clickable [name] into a message (owner 2026-11-23: on). */
@@ -383,6 +387,10 @@ export interface Balance {
   tryOnTownOnly: boolean;
   /** Worn skins are drawn (src/client/views.ts PlayerView); off = the class's own pictures for everyone. Browser side only. */
   skinShow: boolean;
+  /** Worn skins draw their own basic-attack effect pictures (src/client/skinFx.ts); off = the class's own. Browser side only. */
+  skinFx: boolean;
+  /** Those basic attacks' extra glow and three.quarks particles in the skin's colours (only with the quarks switch on). Browser side only. */
+  skinFxLayer: boolean;
   /** The "แต่งตัว" window and every button that opens it; off = hidden (the fashion bag still wears pieces). Browser side only. */
   wardrobeMenu: boolean;
   /** Item links in chat and the megaphone (src/shared/chatLinks.ts); off = the server sends no links, Ctrl+click does nothing. */
@@ -592,6 +600,10 @@ export interface BalanceTuning {
   tryOnTownOnly?: boolean;
   /** Skins drawn, when not the code's (on). */
   skinShow?: boolean;
+  /** Skin attack pictures, when not the code's (on). */
+  skinFx?: boolean;
+  /** Skin attack glow/particles, when not the code's (on). */
+  skinFxLayer?: boolean;
   /** The "แต่งตัว" menu button, when not the code's (off). */
   wardrobeMenu?: boolean;
   /** Item links in chat, when not the code's (on). */
@@ -797,6 +809,8 @@ export function codeBalance(): Balance {
     loginLook: CODE_LOGIN_LOOK,
     tryOnTownOnly: CODE_TRY_ON_TOWN_ONLY,
     skinShow: CODE_SKIN_SHOW,
+    skinFx: CODE_SKIN_FX,
+    skinFxLayer: CODE_SKIN_FX_LAYER,
     wardrobeMenu: CODE_WARDROBE_MENU,
     chatLinks: CODE_CHAT_LINKS,
     hubChannels: CODE_HUB_CHANNELS,
@@ -949,6 +963,8 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.loginLook !== undefined) b.loginLook = t.loginLook;
   if (t.tryOnTownOnly !== undefined) b.tryOnTownOnly = t.tryOnTownOnly;
   if (t.skinShow !== undefined) b.skinShow = t.skinShow;
+  if (t.skinFx !== undefined) b.skinFx = t.skinFx;
+  if (t.skinFxLayer !== undefined) b.skinFxLayer = t.skinFxLayer;
   if (t.wardrobeMenu !== undefined) b.wardrobeMenu = t.wardrobeMenu;
   if (t.chatLinks !== undefined) b.chatLinks = t.chatLinks;
   if (t.hubChannels !== undefined) b.hubChannels = t.hubChannels;
@@ -1125,7 +1141,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1382,6 +1398,15 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์แสดงสกินต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.skinShow) out.skinShow = x;
+    return null;
+  };
+  const skinFx = (): string | null => {
+    for (const k of ['skinFx', 'skinFxLayer'] as const) {
+      const x = o[k];
+      if (x === undefined) continue;
+      if (typeof x !== 'boolean') return strict ? 'สวิตช์เอฟเฟกต์โจมตีของสกินต้องเป็นเปิด/ปิด' : null;
+      if (x !== CODE[k]) out[k] = x;
+    }
     return null;
   };
   const wardrobeMenu = (): string | null => {
@@ -2042,6 +2067,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     loginLook() ??
     tryOnTown() ??
     skinShow() ??
+    skinFx() ??
     wardrobeMenu() ??
     chatLinks() ??
     hubChannels() ??
@@ -2236,6 +2262,8 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.english !== b.english) out.push(`ภาษาอังกฤษ ${a.english ? 'เปิด' : 'ปิด'} → ${b.english ? 'เปิด' : 'ปิด'}`);
   if (a.forgeAuto !== b.forgeAuto) out.push(`ตีบวก Auto ${a.forgeAuto ? 'เปิด' : 'ปิด'} → ${b.forgeAuto ? 'เปิด' : 'ปิด'}`);
   if (a.hubChannels !== b.hubChannels) out.push(`แบ่งห้องเมืองกลาง ${a.hubChannels ? 'เปิด' : 'ปิด'} → ${b.hubChannels ? 'เปิด' : 'ปิด'}`);
+  if (a.skinFx !== b.skinFx) out.push(`เอฟเฟกต์โจมตีของสกิน ${a.skinFx ? 'เปิด' : 'ปิด'} → ${b.skinFx ? 'เปิด' : 'ปิด'}`);
+  if (a.skinFxLayer !== b.skinFxLayer) out.push(`แสงและอนุภาคเสริมของสกิน ${a.skinFxLayer ? 'เปิด' : 'ปิด'} → ${b.skinFxLayer ? 'เปิด' : 'ปิด'}`);
   if (a.skinShow !== b.skinShow) out.push(`แสดงสกินในเกม ${a.skinShow ? 'เปิด' : 'ปิด'} → ${b.skinShow ? 'เปิด' : 'ปิด'}`);
   if (a.tryOnTownOnly !== b.tryOnTownOnly) out.push(`ลองสวมของแต่งตัวได้เฉพาะในเมือง ${a.tryOnTownOnly ? 'เปิด' : 'ปิด'} → ${b.tryOnTownOnly ? 'เปิด' : 'ปิด'}`);
   if (a.wardrobeMenu !== b.wardrobeMenu) out.push(`หน้าต่างแต่งตัว (ปุ่มในเมนู) ${a.wardrobeMenu ? 'เปิด' : 'ปิด'} → ${b.wardrobeMenu ? 'เปิด' : 'ปิด'}`);

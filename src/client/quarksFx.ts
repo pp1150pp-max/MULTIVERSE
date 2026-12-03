@@ -7,6 +7,7 @@
 // Every effect is built once as a template and cloned per play, so a cast doesn't build gradients and curves on
 // the spot (that showed up as frame spikes on the bench). Textures are drawn on canvases here: no image files.
 import * as THREE from 'three';
+import { SKIN_BASIC_SKILLS } from './skinFx';
 import {
   BatchedRenderer, ParticleSystem, RenderMode, ConstantValue, IntervalValue, ConstantColor, Gradient, PiecewiseBezier, Bezier,
   SizeOverLife, ColorOverLife, RotationOverLife, ApplyForce, OrbitOverLife, SpeedOverLife,
@@ -149,6 +150,9 @@ export class QuarksFx {
   private live = 0;
 
   /** `isMine(by)`: whether an effect cast by player `by` is this screen's player (undefined = not known: drawn as one's own). */
+  /** A worn skin's [from, to] colours for player `by`'s basic-attack particles (set by Effects; undefined = the class's own). */
+  themeOf: ((by: number | undefined) => [string, string] | undefined) | null = null;
+
   constructor(private readonly scene: THREE.Scene, private readonly isMine: (by: number | undefined) => boolean) {
     scene.add(this.batch);
     this.tex = {
@@ -211,7 +215,7 @@ export class QuarksFx {
    * window (quality, and other players' particles: src/client/gfxPrefs.ts); another player's effect isn't drawn
    * at all while the screen is over quarksCap (docs/systems/skill-fx-layer.md).
    */
-  private play(name: string, x: number, y: number, z: number, by: number | undefined, parent: THREE.Object3D = this.scene, yaw?: number, scale?: number): ParticleSystem[] {
+  private play(name: string, x: number, y: number, z: number, by: number | undefined, parent: THREE.Object3D = this.scene, yaw?: number, scale?: number, theme?: [string, string]): ParticleSystem[] {
     const cfg = currentBalance().fxLayer;
     const mine = this.isMine(by);
     if (!mine && this.live >= cfg.quarksCap) return [];
@@ -219,6 +223,11 @@ export class QuarksFx {
     if (k <= 0) return [];
     return (this.tpl.get(name) ?? []).map((t) => {
       const s = t.clone();
+      if (theme) {
+        // the skin's colours over the template's: its own gradient (fade in/out kept) instead of the class's hues
+        s.startColor = new ConstantColor(V4(1, 1, 1, 1));
+        s.behaviors = s.behaviors.map((b) => (b instanceof ColorOverLife ? grad([[theme[0], 0], [theme[1], 1]]) : b));
+      }
       if (k !== 1) {
         if (s.emissionOverTime instanceof ConstantValue) s.emissionOverTime = cv(s.emissionOverTime.value * k);
         s.emissionBursts = s.emissionBursts.map((b) => ({ ...b, count: b.count instanceof ConstantValue ? cv(Math.max(1, Math.round(b.count.value * k))) : b.count }));
@@ -320,7 +329,8 @@ export class QuarksFx {
     if (!h || !skillOn(h.skill)) return;
     const reach = (h.fwd ?? 0) + (h.fwdSize ?? 0) * size;
     const name = typeof h.tpl === 'string' ? h.tpl : h.tpl(size);
-    const systems = this.play(name, x + Math.cos(angle) * reach, h.y ?? 0.3, z + Math.sin(angle) * reach, by, undefined, angle, h.scale ? size : undefined);
+    const theme = SKIN_BASIC_SKILLS.has(h.skill) ? this.themeOf?.(by) : undefined;
+    const systems = this.play(name, x + Math.cos(angle) * reach, h.y ?? 0.3, z + Math.sin(angle) * reach, by, undefined, angle, h.scale ? size : undefined, theme);
     // a field that lasts as long as its zone: stop making particles then, the last ones fade out on their own
     if (h.timed && systems.length) this.moving.push({ obj: new THREE.Object3D(), t: 0, life: secs, tick: () => {}, done: () => { for (const s of systems) s.endEmit(); } });
   }

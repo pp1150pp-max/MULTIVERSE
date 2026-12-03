@@ -361,7 +361,9 @@ export interface MonsterSnap {
   el?: number;
 }
 
-export interface ProjectileSnap { id: number; x: number; z: number; vx: number; vz: number; color: string; size: number; art?: ShotArt }
+export interface ProjectileSnap { id: number; x: number; z: number; vx: number; vz: number; color: string; size: number; art?: ShotArt;
+  /** A player's shot: who fired it (left out for monsters' shots). */
+  by?: number }
 
 export interface LootSnap {
   id: number; x: number; z: number; fromX: number; fromZ: number; t: number;

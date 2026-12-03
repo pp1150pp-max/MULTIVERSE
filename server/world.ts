@@ -3160,6 +3160,7 @@ export class GameWorld {
         id: pr.id, x: r2(pr.x), z: r2(pr.z),
         vx: r2(Math.cos(pr.o.angle) * pr.o.speed), vz: r2(Math.sin(pr.o.angle) * pr.o.speed),
         color: pr.o.color, size: pr.o.size, art: pr.o.art,
+        ...('by' in pr ? { by: pr.by } : {}),
       })),
       ...(!sim.hazards.length ? {} : sim.zone.boss ? (near(sim.zone.boss) ? { hazards: sim.hazards } : {})
         // Field maps: the ground hazards near this player (the Ghost Ship Graveyard's curse rings).

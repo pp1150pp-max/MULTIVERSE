@@ -557,7 +557,7 @@ export class ProjectileView {
 
   constructor(readonly pr: ProjectileLike, private readonly scene: THREE.Scene, private readonly fx: Effects) {
     this.art = !!pr.o.art;
-    this.shot = pr.o.art ? null : fx.shotSprite(pr.o.color, pr.o.size);
+    this.shot = pr.o.art ? null : fx.shotSprite(pr.o.color, pr.o.size, pr.by);
     this.sprite = pr.o.art ? enemyShotSprite(pr.o.art, pr.o.size) : this.shot?.sprite ?? fx.glowSprite(pr.o.color, pr.o.size);
     this.lastX = pr.x;
     this.lastZ = pr.z;

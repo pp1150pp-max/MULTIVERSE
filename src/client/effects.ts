@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { circlesOn, MagicCircle, zoneAsCircle, zoneCircle } from './magicCircles';
-import { assetSources, fxSheets, fxTex, sheets, type FxSheet } from './assets';
+import { assetSources, ensureFxSheet, fxSheets, fxTex, sheets, type FxSheet } from './assets';
+import { SKIN_BASIC_SKILLS, SKIN_COLORS, SKIN_EFFECT, SKIN_SHOT, SKIN_THEME, type SkinTheme } from './skinFx';
 import { cloneShared } from './texShare';
 import type { FxApi, SkillEffect } from '../shared/sim/types';
 import { loopProps, playProps } from './zoneProps';
@@ -38,6 +39,9 @@ const SHEET_ROWS: Record<FxSheet, number> = {
   boss_bear: 3, boss_witch: 3, boss_yeti: 4, boss_heart: 5,
   // Area skills' standing layer (zoneProps.ts)
   ap_sw_a: 4, ap_sw_b: 4, ap_sw_c: 4, ap_mg_a: 4, ap_mg_b: 4, ap_mg_c: 4, ap_mg_d: 4, ap_mg_e: 4, ap_gs_a: 4,
+  // Skin-themed basic attacks (skinFx.ts): one row each
+  skin_pirate_slash: 1, skin_pirate_thrust: 1, skin_pirate_burst: 1, skin_dragon_fireball: 1, skin_dragon_explosion: 1,
+  skin_dragon_burst: 1, skin_cyber_muzzle: 1, skin_cyber_bolt: 1, skin_cyber_impact: 1,
 };
 
 interface EffectDef {
@@ -276,9 +280,16 @@ export class ShotSprite {
 
   /** Its glow and trail (fxLayer.ts), if its colour has one. */
   private readonly layer: ShotLayer | null;
+  private readonly glow: THREE.Sprite | null = null;
 
-  constructor(private readonly tex: THREE.Texture, private readonly art: { sheet: FxSheet; row: number; scale: number }, size: number, host: FxLayerHost, color: string) {
+  constructor(private readonly tex: THREE.Texture, private readonly art: { sheet: FxSheet; row: number; scale: number }, size: number, host: FxLayerHost & { glowSprite(color: string, size: number): THREE.Sprite }, color: string, glow?: string) {
     this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.5, transparent: false }));
+    // the theme's light round the shot (a child of the sprite: moves and scales with it)
+    if (glow) {
+      this.glow = host.glowSprite(glow, 2.2);
+      this.glow.material.opacity = 0.55;
+      this.sprite.add(this.glow);
+    }
     this.sprite.scale.setScalar(size * art.scale);
     showFrame(tex, art.sheet, art.row, 0);
     this.layer = ShotLayer.for(host, color, this.sprite);
@@ -294,6 +305,7 @@ export class ShotSprite {
 
   dispose(): void {
     this.layer?.dispose();
+    this.glow?.material.dispose();
     this.tex.dispose();
     this.sprite.material.dispose();
   }
@@ -342,6 +354,29 @@ export class Effects implements FxApi {
   /** When and where each skill last scattered its standing pieces (see effect()). */
   private readonly lastProps = new Map<string, { t: number; x: number; z: number }>();
   /** Where a player is now (for zones that follow their caster); set by Game. */
+  /** The theme of the skin player `by` wears (docs/systems/cosmetics.md), set by the game; undefined = none / not known. */
+  skinKeyOf: ((id: number) => string | undefined) | null = null;
+
+  /** `by`'s skin theme when its themed effects are on (/admin skinShow + skinFx), else undefined. */
+  skinTheme(by: number | undefined): SkinTheme | undefined {
+    const b = currentBalance();
+    if (by === undefined || !b.skinShow || !b.skinFx) return undefined;
+    const key = this.skinKeyOf?.(by);
+    return key ? SKIN_THEME[key] : undefined;
+  }
+
+  /** The extra additive light of a themed basic attack (skinFxLayer + the quarks switch). */
+  private themeGlow(theme: SkinTheme, x: number, y: number, z: number, size: number, life: number): void {
+    if (!quarksOn() || !currentBalance().skinFxLayer) return;
+    const s = this.glowSprite(SKIN_COLORS[theme][0], size * 2.6);
+    s.position.set(x, Math.max(y, 0.5), z);
+    const m = s.material;
+    this.add(s, life * 1.4, (k) => {
+      m.opacity = 0.6 * (1 - k);
+      s.scale.setScalar(size * 2.6 * (0.85 + 0.3 * k));
+    });
+  }
+
   posOf: ((id: number) => { x: number; z: number; alive?: boolean } | null) | null = null;
 
   /**
@@ -357,6 +392,8 @@ export class Effects implements FxApi {
       this.quarksLoading = true;
       import('./quarksFx').then((m) => {
         this.quarksFx = new m.QuarksFx(this.scene, (by) => by === undefined || !this.layerHooks || by === this.layerHooks.me());
+        // a worn skin's colours for the basic attacks' particles (skinFxLayer)
+        this.quarksFx.themeOf = (by) => { const t = this.skinTheme(by); return t && currentBalance().skinFxLayer ? SKIN_COLORS[t] : undefined; };
       }).catch((e) => {
         console.warn('three.quarks failed to load', e);
         this.quarksLoading = performance.now() + 15000;
@@ -504,7 +541,14 @@ export class Effects implements FxApi {
     // three.quarks particles over the hand-drawn art of some skills (trial, docs/systems/skill-fx-layer.md).
     if (skill) this.quarks?.onEffect(name, skill, x, z, size, by, angle);
     if (drone) return;
-    const def = EFFECTS[name];
+    let def = EFFECTS[name];
+    const theme = this.skinTheme(by);
+    const alt = theme && currentBalance().skinFx ? SKIN_EFFECT[theme][name] : undefined;
+    if (alt) {
+      if (fxSheets[alt]) def = { ...def, sheet: alt, row: 0 };
+      else ensureFxSheet(alt);
+    }
+    const glowTheme = alt && skill && SKIN_BASIC_SKILLS.has(skill) ? theme : undefined;
     const tex = frameTexture(def.sheet);
     if (!tex) {
       this.ring(x, z, size, '#ffe6a0');
@@ -521,6 +565,7 @@ export class Effects implements FxApi {
       mesh.scale.setScalar(size);
       this.add(mesh, def.life, play);
       playLayer(this, this.layerHooks, name, mesh, x, 0, z, size, def.life, by, hit);
+      if (glowTheme) this.themeGlow(glowTheme, x, 0.5, z, size, def.life);
     } else {
       const rotation = def.upright ? 0 : screenAngle(Math.cos(angle), Math.sin(angle));
       const mat = new THREE.SpriteMaterial({ map: tex, alphaTest: 0.5, transparent: false, rotation, color: def.tint ?? '#ffffff' });
@@ -536,6 +581,7 @@ export class Effects implements FxApi {
       spr.scale.setScalar(size * 2);
       this.add(spr, def.life, play);
       playLayer(this, this.layerHooks, name, spr, x, spr.position.y, z, size, def.life, by, hit);
+      if (glowTheme) this.themeGlow(glowTheme, x, spr.position.y, z, size, def.life);
     }
   }
 
@@ -617,10 +663,19 @@ export class Effects implements FxApi {
   }
 
   /** Hand-drawn art for a flying shot, or null when this colour of shot has none. */
-  shotSprite(color: string, size: number): ShotSprite | null {
-    const art = SHOT_ART[color];
+  shotSprite(color: string, size: number, by?: number): ShotSprite | null {
+    let art = SHOT_ART[color];
+    let glow: string | undefined;
+    const theme = this.skinTheme(by);
+    const alt = theme && SKIN_SHOT[theme]?.[color];
+    if (alt) {
+      if (fxSheets[alt.sheet]) {
+        art = { sheet: alt.sheet, row: 0, scale: alt.scale };
+        if (quarksOn() && currentBalance().skinFxLayer) glow = SKIN_COLORS[theme][0];
+      } else ensureFxSheet(alt.sheet);
+    }
     const tex = art && frameTexture(art.sheet);
-    return tex ? new ShotSprite(tex, art, size, this, color) : null;
+    return tex ? new ShotSprite(tex, art, size, this, color, glow) : null;
   }
 
   /** Arc swipe on the ground. angle = atan2(dz, dx). */

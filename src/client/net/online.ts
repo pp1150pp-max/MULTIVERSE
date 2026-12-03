@@ -1137,7 +1137,7 @@ export class OnlineBackend implements Backend {
         pr.x += ex * k;
         pr.z += ez * k;
       } else {
-        this.projMap.set(ps.id, { id: ps.id, x: tx, z: tz, vx: ps.vx, vz: ps.vz, o: { color: ps.color, size: ps.size, art: ps.art } });
+        this.projMap.set(ps.id, { id: ps.id, x: tx, z: tz, vx: ps.vx, vz: ps.vz, o: { color: ps.color, size: ps.size, art: ps.art }, ...(ps.by !== undefined ? { by: ps.by } : {}) });
       }
     }
     for (const id of this.projMap.keys()) if (!seenPr.has(id)) this.projMap.delete(id);
