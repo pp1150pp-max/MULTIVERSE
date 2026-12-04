@@ -292,9 +292,14 @@ function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
       // the back, 1.35 up standing and 1.0 above the saddle riding; behind the body, over the back when it
       // is turned to the camera (#200).
       // Owner 2026-12-04: one-wing size 0.9 → 0.81 (-10%) so the low tips clear the ground more often; roots and positions unchanged.
-      return { h: 1.625, root: 0.6, backStand: 1.35, backSeat: 1, back: 0.22, shift: 0, depth: 0.15, overBack: true,
-        oneSize: 0.81, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
-        nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
+      {
+        const wings: TuneValues = { h: 1.625, root: 0.6, backStand: 1.35, backSeat: 1, back: 0.22, shift: 0, depth: 0.15, overBack: true,
+          oneSize: 0.81, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
+          nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
+        // Owner 2026-12-04: the emerald butterfly sat too high seen from the side; lowered 0.165 facing left and right.
+        if (id === 'wings_butterfly') { wings[viewOffKey('y', 'left')] = -0.165; wings[viewOffKey('y', 'right')] = -0.165; }
+        return wings;
+      }
     case 'mount': {
       const m = MOUNT_DEFAULTS[id];
       // Draw order by view (#198-#201): the head in front of the rider facing the camera; cut in two around
