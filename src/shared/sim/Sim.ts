@@ -596,6 +596,14 @@ export class Sim {
     return inSafeArea(this.zone, u.x, u.z);
   }
 
+  /**
+   * Out of monsters' reach: in the safe area, or an admin with "monsters don't hit" on (src/shared/adminMode.ts).
+   * Monsters and boss moves use this to pick targets and hit; a player's own attacks still check inSafe.
+   */
+  shielded(u: { x: number; z: number; adminGod?: boolean }): boolean {
+    return !!u.adminGod || this.inSafe(u);
+  }
+
   hitMonster(p: Player, m: Monster, mult: number, opts: HitOpts = {}): void {
     if (!m.alive || m.untargetable || this.inSafe(p)) return;
     if (m.def.pattern && !inBossArena(this.zone, p.x, p.z)) {
@@ -728,7 +736,7 @@ export class Sim {
   }
 
   hitPlayer(m: Monster, p: Player, mult: number, opts: HitOpts): void {
-    if (!p.alive || this.inSafe(p)) return;
+    if (!p.alive || this.shielded(p)) return;
     if (p.invulnT > 0 || p.guardT > 0) {
       if (!this.perfectDodge(m, p)) this.text(p.x, p.topY, p.z, 'MISS', 'info', 0.6);
       return;
@@ -794,7 +802,7 @@ export class Sim {
    * still take it first, and it stops potions and the return scroll like any hit.
    */
   hurtPlayer(m: Monster, p: Player, amount: number): void {
-    if (!p.alive || this.inSafe(p) || p.invulnT > 0) return;
+    if (!p.alive || this.shielded(p) || p.invulnT > 0) return;
     let dmg = Math.max(0, Math.round(amount * (1 - p.cardFx.dmgReduce / 100)));
     if (p.shield > 0 && this.time < p.shieldUntil) {
       const soak = Math.min(p.shield, dmg);
@@ -832,7 +840,7 @@ export class Sim {
     p.lavaT -= dt;
     if (p.lavaT > 0) return;
     p.lavaT = LAVA_TICK;
-    if (p.invulnT > 0 || p.guardT > 0) return;
+    if (p.invulnT > 0 || p.guardT > 0 || p.adminGod) return;
     const dmg = Math.max(1, Math.round(p.maxHp * LAVA_BURN));
     p.hp -= dmg;
     p.lastHurt = this.time;
@@ -924,7 +932,7 @@ export class Sim {
     const area: SpawnArea = { monster: monsterId, x: boss.x, z: boss.z, radius: 4, count: 0, respawn: [0, 0] };
     const r = Math.random;
     // Spread over everyone still standing: minion 1 on the first player, 2 on the second, and round again.
-    const prey = this.players.filter((p) => p.alive && !this.inSafe(p));
+    const prey = this.players.filter((p) => p.alive && !this.shielded(p));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + r() * 0.5;
       let x = boss.x + Math.cos(a) * (boss.radius + 1.6);
@@ -952,7 +960,7 @@ export class Sim {
     return minions;
   }
 
-  private killMonster(m: Monster): void {
+  private killMonster(m: Monster, noReward = false): void {
     m.alive = false;
     m.deadT = 0;
     m.hp = 0;
@@ -966,7 +974,7 @@ export class Sim {
     m.kraken?.remove(this);
     // A gull shot down with stolen gold: it goes back (sim/beachMoves.ts).
     stealReturn(this, m);
-    if (!m.summoned) {
+    if (!m.summoned && !noReward) {
       this.shareExp(m);
       // Wave monsters give EXP but no loot (owner 2026-11-21: not a farm).
       if (!this.waveRun?.ids.has(m.id)) {
@@ -991,7 +999,7 @@ export class Sim {
       if (sp.roam && sp.alive <= 0) this.moveSpawner(sp);
     }
     // A powder-keg prisoner gets up for one last run at the nearest player (sim/coveMoves.ts): a new monster, no rewards.
-    if (m.def.move === 'keg' && !m.summoned) {
+    if (m.def.move === 'keg' && !m.summoned && !noReward) {
       const runner = this.spawnSummon(m.def.id, m.x, m.z, m.level);
       if (runner) {
         kegStart(this, runner, m);
@@ -1000,7 +1008,7 @@ export class Sim {
       }
     }
     // A barnacle ghost crew breaks into small ones (sim/graveMoves.ts): summons, no rewards.
-    if (m.def.move === 'split' && !m.summoned) splitOnDeath(this, m);
+    if (m.def.move === 'split' && !m.summoned && !noReward) splitOnDeath(this, m);
     if (m.isBoss) {
       this.log(`🏆 ปราบ ${m.def.name} สำเร็จ!`, '#ffcf5a');
       this.shake(0.4, m);
@@ -1376,6 +1384,57 @@ export class Sim {
   /** Tells the server this player was moved at once (a Warp dash): the browser jumps there and its older positions are refused. */
   markWarped(p: Player): void {
     this.events.push({ t: 'warped', id: p.id });
+  }
+
+  // ------------------------------------------------------------ admin mode (src/shared/adminMode.ts; the server checks the role)
+
+  /** Moves `p` to a point of this map at once (the nearest spot it can stand on); false when there is none. */
+  adminTeleport(p: Player, x: number, z: number): boolean {
+    const b = this.terrain.bound;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > b || Math.abs(z) > b) return false;
+    const to = this.terrain.isBlocked(x, z, p.radius) ? this.terrain.standSpot(x, z, p.radius, p) : { x, z };
+    if (!to) return false;
+    p.x = to.x;
+    p.z = to.z;
+    p.moveTarget = null;
+    p.kbx = p.kbz = 0;
+    for (const m of this.monsters) if (m.target === p) m.dropTarget();
+    this.events.push({ t: 'warped', id: p.id });
+    return true;
+  }
+
+  /** Full HP and MP, every cooldown and charge ready. */
+  adminHeal(p: Player): void {
+    if (!p.alive) return;
+    p.hp = p.maxHp;
+    p.mp = p.stats.maxMp;
+    p.cd = {};
+    p.charges = {};
+    p.potCd = 0;
+    p.restCd = 0;
+  }
+
+  /** Every monster within `radius` of `p` dies at once, bosses too, with no drops, EXP or quest counts. Returns how many. */
+  adminKill(p: Player, radius: number): number {
+    let n = 0;
+    for (const m of [...this.monsters]) {
+      if (!m.alive || Math.hypot(m.x - p.x, m.z - p.z) > radius) continue;
+      this.killMonster(m, true);
+      n++;
+    }
+    return n;
+  }
+
+  /** Every ordinary monster of this map waiting to respawn comes back on the next tick. Returns how many are on the way. */
+  adminRespawn(): number {
+    let n = 0;
+    // Boss spots keep their own timer (Sim.bossAt, the boss rooms' countdown).
+    for (const sp of this.spawners) {
+      if (sp.boss) continue;
+      sp.queue = sp.queue.map(() => this.time);
+      n += sp.queue.length;
+    }
+    return n;
   }
 
   useWarp(p: Player): boolean {
@@ -2972,6 +3031,8 @@ export class Sim {
       this.tickBuffs(p, dt);
       // Shrine buffs and cooldowns count down for everyone (the dead too: their buffs are already gone).
       p.tickShrines(dt);
+      // Admin mode: a boss move that slows or stuns without a hit (a pool, a roar) doesn't hold an admin either.
+      if (p.adminGod) p.stunT = p.slowT = 0;
     }
     if (this.chestGone.size) {
       const now = this.chestClock();
@@ -3241,7 +3302,7 @@ export class Sim {
   private keepOutOfSafe(safe: SafeArea): void {
     for (const m of this.monsters) {
       if (!m.alive) continue;
-      if (m.target && this.inSafe(m.target)) m.dropTarget();
+      if (m.target && this.shielded(m.target)) m.dropTarget();
       const dx = m.x - safe.x;
       const dz = m.z - safe.z;
       const min = safe.half + m.radius;

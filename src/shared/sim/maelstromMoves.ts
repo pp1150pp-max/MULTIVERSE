@@ -33,7 +33,7 @@ const segDist = (px: number, pz: number, x: number, z: number, angle: number, le
 
 /** Everyone standing on the line from (x, z) along `angle`, `len` long and `width` wide (safe areas left out). */
 export function playersOnLine(sim: Sim, x: number, z: number, angle: number, len: number, width: number): Player[] {
-  return sim.players.filter((p) => p.alive && !sim.inSafe(p) && segDist(p.x, p.z, x, z, angle, len) <= width / 2 + p.radius);
+  return sim.players.filter((p) => p.alive && !sim.shielded(p) && segDist(p.x, p.z, x, z, angle, len) <= width / 2 + p.radius);
 }
 
 const state = (m: Monster): SeaMove => (m.sea ??= { cd: 1.5 + Math.random() * 2, t: 0, kind: null, angle: 0, x: 0, z: 0 });
@@ -74,7 +74,7 @@ export function seaAct(dt: number, sim: Sim, m: Monster): boolean {
   const g = state(m);
   g.cd -= dt * m.skillSpeed;
   const p = m.target;
-  if (g.kind && (!p?.alive || m.state === 'return' || sim.inSafe(p))) {
+  if (g.kind && (!p?.alive || m.state === 'return' || sim.shielded(p))) {
     surface(sim, m);
     g.kind = null;
     return false;
@@ -112,7 +112,7 @@ export function seaAct(dt: number, sim: Sim, m: Monster): boolean {
     sim.fx('sprite', 'fx_slam_splash', m.x, m.z, r + 0.4, 0.5);
     sim.anim(m.id, 'attack', { duration: 0.35 });
     for (const q of sim.players) {
-      if (q.alive && !sim.inSafe(q) && Math.hypot(q.x - m.x, q.z - m.z) <= r + q.radius) sim.hitPlayer(m, q, mv('dive.mult'), { kb: 4, fromX: m.x, fromZ: m.z });
+      if (q.alive && !sim.shielded(q) && Math.hypot(q.x - m.x, q.z - m.z) <= r + q.radius) sim.hitPlayer(m, q, mv('dive.mult'), { kb: 4, fromX: m.x, fromZ: m.z });
     }
     m.resetAttack(0.8);
     return true;
@@ -201,7 +201,7 @@ export function tentacleTick(dt: number, sim: Sim, m: Monster): void {
   }
   // Its target: whoever hit it last while still in reach, else the nearest player in reach.
   const reach = n.len + 0.5;
-  const inReach = (q: Player) => q.alive && !sim.inSafe(q) && Math.hypot(q.x - m.x, q.z - m.z) <= reach + q.radius;
+  const inReach = (q: Player) => q.alive && !sim.shielded(q) && Math.hypot(q.x - m.x, q.z - m.z) <= reach + q.radius;
   let p = m.target && inReach(m.target) ? m.target : null;
   if (!p) {
     let best = Infinity;

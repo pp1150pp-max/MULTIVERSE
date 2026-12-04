@@ -157,23 +157,34 @@ export class Channels {
     return c.sim.players.length;
   }
 
+  /** Players not shown in the channel list (an invisible admin, src/shared/adminMode.ts); they still hold the channel open and count to its cap. */
+  hidden: (p: Sim['players'][number]) => boolean = () => false;
+
+  /** Players a channel shows in the list. */
+  private shown(c: Channel): number {
+    let n = 0;
+    for (const p of c.sim.players) if (!this.hidden(p)) n++;
+    return n;
+  }
+
   /**
-   * Each channel of a zone with its number of players, for the channel window and /admin. `extra(ch)` adds people the
-   * server shows there who are not players (player bots, server/bots.ts, docs/systems/bots.md): shown, never used to place
-   * anyone (place / switchError / sweep count real players only), and never past CH_SOLO_CAP on top of the real ones.
+   * Each channel of a zone with its number of players (invisible admins left out), for the channel window and /admin.
+   * `extra(ch)` adds people the server shows there who are not players (player bots, server/bots.ts, docs/systems/bots.md):
+   * shown, never used to place anyone (place / switchError / sweep count real players only), and never past CH_SOLO_CAP
+   * on top of the real ones.
    */
   list(zoneId: string, extra: (ch: number) => number = () => 0): ChannelRow[] {
     const open = this.channels(zoneId);
     const zone = open[0]?.zone ?? this.zoneOf(zoneId);
-    const n = (ch: number, real: number) => real + Math.max(0, Math.min(extra(ch), CH_SOLO_CAP - real));
-    if (!zone || !hasChannels(zone)) return open.map((c) => ({ ch: c.ch, n: n(c.ch, this.count(c)) }));
+    const n = (ch: number, c: Channel | undefined) => {
+      const real = c ? this.count(c) : 0;
+      return (c ? this.shown(c) : 0) + Math.max(0, Math.min(extra(ch), CH_SOLO_CAP - real));
+    };
+    if (!zone || !hasChannels(zone)) return open.map((c) => ({ ch: c.ch, n: n(c.ch, c) }));
     // CH 1–CH_RESERVED always show (no Sim behind a free one: 0 players); above that only the open ones.
     const rows: ChannelRow[] = [];
-    for (let ch = 1; ch <= CH_RESERVED; ch++) {
-      const c = open.find((o) => o.ch === ch);
-      rows.push({ ch, n: n(ch, c ? this.count(c) : 0) });
-    }
-    for (const c of open) if (c.ch > CH_RESERVED) rows.push({ ch: c.ch, n: n(c.ch, this.count(c)) });
+    for (let ch = 1; ch <= CH_RESERVED; ch++) rows.push({ ch, n: n(ch, open.find((o) => o.ch === ch)) });
+    for (const c of open) if (c.ch > CH_RESERVED) rows.push({ ch: c.ch, n: n(c.ch, c) });
     return rows;
   }
 

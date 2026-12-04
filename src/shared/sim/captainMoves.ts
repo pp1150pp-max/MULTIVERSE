@@ -119,7 +119,7 @@ export class CaptainDeckMoves {
   /** Players alive in his arena. */
   private inArena(sim: Sim, m: Monster): Player[] {
     const edge = arenaRadius(sim.zone) + EDGE;
-    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.area.x, p.z - m.area.z) <= edge);
+    return sim.players.filter((p) => p.alive && !sim.shielded(p) && Math.hypot(p.x - m.area.x, p.z - m.area.z) <= edge);
   }
 
   // ------------------------------------------------------------ starting one

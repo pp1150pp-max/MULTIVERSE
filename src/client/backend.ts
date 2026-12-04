@@ -1,6 +1,7 @@
 // Where the game world comes from: the server runs the simulation, and OnlineBackend (net/online.ts)
 // mirrors what it sends. Game, HUD and views only talk to this interface.
 import type { Terrain } from '../shared/sim/terrain';
+import type { AdminOp } from '../shared/adminMode';
 import type { CardId } from '../shared/data/cards';
 import type { CosSlot } from '../shared/data/cosmetics';
 import type { WearSlot } from '../shared/data/classes';
@@ -122,6 +123,8 @@ export interface Backend {
   sortBag(key: SortKey, desc: boolean): void;
   /** The damage meter window opened / closed, or its numbers reset (the server checks who may; numbers come in PrivateSnap.dm). */
   dmgMeter(op: 'open' | 'close' | 'reset'): void;
+  /** Admin mode (src/shared/adminMode.ts): owner / GM only, the server checks the role on every call. */
+  admin(op: AdminOp): void;
   /** Drag & drop between two bag slots (swap, or merge the same potion). */
   moveInBag(from: number, to: number): void;
   /** The server runs Auto Play, so it keeps going in a hidden tab. */

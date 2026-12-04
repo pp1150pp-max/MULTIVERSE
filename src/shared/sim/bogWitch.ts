@@ -49,7 +49,7 @@ export class WitchSpells {
 
   /** Players she may target: alive, near and not in town. */
   private targets(sim: Sim, m: Monster): Player[] {
-    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.x, p.z - m.z) <= m.own('spell.range'));
+    return sim.players.filter((p) => p.alive && !sim.shielded(p) && Math.hypot(p.x - m.x, p.z - m.z) <= m.own('spell.range'));
   }
 
   private add(sim: Sim, h: WitchHazard, cast?: Set<number>): void {
@@ -124,7 +124,7 @@ export class WitchSpells {
             for (const p of sim.players) {
               if (!p.alive || a.cast?.has(p.id) || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
               a.cast?.add(p.id);
-              const hurt = p.invulnT <= 0 && p.guardT <= 0 && !sim.inSafe(p);
+              const hurt = p.invulnT <= 0 && p.guardT <= 0 && !sim.shielded(p);
               sim.hitPlayer(m, p, m.own('grasp.mult'), {});
               if (hurt && p.alive) {
                 p.snareT = Math.max(p.snareT, m.own('grasp.hold'));
@@ -136,7 +136,7 @@ export class WitchSpells {
         case 'hex': {
           const p = player(h.pid);
           sim.sfx('witch_hex', h.x, h.z);
-          if (p && p.invulnT <= 0 && p.guardT <= 0 && !sim.inSafe(p) && Math.hypot(p.x - h.x, p.z - h.z) <= h.r) {
+          if (p && p.invulnT <= 0 && p.guardT <= 0 && !sim.shielded(p) && Math.hypot(p.x - h.x, p.z - h.z) <= h.r) {
             const toad = m.own('hex.toad');
             p.stunT = Math.max(p.stunT, toad);
             p.toadT = Math.max(p.toadT, toad);

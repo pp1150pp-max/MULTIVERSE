@@ -41,7 +41,7 @@ export function tickCurses(sim: Sim): void {
       continue;
     }
     for (const p of sim.players) {
-      if (!p.alive || sim.inSafe(p) || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
+      if (!p.alive || sim.shielded(p) || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
       p.slowAmt = Math.max(p.slowT > 0 ? p.slowAmt : 0, mv('curse.slow'));
       p.slowT = Math.max(p.slowT, CURSE_LINGER);
     }
@@ -62,7 +62,7 @@ export function ghostAct(dt: number, sim: Sim, m: Monster): boolean {
   const g = (m.ghost ??= { cd: 2 + Math.random() * 2, t: 0, kind: null });
   g.cd -= dt * m.skillSpeed;
   const p = m.target;
-  if (g.kind && (!p?.alive || m.state === 'return' || sim.inSafe(p))) {
+  if (g.kind && (!p?.alive || m.state === 'return' || sim.shielded(p))) {
     endFade(sim, m);
     g.kind = null;
     return false;
@@ -146,7 +146,7 @@ function sing(sim: Sim, m: Monster): void {
   const r = mv('song.radius');
   sim.fx('ring', m.x, m.z, r, '#8ae8e0', 0.5);
   for (const p of sim.players) {
-    if (!p.alive || sim.inSafe(p) || Math.hypot(p.x - m.x, p.z - m.z) > r + p.radius) continue;
+    if (!p.alive || sim.shielded(p) || Math.hypot(p.x - m.x, p.z - m.z) > r + p.radius) continue;
     if (mv('song.mult') > 0) sim.hitPlayer(m, p, mv('song.mult'), {});
     if (!p.alive) continue;
     p.charmBy = m;
