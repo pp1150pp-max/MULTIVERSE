@@ -11,6 +11,7 @@ import { codeFloorGate, FLOOR2_UNLOCK, navState } from '../src/shared/floorGate'
 import { loginHub } from '../src/shared/floors';
 import { Sim } from '../src/shared/sim/Sim';
 import { IDLE_INTENT } from '../src/shared/sim/types';
+import { WARP_GATE_ART } from '../src/shared/warpGate';
 
 const TICK = 1 / 30;
 const hero = (extra: Record<string, unknown> = {}) => ({ name: 'H', classId: 'sword' as const, level: 45, exp: 0, gold: 0, equipment: {}, bag: [], ...extra });
@@ -36,7 +37,8 @@ const run = (sim: Sim, secs: number) => {
   ok(t.isBlocked(22, 9, 0.4) && !onDeck(22, 9), 'the water between platforms is not walkable');
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     let clear = true;
-    for (let d = 3; d < HARBOR_PIER; d += 0.5) {
+    // From the warp gate's ring out (WARP_GATE_ART.block: nobody walks inside it, owner 2026-12-04).
+    for (let d = WARP_GATE_ART.hb_wheel_fountain.block + 0.5; d < HARBOR_PIER; d += 0.5) {
       // Round the fountain and a lamp or two: a small sidestep is fine, the pier itself must run through.
       if (t.isBlocked(sx * d, sz * d, 0.35) && t.isBlocked(sx * d + 1.2, sz * d - 1.2, 0.35) && t.isBlocked(sx * d - 1.2, sz * d + 1.2, 0.35)) clear = false;
     }

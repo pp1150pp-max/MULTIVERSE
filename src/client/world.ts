@@ -22,7 +22,6 @@ import { mulberry32, pick, rand, type Rng } from '../shared/rng';
 import { GROUND_PATCHES, GROUND_POOLS, GROUND_SPECKS, GROUND_TUFTS, groundPools, rollPools } from '../shared/groundPools';
 import { assetSources, fxTex, groundTiles, sheets, skyArt, type GroundTile } from './assets';
 import { CAM_RIGHT_RAW, ISO_RAW, TOWN2_PROP_RE } from '../shared/isoProjection';
-import { WARP_GATE_ART } from '../shared/warpGate';
 import { closeBias, IslandOutline, paintSky, paintSpace, PieceBatch } from './island';
 import { HARBOR_FRAG, harborUniforms, paintHarborMask, paintHarborSides, updateHarborWater } from './harborGround';
 import { HarborFalls } from './harborFalls';
@@ -85,8 +84,6 @@ const FADE_MIN_HEIGHT = 1.6;
 /** Props' depth tie-break: this many distinct steps of this size toward the camera (see World.addProp). */
 const PROP_DEPTH_STEPS = 64;
 const PROP_DEPTH_STEP = 0.0005;
-/** How far behind its `depthAt` spot a piece drawn there sits (see World.addProp). */
-const DEPTH_AT_BIAS = 0.05;
 /**
  * Pieces lying flat at one height (cracks, plank runs) that overlap: the GPU picked either one frame by frame as the
  * camera moved, so they swapped places while walking (owner 2026-11-21). Each piece sits this step above the last
@@ -747,12 +744,7 @@ export class World {
     }
 
     // Anything taller than a player can hide one, so it turns see-through too (not only trees and the town).
-    // The warp gate's picture is drawn at the depth of its dais's middle, not of its bottom edge (see addProp's depthAt).
-    const gate = terrain.warpGate;
-    for (const p of this.props) {
-      const depthAt = gate && WARP_GATE_ART[p.key] ? gate : undefined;
-      this.addProp(p.key, p.x, p.z, p.height, !p.solid && (p.fade || p.height >= FADE_MIN_HEIGHT), p.flip, p.rot, depthAt);
-    }
+    for (const p of this.props) this.addProp(p.key, p.x, p.z, p.height, !p.solid && (p.fade || p.height >= FADE_MIN_HEIGHT), p.flip, p.rot);
     const fire = terrain.props.find((p) => p.key === 'campfire');
     if (fire) this.flames.push(this.glow(fire.x, 0.5, fire.z, '#ffa040', 0.55));
     // Each portal glows like the land it leads to; the way back to town glows gold.
@@ -1584,7 +1576,7 @@ export class World {
    * `rot` = degrees from the map file (positive turns x toward z, clockwise on screen). The flat picture tilts on screen about
    * the point it stands on, and its shadow turns with it. Collision turns with the same angle (Terrain). 0 draws as ever.
    */
-  private addProp(key: string, x: number, z: number, height: number, fade: boolean, flip = false, rot = 0, depthAt?: { x: number; z: number }): void {
+  private addProp(key: string, x: number, z: number, height: number, fade: boolean, flip = false, rot = 0): void {
     const sh = sheets[key];
     // Mirrored pictures: a Sprite ignores a negative scale (its shader takes the scale's length), so the texture itself
     // is turned, a copy sharing the same image, read right to left.
@@ -1622,11 +1614,6 @@ export class World {
     // frame by frame: they flickered (owner 2026-11-21). A tiny, different step toward the camera for each piece
     // (along the view, so nothing moves on screen; at most ~0.03 world units) keeps their order fixed.
     spr.position.addScaledVector(ISO_DIR, (this.propSeq++ % PROP_DEPTH_STEPS) * PROP_DEPTH_STEP);
-    // A wide piece whose picture stands on a spot further back than its bottom edge (the warp gate: its dais's middle sits
-    // WARP_GATE_ART.foot above the edge, ~4 units back on the ground): a Sprite is drawn at the depth of its position, so the whole dais
-    // was in front of a player standing just before its steps and covered them (owner 2026-12-04). Slide it back along the
-    // view (nothing moves on screen) to the depth of that spot, a hair further back, so a player beside the dais isn't tied with it.
-    if (depthAt) spr.position.addScaledVector(ISO_DIR, (depthAt.x - x) * ISO_DIR.x + (depthAt.z - z) * ISO_DIR.z - DEPTH_AT_BIAS);
     const rim = this.rims[this.rims.length - 1];
     if (rim?.spr === spr) rim.y = spr.position.y;
     // Long town-wall pieces stand on a line, not a spot: a round shadow under each would only blot the ground.

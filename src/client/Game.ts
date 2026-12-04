@@ -56,7 +56,6 @@ import { QuestWalker } from './questWalk';
 import { TutorialUI } from './tutorial';
 import { NpcDialog } from './npcDialog';
 import { WarpGateWin } from './warpGateWin';
-import { WARP_GATE_REACH } from '../shared/warpGate';
 import { bossShortName } from '../shared/bossRoom';
 import { MailUI } from './mail';
 import { ReportUI } from './report';
@@ -999,7 +998,7 @@ export class Game {
         this.goal = null;
       }
     } else if (g.kind === 'gate') {
-      if (d < WARP_GATE_REACH - 0.4) {
+      if (d < this.backend.terrain.warpReach - 0.4) {
         this.openWarpWin();
         this.goal = null;
       }
@@ -1099,7 +1098,7 @@ export class Game {
     const pad = !near && !summ && p.alive ? warpPadNear(zone, p.x, p.z) : null;
     // The warp gate in a floor's town (owner 2026-12-01): opens its floor-select window.
     const wg = this.backend.terrain.warpGate;
-    const gate = !near && !summ && !pad && p.alive && wg && Math.hypot(p.x - wg.x, p.z - wg.z) < WARP_GATE_REACH ? wg : null;
+    const gate = !near && !summ && !pad && p.alive && wg && Math.hypot(p.x - wg.x, p.z - wg.z) < this.backend.terrain.warpReach ? wg : null;
     if (this.warpWin.open && !gate) this.warpWin.close();
     else this.warpWin.update(p, floorOf(this.backend.zone));
     const rest = !near && !summ && !pad && !gate && p.alive ? restSpotNear(spots, p) : null;

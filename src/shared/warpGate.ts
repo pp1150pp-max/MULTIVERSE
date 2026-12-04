@@ -16,7 +16,8 @@ export const codeWarpGate = (): WarpGateConfig => ({ on: true, hide: [] });
 
 /** Highest floor number /admin may hide (well above any floor planned). */
 export const WARP_FLOOR_MAX = 20;
-/** How close (world units) a player must stand to the gate's middle to use it (the fountain's rest range it replaced). */
+/** How close (world units) a player must stand to the gate's middle to use it (the fountain's rest range it replaced), for a
+ * gate without a WARP_GATE_ART `block`; one with it adds what its ring is wider than the old one (Terrain.warpReach). */
 export const WARP_GATE_REACH = 6.5;
 
 /**
@@ -24,10 +25,20 @@ export const WARP_GATE_REACH = 6.5;
  * the old fountain props at the gate's spot; Terrain swaps in the gate's own size and stance (the picture stands on its dais's
  * middle, `foot` = how far that is above the picture's bottom edge as a share of its height, 150/640 and 168/768 px).
  */
-export const WARP_GATE_ART: Record<string, { height: number; foot: number }> = {
-  town_fountain: { height: 13.5, foot: 168 / 768 },
-  hb_wheel_fountain: { height: 11.25, foot: 150 / 640 },
+export const WARP_GATE_ART: Record<string, { height: number; foot: number; block: number }> = {
+  town_fountain: { height: 13.5, foot: 168 / 768, block: 5.8 },
+  hb_wheel_fountain: { height: 11.25, foot: 150 / 640, block: 4.9 },
 };
+
+/**
+ * The gate's picture is drawn at the depth of its bottom edge (~4 units in front of the dais's middle), so a player standing
+ * on the steps, or just before them, was drawn under the dais (owner 2026-12-04: keep the picture, keep players out).
+ * `block` = the radius round the gate's middle that nobody walks into: every spot the picture covers wrongly
+ * (half the dais's width plus half a player either side, out to the picture's bottom edge in front: ~4.1 by ~4.1,
+ * its corner ~5.8 from the middle in the town, ~4.9 at the harbour). The gate is used from up to
+ * WARP_GATE_REACH − WARP_GATE_OLD_BLOCK past that ring, as before from the old 3.6 one (Terrain.warpReach).
+ */
+export const WARP_GATE_OLD_BLOCK = 3.6;
 
 export function mergeWarpGate(t: WarpGateTuning | undefined): WarpGateConfig {
   const c = codeWarpGate();
