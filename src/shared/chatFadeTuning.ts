@@ -15,6 +15,8 @@ export interface ChatFadeConfig {
   sysSec: number;
   /** Lines shown while the chat is closed. */
   lines: number;
+  /** Seconds after the chat closes before lines past their time fade (0 = at once, as before). */
+  closeSec: number;
 }
 
 /** What is saved: only what differs from the code. */
@@ -24,14 +26,16 @@ export const CHAT_FADE_RANGE = {
   chatSec: [5, 600],
   sysSec: [3, 600],
   lines: [3, 20],
+  closeSec: [0, 120],
 } as const satisfies Record<string, readonly [number, number]>;
 export const CHAT_FADE_NUM_NAME: Record<keyof typeof CHAT_FADE_RANGE, string> = {
   chatSec: 'แชทผู้เล่นค้างบนจอ (วิ)',
   sysSec: 'ข้อความระบบค้างบนจอ (วิ)',
   lines: 'จำนวนบรรทัดที่เห็นตอนแชทปิด',
+  closeSec: 'ปิดแชทแล้วบรรทัดยังค้างอีก (วิ, 0 = จางทันที)',
 };
 export const CHAT_FADE_FLAG_NAME = {
-  on: 'เวลาแชทค้างบนจอแบบใหม่ (ปิด = แชท 15 วิ ระบบ 7 วิ 9 บรรทัดแบบเดิม)',
+  on: 'เวลาแชทค้างบนจอแบบใหม่ (ปิด = แชท 15 วิ ระบบ 7 วิ 9 บรรทัด ปิดแชทแล้วจางทันทีแบบเดิม)',
   hover: 'ชี้เมาส์ที่กล่องแชทแล้วบรรทัดที่จางไปกลับมา',
 } as const;
 type Flag = keyof typeof CHAT_FADE_FLAG_NAME;
@@ -43,9 +47,9 @@ export const OLD_CHAT_MS = 15000;
 export const OLD_SYS_MS = 7000;
 export const OLD_LINES = 9;
 
-/** The code's own numbers (a fresh copy): on, hover on, chat 60 s, system 15 s, 9 lines (owner 2026-12-04). */
+/** The code's own numbers (a fresh copy): on, hover on, chat 60 s, system 15 s, 9 lines, 20 s after closing (owner 2026-12-04). */
 export function codeChatFade(): ChatFadeConfig {
-  return { on: true, hover: true, chatSec: 60, sysSec: 15, lines: 9 };
+  return { on: true, hover: true, chatSec: 60, sysSec: 15, lines: 9, closeSec: 20 };
 }
 const CODE = codeChatFade();
 

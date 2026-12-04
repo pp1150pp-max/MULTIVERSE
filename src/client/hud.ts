@@ -1,5 +1,5 @@
 import './confirmKeys';
-import { installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
+import { chatClosed, installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
 import { SPACE_COLOUR } from './island';
 import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
@@ -2075,8 +2075,10 @@ export class Hud {
     input.value = '';
     this.chatDraft.clear();
     $('chat').classList.add('hidden');
+    const wasOpen = $('log').classList.contains('open');
     $('log').classList.remove('open');
     input.blur();
+    if (wasOpen) chatClosed(); // lines stay a while after closing before they fade (chatFade.ts, closeSec)
     refreshPeek(); // a mouse still over the log keeps the faded lines readable (chatFade.ts)
   }
 
