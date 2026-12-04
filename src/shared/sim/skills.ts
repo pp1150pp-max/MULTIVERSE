@@ -195,6 +195,13 @@ export function quarksCue(sim: Sim, p: Player, skill: string, ang: number, x = p
 }
 
 export function basicAttack(sim: Sim, p: Player, aim: Vec2): void {
+  // Like every cast (castSkill): what the basic attack plays is tagged with its caster (`by`, `hit`, `skill`), so the client
+  // can draw a worn skin's own art for it (src/client/skinFx.ts) and other players' lighter.
+  const sk = p.cls.skills.find((s) => s.kind === 'basic')!;
+  sim.asCaster(p, () => playBasic(sim, p, aim), sk.id);
+}
+
+function playBasic(sim: Sim, p: Player, aim: Vec2): void {
   const ang = aimAngle(p, aim);
   const sk = p.cls.skills.find((s) => s.kind === 'basic')!;
   quarksCue(sim, p, sk.id, ang);
