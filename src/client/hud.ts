@@ -1,5 +1,5 @@
 import './confirmKeys';
-import { installChatFade, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
+import { installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
 import { SPACE_COLOUR } from './island';
 import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
@@ -2077,6 +2077,7 @@ export class Hud {
     $('chat').classList.add('hidden');
     $('log').classList.remove('open');
     input.blur();
+    refreshPeek(); // a mouse still over the log keeps the faded lines readable (chatFade.ts)
   }
 
   /**

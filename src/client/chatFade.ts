@@ -71,6 +71,23 @@ export function tick(log: HTMLElement): void {
   }
 }
 
+/** The mouse's last place (null = not a mouse, or none yet). */
+let mouse: { x: number; y: number } | null = null;
+
+/** Sets `peek` on the log while the mouse is over it and the chat is closed. Also called when the chat closes, so the
+ *  faded lines stay readable under a mouse that has not moved since. */
+export function refreshPeek(): void {
+  const log = box;
+  if (!log) return;
+  const c = currentBalance().chatFade;
+  let inside = false;
+  if (mouse && c.on && c.hover && !log.classList.contains('open') && log.childElementCount) {
+    const r = log.getBoundingClientRect();
+    inside = mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
+  }
+  if (inside !== log.classList.contains('peek')) log.classList.toggle('peek', inside);
+}
+
 /** Starts the tick and the hover peek for the chat log. */
 export function installChatFade(log: HTMLElement): void {
   box = log;
@@ -78,12 +95,12 @@ export function installChatFade(log: HTMLElement): void {
   // Hover = the faded lines come back where they were. The log takes no pointer events while closed (clicks go to
   // the game), so the mouse position is checked against its box instead. Mouse only: touch screens have no hover.
   window.addEventListener('pointermove', (e) => {
-    const on = e.pointerType === 'mouse' && currentBalance().chatFade.on && currentBalance().chatFade.hover && !log.classList.contains('open');
-    let inside = false;
-    if (on && log.childElementCount) {
-      const r = log.getBoundingClientRect();
-      inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    }
-    if (inside !== log.classList.contains('peek')) log.classList.toggle('peek', inside);
+    mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+    refreshPeek();
   }, { capture: true, passive: true });
+  // A click on the open log's text (to read it, or on an item link) keeps the chat open: without this the chat box
+  // loses focus, its blur closes the chat and the faded lines vanish. The click itself still happens.
+  log.addEventListener('mousedown', (e) => {
+    if (log.classList.contains('open') && e.button === 0 && e.target !== log) e.preventDefault();
+  });
 }
