@@ -282,7 +282,8 @@ export function cosTuneDefaults(id: string): TuneValues | undefined {
   const c = cosById(id);
   if (!c || c.slot === 'title' || c.slot === 'orb' || c.slot === 'skin') return undefined;
   const d = baseDefaults(id, c.slot);
-  return d && { ...d, ...zeroViewOffsets(c.slot) };
+  // The zeros come first so a default that sets a facing's offset (e.g. the butterfly's height) wins.
+  return d && { ...zeroViewOffsets(c.slot), ...d };
 }
 
 function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
