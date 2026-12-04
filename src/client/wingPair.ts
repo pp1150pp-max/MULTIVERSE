@@ -50,7 +50,9 @@ function viewParts(view: number, tilt: number, squeeze: number): WingPart[] {
 }
 
 /** On the front diagonal, the near wing's part past the arm (this many px from the middle, toward the back) is drawn over the cape. */
-const PAST_ARM = 40;
+// Owner 2026-12-04: 40 -> 28 so the wing is drawn over the pirate captain's long hair too, which swings past the
+// old line when running and cut the wing with a straight vertical edge.
+const PAST_ARM = 28;
 
 export interface WingPose {
   /** The character's feet in the world (y = the rider's seat, 0 on foot). */

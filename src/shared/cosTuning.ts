@@ -282,7 +282,8 @@ export function cosTuneDefaults(id: string): TuneValues | undefined {
   const c = cosById(id);
   if (!c || c.slot === 'title' || c.slot === 'orb' || c.slot === 'skin') return undefined;
   const d = baseDefaults(id, c.slot);
-  return d && { ...d, ...zeroViewOffsets(c.slot) };
+  // The zeros come first so a default that sets a facing's offset (e.g. the butterfly's height) wins.
+  return d && { ...zeroViewOffsets(c.slot), ...d };
 }
 
 function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
@@ -291,9 +292,18 @@ function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
       // Owner 2026-11-10: 25% bigger than the first 1.3 (#197); roots (60% up the picture) on the middle of
       // the back, 1.35 up standing and 1.0 above the saddle riding; behind the body, over the back when it
       // is turned to the camera (#200).
-      return { h: 1.625, root: 0.6, backStand: 1.35, backSeat: 1, back: 0.22, shift: 0, depth: 0.15, overBack: true,
-        oneSize: 0.9, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
-        nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
+      // Owner 2026-12-04: one-wing size 0.9 → 0.81 (-10%) so the low tips clear the ground more often; roots and positions unchanged.
+      {
+        const wings: TuneValues = { h: 1.625, root: 0.6, backStand: 1.35, backSeat: 1, back: 0.22, shift: 0, depth: 0.15, overBack: true,
+          oneSize: 0.81, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
+          nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
+        // Owner 2026-12-04: the emerald butterfly sat too high seen from the side; lowered 0.165 facing left and right.
+        if (id === 'wings_butterfly') { wings[viewOffKey('y', 'left')] = -0.165; wings[viewOffKey('y', 'right')] = -0.165; }
+        // Owner 2026-12-04: the angel's top corner seen from the side to line 6.3 of the ruler sheet (was 7.1 at size 0.81):
+        // 0.8 line = 0.2 screen units, and the offset reaches the screen as Y x 0.923 (PLAYER_SCALE) x 0.698 (camera tilt) = -0.31.
+        if (id === 'wings_angel') { wings[viewOffKey('y', 'left')] = -0.31; wings[viewOffKey('y', 'right')] = -0.31; }
+        return wings;
+      }
     case 'mount': {
       const m = MOUNT_DEFAULTS[id];
       // Draw order by view (#198-#201): the head in front of the rider facing the camera; cut in two around
