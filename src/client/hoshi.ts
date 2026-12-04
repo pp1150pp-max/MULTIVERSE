@@ -689,7 +689,10 @@ export class Hoshi {
     const invClose = win.querySelector<HTMLElement>('#inv-close');
     // Inside the NPC talk window the window's head is hidden: the button goes in the window's top right corner instead.
     const headShown = !!head && getComputedStyle(head).display !== 'none';
+    // The cash shop's "แบบ A" top row (tabs + crystals + "ใส่โค้ด"): the corner would sit on "ใส่โค้ด", so it goes at the row's end.
+    const topRow = win.querySelector<HTMLElement>(':scope > .cash-top');
     if (head && headShown) head.insertBefore(b, head.querySelector('button'));
+    else if (topRow) topRow.append(b);
     else if (invClose) invClose.before(b);
     else {
       b.classList.add('hs-corner');
