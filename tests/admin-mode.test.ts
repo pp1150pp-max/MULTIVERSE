@@ -75,7 +75,7 @@ ok(JSON.stringify(cleanAdminMode({ god: 'yes', invis: true, speed: 7 })) === JSO
   const sp = adm.moveSpeed;
   adm.adminSpeed = 3;
   ok(Math.abs(adm.moveSpeed - sp * 3) < 1e-9, 'run speed ×3');
-  const to = { x: ZONE_1.camp?.x ?? 0, z: ZONE_1.camp?.z ?? 0 };
+  const to = { x: pl.x + 6, z: pl.z };
   ok(sim.adminTeleport(adm, to.x, to.z) && Math.hypot(adm.x - to.x, adm.z - to.z) < 3, 'warp to a point of the map');
   ok(!sim.adminTeleport(adm, 1e9, 0) && !sim.adminTeleport(adm, NaN, 0), 'a point outside the map is refused');
 }

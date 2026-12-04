@@ -3560,8 +3560,6 @@ export class GameWorld {
       }
       // Nothing remembered for an account without the role (it comes back all off if the role is given again).
       if (!s.guest) this.db.setSetting(`adminMode:${s.accountId}`, null);
-      // Nothing remembered for an account without the role (it comes back all off if the role is given again).
-      if (!s.guest) this.db.setSetting(, null);
       this.send(s.ws, { t: 'admin', st: s.adm, msg: 'ไม่มีสิทธิ์ใช้โหมด admin' });
       console.warn(`[admin] ${s.username} (${s.player.name}) tried admin mode "${String((m as { op?: unknown }).op)}" without the role`);
       return;
