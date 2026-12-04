@@ -1,4 +1,5 @@
 import './confirmKeys';
+import { chatLingerMs, installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
 import { SPACE_COLOUR } from './island';
 import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
@@ -280,6 +281,10 @@ export class Hud {
     $('dialog').onclick = () => this.advanceDialog();
     $('btn-reconnect').onclick = () => location.reload();
     const chat = $<HTMLInputElement>('chat-input');
+    installChatFade($('log')); // fade times + hover to read faded lines (src/client/chatFade.ts)
+    // ✕ on the tab row hides the open chat (owner 2026-12-04); mousedown kept from taking the typing focus.
+    $('log-hide').addEventListener('mousedown', (e) => e.preventDefault());
+    $('log-hide').onclick = () => this.closeChat();
     // History tabs (shown while the chat is open): everything, players' chat only, or the game's own lines.
     for (const b of $('log-tabs').querySelectorAll<HTMLButtonElement>('[data-tab]')) {
       b.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the chat box
@@ -311,10 +316,15 @@ export class Hud {
           if (to) g.backend.whisper(to, r ? r[1] : text, links);
           else this.log(r ? 'ยังไม่มีใครกระซิบหาคุณ' : 'ยังไม่ได้เลือกคนกระซิบ — พิมพ์ /w ชื่อ ข้อความ', '#e6a0ff');
         } else if (text) g.backend.chat(text, this.chatTab === 'party', links);
-        this.closeChat();
-      } else if (e.key === 'Escape') this.closeChat();
+        // Sent: the chat stays up to read (not typed in) for a while, then closes (lingerChat via the blur).
+        chat.value = '';
+        this.chatDraft.clear();
+        chat.blur();
+      } else if (e.key === 'Escape') this.closeChat(); // Esc = close now
     });
-    chat.addEventListener('blur', () => this.closeChat());
+    // Clicked away (into the game): the same wait. Typing in it again stops the wait.
+    chat.addEventListener('blur', () => this.lingerChat());
+    chat.addEventListener('focus', () => clearTimeout(this.chatLinger));
 
     const bag = $('bag-grid');
     this.setupDrag(bag, 'bag');
@@ -586,6 +596,18 @@ export class Hud {
     }
 
     this.log(`ยินดีต้อนรับสู่ ${g.zone.name} — กด ${keyHint('help')} เพื่อดูวิธีควบคุม`, '#cfe8ff');
+    // The chat starts open on entering the game, until the player hides it (owner 2026-12-04, chatFade.openOnEnter).
+    const cf = currentBalance().chatFade;
+    if (cf.on && cf.openOnEnter && !isTouchMode()) this.openChatIdle();
+  }
+
+  /** Shows the open chat without taking the keyboard and without a timer: it stays until ✕ / Esc (or a message sent, then the usual wait). */
+  private openChatIdle(): void {
+    if (!$('chat').classList.contains('hidden')) return;
+    $('chat').classList.remove('hidden');
+    const log = $('log');
+    log.classList.add('open');
+    log.scrollTop = log.scrollHeight;
   }
 
   private showZoneName(): void {
@@ -2050,10 +2072,10 @@ export class Hud {
     const box = $('chat');
     const input = $<HTMLInputElement>('chat-input');
     if (!box.classList.contains('hidden')) {
-      if (prefill !== undefined) {
-        input.value = prefill;
-        input.focus();
-      }
+      // Already up (maybe waiting to close after a message): type in it again.
+      clearTimeout(this.chatLinger);
+      if (prefill !== undefined) input.value = prefill;
+      input.focus();
       return;
     }
     box.classList.remove('hidden');
@@ -2068,20 +2090,37 @@ export class Hud {
     }, 0);
   }
 
+  /** Timer that closes the chat after it stopped being typed in (lingerChat). */
+  private chatLinger = 0;
+
+  /**
+   * The chat stopped being typed in (a message sent, or a click into the game): it stays open to read, without the
+   * keyboard, for /admin's seconds (chatFade.ts, owner 2026-12-04), then closes. 0 = closes at once, as before.
+   */
+  private lingerChat(): void {
+    if ($('chat').classList.contains('hidden')) return;
+    const ms = chatLingerMs();
+    if (ms <= 0) return this.closeChat();
+    clearTimeout(this.chatLinger);
+    if (ms !== Infinity) this.chatLinger = window.setTimeout(() => this.closeChat(), ms); // Infinity = until ✕ / Esc
+  }
+
   closeChat(): void {
+    clearTimeout(this.chatLinger);
     const input = $<HTMLInputElement>('chat-input');
     input.value = '';
     this.chatDraft.clear();
     $('chat').classList.add('hidden');
     $('log').classList.remove('open');
     input.blur();
+    refreshPeek(); // a mouse still over the log keeps the faded lines readable (chatFade.ts)
   }
 
   /**
    * A chat line; an empty name means a server notice (someone joined or left). `ch: 'party'` = party chat or
    * a party notice; `ch: 'whisper'` = a whisper from `name`, or (with `to`) your own whisper to `to`.
    */
-  chatLine(name: string, text: string, fadeMs = 15000, ch?: 'party' | 'whisper', to?: string, links?: ChatLink[]): void {
+  chatLine(name: string, text: string, fadeMs?: number, ch?: 'party' | 'whisper', to?: string, links?: ChatLink[]): void {
     const open = (entry: BagEntry) => this.linkPop.open(entry);
     const party = ch === 'party';
     const el = document.createElement('div');
@@ -2106,7 +2145,8 @@ export class Hud {
       el.className = `log-line system${party ? ' party' : ''}`;
       el.textContent = text;
     }
-    this.pushLog(el, fadeMs);
+    // Without its own time: a player's line follows the chat time, a server notice the system time (chatFade.ts).
+    this.pushLog(el, fadeMs ?? (name ? 'chat' : 'notice'));
   }
 
   /**
@@ -2269,18 +2309,20 @@ export class Hud {
     el.className = 'log-line';
     el.style.color = color;
     el.textContent = msg;
-    this.pushLog(el, 7000);
+    this.pushLog(el, 'sys');
   }
 
-  private pushLog(el: HTMLElement, fadeMs: number): void {
+  /** `fade`: the line's kind (its time comes from chatFade.ts) or its own fixed milliseconds. */
+  private pushLog(el: HTMLElement, fade: FadeKind | number): void {
     const box = $('log');
     // Pinned to the newest line unless the player scrolled up to read older ones.
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
     box.append(el);
     const lines = box.getElementsByClassName('log-line');
     while (lines.length > LOG_KEEP) lines[0].remove();
+    tagLine(el, fade);
+    tickChatFade(box);
     if (atBottom) box.scrollTop = box.scrollHeight;
-    setTimeout(() => el.classList.add('fade'), fadeMs);
   }
 
   logItem(item: Item): void {

@@ -45,6 +45,7 @@ import { PCT_SIZE, POTION_SIZES, potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { takeMobPart } from '../shared/mobPart';
+import { CHAT_FADE_FLAG_NAME, CHAT_FADE_NUM_NAME, CHAT_FADE_RANGE } from '../shared/chatFadeTuning';
 import { DMG_METER_FLAG_NAME, DMG_METER_NUM_NAME, DMG_METER_RANGE } from '../shared/dmgMeterTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
 import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
@@ -1308,6 +1309,31 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- chat on screen (src/shared/chatFadeTuning.ts, docs/systems/world-and-ui.md)
+  const chatFadeCard = h('div', { class: 'card' });
+  const drawChatFade = (): void => {
+    const cf = draft.chatFade;
+    const cc = code.chatFade;
+    const flag = (k: keyof typeof CHAT_FADE_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cc[k] ? 'เปิด' : 'ปิด'}`, class: cf[k] !== cc[k] ? 'bal-changed' : '' },
+        h('input', { type: 'checkbox', checked: cf[k], onchange: (e: Event) => { cf[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${CHAT_FADE_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof CHAT_FADE_RANGE) =>
+      h('label', {}, `${CHAT_FADE_NUM_NAME[k]} `, numBox(() => cf[k], (n) => { cf[k] = n; }, cc[k], CHAT_FADE_RANGE[k][0], CHAT_FADE_RANGE[k][1], 1, () => updateSummary()),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cc[k]}`));
+    chatFadeCard.replaceChildren(
+      h('h2', {}, 'แชทบนจอ'),
+      h('div', { class: 'muted' },
+        'เวลาที่ข้อความในกล่องแชทมุมซ้ายล่างค้างบนจอก่อนจางหาย · แชทผู้เล่น = แชททั่วไป ปาร์ตี้ กระซิบ · ข้อความระบบ = ได้ของ EXP คนเข้า/ออก ฯลฯ · ' +
+        'ข้อความที่มีเวลาของตัวเอง (ประกาศ โทรโข่ง เตือนเรื่องการ์ดจอ) ไม่เปลี่ยน · ผู้เล่นเลือกเวลาแชทของตัวเองได้ในตั้งค่า แท็บทั่วไป (ค่าเริ่มต้นของเซิร์ฟ/30 วิ/1 นาที/3 นาที/ไม่หาย, เฉพาะแชทผู้เล่น) · ' +
+        'หน้าต่างแชทที่เปิดอยู่ (กรอบประวัติ แท็บ ช่องพิมพ์) หลังส่งข้อความหรือคลิกออกไปเล่นเกม ยังค้างให้อ่านตามค่า "หน้าต่างแชทค้างหลังส่ง/คลิกออก" แบบช่องพิมพ์ไม่โฟกัส (กดปุ่มเล่นเกมได้) แล้วปิดเอง · กด Enter/คลิกช่องพิมพ์ = พิมพ์ต่อ · Esc หรือปุ่ม ✕ มุมขวาแถวแท็บ = ซ่อนทันที · ' +
+        'ผู้เล่นเลือกเองในตั้งค่า แท็บทั่วไป "หน้าต่างแชทหลังส่งข้อความ" = ปิดเองตามวินาที / ค้างไว้จนกดซ่อน (ติ๊กค่าเริ่มต้นด้านล่าง = คนที่ยังไม่เคยเลือกได้แบบค้างไว้) · ' +
+        'ชี้เมาส์ที่กล่องแชท = บรรทัดที่จางไปกลับมาให้อ่านที่เดิม ไม่บังการคลิกในเกม จอสัมผัสไม่มี · ปิดสวิตช์แรก = แชท 15 วิ ระบบ 7 วิ 9 บรรทัด และซ่อนแถวในตั้งค่า (แบบเดิม) · มีผลทันที'),
+      h('div', { class: 'row bal-line' }, flag('on'), flag('hover'), flag('stay'), flag('openOnEnter')),
+      h('div', { class: 'row bal-line' }, num('chatSec'), num('sysSec'), num('lines'), num('lingerSec')),
+    );
+  };
+
   // ---------------------------------------------------------- Power (src/shared/powerTuning.ts, docs/systems/power.md)
   const powerCard = h('div', { class: 'card' });
   const drawPower = (): void => {
@@ -2015,6 +2041,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawAuto();
     drawPet();
     drawMeter();
+    drawChatFade();
     drawPower();
     drawTut();
     questCard.draw();
@@ -2080,7 +2107,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
-    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
+    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
   ];
   const ALL = 'ทั้งหมด';
