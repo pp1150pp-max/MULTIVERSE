@@ -52,6 +52,7 @@ import { nextRowPrice, STASH_GOLD_MAX, STASH_ROW } from './stash';
 import { splitInto, mergeStacks } from './split';
 import { questRows } from '../quests';
 import { floorAccess, portalLock, warpFloors } from '../floors';
+import { WARP_GATE_REACH } from '../warpGate';
 import { FLOOR2_UNLOCK, floorGateReward, navState } from '../floorGate';
 import { HARBOR_ID } from '../data/harbor';
 import { GEAR_PART_NAME, gearKills, gearOn, gearReward, gearRow } from '../gearQuests';
@@ -74,10 +75,9 @@ import { albumOn, albumPageOf } from '../cardAlbum';
 import { CARD_RARITY_NAME, cardName, isCardId, type CardId } from '../data/cards';
 
 /** Gear of this rarity that "sell all" may take: never potions or enhanced items. */
-/** Hub spawn: random distance from the warp gate's middle, between these. */
-// Outside the gate's ring (WARP_GATE_ART.block: 5.8 in the town, 4.9 at the harbour, plus a body; owner 2026-12-04: it was
-// 4.4–6.1 round the old 3.6), within the gate's use range (Terrain.warpReach, 8.7 in the town).
-export const HUB_SPAWN_RING: [number, number] = [6.7, 8.4];
+/** Hub spawn: random distance from the fountain centre, between these (fountain blocks ~1.7, rest range 4.5). */
+// Outside the fountain and its benches (HUB_FOUNTAIN_RADIUS), within its rest range (REST_RANGE.fountain).
+export const HUB_SPAWN_RING: [number, number] = [4.4, 6.1];
 /** Drops land where a player of this radius could stand (Player.radius), so they can always be picked up. */
 const LOOT_STAND_R = 0.4;
 /** Players more than BOSS_LEVEL_GAP levels below a boss deal only this share of their damage to it, without telling them (owner). */
@@ -338,13 +338,8 @@ export class Sim {
     if (guide) {
       const s = this.zone.start;
       const d = Math.hypot(guide.x - s.x, guide.z - s.z) || 1;
-      const ux = (guide.x - s.x) / d;
-      const uz = (guide.z - s.z) / d;
-      // Toward the plaza, or beside him when the warp gate's ring fills that (WARP_GATE_ART.block, owner 2026-12-04).
-      const spots = [[-ux, -uz], [-uz, ux], [uz, -ux]].map(([a, b]) => ({ x: guide.x + a * 2, z: guide.z + b * 2 }));
-      const at = spots.find((q) => !this.terrain.isBlocked(q.x, q.z, p.radius)) ?? this.terrain.standSpot(guide.x, guide.z, p.radius, spots[0]) ?? spots[0];
-      p.x = at.x;
-      p.z = at.z;
+      p.x = guide.x - ((guide.x - s.x) / d) * 2;
+      p.z = guide.z - ((guide.z - s.z) / d) * 2;
       p.face(guide.x - p.x, guide.z - p.z);
     } else if (back) {
       // A few steps from the portal toward the middle of the map.
@@ -1810,7 +1805,7 @@ export class Sim {
   warpTravel(p: Player, floor: number): boolean {
     const g = this.terrain.warpGate;
     const b = currentBalance();
-    if (!p.alive || !g || !b.warpGate.on || Math.hypot(p.x - g.x, p.z - g.z) > this.terrain.warpReach) return false;
+    if (!p.alive || !g || !b.warpGate.on || Math.hypot(p.x - g.x, p.z - g.z) > WARP_GATE_REACH) return false;
     if (!Number.isInteger(floor) || !warpFloors(b.warpGate.hide).includes(floor)) return false;
     const a = floorAccess(p, floor, floorOf(this.zone), b);
     if (a.state !== 'go') {

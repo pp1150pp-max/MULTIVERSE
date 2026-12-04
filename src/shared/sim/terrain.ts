@@ -9,7 +9,7 @@ import {
 import { mulberry32, pick, rand, type Rng } from '../rng';
 import type { Vec2 } from '../types';
 import { currentBalance } from '../balance';
-import { WARP_GATE_ART, WARP_GATE_OLD_BLOCK, WARP_GATE_REACH } from '../warpGate';
+import { WARP_GATE_ART } from '../warpGate';
 import { MapRegistry } from '../mapRegistry';
 import { pointInPolygon, ROOM_EDGE, type MapData, type Pt } from '../mapSchema';
 
@@ -313,8 +313,6 @@ export class Terrain {
    * change; it is taken out of restSpots here, since the gate restores nothing (owner 2026-12-01).
    */
   readonly warpGate: Vec2 | null;
-  /** How close to the warp gate's middle a player must stand to use it (WARP_GATE_REACH, widened with its `block` ring). */
-  readonly warpReach: number = WARP_GATE_REACH;
   /** The rest spots as a map layout file stores them: the warp gate still counts as its old `fountain` (bake_maps, map-bake test). */
   layoutRest(): RestSpot[] {
     return this.warpGate ? [{ ...this.warpGate, kind: 'fountain' }, ...this.restSpots] : [...this.restSpots];
@@ -352,13 +350,6 @@ export class Terrain {
     }
     const gate = this.restSpots.findIndex((r) => r.kind === 'fountain');
     this.warpGate = gate < 0 ? null : { x: this.restSpots[gate].x, z: this.restSpots[gate].z };
-    // Nobody walks in where the gate's picture would draw over them (WARP_GATE_ART.block, owner 2026-12-04). Only layouts, like
-    // restyleGate: a map baked from the generators (tools/bake_maps.ts) keeps the colliders it had.
-    const art = map && this.warpGate && this.props.map((p) => WARP_GATE_ART[p.key]).find(Boolean);
-    if (this.warpGate && art) {
-      this.colliders.push({ x: this.warpGate.x, z: this.warpGate.z, r: art.block });
-      this.warpReach = WARP_GATE_REACH + art.block - WARP_GATE_OLD_BLOCK;
-    }
     for (let i = this.restSpots.length - 1; i >= 0; i--) if (this.restSpots[i].kind === 'fountain') this.restSpots.splice(i, 1);
   }
 

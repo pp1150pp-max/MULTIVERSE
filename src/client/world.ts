@@ -22,6 +22,7 @@ import { mulberry32, pick, rand, type Rng } from '../shared/rng';
 import { GROUND_PATCHES, GROUND_POOLS, GROUND_SPECKS, GROUND_TUFTS, groundPools, rollPools } from '../shared/groundPools';
 import { assetSources, fxTex, groundTiles, sheets, skyArt, type GroundTile } from './assets';
 import { CAM_RIGHT_RAW, ISO_RAW, TOWN2_PROP_RE } from '../shared/isoProjection';
+import { WARP_GATE_ART } from '../shared/warpGate';
 import { closeBias, IslandOutline, paintSky, paintSpace, PieceBatch } from './island';
 import { HARBOR_FRAG, harborUniforms, paintHarborMask, paintHarborSides, updateHarborWater } from './harborGround';
 import { HarborFalls } from './harborFalls';
@@ -84,6 +85,9 @@ const FADE_MIN_HEIGHT = 1.6;
 /** Props' depth tie-break: this many distinct steps of this size toward the camera (see World.addProp). */
 const PROP_DEPTH_STEPS = 64;
 const PROP_DEPTH_STEP = 0.0005;
+/** The warp gate's two pieces (World.addGate): the front steps lie this high above the ground, the upright piece's foot this high. */
+const GATE_FLAT_Y = 0.02;
+const GATE_SEAM_Y = 0.02;
 /**
  * Pieces lying flat at one height (cracks, plank runs) that overlap: the GPU picked either one frame by frame as the
  * camera moved, so they swapped places while walking (owner 2026-11-21). Each piece sits this step above the last
@@ -288,7 +292,7 @@ function swayQuad(wind: number[], size: number, x: number, z: number): void {
   wind.push(0, x, z, 0, x, z, size, x, z, size, x, z);
 }
 
-interface Fadeable { mat: THREE.SpriteMaterial; x: number; z: number; w: number; h: number; o: number }
+interface Fadeable { mat: THREE.SpriteMaterial | THREE.MeshBasicMaterial; x: number; z: number; w: number; h: number; o: number }
 /** Added to a mist blob's sprite shader at the high level: its alpha torn into ribbons by streaming noise. */
 const MIST_UNIFORMS = /* glsl */ `
   uniform sampler2D uMistNoise;
@@ -755,7 +759,14 @@ export class World {
       this.portals.push(this.glow(p.x, 1.5, p.z, to?.npcs ? '#ffd98a' : PALETTES[to?.theme ?? terrain.zone.theme].portalGlow, 0.5));
     }
     // The warp gate in a floor's town (owner 2026-12-01): its portal glows and pulses like the other portals.
-    if (terrain.warpGate) this.portals.push(this.glow(terrain.warpGate.x, WARP_GLOW_Y, terrain.warpGate.z, '#8fdcff', 0.45));
+    if (terrain.warpGate) {
+      const wg = terrain.warpGate;
+      const g = this.glow(wg.x, WARP_GLOW_Y, wg.z, '#8fdcff', 0.45);
+      // Behind the gate's upright piece (addGate stands it at the dais's middle), so its arch and pillars stay in front of the
+      // glow as they did when the whole picture was drawn further forward. Slid along the view: nothing moves on screen.
+      g.position.addScaledVector(ISO_DIR, -WARP_GLOW_Y * ISO_DIR.y - 0.05);
+      this.portals.push(g);
+    }
     if (!harbor) this.addFog(mulberry32(terrain.zone.seed + 7));
     if (terrain.zone.theme === 'snow') this.addSnow(mulberry32(terrain.zone.seed + 41));
     if (terrain.zone.theme === 'volcano') {
@@ -1578,6 +1589,11 @@ export class World {
    */
   private addProp(key: string, x: number, z: number, height: number, fade: boolean, flip = false, rot = 0): void {
     const sh = sheets[key];
+    const gate = WARP_GATE_ART[key];
+    if (gate) {
+      this.addGate(key, x, z, height, gate.foot, fade, flip);
+      return;
+    }
     // Mirrored pictures: a Sprite ignores a negative scale (its shader takes the scale's length), so the texture itself
     // is turned, a copy sharing the same image, read right to left.
     let map = sh.texture;
@@ -1627,6 +1643,49 @@ export class World {
       sd.scale.set(w * 0.8, 1, w * 0.45);
       const back = w * 0.1 * Math.SQRT1_2;
       sd.position.set(x - back, 0.015, z - back);
+    }
+    if (fade) this.fadeables.push({ mat, x, z, w, h: height, o: 1 });
+  }
+
+  /**
+   * The warp gate (WARP_GATE_ART): one picture, its dais's middle `foot` above its bottom edge. As a Sprite the whole picture
+   * was drawn at the depth of its bottom edge, ~4 units in front of that middle, so the dais covered a player standing just
+   * before its steps (owner 2026-12-04). Drawn instead as two pieces that look exactly the same on screen (each corner moved
+   * only along the view): the part below `foot` (the front steps) laid flat on the ground, so it sits under whoever stands in
+   * front of it, and the part above (the dais's top, the arch) standing up at the middle, so it covers only whoever is behind.
+   * The maps' colliders keep everyone off the dais itself (nexus_city r 3.6, harbour r 2.7).
+   */
+  private addGate(key: string, x: number, z: number, height: number, foot: number, fade: boolean, flip: boolean): void {
+    const sh = sheets[key];
+    const w = height * sh.cellAspect;
+    const cy = TOWN2_PROP.test(key) ? 0 : 0.03;
+    const step = (this.propSeq++ % PROP_DEPTH_STEPS) * PROP_DEPTH_STEP;
+    // Where the picture's (u, v) is on screen, as a point in the camera-facing plane through its bottom edge (as the Sprite was).
+    const at = (u: number, v: number) => new THREE.Vector3(x, 0, z)
+      .addScaledVector(ISO_DIR, step).addScaledVector(CAM_RIGHT, w * (u - 0.5)).addScaledVector(CAM_UP, height * (v - cy));
+    // The same screen point, slid along the view to height y.
+    const toY = (p: THREE.Vector3, y: number) => p.addScaledVector(ISO_DIR, (y - p.y) / ISO_DIR.y);
+    // The upper piece slides as a whole (stays camera-facing) until its bottom edge's middle reaches the ground, a hair up.
+    const mid = at(0.5, foot);
+    const back = (GATE_SEAM_Y - mid.y) / ISO_DIR.y;
+    const up = (u: number, v: number) => at(u, v).addScaledVector(ISO_DIR, back);
+    const flat = (u: number, v: number) => toY(at(u, v), GATE_FLAT_Y);
+    const corners = [flat(0, 0), flat(1, 0), flat(1, foot), flat(0, foot), up(0, foot), up(1, foot), up(1, 1), up(0, 1)];
+    const [u0, u1] = flip ? [1, 0] : [0, 1];
+    const uvs = [u0, 0, u1, 0, u1, foot, u0, foot, u0, foot, u1, foot, u1, 1, u0, 1];
+    const geo = this.ownGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap((p) => [p.x, p.y, p.z]), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    const mat = this.own(new THREE.MeshBasicMaterial({ map: sh.texture, alphaTest: 0.5, transparent: fade, side: THREE.DoubleSide }));
+    this.add(new THREE.Mesh(geo, mat));
+    // The harbour's gate kept addProp's round shadow (the town's never had one).
+    if (key !== 'town_fountain') {
+      const sd = this.add(new THREE.Mesh(this.shadowGeo, this.shadowMat));
+      sd.rotation.y = Math.PI / 4;
+      sd.scale.set(w * 0.8, 1, w * 0.45);
+      const off = w * 0.1 * Math.SQRT1_2;
+      sd.position.set(x - off, 0.015, z - off);
     }
     if (fade) this.fadeables.push({ mat, x, z, w, h: height, o: 1 });
   }

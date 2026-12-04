@@ -28,12 +28,7 @@ for (const id of [...MAP_IDS, ...BOSS_ROOM_IDS]) {
   // The layout's old fountain prop is drawn as the warp gate (Terrain.restyleGate, owner 2026-12-01): same prop, its own height and spot.
   const asGate = (props: readonly PropSpec[]) => props.map((q) => (WARP_GATE_ART[q.key] ? { ...q, x: 0, z: 0, height: 0 } : q));
   ok(canon(asGate(json.props)) === canon(asGate(gen.props)), `${id}: props (${gen.props.length}) equal, in order`);
-  // The gate's ring (WARP_GATE_ART.block, owner 2026-12-04) is a layout's only: the last collider, and its area is left out below.
-  const art = json.warpGate ? json.props.map((q) => WARP_GATE_ART[q.key]).find(Boolean) : undefined;
-  const ring = art && json.warpGate ? { ...json.warpGate, r: art.block + 0.5 } : null;
-  const own = art ? json.colliders.slice(0, -1) : json.colliders;
-  ok(!art || canon(json.colliders[json.colliders.length - 1]) === canon({ ...json.warpGate, r: art.block }), `${id}: the warp gate's ring is its last collider`);
-  ok(canon([...own].sort(cmp)) === canon([...gen.colliders].sort(cmp)), `${id}: colliders (${gen.colliders.length}) equal as a set`);
+  ok(canon([...json.colliders].sort(cmp)) === canon([...gen.colliders].sort(cmp)), `${id}: colliders (${gen.colliders.length}) equal as a set`);
   ok(json.boxes.length === 0 && json.blockers.length === 0, `${id}: no boxes or blockers yet`);
   ok(json.roomEdge === gen.roomEdge && json.mapRev === 0, `${id}: room edge equal, built from rev 0`);
   ok(canon(json.npcPos) === canon(gen.npcPos), `${id}: npcPos equal`);
@@ -48,7 +43,6 @@ for (const id of [...MAP_IDS, ...BOSS_ROOM_IDS]) {
   let maxPush = 0;
   for (let x = -json.half; x <= json.half; x += 0.7) {
     for (let z = -json.half; z <= json.half; z += 0.7) {
-      if (ring && Math.hypot(x - ring.x, z - ring.z) < ring.r + 0.9) continue;
       for (const r of [0, 0.4]) if (json.isBlocked(x, z, r) !== gen.isBlocked(x, z, r)) blockDiff++;
       const a = { x, z, radius: 0.4 };
       const b = { x, z, radius: 0.4 };
