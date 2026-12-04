@@ -1,5 +1,5 @@
 import './confirmKeys';
-import { chatClosed, installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
+import { chatLingerMs, installChatFade, refreshPeek, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
 import { SPACE_COLOUR } from './island';
 import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
@@ -313,10 +313,15 @@ export class Hud {
           if (to) g.backend.whisper(to, r ? r[1] : text, links);
           else this.log(r ? 'ยังไม่มีใครกระซิบหาคุณ' : 'ยังไม่ได้เลือกคนกระซิบ — พิมพ์ /w ชื่อ ข้อความ', '#e6a0ff');
         } else if (text) g.backend.chat(text, this.chatTab === 'party', links);
-        this.closeChat();
-      } else if (e.key === 'Escape') this.closeChat();
+        // Sent: the chat stays up to read (not typed in) for a while, then closes (lingerChat via the blur).
+        chat.value = '';
+        this.chatDraft.clear();
+        chat.blur();
+      } else if (e.key === 'Escape') this.closeChat(); // Esc = close now
     });
-    chat.addEventListener('blur', () => this.closeChat());
+    // Clicked away (into the game): the same wait. Typing in it again stops the wait.
+    chat.addEventListener('blur', () => this.lingerChat());
+    chat.addEventListener('focus', () => clearTimeout(this.chatLinger));
 
     const bag = $('bag-grid');
     this.setupDrag(bag, 'bag');
@@ -2052,10 +2057,10 @@ export class Hud {
     const box = $('chat');
     const input = $<HTMLInputElement>('chat-input');
     if (!box.classList.contains('hidden')) {
-      if (prefill !== undefined) {
-        input.value = prefill;
-        input.focus();
-      }
+      // Already up (maybe waiting to close after a message): type in it again.
+      clearTimeout(this.chatLinger);
+      if (prefill !== undefined) input.value = prefill;
+      input.focus();
       return;
     }
     box.classList.remove('hidden');
@@ -2070,15 +2075,29 @@ export class Hud {
     }, 0);
   }
 
+  /** Timer that closes the chat after it stopped being typed in (lingerChat). */
+  private chatLinger = 0;
+
+  /**
+   * The chat stopped being typed in (a message sent, or a click into the game): it stays open to read, without the
+   * keyboard, for /admin's seconds (chatFade.ts, owner 2026-12-04), then closes. 0 = closes at once, as before.
+   */
+  private lingerChat(): void {
+    if ($('chat').classList.contains('hidden')) return;
+    const ms = chatLingerMs();
+    if (ms <= 0) return this.closeChat();
+    clearTimeout(this.chatLinger);
+    this.chatLinger = window.setTimeout(() => this.closeChat(), ms);
+  }
+
   closeChat(): void {
+    clearTimeout(this.chatLinger);
     const input = $<HTMLInputElement>('chat-input');
     input.value = '';
     this.chatDraft.clear();
     $('chat').classList.add('hidden');
-    const wasOpen = $('log').classList.contains('open');
     $('log').classList.remove('open');
     input.blur();
-    if (wasOpen) chatClosed(); // lines stay a while after closing before they fade (chatFade.ts, closeSec)
     refreshPeek(); // a mouse still over the log keeps the faded lines readable (chatFade.ts)
   }
 

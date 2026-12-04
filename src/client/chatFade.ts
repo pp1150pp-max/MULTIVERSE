@@ -57,26 +57,22 @@ export function tagLine(el: HTMLElement, fade: FadeKind | number): void {
 }
 
 let box: HTMLElement | null = null;
-/** performance.now() when the open chat last closed. */
-let closedAt = -Infinity;
 
-/** The open chat just closed: lines past their time stay a while (closeSec) before they fade, so the player can finish reading. */
-export function chatClosed(): void {
-  closedAt = performance.now();
-  if (box) tick(box);
+/** Milliseconds the open chat stays up after sending or clicking away (0 = closes at once, as before). */
+export function chatLingerMs(): number {
+  const c = currentBalance().chatFade;
+  return c.on ? c.lingerSec * 1000 : 0;
 }
 
 /** Fades lines past their time and hides all but the newest lines shown while the chat is closed. */
 export function tick(log: HTMLElement): void {
   const now = performance.now();
-  const c = currentBalance().chatFade;
-  const hold = c.on && now - closedAt < c.closeSec * 1000;
   const lines = log.getElementsByClassName('log-line') as HTMLCollectionOf<HTMLElement>;
   const first = lines.length - linesShown();
   for (let i = 0; i < lines.length; i++) {
     const el = lines[i];
     const ms = el.dataset.fm !== undefined ? Number(el.dataset.fm) : fadeMs((el.dataset.fk as FadeKind) ?? 'sys');
-    el.classList.toggle('fade', !hold && now - Number(el.dataset.t ?? now) >= ms);
+    el.classList.toggle('fade', now - Number(el.dataset.t ?? now) >= ms);
     el.classList.toggle('over', i < first);
   }
 }
