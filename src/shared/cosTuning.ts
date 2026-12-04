@@ -291,8 +291,9 @@ function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
       // Owner 2026-11-10: 25% bigger than the first 1.3 (#197); roots (60% up the picture) on the middle of
       // the back, 1.35 up standing and 1.0 above the saddle riding; behind the body, over the back when it
       // is turned to the camera (#200).
+      // Owner 2026-12-04: one-wing size 0.9 → 0.81 (-10%) so the low tips clear the ground more often; roots and positions unchanged.
       return { h: 1.625, root: 0.6, backStand: 1.35, backSeat: 1, back: 0.22, shift: 0, depth: 0.15, overBack: true,
-        oneSize: 0.9, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
+        oneSize: 0.81, oneBack: 1.09, oneBackSeat: 0.81, oneTilt: 0.18, oneSqueeze: 0.8, oneDepth: 0.15,
         nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
     case 'mount': {
       const m = MOUNT_DEFAULTS[id];
