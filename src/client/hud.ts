@@ -1,4 +1,5 @@
 import './confirmKeys';
+import { installChatFade, tagLine, tick as tickChatFade, type FadeKind } from './chatFade';
 import { SPACE_COLOUR } from './island';
 import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
@@ -280,6 +281,7 @@ export class Hud {
     $('dialog').onclick = () => this.advanceDialog();
     $('btn-reconnect').onclick = () => location.reload();
     const chat = $<HTMLInputElement>('chat-input');
+    installChatFade($('log')); // fade times + hover to read faded lines (src/client/chatFade.ts)
     // History tabs (shown while the chat is open): everything, players' chat only, or the game's own lines.
     for (const b of $('log-tabs').querySelectorAll<HTMLButtonElement>('[data-tab]')) {
       b.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the chat box
@@ -2081,7 +2083,7 @@ export class Hud {
    * A chat line; an empty name means a server notice (someone joined or left). `ch: 'party'` = party chat or
    * a party notice; `ch: 'whisper'` = a whisper from `name`, or (with `to`) your own whisper to `to`.
    */
-  chatLine(name: string, text: string, fadeMs = 15000, ch?: 'party' | 'whisper', to?: string, links?: ChatLink[]): void {
+  chatLine(name: string, text: string, fadeMs?: number, ch?: 'party' | 'whisper', to?: string, links?: ChatLink[]): void {
     const open = (entry: BagEntry) => this.linkPop.open(entry);
     const party = ch === 'party';
     const el = document.createElement('div');
@@ -2106,7 +2108,8 @@ export class Hud {
       el.className = `log-line system${party ? ' party' : ''}`;
       el.textContent = text;
     }
-    this.pushLog(el, fadeMs);
+    // Without its own time: a player's line follows the chat time, a server notice the system time (chatFade.ts).
+    this.pushLog(el, fadeMs ?? (name ? 'chat' : 'notice'));
   }
 
   /**
@@ -2269,18 +2272,20 @@ export class Hud {
     el.className = 'log-line';
     el.style.color = color;
     el.textContent = msg;
-    this.pushLog(el, 7000);
+    this.pushLog(el, 'sys');
   }
 
-  private pushLog(el: HTMLElement, fadeMs: number): void {
+  /** `fade`: the line's kind (its time comes from chatFade.ts) or its own fixed milliseconds. */
+  private pushLog(el: HTMLElement, fade: FadeKind | number): void {
     const box = $('log');
     // Pinned to the newest line unless the player scrolled up to read older ones.
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 8;
     box.append(el);
     const lines = box.getElementsByClassName('log-line');
     while (lines.length > LOG_KEEP) lines[0].remove();
+    tagLine(el, fade);
+    tickChatFade(box);
     if (atBottom) box.scrollTop = box.scrollHeight;
-    setTimeout(() => el.classList.add('fade'), fadeMs);
   }
 
   logItem(item: Item): void {

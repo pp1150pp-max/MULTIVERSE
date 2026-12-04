@@ -220,6 +220,7 @@ const TESTS = [
   'tests/dmg-meter-server.test.ts',
   'tests/cast-ask-server.test.ts',
   'tests/lock-stone.test.ts',
+  'tests/chat-fade.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

@@ -145,8 +145,11 @@
 #log { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(190px + env(safe-area-inset-bottom)); width: min(420px, 45vw); font-size: 13px; }
 .log-line { text-shadow: 0 0 3px #000, 1px 1px 0 #000; padding: 1px 0; overflow-wrap: anywhere; transition: opacity 1.5s; }
 .log-line.fade { opacity: 0; }
-/* While playing only the newest 9 lines show; with the chat open (Enter) every kept line shows and scrolls. */
-#log:not(.open) .log-line:nth-last-child(n+10) { display: none; }
+/* While playing only the newest lines show (9, /admin "แชทบนจอ"; chatFade.ts marks the rest `over`); with the chat open (Enter) every kept line shows and scrolls. */
+#log:not(.open) .log-line.over { display: none; }
+/* Mouse over the closed log: the faded lines come back where they were (chatFade.ts, the log itself takes no clicks). */
+#log.peek:not(.open) .log-line.fade { opacity: 1; transition-duration: 0.15s; }
+#log.peek:not(.open) .log-line.fade .ilink { pointer-events: auto; }
 /* Open (Enter): a stone panel like the game's other windows, gold scrollbar, tabs on top (owner 2026-11-09). */
 #log.open {
   max-height: min(40vh, 360px); overflow-y: auto; pointer-events: auto; padding: 0 8px 6px 10px;

@@ -15,6 +15,7 @@ import { LANG, LANG_NAME, LANG_ROW_LABEL, LANG_ROW_NOTE, langRowShown, langWante
 import { toggleGfxPanel } from './legacy/gfxWindow';
 import { toggleKeybindPanel } from './legacy/keybindWindow';
 import { setRow, setSelect, setSwitch } from './settingsUi';
+import { CHAT_FADE_PREFS, chatFadePref, setChatFadePref, type ChatFadePref } from './chatFade';
 import { itemTipOn, setTipBar, setTipShift, tipBarOn, tipShiftMode } from './itemTipPrefs';
 import { redeemForm } from './redeem';
 import { redeemOnNow } from './cashData';
@@ -393,6 +394,12 @@ export class SystemMenu {
       setRow('HP / MP', setSelect([['orbs', 'ลูกแก้ว'], ['bars', 'แถบ']], g.hud.hpStyle, (v) => { g.hud.setHudStyle(v); redraw(); })),
       setRow('รับคำชวนปาร์ตี้', setSwitch(!g.party.block, (on) => { g.party.setBlock(!on); redraw(); })),
     );
+    // How long players' chat stays on screen (owner 2026-12-04, src/client/chatFade.ts), while /admin has it on.
+    if (currentBalance().chatFade.on) {
+      const label: Record<ChatFadePref, string> = { server: 'ค่าเริ่มต้นของเซิร์ฟ', '30': '30 วิ', '60': '1 นาที', '180': '3 นาที', never: 'ไม่หาย' };
+      rows.append(setRow('เวลาแชทค้างบนจอ', setSelect(CHAT_FADE_PREFS.map((p) => [p, label[p]]), chatFadePref(), (v) => { setChatFadePref(v); redraw(); }),
+        'เฉพาะแชทผู้เล่น (ทั่วไป ปาร์ตี้ กระซิบ) · ชี้เมาส์ที่กล่องแชทเพื่ออ่านบรรทัดที่จางไป'));
+    }
     // Hoshi the mascot, the player's own switch (owner 2026-12-01), while /admin has her on.
     if (currentBalance().hoshi.on) rows.append(setRow('โฮชิ (มาสคอตสอนเล่น)', setSwitch(!hoshiUserOff(), (on) => { setHoshiUserOff(!on); redraw(); }), 'ปิด = ไม่มีโฮชิสอน อธิบาย หรือพูดตอบสนอง (ประกาศขึ้นเป็นป้ายกลางจอแทน)'));
     if (!g.backend.guest) rows.append(setRow('รับคำขอเทรด', setSwitch(!g.trade.block, (on) => { g.trade.setBlock(!on); redraw(); })));
