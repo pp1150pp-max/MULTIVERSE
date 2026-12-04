@@ -596,6 +596,18 @@ export class Hud {
     }
 
     this.log(`ยินดีต้อนรับสู่ ${g.zone.name} — กด ${keyHint('help')} เพื่อดูวิธีควบคุม`, '#cfe8ff');
+    // The chat starts open on entering the game, until the player hides it (owner 2026-12-04, chatFade.openOnEnter).
+    const cf = currentBalance().chatFade;
+    if (cf.on && cf.openOnEnter && !isTouchMode()) this.openChatIdle();
+  }
+
+  /** Shows the open chat without taking the keyboard and without a timer: it stays until ✕ / Esc (or a message sent, then the usual wait). */
+  private openChatIdle(): void {
+    if (!$('chat').classList.contains('hidden')) return;
+    $('chat').classList.remove('hidden');
+    const log = $('log');
+    log.classList.add('open');
+    log.scrollTop = log.scrollHeight;
   }
 
   private showZoneName(): void {

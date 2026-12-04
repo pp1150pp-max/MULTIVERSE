@@ -19,6 +19,8 @@ export interface ChatFadeConfig {
   lingerSec: number;
   /** What players start with: the open chat stays until they hide it (✕ / Esc) instead of closing after lingerSec. They may change it in Settings. */
   stay: boolean;
+  /** On entering the game the chat starts open (not typed in) and stays until the player hides it (✕ / Esc / sending then the wait). Not on touch screens. */
+  openOnEnter: boolean;
 }
 
 /** What is saved: only what differs from the code. */
@@ -40,6 +42,7 @@ export const CHAT_FADE_FLAG_NAME = {
   on: 'เวลาแชทค้างบนจอแบบใหม่ (ปิด = แชท 15 วิ ระบบ 7 วิ 9 บรรทัด ส่ง/คลิกออกแล้วแชทปิดทันทีแบบเดิม)',
   hover: 'ชี้เมาส์ที่กล่องแชทแล้วบรรทัดที่จางไปกลับมา',
   stay: 'ค่าเริ่มต้นของผู้เล่น: หน้าต่างแชทค้างไว้จนกดซ่อน (ไม่ติ๊ก = ปิดเองตามวินาที)',
+  openOnEnter: 'เข้าเกมแล้วหน้าต่างแชทเปิดค้างไว้จนกดซ่อน (ไม่รวมจอสัมผัส)',
 } as const;
 type Flag = keyof typeof CHAT_FADE_FLAG_NAME;
 const FLAGS = Object.keys(CHAT_FADE_FLAG_NAME) as Flag[];
@@ -52,7 +55,7 @@ export const OLD_LINES = 9;
 
 /** The code's own numbers (a fresh copy): on, hover on, chat 60 s, system 15 s, 9 lines, the open chat stays 20 s (owner 2026-12-04). */
 export function codeChatFade(): ChatFadeConfig {
-  return { on: true, hover: true, chatSec: 60, sysSec: 15, lines: 9, lingerSec: 20, stay: false };
+  return { on: true, hover: true, chatSec: 60, sysSec: 15, lines: 9, lingerSec: 20, stay: false, openOnEnter: true };
 }
 const CODE = codeChatFade();
 
