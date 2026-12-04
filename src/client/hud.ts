@@ -282,6 +282,9 @@ export class Hud {
     $('btn-reconnect').onclick = () => location.reload();
     const chat = $<HTMLInputElement>('chat-input');
     installChatFade($('log')); // fade times + hover to read faded lines (src/client/chatFade.ts)
+    // ✕ on the tab row hides the open chat (owner 2026-12-04); mousedown kept from taking the typing focus.
+    $('log-hide').addEventListener('mousedown', (e) => e.preventDefault());
+    $('log-hide').onclick = () => this.closeChat();
     // History tabs (shown while the chat is open): everything, players' chat only, or the game's own lines.
     for (const b of $('log-tabs').querySelectorAll<HTMLButtonElement>('[data-tab]')) {
       b.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the chat box
@@ -2087,7 +2090,7 @@ export class Hud {
     const ms = chatLingerMs();
     if (ms <= 0) return this.closeChat();
     clearTimeout(this.chatLinger);
-    this.chatLinger = window.setTimeout(() => this.closeChat(), ms);
+    if (ms !== Infinity) this.chatLinger = window.setTimeout(() => this.closeChat(), ms); // Infinity = until ✕ / Esc
   }
 
   closeChat(): void {

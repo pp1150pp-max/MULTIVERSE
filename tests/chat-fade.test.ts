@@ -7,6 +7,9 @@ ok(c.on && c.hover && c.chatSec === 60 && c.sysSec === 15 && c.lines === 9 && c.
 const t0 = checkBalance({ chatFade: { lingerSec: 0 } }, true);
 ok('tuning' in t0 && t0.tuning?.chatFade?.lingerSec === 0, '0 s (close at once, as before) is allowed');
 ok('error' in checkBalance({ chatFade: { lingerSec: 500 } }, true), 'too long a wait is refused');
+ok(c.stay === false, 'code default: the open chat closes by itself');
+const ts = checkBalance({ chatFade: { stay: true } }, true);
+ok('tuning' in ts && ts.tuning?.chatFade?.stay === true, 'players starting with "stays until hidden" is saved');
 const t1 = checkBalance({ chatFade: { chatSec: 30, hover: false } }, true);
 ok('tuning' in t1 && t1.tuning?.chatFade?.chatSec === 30 && t1.tuning.chatFade.hover === false, 'changed values are saved (and the key is known)');
 const t2 = checkBalance({ chatFade: { chatSec: 60, sysSec: 15, lines: 9, on: true } }, true);

@@ -58,10 +58,36 @@ export function tagLine(el: HTMLElement, fade: FadeKind | number): void {
 
 let box: HTMLElement | null = null;
 
-/** Milliseconds the open chat stays up after sending or clicking away (0 = closes at once, as before). */
+// The player's choice for the open chat after sending / clicking away: close by itself, or stay until hidden (✕ / Esc).
+// Kept in this browser; someone who never picked follows /admin (ChatFadeConfig.stay).
+const STAY_KEY = 'mv.chatStay';
+let stayPref: boolean | null = loadStay();
+
+function loadStay(): boolean | null {
+  try {
+    const v = localStorage.getItem(STAY_KEY);
+    return v === 'stay' ? true : v === 'auto' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The open chat stays until the player hides it. */
+export const chatStays = (): boolean => currentBalance().chatFade.on && (stayPref ?? currentBalance().chatFade.stay);
+export function setChatStays(on: boolean): void {
+  stayPref = on;
+  try {
+    localStorage.setItem(STAY_KEY, on ? 'stay' : 'auto');
+  } catch {
+    // private window / storage off: the choice lasts until the page closes
+  }
+}
+
+/** Milliseconds the open chat stays up after sending or clicking away (0 = closes at once, as before; Infinity = until hidden). */
 export function chatLingerMs(): number {
   const c = currentBalance().chatFade;
-  return c.on ? c.lingerSec * 1000 : 0;
+  if (!c.on) return 0;
+  return chatStays() ? Infinity : c.lingerSec * 1000;
 }
 
 /** Fades lines past their time and hides all but the newest lines shown while the chat is closed. */

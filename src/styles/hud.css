@@ -172,6 +172,8 @@
 #log-tabs button:hover { color: var(--gold-hi); border-color: var(--gold); }
 #log-tabs button.active { color: var(--gold-hi); background: #2a1e0e; border-color: var(--gold-hi); }
 #log-tabs span { margin-left: auto; font-size: 11px; color: #8a7a5c; }
+/* ✕ = hide the open chat (owner 2026-12-04). */
+#log-tabs #log-hide { padding: 0 7px; font-size: 13px; line-height: 1.5; }
 
 #hud-bottom {
   position: absolute; left: 50%; bottom: max(4px, env(safe-area-inset-bottom)); transform: translateX(-50%);
