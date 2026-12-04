@@ -299,6 +299,9 @@ function baseDefaults(id: string, slot: TunedSlot): TuneValues | undefined {
           nearSide: true, nearFrontDiag: false, nearBackDiag: false, nearCut: 0, nearDepth: 0.15, flap: 5, flapWalk: 10 };
         // Owner 2026-12-04: the emerald butterfly sat too high seen from the side; lowered 0.165 facing left and right.
         if (id === 'wings_butterfly') { wings[viewOffKey('y', 'left')] = -0.165; wings[viewOffKey('y', 'right')] = -0.165; }
+        // Owner 2026-12-04: the angel's top corner seen from the side to line 6.3 of the ruler sheet (was 7.1 at size 0.81):
+        // 0.8 line = 0.2 screen units, and the offset reaches the screen as Y x 0.923 (PLAYER_SCALE) x 0.698 (camera tilt) = -0.31.
+        if (id === 'wings_angel') { wings[viewOffKey('y', 'left')] = -0.31; wings[viewOffKey('y', 'right')] = -0.31; }
         return wings;
       }
     case 'mount': {
