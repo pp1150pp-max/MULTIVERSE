@@ -79,11 +79,10 @@ async function run(): Promise<void> {
   // ---- who may use the card: the `bots` tool, owner only by default
   ok((await api('GET', '/admin/bots')).status === 401, 'not logged in → 401');
   ok((await api('GET', '/admin/bots', undefined, plainTok)).status === 403, 'a player → 403');
-  ok((await api('GET', '/admin/bots', undefined, gmTok)).status === 403, 'a GM → 403 (owner only by default)');
-  ok((await api('POST', '/admin/bots/roster/add', { name: 'Sneaky' }, gmTok)).status === 403, 'a GM cannot add a bot either');
+  ok((await api('GET', '/admin/bots', undefined, gmTok)).status === 200, 'a GM → 200 (owner + GM by default)');
   ok((await api('POST', '/admin/bots/stop', { mode: 'now' }, plainTok)).status === 403, 'a player cannot press stop');
   const me = await api('GET', '/admin/me', undefined, gmTok);
-  ok(me.status === 200 && !me.data.features.includes('bots'), 'the GM’s tool list has no bots');
+  ok(me.status === 200 && me.data.features.includes('bots'), 'the GM’s tool list has bots');
 
   const own = await api('GET', '/admin/bots', undefined, ownerTok);
   ok(own.status === 200, 'the owner opens the card');
@@ -91,13 +90,15 @@ async function run(): Promise<void> {
   ok(own.data.live.online === 0 && own.data.roster.length === 0, 'no bot in the game, empty roster');
   ok(own.data.maps.some((m: any) => m.id === 'nexus_city' && m.def === 10), 'the map table lists the town at 10');
 
-  // The owner hands the tool to GMs on the Permissions tab → the GM may open it.
+  // The owner can still take the tool from GMs on the Permissions tab → 403, then give it back.
   const defs = await api('GET', '/admin/role-defs', undefined, ownerTok);
   const gmDef = defs.data.roles.find((r: any) => r.id === 'gm');
-  ok((await api('POST', '/admin/role-defs', { id: 'gm', name: gmDef.name, features: [...gmDef.features, 'bots'] }, ownerTok)).status === 200, 'owner gives GMs the bots tool');
-  ok((await api('GET', '/admin/bots', undefined, gmTok)).status === 200, 'then the GM opens the card');
+  const without = gmDef.features.filter((f: string) => f !== 'bots');
+  ok((await api('POST', '/admin/role-defs', { id: 'gm', name: gmDef.name, features: without }, ownerTok)).status === 200
+    && (await api('GET', '/admin/bots', undefined, gmTok)).status === 403
+    && (await api('POST', '/admin/bots/roster/add', { name: 'Sneaky' }, gmTok)).status === 403, 'owner takes bots from GMs → 403');
   ok((await api('POST', '/admin/role-defs', { id: 'gm', name: gmDef.name, features: gmDef.features }, ownerTok)).status === 200
-    && (await api('GET', '/admin/bots', undefined, gmTok)).status === 403, 'taken back → 403 again');
+    && (await api('GET', '/admin/bots', undefined, gmTok)).status === 200, 'given back → 200 again');
 
   // ---- settings: strict checks, only changes stored, audit
   const cfg = own.data.config;
