@@ -3,7 +3,7 @@
 // gets its reward: crystals straight into the account, gold + items by mail. Pure data and checks, used by
 // the browser, the admin page and the server (which checks everything again).
 import { cleanAttach, type MailAttachItem } from './mail';
-import { ADMIN_GOLD_MAX } from './admin';
+import { ADMIN_GOLD_MAX } from './adminStack';
 import { MAX_LEVEL } from './formulas';
 
 export const REDEEM_SETTING = 'redeem';

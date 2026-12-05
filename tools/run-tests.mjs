@@ -128,6 +128,8 @@ const TESTS = [
   'tests/attack-root.test.ts',
   'tests/menu-layout.test.ts',
   'tests/contact-server.test.ts',
+  'tests/bots.test.ts',
+  'tests/bots-server.test.ts',
   'tests/walk-hidden-server.test.ts',
   'tests/shop-no-equip.test.ts',
   'tests/wardrobe-menu.test.ts',

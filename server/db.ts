@@ -34,6 +34,7 @@ import type { FriendChar } from '../src/shared/friends';
 import type { ChestSave } from './channels';
 import { cleanAlbum } from '../src/shared/cardAlbum';
 import type { CardId } from '../src/shared/data/cards';
+import { BOT_RETIRE_DAYS, type BotDraft, type BotHabit, type BotLook, type BotRow } from '../src/shared/bots';
 import { ADMIN_FEATURES, BUILTIN_ROLE_NAME, BUILTIN_ROLES, isAdminFeature, OWNER_ROLE, roleFeatures, type AdminFeature, type AdminRole, type AuditRow, type FeatureOverrides, type RoleDef, type ChatLogRow, type PlaySessionRow, type RoleRow, type SessionQuery, type SessionSort } from '../src/shared/admin';
 
 /** The per-class ride scale fields of a mount (src/shared/cosTuning.ts) and the mark that they were reset once (resetRiderScale). */
@@ -697,6 +698,28 @@ export class Db {
     // First-purchase bonus of the package (offered when asked; set to 0 at confirm if the account already had that package).
     if (!(this.db.prepare('PRAGMA table_info(topups)').all() as { name: string }[]).some((c) => c.name === 'first_bonus')) {
       this.db.exec('ALTER TABLE topups ADD COLUMN first_bonus INTEGER NOT NULL DEFAULT 0');
+    }
+    // Player bots (docs/systems/bots.md): the names the bots play under, kept every day like regulars. Not a character:
+    // no account, no gold, no items, read by no leaderboard / market / mail / stats. Their names are reserved: no
+    // real character may take one (characterNameTaken). 'retired' rows still hold the name until retired_at + 30 days.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS bot_roster (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        class_id TEXT NOT NULL,
+        level INTEGER NOT NULL,
+        look TEXT NOT NULL DEFAULT '{}',
+        habit TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        retired_at INTEGER,
+        last_played INTEGER,
+        was_online INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+    `);
+    // Bots online at each sample, apart from `total` (which stays real players only).
+    if (!(this.db.prepare('PRAGMA table_info(online_samples)').all() as { name: string }[]).some((c) => c.name === 'bots')) {
+      this.db.exec('ALTER TABLE online_samples ADD COLUMN bots INTEGER NOT NULL DEFAULT 0');
     }
     // Admin roles the owner changed or added on the Permissions tab. 'gm' gets a row only once changed;
     // 'owner' never has one. `features` = JSON of only what differs from FEATURE_ROLES (feature → on/off).
@@ -1533,8 +1556,81 @@ export class Db {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM characters WHERE account_id = ?').get(accountId) as { n: number }).n;
   }
 
+  /** A real character (not of `exceptAccount`) or a bot (bot_roster, retired ones too) has this name, any letter case. */
   characterNameTaken(name: string, exceptAccount = -1): boolean {
-    return !!this.db.prepare('SELECT 1 FROM characters WHERE name = ? AND account_id != ?').get(name, exceptAccount);
+    return !!this.db.prepare('SELECT 1 FROM characters WHERE name = ? AND account_id != ?').get(name, exceptAccount)
+      || this.botNameTaken(name);
+  }
+
+  // ------------------------------------------------------------ player bots (docs/systems/bots.md)
+
+  /** A bot already has this name (active or retired), any letter case. */
+  botNameTaken(name: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM bot_roster WHERE name = ?').get(name);
+  }
+
+  botRoster(): BotRow[] {
+    const rows = this.db.prepare('SELECT * FROM bot_roster ORDER BY status, id').all() as {
+      id: number; name: string; class_id: string; level: number; look: string; habit: string; status: string; retired_at: number | null; last_played: number | null; created_at: number;
+    }[];
+    return rows.map((r) => {
+      let look: BotLook = { seed: 1 };
+      try {
+        const o = JSON.parse(r.look) as Partial<BotLook>;
+        if (typeof o.seed === 'number') look = { seed: o.seed };
+      } catch { /* keep the default */ }
+      return {
+        id: r.id, name: r.name, classId: r.class_id as ClassId, level: r.level, habit: r.habit as BotHabit, look,
+        status: r.status === 'retired' ? 'retired' : 'active', retiredAt: r.retired_at, lastPlayed: r.last_played, createdAt: r.created_at,
+      };
+    });
+  }
+
+  /** Adds a bot; 'taken' when a real character or another bot has the name (checked again inside the transaction). */
+  addBot(d: BotDraft, now = Date.now()): number | 'taken' {
+    return this.transaction(() => {
+      // Every real character (guests too) and every bot, any letter case.
+      if (this.characterNameTaken(d.name)) return 'taken';
+      const r = this.db.prepare('INSERT INTO bot_roster (name, class_id, level, look, habit, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(d.name, d.classId, d.level, JSON.stringify(d.look), d.habit, now);
+      return Number(r.lastInsertRowid);
+    });
+  }
+
+  /**
+   * Removes a bot from the page. One that never appeared anywhere is deleted (its name is free again); one that did
+   * (played, or sold on the market later) is retired and keeps its name reserved BOT_RETIRE_DAYS.
+   */
+  removeBot(id: number, now = Date.now()): 'deleted' | 'retired' | 'gone' {
+    return this.transaction(() => {
+      const r = this.db.prepare('SELECT last_played, status FROM bot_roster WHERE id = ?').get(id) as { last_played: number | null; status: string } | undefined;
+      if (!r || r.status === 'retired') return 'gone';
+      if (r.last_played === null) {
+        this.db.prepare('DELETE FROM bot_roster WHERE id = ?').run(id);
+        return 'deleted';
+      }
+      this.db.prepare("UPDATE bot_roster SET status = 'retired', retired_at = ?, was_online = 0 WHERE id = ?").run(now, id);
+      return 'retired';
+    });
+  }
+
+  /** Frees the names of bots retired more than BOT_RETIRE_DAYS ago. */
+  purgeRetiredBots(now = Date.now()): number {
+    return Number(this.db.prepare("DELETE FROM bot_roster WHERE status = 'retired' AND retired_at < ?").run(now - BOT_RETIRE_DAYS * 86_400_000).changes);
+  }
+
+  /** Levels and classes of real characters played in the last `days` (no guests, no staff, no test accounts), for new bots. */
+  recentRealPlayers(days = 7, now = Date.now()): { levels: number[]; classes: Partial<Record<ClassId, number>> } {
+    const rows = this.db.prepare(`SELECT c.class_id, json_extract(c.data, '$.level') AS lv FROM characters c JOIN accounts a ON a.id = c.account_id
+      WHERE c.updated_at >= ? AND a.is_guest = 0 AND a.admin_role IS NULL AND NOT EXISTS (SELECT 1 FROM lb_test t WHERE t.account_id = a.id)`)
+      .all(now - days * 86_400_000) as { class_id: string; lv: number | null }[];
+    const classes: Partial<Record<ClassId, number>> = {};
+    const levels: number[] = [];
+    for (const r of rows) {
+      if (typeof r.lv === 'number' && r.lv >= 1) levels.push(r.lv);
+      classes[r.class_id as ClassId] = (classes[r.class_id as ClassId] ?? 0) + 1;
+    }
+    return { levels, classes };
   }
 
   createCharacter(accountId: number, data: CharacterData): CharacterSummary {
@@ -2934,9 +3030,10 @@ export class Db {
     return this.db.prepare('DELETE FROM chat_log WHERE id = ?').run(id).changes > 0;
   }
 
-  addSample(r: { total: number; zones: Record<string, number>; avgLevel: number | null; avgRtt: number | null }, at = Date.now()): void {
-    this.db.prepare('INSERT OR REPLACE INTO online_samples (at, total, zones, avg_level, avg_rtt) VALUES (?, ?, ?, ?, ?)')
-      .run(at, r.total, JSON.stringify(r.zones), r.avgLevel, r.avgRtt);
+  /** `total` = real players only; `bots` = bots online then, kept apart (docs/systems/bots.md). */
+  addSample(r: { total: number; zones: Record<string, number>; avgLevel: number | null; avgRtt: number | null; bots?: number }, at = Date.now()): void {
+    this.db.prepare('INSERT OR REPLACE INTO online_samples (at, total, zones, avg_level, avg_rtt, bots) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(at, r.total, JSON.stringify(r.zones), r.avgLevel, r.avgRtt, r.bots ?? 0);
   }
 
   samples(from: number): { at: number; total: number; avgLevel: number | null; avgRtt: number | null }[] {

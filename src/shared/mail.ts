@@ -1,6 +1,6 @@
 // Mailbox (rules: docs/systems/mail.md): the limits, the shapes shared by the game, the admin page and
 // the server, and the bag rules for claiming attachments. Pure rules, no DOM.
-import { ADMIN_GOLD_MAX, ADMIN_ITEMS_MAX, adminStack, addStackToBag, adminStackName, type AdminStack } from './admin';
+import { ADMIN_GOLD_MAX, ADMIN_ITEMS_MAX, adminStack, addStackToBag, adminStackName, type AdminStack } from './adminStack';
 import { ITEM_BASES, makeItem } from './data/items';
 import { PLUS_CAP } from './data/enhance';
 import { MAX_LEVEL } from './formulas';
