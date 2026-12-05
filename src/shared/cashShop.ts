@@ -17,11 +17,11 @@ export const CASH_SETTING = 'cash_shop';
 export const CURRENCY = 'คริสตัลมิติ';
 
 /** The stone-stack kinds on sale, in shop order. */
-export const CASH_STONES = ['exp_scroll', 'drop_scroll', 'megaphone', 'enhance', 'protect', 'reroll_values', 'reroll_stat', 'lock'] as const satisfies readonly StoneKind[];
+export const CASH_STONES = ['exp_scroll', 'drop_scroll', 'megaphone', 'enhance', 'protect', 'reroll_values', 'reroll_stat', 'lock', 'reroll_main'] as const satisfies readonly StoneKind[];
 export type CashStone = (typeof CASH_STONES)[number];
-/** Owner 2026-11-15 ("ชุด ก"): crystals per one. The stat lock stone 350 (owner 2026-12-02). */
+/** Owner 2026-11-15 ("ชุด ก"): crystals per one. The stat lock stone 350 (owner 2026-12-02), main reroll stone 150 (2026-12-05). */
 export const CASH_STONE_PRICE: Record<CashStone, number> = {
-  exp_scroll: 50, drop_scroll: 50, megaphone: 30, enhance: 100, protect: 150, reroll_values: 80, reroll_stat: 80, lock: 350,
+  exp_scroll: 50, drop_scroll: 50, megaphone: 30, enhance: 100, protect: 150, reroll_values: 80, reroll_stat: 80, lock: 350, reroll_main: 150,
 };
 const isCashStone = (k: string): k is CashStone => (CASH_STONES as readonly string[]).includes(k);
 

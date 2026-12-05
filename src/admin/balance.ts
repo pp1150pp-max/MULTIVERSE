@@ -16,6 +16,7 @@ import { statT1Card } from './statT1';
 import { AUDIO_GAIN_RANGE, BOSS_SONG_NAME, BOSS_SONGS, ROOM_BOSS_NAME, ROOM_BOSSES, SFX_GROUP_NAME, SFX_GROUPS, type RoomSong } from '../shared/audioTuning';
 import { FORGE_RANGE, PLUS_CAP, PLUS_NEVER } from '../shared/forgeTuning';
 import { LOCK_RANGE, LOCK_ROWS } from '../shared/lockTuning';
+import { MAIN_REROLL_RANGE } from '../shared/mainRerollTuning';
 import { RIG_ARMOR_ITEMS, RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_ITEMS, RIG_WEAPON_NAME, RIG_WEAPONS } from '../shared/rigLookTuning';
 import {
   applyBalance, BALANCE_RANGE, expTuneOf, balanceChanges, checkBalance, classStatsAt, skillMpCost, codeBalance, currentBalanceTuning, hasParts, mergeBalance,
@@ -824,7 +825,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     const cc = code.lock;
     const outs: (() => void)[] = [];
     const refresh = (): void => { outs.forEach((fn) => fn()); updateSummary(); };
-    const flag = (k: 'on' | 'stat' | 'values', label: string) =>
+    const flag = (k: 'on' | 'stat' | 'values' | 'main', label: string) =>
       h('label', { title: `ค่าในโค้ด: ${cc[k] ? 'เปิด' : 'ปิด'}` },
         h('input', { type: 'checkbox', checked: c[k], onchange: (e: Event) => { c[k] = (e.target as HTMLInputElement).checked; refresh(); } }),
         ` ${label}`);
@@ -854,13 +855,59 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'row bal-line' },
         flag('on', 'เปิดระบบหินกันเปลี่ยนสเตตัส'),
         flag('stat', 'ใช้กับสุ่มสเตตัส'),
-        flag('values', 'ใช้กับสุ่มค่าตัวเลข')),
+        flag('values', 'ใช้กับสุ่มค่าตัวเลข'),
+        flag('main', 'ใช้กับสุ่มค่าหลัก')),
       h('div', { class: 'row bal-line' },
         h('label', {}, 'ล็อกได้สูงสุด (แถว) ', numBox(() => c.maxLock, (v) => { c.maxLock = Math.round(v); }, cc.maxLock, ...LOCK_RANGE.maxLock, 1, refresh)),
         h('label', {}, 'โอกาสบอสดรอป ต่อกุญแจ (%) ', numBox(() => c.bossPct, (v) => { c.bossPct = v; }, cc.bossPct, ...LOCK_RANGE.bossPct, 0.5, refresh))),
       h('div', { class: 'bal-scroll' }, h('table', { class: 'bal-table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'ล็อก'), h('th', {}, 'หินกันเปลี่ยนสเตตัส (ก้อน)'), h('th', {}, 'ตัวคูณทอง ×'), h('th', { class: 'bal-out' }, 'ตัวอย่างค่าบริการ'))),
         h('tbody', {}, ...rows))),
+    );
+    outs.forEach((fn) => fn());
+  };
+
+  // ---------------------------------------------------------- "สุ่มค่าหลัก" (mainRerollTuning.ts, owner 2026-12-05)
+  const mainRerollCard = h('div', { class: 'card' });
+  const drawMainReroll = (): void => {
+    const c = draft.mainReroll;
+    const cc = code.mainReroll;
+    const outs: (() => void)[] = [];
+    const refresh = (): void => { outs.forEach((fn) => fn()); updateSummary(); };
+    const w = (k: StatKey): number => c.weight[k] ?? 1;
+    const chanceOut = new Map<StatKey, HTMLElement>();
+    outs.push(() => {
+      const t = STAT_KEYS.reduce((a, k) => a + Math.max(0, w(k)), 0);
+      for (const k of STAT_KEYS) chanceOut.get(k)!.textContent = t > 0 ? pct(Math.max(0, w(k)) / t) : pct(1 / STAT_KEYS.length);
+    });
+    const boxes = STAT_KEYS.map((k) => {
+      const out = h('span', { class: 'muted' });
+      chanceOut.set(k, out);
+      return h('label', {}, STAT_LABEL[k], numBox(() => w(k), (n) => { c.weight[k] = n; }, cc.weight[k] ?? 1, ...MAIN_REROLL_RANGE.weight, 0.1, refresh), out);
+    });
+    // Example prices: a legendary Lv40 / Lv80 item ((15 + iLv × 6) × multiplier × 5).
+    const price = h('span', { class: 'muted' });
+    outs.push(() => {
+      const at = (lv: number) => Math.round((15 + lv * 6) * c.gold * 5).toLocaleString();
+      price.textContent = `ตัวอย่าง ตำนาน Lv40 ${at(40)} G / Lv80 ${at(80)} G (ไม่ล็อก)`;
+    });
+    mainRerollCard.replaceChildren(
+      h('h2', {}, 'สุ่มค่าหลัก (ช่างตีเหล็ก)'),
+      h('div', { class: 'muted' },
+        'เมนูที่ 4 ของช่างตีเหล็ก (เจ้าของ 2026-12-05): สุ่มค่าหลัก 1 แถวที่ไม่ล็อก (รวมแถวคริประจำอาวุธ) ให้เป็นสเตตัสใหม่ พร้อม tier และค่าใหม่ · ค่าเสริมไม่เปลี่ยน · ' +
+        'ได้สเตตัสเดิม/ซ้ำค่าหลักแถวอื่น/ซ้ำค่าเสริมได้ · ตัวเลขตามตาราง T1 ค่าหลักของช่องนั้น ถ้าช่องไม่มีสเตตัสนั้นใช้แถวค่าเสริม · ' +
+        'ใช้ทองปกติ × ตัวคูณ × ความหายาก + หินสุ่มค่าหลัก 1 ก้อน · หินกันเปลี่ยนสเตตัสใช้ได้ (สวิตช์ในการ์ด "หินกันเปลี่ยนสเตตัส") · ' +
+        'ปิด = ไม่มีเมนู server ไม่รับ บอสไม่ดรอปหิน · ราคาหินในแคชช็อปตั้งที่แท็บแคชช็อป'),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${cc.on ? 'เปิด' : 'ปิด'}` },
+          h('input', { type: 'checkbox', checked: c.on, onchange: (e: Event) => { c.on = (e.target as HTMLInputElement).checked; refresh(); } }),
+          ' เปิดเมนูสุ่มค่าหลัก')),
+      h('div', { class: 'row bal-line' },
+        h('label', {}, 'ตัวคูณทอง × ', numBox(() => c.gold, (v) => { c.gold = Math.round(v * 100) / 100; }, cc.gold, ...MAIN_REROLL_RANGE.gold, 0.5, refresh)),
+        price,
+        h('label', {}, 'โอกาสบอสดรอปหินสุ่มค่าหลัก ต่อกุญแจ (%) ', numBox(() => c.bossPct, (v) => { c.bossPct = v; }, cc.bossPct, ...MAIN_REROLL_RANGE.bossPct, 0.5, refresh))),
+      h('div', { class: 'muted' }, 'น้ำหนักสุ่มสเตตัสใหม่ (แยกจากค่าเสริม, ค่าในโค้ด 1 ทุกตัว, 0 = ไม่ออก) · % ข้างช่อง = โอกาสได้สเตตัสนั้น'),
+      h('div', { class: 'row bal-line' }, ...boxes),
     );
     outs.forEach((fn) => fn());
   };
@@ -2048,6 +2095,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawBag();
     drawForge();
     drawLock();
+    drawMainReroll();
     drawSets();
     drawFloor();
     drawWarp();
@@ -2120,7 +2168,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   // Category buttons + search box (owner 2026-11-22). Cards are only hidden with CSS (`.cat-hide`), never removed.
   const CATS: { name: string; cards: HTMLElement[] }[] = [
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
-    { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, powerCard] },
+    { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, mainRerollCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
     { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },

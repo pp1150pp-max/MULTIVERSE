@@ -9,9 +9,9 @@ import { floorOf, FLOOR_HUBS, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type Mo
 import { DROP_GOLD_MULT, MONSTERS } from '../data/monsters';
 import { AUTO_EXP_MULT, expGapMult, expToNext, mitigate, MAX_LEVEL, MISS_GAP, outLevelled } from '../formulas';
 import { blockingGate, BOSS_GATE_IDS } from '../data/bossGates';
-import { lineRanges, rerollStat, rerollValues, rollItem } from '../data/items';
-import { REROLL_NAME, type RerollKind } from '../data/reroll';
-import { checkLocks, lockConfig, lockedRerollCost, lockStones } from '../data/lockRules';
+import { lineRanges, mainRows, rerollMain, rerollStat, rerollValues, rollItem } from '../data/items';
+import { REROLL_KINDS, REROLL_NAME, type RerollKind } from '../data/reroll';
+import { checkLocks, lockConfig, lockedRerollCost, lockStones, mainRerollDrop, mainRerollOn } from '../data/lockRules';
 import { arenaRadius, FARM_IDS, inWhirlpoolCircle, RIM_CLEAR, inBossArena, lairExitSpot, LAVA_BURN, LAVA_TICK, warpPadNear } from '../data/zones';
 import type { Hazard } from './volcanoHeart';
 import { stealReturn, thornsReflect } from './beachMoves';
@@ -2015,7 +2015,8 @@ export class Sim {
         // Every blacksmith stone kind can drop from a boss, each rolled on its own. The drill stone at its own rate
         // (drillDropBoss on the /admin card tab, owner 2026-11-26), the stat lock stone too (/admin card "หินกันเปลี่ยนสเตตัส").
         for (const stone of BLACKSMITH_STONES) {
-          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : stone === 'lock' ? lockConfig().bossPct / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
+          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : stone === 'lock' ? lockConfig().bossPct / 100
+            : stone === 'reroll_main' ? mainRerollDrop() : loot?.stoneChance ?? BOSS_STONE_CHANCE;
           if (chance(c)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
         }
         // Divine potion (owner 2026-11-29): one bottle, HP or MP, rolled once per key (pctBoss on the /admin card "ยา").
@@ -2788,14 +2789,18 @@ export class Sim {
    * A blacksmith reroll on gear the player owns (worn or in the bag, never the stash): `values` rerolls
    * every line inside its tier, `stat` turns one extra line into a new stat (see rerollStat). Gold is
    * checked and taken here, with one stone of the reroll's kind. `locks` = the lines kept by stat lock stones (owner
-   * 2026-12-02): checked by checkLocks, more lock stones and gold by how many. Returns the changed item, or null if nothing happened.
+   * 2026-12-02): checked by checkLocks, more lock stones and gold by how many. `main` (owner 2026-12-05) turns one main row
+   * into a new stat (rerollMain), only while its /admin switch is on and the item has a main row.
+   * Returns the changed item, or null if nothing happened.
    */
   reroll(p: Player, uid: string, kind: RerollKind, locks?: unknown): Item | null {
-    if (!this.near(p, 'blacksmith')) return null;
+    if (!REROLL_KINDS.includes(kind) || !this.near(p, 'blacksmith')) return null;
+    if (kind === 'main' && !mainRerollOn()) return null;
     if (this.time < p.forgeAt + forgeCd()) return null;
     const worn = Object.values(p.equipment).find((w) => w?.uid === uid);
     const item = worn ?? p.bag.find((w): w is Item => isItem(w) && w.uid === uid);
     if (!item || !lineRanges(item)) return null;
+    if (kind === 'main' && !mainRows(item).length) return null;
     const kept = checkLocks(item, kind, locks);
     if (!kept) return null;
     const cost = lockedRerollCost(item, kind, kept.length);
@@ -2807,8 +2812,10 @@ export class Sim {
     p.takeStones(stone, 1);
     if (lockNeed) p.takeStones('lock', lockNeed);
     if (kind === 'values') rerollValues(item, Math.random, kept);
+    else if (kind === 'main') rerollMain(item, Math.random, kept);
     else rerollStat(item, Math.random, kept);
-    this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
+    // The tutorial's two reroll steps name their own menus; "สุ่มค่าหลัก" is neither (it still counts for the daily quest below).
+    if (kind !== 'main') this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
     this.events.push({ t: 'quest', to: p.id, kind: 'forge' });
     if (worn) p.recompute();
     this.log(`🔨 ${REROLL_NAME[kind]} ${itemName(item)}${kept.length ? ` 🔒${kept.length}` : ''} (−${cost.toLocaleString()} G)`, '#c9a8ff', p.id);

@@ -29,7 +29,7 @@ export const MONSTER_STONE_CHANCE = 0.002;
 /** Stones that other monsters can drop as well as bosses. */
 export const MONSTER_STONES: StoneKind[] = ['reroll_values', 'reroll_stat'];
 /** The stone each blacksmith reroll uses, one per reroll on top of the gold (owner). */
-export const REROLL_STONE: Record<RerollKind, StoneKind> = { values: 'reroll_values', stat: 'reroll_stat' };
+export const REROLL_STONE: Record<RerollKind, StoneKind> = { values: 'reroll_values', stat: 'reroll_stat', main: 'reroll_main' };
 
 /** Each boss's key, by the boss's monster id (owner: one Artifact per boss). */
 export const BOSS_KEY: Record<string, BossKey> = {
@@ -71,6 +71,7 @@ const BASE_NAME: Record<BaseStoneKind, string> = {
   reroll_stat: 'หินสุ่มสเตตัส',
   drill: 'หินเจาะรู',
   lock: 'หินกันเปลี่ยนสเตตัส',
+  reroll_main: 'หินสุ่มค่าหลัก',
   key_bear: 'อุ้งเท้าหมี',
   key_witch: 'ลูกแก้วแม่มดหนอง',
   key_yeti: 'เขี้ยวเยติ',
@@ -108,7 +109,8 @@ const BASE_DESC: Record<BaseStoneKind, string> = {
   reroll_values: 'ใช้ตอนสุ่มค่าตัวเลขที่ช่างตีเหล็ก (ใช้ 1 ก้อนต่อครั้ง)',
   reroll_stat: 'ใช้ตอนสุ่มสเตตัสที่ช่างตีเหล็ก (ใช้ 1 ก้อนต่อครั้ง)',
   drill: 'ใช้ตอนเจาะรูอุปกรณ์ที่ช่างตีเหล็ก (ใช้ 1 ก้อนต่อครั้ง) · เจาะได้ครั้งเดียวต่อชิ้น ได้ 0–2 ช่องสำหรับเสียบการ์ด',
-  lock: 'ใช้ตอนสุ่มสเตตัส/สุ่มค่าตัวเลขที่ช่างตีเหล็ก: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน · ยิ่งล็อกหลายแถว ยิ่งใช้หินและทองมากขึ้นแบบทวีคูณ',
+  lock: 'ใช้ตอนสุ่มสเตตัส/สุ่มค่าตัวเลข/สุ่มค่าหลักที่ช่างตีเหล็ก: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน · ยิ่งล็อกหลายแถว ยิ่งใช้หินและทองมากขึ้นแบบทวีคูณ',
+  reroll_main: 'ใช้ตอนสุ่มค่าหลักที่ช่างตีเหล็ก (ใช้ 1 ก้อนต่อครั้ง) · เปลี่ยนชนิดสเตตัสของค่าหลัก 1 แถว',
   key_bear: keyDesc('หมี', 'ป่ามรกต'),
   key_witch: keyDesc('แม่มดหนอง', 'หนองน้ำหมอก'),
   key_yeti: keyDesc('เยติ', 'ดินแดนหิมะ'),
@@ -140,6 +142,7 @@ const BASE_COLOR: Record<BaseStoneKind, string> = {
   reroll_stat: '#b67cff',
   drill: '#7fd4c8',
   lock: '#ff8fc8',
+  reroll_main: '#ff9a4a',
   key_bear: '#9ad86a',
   key_witch: '#6fd8b0',
   key_yeti: '#cfeeff',
