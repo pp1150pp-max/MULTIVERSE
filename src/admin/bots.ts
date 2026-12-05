@@ -9,6 +9,7 @@ import { CLASS_IDS } from '../shared/data/classes';
 import { MAX_LEVEL } from '../shared/formulas';
 import type { ClassId } from '../shared/types';
 import { api, fmt, h, time, view } from './core';
+import { botMarketCard } from './botMarket';
 
 const CLASS_NAME: Record<ClassId, string> = { sword: 'นักดาบ', mage: 'นักเวท', gunslinger: 'มือปืน' };
 
@@ -165,13 +166,14 @@ export async function renderBots(): Promise<void> {
       retired.length ? h('div', {}, h('h3', {}, `ชื่อที่เลิกใช้แล้ว (ยังจองไว้ ${st.limits.retireDays} วัน)`), table(retired)) : '');
   };
 
+  const marketCard = botMarketCard();
   function draw(): void {
     box.replaceChildren(
       h('div', { class: 'card' },
         h('h2', {}, 'บอทผู้เล่น'),
         h('div', { class: 'muted' }, 'บอทเป็นแค่ภาพให้เมืองและแมพดูมีคน ไม่มีบัญชี ไม่มีของ ไม่ขึ้นอันดับ ไม่แชท และไม่ถูกนับในสถิติคนจริง · ผู้เล่นทั่วไปต้องไม่รู้ว่าเป็นบอท: ห้ามพูดถึงในประกาศ "มีอะไรใหม่" แชท หรือโพสต์ใดๆ'),
         msg),
-      stopCard(), settingsCard(), rosterCard());
+      stopCard(), settingsCard(), marketCard, rosterCard());
   }
   draw();
 }
