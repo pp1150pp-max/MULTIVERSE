@@ -22,7 +22,7 @@ export interface BotsLiveSource {
   clear(): void;
 }
 
-const NO_LIVE: BotLive = { online: 0, real: 0, target: 0, maps: [], bots: [], ms: 0, scale: 1 };
+const NO_LIVE: BotLive = { online: 0, real: 0, target: 0, maps: [], bots: [], ms: 0, scale: 1, busy: 1, drainEnd: null };
 
 export const botConfig = (db: Db): BotConfig => readBotConfig(db.getSetting(BOTS_SETTING));
 
@@ -53,6 +53,7 @@ function changes(before: BotConfig, after: BotConfig): string {
     respawnMult: 'ตัวคูณเวลาเกิดมอน', cashPct: '% ของจากร้านเงินจริง', skinPct: '% สกินพิเศษ', perfMs: 'เกณฑ์ลดบอท (ms/tick)',
     partyPct: '% บอทที่อยู่ในปาร์ตี้', blockKeep: 'ระยะหลบคนที่บล็อก',
     farmMin: 'เวลาอยู่แมพฟาร์ม (นาที)', restSec: 'เวลาพัก (วิ)', restEvery: 'ฟาร์มก่อนพัก (นาที)',
+    drainMin: 'เวลาทยอยปิด (นาที)', levelDay: 'เลเวลขึ้นต่อวัน', levelSlow: 'เลเวลที่เริ่มขึ้นช้า', skillSec: 'ใช้สกิลทุก (วิ)',
   };
   const show = (v: unknown): string => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : JSON.stringify(v));
   const parts: string[] = [];
@@ -103,8 +104,8 @@ export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, pa
     return true;
   }
 
-  // Emergency stop: 'now' = every bot gone at once (and off the market, PR 6); 'drain' = they leave one by one over 10 minutes (PR 7;
-  // until then they leave at the next step, a few seconds later, like the switch going off).
+  // Emergency stop: 'now' = every bot gone at once (and off the market, PR 6); 'drain' = the main switch off, so they leave
+  // one by one at random over BotConfig.drainMin minutes (server/bots.ts, like any switch-off).
   if (path === '/api/admin/bots/stop') {
     const mode = body.mode === 'now' ? 'now' : body.mode === 'drain' ? 'drain' : null;
     if (!mode) throw new HttpError(400, 'ไม่รู้จักวิธีปิด');
@@ -113,7 +114,7 @@ export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, pa
     if (mode === 'now') game?.clear();
     // 'now' also takes every bot listing off the market (plan §12.4).
     const pulled = mode === 'now' ? pullAllBotListings(db) : 0;
-    log(db, a, mode === 'now' ? 'bots-stop-now' : 'bots-stop-drain', 'บอทผู้เล่น', mode === 'now' ? `ปิดบอททั้งหมดทันที (ถอดประกาศในตลาด ${pulled} รายการ)` : 'ทยอยปิดใน 10 นาที');
+    log(db, a, mode === 'now' ? 'bots-stop-now' : 'bots-stop-drain', 'บอทผู้เล่น', mode === 'now' ? `ปิดบอททั้งหมดทันที (ถอดประกาศในตลาด ${pulled} รายการ)` : `ทยอยปิดใน ${before.drainMin} นาที`);
     send(res, 200, state(db));
     return true;
   }

@@ -122,7 +122,7 @@ for (let i = 0; i < 40; i++) d.step();
 ok(d.count === 4 && d.live().maps.every((m) => m.bots <= 2), `per map 4, per CH 2 (got ${d.count})`);
 
 // ---- the switch off: all gone at the next step
-cfg = { ...cfg, on: false };
+cfg = { ...cfg, on: false, drainMin: 0 };
 d.step();
 ok(d.count === 0, 'switch off → every bot leaves');
 

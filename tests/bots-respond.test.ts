@@ -194,7 +194,7 @@ try {
   for (let i = 0; i < 30; i++) d2.step();
   ok(d2.count > 0 && d2.all().every((x) => !x.inParty), 'partyPct 0: none does');
   left.length = 0;
-  cfg = { ...cfg, on: false };
+  cfg = { ...cfg, on: false, drainMin: 0 };
   const had = d2.count;
   d2.step();
   ok(left.length === had && d2.count === 0, 'the switch going off reports each bot leaving too');

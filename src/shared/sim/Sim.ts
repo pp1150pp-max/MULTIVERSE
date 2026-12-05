@@ -606,7 +606,15 @@ export class Sim {
     return !!u.adminGod || this.inSafe(u);
   }
 
+  /**
+   * Units outside `players` whose skill hits go somewhere else instead of a normal hit (server-side stand-ins; the browser
+   * never sets one). The hook decides what, if anything, each hit does.
+   */
+  readonly hitHooks = new WeakMap<Player, (m: Monster, mult: number) => void>();
+
   hitMonster(p: Player, m: Monster, mult: number, opts: HitOpts = {}): void {
+    const hook = this.hitHooks.get(p);
+    if (hook) return hook(m, mult);
     if (!m.alive || m.untargetable || this.inSafe(p)) return;
     if (m.def.pattern && !inBossArena(this.zone, p.x, p.z)) {
       this.text(m.x, m.topY, m.z, 'ต้องเข้าลาน', 'info', 0.5, p.id);

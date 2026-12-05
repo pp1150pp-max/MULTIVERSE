@@ -8,7 +8,7 @@
 import { newCharacterData, Player } from '../src/shared/sim/Player';
 import type { Sim } from '../src/shared/sim/Sim';
 import type { Monster } from '../src/shared/sim/Monster';
-import { quarksCue } from '../src/shared/sim/skills';
+import { castSkill, quarksCue } from '../src/shared/sim/skills';
 import { rankedDmg, skillReach } from '../src/shared/skillBook';
 import { outLevelled } from '../src/shared/formulas';
 import { inBossArena, type ZoneDef } from '../src/shared/data/zones';
@@ -16,18 +16,35 @@ import { findPath } from '../src/client/pathfind';
 import * as RANGE from '../src/shared/data/skillRanges';
 import type { CharacterData } from '../src/shared/sim/Player';
 import { ITEM_BASES, makeItem } from '../src/shared/data/items';
-import { CLASSES } from '../src/shared/data/classes';
+import { CLASSES, type SkillDef } from '../src/shared/data/classes';
 import { unlockLevel } from '../src/shared/skillBook';
 import { EQUIP_SLOTS, RARITIES, type EquipSlot, type Rarity, type SlotId } from '../src/shared/types';
 import type { BotRow } from '../src/shared/bots';
+import { cosById, type CosWorn } from '../src/shared/data/cosmetics';
 
 type Rand = () => number;
 type Vec2 = { x: number; z: number };
 /** People this bot keeps away from (those who blocked it, docs/systems/bots.md): how far, and where they stand. Null = nobody. */
 export type KeepAway = () => { r: number; from: Vec2[] } | null;
 /** The /admin values a farming bot reads (plan §4.5): how near a real player makes it let go, and its kills' respawn ×. */
-export interface FarmRules { releaseR: number; respawnMult: number }
+export interface FarmRules { releaseR: number; respawnMult: number; skillSec?: readonly [number, number] }
 export const DEFAULT_FARM_RULES: FarmRules = { releaseR: 12, respawnMult: 0.3 };
+/**
+ * Cosmetics a bot may wear (plan §4.4, owner 2026-12-06): only cash-shop pieces some real player has bought (nothing
+ * limited, timed or hidden), and the % of bots that wear one (cashPct) or a skin of their class (skinPct).
+ */
+export interface BotLookPool { cos: readonly string[]; cashPct: number; skinPct: number }
+
+/**
+ * Q/E/R skills a farming bot may use (owner 2026-12-06): cast like a real player's, but every hit goes through
+ * Sim.hitHooks (a quiet hit, only on monsters it may hunt). Only skills that just hit monsters: no buffs on others, no
+ * pulls or taunts, no dashes, nothing whose later hits need the caster in sim.players.
+ */
+export const BOT_SKILLS: ReadonlySet<string> = new Set([
+  'sw_heavyslash', 'sw_swordwave', 'earthquake', 'sw_shockwave', 'sw_judgement',
+  'fireball', 'frostnova', 'meteor', 'mg_flamewave', 'mg_manaburst', 'mg_arcanelance', 'mg_firerain',
+  'pierce', 'rapidfire',
+]);
 /** What the body is doing: walking about town, hunting on a farm map, or standing still resting. */
 export type PuppetMode = 'town' | 'farm' | 'rest';
 
@@ -80,7 +97,7 @@ export function botGear(bot: Pick<BotRow, 'classId' | 'level' | 'look'>): Partia
 }
 
 /** The character a bot plays as: its roster class and level, its gear, and (most of the time) a passive it has unlocked. */
-export function botCharacterData(bot: Pick<BotRow, 'name' | 'classId' | 'level' | 'look'>): CharacterData {
+export function botCharacterData(bot: Pick<BotRow, 'name' | 'classId' | 'level' | 'look'>, pool?: BotLookPool): CharacterData {
   const data = newCharacterData(bot.name, bot.classId);
   data.level = bot.level;
   data.equipment = botGear(bot);
@@ -90,7 +107,28 @@ export function botCharacterData(bot: Pick<BotRow, 'name' | 'classId' | 'level' 
     const id = passives[Math.floor(r() * passives.length)]!.id;
     data.skills = { ranks: { [id]: 1 }, worn: { passive: id } };
   }
+  if (pool) data.cosmetics = botCosmetics(bot, pool);
   return data;
+}
+
+/**
+ * The one cash-shop piece a bot wears, if any (plan §4.4): rolled from its seed, so the same bot wears the same piece
+ * every session while that piece stays allowed. A skin of its class by skinPct, else another piece by cashPct.
+ */
+export function botCosmetics(bot: Pick<BotRow, 'classId' | 'look'>, pool: BotLookPool): CosWorn {
+  const r = seeded(bot.look.seed * 13 + 5);
+  const defs = pool.cos.map((id) => cosById(id)).filter((c) => c !== undefined);
+  const skins = defs.filter((c) => c.slot === 'skin' && c.cls === bot.classId);
+  const other = defs.filter((c) => c.slot !== 'skin' && c.slot !== 'orb');
+  const a = r() * 100;
+  const b = r() * 100;
+  const k = r();
+  if (skins.length && a < pool.skinPct) return { skin: skins[Math.floor(k * skins.length)]!.id };
+  if (other.length && b < pool.cashPct) {
+    const c = other[Math.floor(k * other.length)]!;
+    return { [c.slot]: c.id };
+  }
+  return {};
 }
 
 /** Stand-still times in town (plan §3.3: 10–90 s) and how far from a spot a bot stands. */
@@ -114,8 +152,11 @@ export class Puppet {
   private modeNow: PuppetMode = 'town';
   /** Farm: the monster it is on (never one a real player is near or fighting, see huntable). */
   target: Monster | null = null;
-  /** Its own basic-attack timer (seconds). */
+  /** Its own basic-attack timer (seconds), and the time to its next Q/E/R skill. */
   private atkT = 0;
+  private skillT = Infinity;
+  /** Gone from its Sim: hits of its skills still in the air or on a timer do nothing. */
+  private gone = false;
   /** Seconds until its HP bar takes the next knock while fighting, and how low it goes this stint (plan §9.1, owner 2026-12-05). */
   private knockT = 3;
   private hpFloor = 0.8;
@@ -135,6 +176,13 @@ export class Puppet {
     this.body.z = at.z;
     const a = rand() * Math.PI * 2;
     this.body.face(Math.cos(a), Math.sin(a));
+    // Its skills' hits (now, from timers, from shots in the air) only ever land as quiet hits on monsters it may hunt.
+    sim.hitHooks.set(this.body, (m, mult) => {
+      if (this.gone || !huntable(sim, this.body, m, this.rules().releaseR)) return;
+      sim.quietHit(this.body, m, mult, this.rules().respawnMult);
+      if (!m.alive && this.target === m) this.release();
+    });
+    this.skillT = this.nextSkill();
     // A first pause shorter than usual, so a town full of bots is not frozen when someone arrives.
     this.waitLeft = rand() * WAIT[1] * 0.5;
   }
@@ -167,6 +215,18 @@ export class Puppet {
 
   get travelling(): boolean {
     return this.route !== null;
+  }
+
+  /** Its body leaves this Sim for good (map change, CH change, logout). */
+  remove(): void {
+    this.gone = true;
+    this.release();
+  }
+
+  /** Seconds to its next skill (BotConfig.skillSec; 0–0 = never). */
+  private nextSkill(): number {
+    const [lo, hi] = this.rules().skillSec ?? [0, 0];
+    return hi <= 0 ? Infinity : lo + this.rand() * (hi - lo);
   }
 
   /** Lets go of its monster: with nobody hitting it, it walks home healing (full within ~4 s). */
@@ -248,6 +308,7 @@ export class Puppet {
   private farm(dt: number): void {
     const b = this.body;
     this.atkT -= dt;
+    this.skillT -= dt;
     this.think -= dt;
     if (this.think <= 0) {
       this.think = THINK_EVERY;
@@ -266,7 +327,8 @@ export class Puppet {
         this.goal = null;
         b.moving = false;
         b.face(m.x - b.x, m.z - b.z);
-        if (this.atkT <= 0) this.swing(m);
+        if (this.atkT <= 0 && this.skillT <= 0) this.cast(m);
+        else if (this.atkT <= 0) this.swing(m);
       }
       // The HP bar people see dips now and then while it fights, never below this stint's floor (display only, no damage).
       this.knockT -= dt;
@@ -335,6 +397,22 @@ export class Puppet {
       bd = d;
     }
     return best;
+  }
+
+  /**
+   * One of its class's Q/E/R skills it has the level for (BOT_SKILLS), cast at its monster like a real player's: the
+   * class's skill animation and the skill's own effects. Every hit goes through Sim.hitHooks (quiet, huntable only).
+   */
+  private cast(m: Monster): void {
+    this.skillT = this.nextSkill();
+    const b = this.body;
+    const list = b.cls.skills.filter((s): s is SkillDef => BOT_SKILLS.has(s.id) && unlockLevel(s) <= b.level);
+    if (!list.length) return this.swing(m);
+    const sk = list[Math.floor(this.rand() * list.length)]!;
+    b.face(m.x - b.x, m.z - b.z);
+    if (!castSkill(this.sim, b, sk, { x: m.x, z: m.z })) return this.swing(m);
+    this.sim.anim(b.id, `skill_${sk.anim ?? (sk.kind === 'ult' ? 'r' : 'q')}`, { duration: b.attackAnimDuration(), fallback: 'attack', skill: sk.id });
+    this.atkT = 1 / Math.max(0.2, b.attackRate);
   }
 
   /**

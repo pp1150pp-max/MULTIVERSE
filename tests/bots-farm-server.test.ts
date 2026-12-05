@@ -133,7 +133,7 @@ async function run(): Promise<void> {
   ok(me0 === undefined || me1 === undefined || me0 === me1, 'standing still among farming bots: no EXP comes to the player');
 
   // ---- switch off: all gone
-  ok((await api('POST', '/admin/bots/config', { config: { ...cfg, on: false } }, owner.tok)).status === 200, 'switch off');
+  ok((await api('POST', '/admin/bots/config', { config: { ...cfg, on: false, drainMin: 0 } }, owner.tok)).status === 200, 'switch off');
   ok(await until(() => P.snap().players.length === 1), 'the player is alone again');
   P.ws.close();
 }

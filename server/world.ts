@@ -59,7 +59,8 @@ import type { MailCall } from '../src/shared/mail';
 import { hasAttach, MAIL_MS, describeAttach } from '../src/shared/mail';
 import { TUT_STEPS, TUT_STEP_NAME, type TutorialData, type TutStep } from '../src/shared/tutorial';
 import { botNamesIn, Reports } from './reports';
-import { BotDirector, type BotOnline } from './bots';
+import { BotDirector, botNewDay, type BotOnline } from './bots';
+import type { BotLookPool } from './botPuppet';
 import { BOTS_SETTING, readBotConfig } from '../src/shared/bots';
 import { cleanReportText, REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
 import type { MarketCall } from '../src/shared/sim/market';
@@ -77,7 +78,7 @@ import { MEGAPHONE_EVERY_MS, megaphoneText, STONE_NAME, useStack } from '../src/
 import { cardName, isCardId, type CardId } from '../src/shared/data/cards';
 import { buildChatLinks, type ChatLink } from '../src/shared/chatLinks';
 import { COS_SLOTS, cosById, cosCodes } from '../src/shared/data/cosmetics';
-import { cosHiddenIds, mayPutOnCos } from '../src/shared/cosShop';
+import { cosHiddenIds, cosPrice, mayPutOnCos } from '../src/shared/cosShop';
 import { setBoxHiddenCos } from '../src/shared/mysteryBox';
 import { CashShop } from './cashShop';
 import { Topup } from './topup';
@@ -532,6 +533,28 @@ export class GameWorld {
   readonly perf = new Perf();
   /** Player bots (server/bots.ts, docs/systems/bots.md): never sessions, never in sim.players. */
   readonly bots: BotDirector;
+  /** The cash-shop pieces bots may wear, worked out at most once a minute (botLooks). */
+  private botLookCache: { at: number; cos: string[] } | null = null;
+
+  /**
+   * Cosmetics a bot may wear (plan §4.4, owner 2026-12-06): pieces real players have bought that the cash shop still sells
+   * (priced, not off) with no per-account limit and no sale window, and not hidden. Skins are not for sale, so they stay
+   * off bots until one is sold and bought.
+   */
+  private botLooks(): BotLookPool {
+    const now = Date.now();
+    if (!this.botLookCache || now - this.botLookCache.at > 60_000) {
+      const shop = this.cash.cfg();
+      const prices = this.db.cosShop();
+      const cos = this.db.cosBoughtByReal().filter((id) => {
+        const it = shop.items[`cos:${id}`];
+        return cosPrice(prices, id) !== undefined && !this.cosHidden.has(id) && !it?.off && it?.limit === undefined && it?.start === undefined && it?.end === undefined;
+      });
+      this.botLookCache = { at: now, cos };
+    }
+    const cfg = readBotConfig(this.db.getSetting(BOTS_SETTING));
+    return { cos: this.botLookCache.cos, cashPct: cfg.cashPct, skinPct: cfg.skinPct };
+  }
   /** Socket bytesWritten at the last perf report, per connection; and bytes of connections closed since. */
   private readonly wireAt = new WeakMap<WebSocket, number>();
   private wireGone = 0;
@@ -569,6 +592,11 @@ export class GameWorld {
         for (const s of this.sessions) if (s.sim === sim && who.has(s.accountId)) out.push({ x: s.player.x, z: s.player.z });
         return out;
       },
+      newDay: (day, played) => {
+        const n = botNewDay(db, day, played);
+        if (n) console.log(`[bots] new day: ${n} bots levelled up`);
+      },
+      looks: () => this.botLooks(),
     }, Date.now, Math.random, db.takeBotsWereOnline());
     this.startTicking();
     setInterval(() => this.saveAll(), AUTOSAVE_MS);

@@ -139,6 +139,7 @@ const TESTS = [
   'tests/bots-respond-server.test.ts',
   'tests/bots-farm.test.ts',
   'tests/bots-farm-server.test.ts',
+  'tests/bots-polish.test.ts',
   'tests/bot-market.test.ts',
   'tests/bot-market-server.test.ts',
   'tests/walk-hidden-server.test.ts',

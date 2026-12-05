@@ -276,7 +276,7 @@ const run = (sim: Sim, pup: Puppet | null, secs: number, extra?: () => void): Si
   ok(beach.length > 0 && beach.every((b) => b.zone === FLOOR_HUBS[2] || b.zone === 'shipwreck_beach'), 'a Lv 45 goes to the floor-2 town / beach');
   ok(live().every((b) => roster.find((r) => r.id === b.id)!.level === 45 || ZONES[b.zone]!.floor !== 2), 'no low level on floor 2');
 
-  cfg = { ...cfg, on: false };
+  cfg = { ...cfg, on: false, drainMin: 0 };
   d.step();
   ok(d.count === 0, 'switch off: everyone leaves, farm maps too');
 }
