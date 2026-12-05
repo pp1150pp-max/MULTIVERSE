@@ -2846,26 +2846,32 @@ export class Sim {
   /**
    * Puts one card from the bag into the first empty socket of the player's gear (worn or in the bag), from anywhere
    * (owner 2026-11-26). The card must fit the item's group (its tuned group). Free unless socketCost is set.
+   * With `slot` the card goes into that socket instead; a card already there breaks (owner 2026-12-05: overwrite with a
+   * warning), and then unsocketCost is charged on top of socketCost, as if it had been taken out first.
    */
-  socketCard(p: Player, uid: string, card: unknown): boolean {
+  socketCard(p: Player, uid: string, card: unknown, slot?: unknown): boolean {
     if (!p.alive || !isCardId(card)) return false;
+    if (slot !== undefined && (typeof slot !== 'number' || !Number.isInteger(slot))) return false;
     const own = this.ownGear(p, uid);
     if (!own) return false;
-    const why = socketBlock(card, own.item);
-    const cost = cardNum('socketCost');
+    const { item } = own;
+    const why = socketBlock(card, item, slot);
+    const cards = socketCards(item);
+    const at = slot ?? freeSocket(item);
+    const old = why ? null : cards[at];
+    const cost = cardNum('socketCost') + (old ? cardNum('unsocketCost') : 0);
     const fail = why || (p.stoneCount(card) < 1 ? `ไม่มี${cardName(card)}ในกระเป๋า` : p.gold < cost ? 'ทองไม่พอ' : '');
     if (fail) {
       this.log(`เสียบการ์ดไม่ได้: ${fail}`, '#ff8a6a', p.id);
       return false;
     }
-    const { item } = own;
-    const cards = socketCards(item);
-    cards[freeSocket(item)] = card;
+    cards[at] = card;
     p.gold -= cost;
     p.takeStones(card, 1);
     item.cards = cards;
     if (own.worn) p.recompute();
-    this.log(`🃏 เสียบ${cardName(card)}ลง ${itemName(item)}${cost ? ` (−${cost.toLocaleString()} G)` : ''}`, '#c9a8ff', p.id);
+    const gone = old ? ` — ${cardDef(old) ? cardName(old) : 'การ์ด'}เดิมแตกหายไป` : '';
+    this.log(`🃏 เสียบ${cardName(card)}ลง ${itemName(item)}${gone}${cost ? ` (−${cost.toLocaleString()} G)` : ''}`, '#c9a8ff', p.id);
     this.fx('burst', p.x, 1.2, p.z, '#c9a8ff', 10, 2);
     this.sfx('enhance_ok', p.x, p.z, p.id);
     this.afterChange(p);

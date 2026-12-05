@@ -1629,8 +1629,8 @@ export class OnlineBackend implements Backend {
     });
   }
 
-  socketCard(uid: string, card: string): void {
-    this.send({ t: 'act', a: 'socketCard', uid, card });
+  socketCard(uid: string, card: string, i?: number): void {
+    this.send(i === undefined ? { t: 'act', a: 'socketCard', uid, card } : { t: 'act', a: 'socketCard', uid, card, i });
   }
 
   unsocketCard(uid: string, i: number): void {

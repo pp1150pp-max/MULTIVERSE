@@ -3,7 +3,9 @@
 // the server sends (src/shared/cardTuning.ts), its look from the /admin card tab's 'หน้าตาการ์ด' numbers (cardLook); the
 // player's graphics menu at 'ปิด' turns the shine, sparkles, holo and rays off.
 // Under the card: "เสียบการ์ด" (owner 2026-11-26: socket from the bag, anywhere) lists the player's drilled gear
-// (worn first, then the bag) the card fits; a click puts one card into that item's first empty socket.
+// (worn first, then the bag) the card fits; a click puts one card into that item's first empty socket. Gear with every
+// socket full stays clickable (owner 2026-12-05): it overwrites a card (the player picks which when there are two) after
+// a confirm box warning that the old card breaks for good.
 import { cardDef, cardNum } from '../../shared/cardTuning';
 import { CARD_FX, CARD_FX_NAME, CARD_GROUP_NAME, cardFxLines, cardName, type CardId } from '../../shared/data/cards';
 import { cardFxCap, cardFxRaw, freeSocket, isDrilled, SLOT_CARD_GROUP, socketCards, socketCount } from '../../shared/cardSockets';
@@ -20,7 +22,10 @@ export interface CardSocketHost {
   gear(): { item: Item; worn: boolean }[];
   /** How many of this card are in the bag. */
   count(id: CardId): number;
-  socket(uid: string, id: CardId): void;
+  /** Sends the socket action; with `i` into socket `i`, breaking the card there. */
+  socket(uid: string, id: CardId, i?: number): void;
+  /** The shared confirm box (#confirm). */
+  confirm(html: string, yes: string, onYes: () => void): void;
 }
 
 /** The socket host for the game's own player: worn gear (EQUIP_SLOTS order), then the bag. */
@@ -37,7 +42,8 @@ export function gameSocketHost(g: Game): CardSocketHost {
       return out;
     },
     count: (id) => g.player.stoneCount(id),
-    socket: (uid, id) => g.backend.socketCard(uid, id),
+    socket: (uid, id, i) => g.backend.socketCard(uid, id, i),
+    confirm: (html, yes, onYes) => g.hud.confirm(html, yes, onYes),
   };
 }
 
@@ -114,20 +120,78 @@ function socketList(id: CardId, host: CardSocketHost): HTMLElement {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'cs-row';
-    row.disabled = !free || host.count(id) < 1;
+    row.disabled = host.count(id) < 1;
     const holes = socketCards(item).map((c) => (c ? '◆' : '◇')).join('');
     row.innerHTML = `<span class="cs-icon">${itemIcon(item)}</span>` +
       `<span class="cs-name" style="color:${RARITY_COLOR[item.rarity]}">${itemName(item)}</span>` +
-      `<span class="cs-meta">${SLOT_LABEL[item.slot]} · ${worn ? 'สวมอยู่' : 'ในกระเป๋า'} · <b>${holes}</b>${free ? '' : ' (เต็ม)'}</span>`;
-    row.title = free ? 'คลิกเพื่อเสียบการ์ดลงช่องว่างแรก' : 'ไม่มีช่องว่าง: ถอดการ์ดเดิมก่อน (การ์ดเดิมจะแตก)';
+      `<span class="cs-meta">${SLOT_LABEL[item.slot]} · ${worn ? 'สวมอยู่' : 'ในกระเป๋า'} · <b>${holes}</b>` +
+      `${free ? '' : ' <span class="cs-full">(เต็ม · ใส่ทับได้)</span>'}</span>`;
+    row.title = free ? 'คลิกเพื่อเสียบการ์ดลงช่องว่างแรก' : 'ช่องเต็ม: คลิกเพื่อใส่ทับการ์ดเดิม (การ์ดเดิมจะแตก)';
     row.addEventListener('click', () => {
-      host.socket(item.uid, id);
-      closeCardView();
+      if (free) {
+        host.socket(item.uid, id);
+        closeCardView();
+      } else if (socketCount(item) === 1) confirmOverwrite(id, item, 0, host);
+      else {
+        list.replaceWith(overwritePicker(id, item, host, () => {
+          box.querySelector('.cs-pick')?.replaceWith(list);
+        }));
+      }
     });
     list.append(row);
   }
   box.append(list);
   return box;
+}
+
+/** "Which card to replace?" for full gear with several sockets: one row per card, each with "ใส่ทับใบนี้". */
+function overwritePicker(id: CardId, item: Item, host: CardSocketHost, back: () => void): HTMLElement {
+  const pick = document.createElement('div');
+  pick.className = 'cs-list cs-pick';
+  const head = document.createElement('div');
+  head.className = 'cs-meta';
+  head.innerHTML = `<span style="color:${RARITY_COLOR[item.rarity]}">${itemName(item)}</span> · เลือกการ์ดที่จะถูกทับ (การ์ดที่ถูกทับจะแตก)`;
+  pick.append(head);
+  socketCards(item).forEach((c, i) => {
+    const d = c ? cardDef(c) : undefined;
+    const row = document.createElement('div');
+    row.className = 'cs-slot';
+    row.innerHTML = d && c
+      ? `<span class="cs-name" style="color:${RARITY_COLOR[d.rarity]}">◆ ${cardName(c)}</span><span class="cs-meta">${cardFxLines(d.fx).join(' · ')}</span>`
+      : '<span class="cs-name">◇ ช่องว่าง</span>';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cs-out';
+    b.textContent = c ? 'ใส่ทับใบนี้' : 'เสียบช่องนี้';
+    b.addEventListener('click', () => confirmOverwrite(id, item, i, host));
+    row.append(b);
+    pick.append(row);
+  });
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'cs-back';
+  backBtn.textContent = '← กลับ';
+  backBtn.addEventListener('click', back);
+  pick.append(backBtn);
+  return pick;
+}
+
+/** Closes the card window and asks in the shared confirm box before putting card `id` over socket `i` of `item`. */
+function confirmOverwrite(id: CardId, item: Item, i: number, host: CardSocketHost): void {
+  const old = socketCards(item)[i];
+  closeCardView();
+  if (!old) {
+    host.socket(item.uid, id, i);
+    return;
+  }
+  const cost = cardNum('socketCost') + cardNum('unsocketCost');
+  const oldName = cardDef(old) ? cardName(old) : 'การ์ดเดิม';
+  host.confirm(
+    `ใส่${cardName(id)}ทับ${oldName} ใน ${itemName(item)}?<br>` +
+      `<small>⚠ ${oldName}จะแตกหายไปถาวร ย้อนคืนไม่ได้${cost ? ` · ค่าใช้จ่าย ${cost.toLocaleString()} G` : ''}</small>`,
+    'ใส่ทับ',
+    () => host.socket(item.uid, id, i),
+  );
 }
 
 /**

@@ -59,14 +59,18 @@ export function rollSockets(r: () => number): number {
   return odds.length - 1;
 }
 
-/** Why this card can't go into this item ('' = it can, given an empty socket). Uses the card's tuned group. */
-export function socketBlock(card: CardId, it: Item): string {
+/**
+ * Why this card can't go into this item ('' = it can). Uses the card's tuned group. Without `slot` it needs an empty
+ * socket; with `slot` it goes into that socket, replacing (breaking) a card already there (owner 2026-12-05).
+ */
+export function socketBlock(card: CardId, it: Item, slot?: number): string {
   const d = cardDef(card);
   if (!d) return 'ไม่มีการ์ดนี้';
   if (!isDrilled(it)) return 'อุปกรณ์ยังไม่ได้เจาะรู (เจาะได้ที่ช่างตีเหล็ก)';
   if (socketCount(it) === 0) return 'อุปกรณ์ชิ้นนี้เจาะแล้วไม่ได้ช่อง';
   if (SLOT_CARD_GROUP[it.slot] !== d.group) return 'การ์ดใบนี้ใส่อุปกรณ์ชนิดนี้ไม่ได้';
-  if (freeSocket(it) < 0) return 'ไม่มีช่องว่าง (ถอดการ์ดเดิมก่อน การ์ดเดิมจะแตก)';
+  if (slot !== undefined) return Number.isInteger(slot) && slot >= 0 && slot < socketCount(it) ? '' : 'ไม่มีช่องนี้';
+  if (freeSocket(it) < 0) return 'ไม่มีช่องว่าง (ใส่ทับการ์ดเดิมได้ การ์ดเดิมจะแตก)';
   return '';
 }
 
