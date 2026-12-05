@@ -7,7 +7,7 @@ import { noTranslate } from './i18n';
 import type { Game } from './Game';
 import { PARTY_SEARCH_MAX } from '../shared/party';
 import { CLASSES } from '../shared/data/classes';
-import { afterTax, TRADE_DAILY_MAX, TRADE_GOLD_MAX, TRADE_SLOTS, TRADE_TAX_PCT, type TradeOffer, type TradeSideView, type TradeView } from '../shared/trade';
+import { afterTax, TRADE_FREE_MSG, tradeDailyMax, TRADE_GOLD_MAX, TRADE_SLOTS, TRADE_TAX_PCT, type TradeOffer, type TradeSideView, type TradeView } from '../shared/trade';
 import { playSound } from './audio/sfx';
 
 const BLOCK_KEY = 'multiverse-trade-block';
@@ -296,7 +296,8 @@ export class TradeUI {
     // Counted per account, only when a trade goes through; resets at 00:00 Thai time.
     this.limitHint.textContent = v.left === undefined ? ''
       : v.left === null ? 'VIP: เทรดได้ไม่จำกัด'
-      : `เทรดวันนี้เหลือ ${v.left}/${TRADE_DAILY_MAX} ครั้ง (นับเมื่อเทรดสำเร็จ รีเซ็ตเที่ยงคืน)`;
+      : v.free ? `${TRADE_FREE_MSG} (เหลือ ${v.left}/${v.max ?? tradeDailyMax()} ครั้ง)`
+      : `เทรดวันนี้เหลือ ${v.left}/${v.max ?? tradeDailyMax()} ครั้ง (นับเมื่อเทรดสำเร็จ รีเซ็ตเที่ยงคืน)`;
     this.updateStatus();
   }
 

@@ -1,6 +1,7 @@
 // VIP (owner 2026-11-23, docs/systems/cash-shop.md "VIP"): bought with crystals in the cash shop, kept per
 // account (`accounts.vip_until`, ms). While it runs: EXP +vipExpPct% (rounded down), every drop chance
-// +vipDropPct% (both from /admin balance, code 10%), and no daily trade limit. Stacks with the ×2 scrolls.
+// +vipDropPct% (both from /admin balance, code 10%), and no daily trade limit (a VIP who asks doesn't use the
+// other side's limit either, switch `vipTradeFree`, server/trade.ts). Stacks with the ×2 scrolls.
 // The server alone decides: it sets `Player.vip` (never saved with the character) when a character joins,
 // when VIP is bought / granted / removed, and when it runs out.
 import { currentBalance } from './balance';

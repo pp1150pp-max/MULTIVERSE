@@ -9,9 +9,11 @@ import type { Db } from './db';
 import type { Player } from '../src/shared/sim/Player';
 import type { Sim } from '../src/shared/sim/Sim';
 import {
-  afterTax, describeEntry, makeOffer, planSwap, TRADE_COUNTDOWN, TRADE_DAILY_MAX, TRADE_GOLD_MAX, TRADE_LIMIT_MSG, TRADE_REQUEST_TTL, TRADE_REREQUEST_GAP, TRADE_SLOTS,
+  afterTax, describeEntry, makeOffer, planSwap, TRADE_COUNTDOWN, TRADE_FREE_MSG, TRADE_GOLD_MAX, TRADE_REQUEST_TTL, TRADE_REREQUEST_GAP, TRADE_SLOTS,
+  tradeDailyMax, tradeLimitMsg,
   taxOf, tradeDay, type SwapSide, type TradeOffer, type TradeSideView, type TradeView,
 } from '../src/shared/trade';
+import { currentBalance } from '../src/shared/balance';
 
 /** A character in the world, as far as trading cares. `player` / `sim` are the live ones (they change when it walks through a portal). */
 export interface TradeActor {
@@ -65,6 +67,8 @@ interface Trade {
   ver: number;
   /** When (ms) the 3 s countdown ends, or null. */
   countdownEnd: number | null;
+  /** The trade was free for B when it opened (the asker was a VIP), to say why when that ran out before the swap. */
+  freeAtOpen: boolean;
 }
 
 const GUEST_MSG = 'Guest เทรดไม่ได้ — สมัครสมาชิกเพื่อใช้งาน';
@@ -89,13 +93,26 @@ export class Trades {
   /** Trades the account has left today, or null when its VIP is running (no limit). Read from the database, so every character of the account shares it. */
   left(accountId: number): number | null {
     const t = this.now();
-    if (this.db.vipUntil(accountId) > t) return null;
-    return Math.max(0, TRADE_DAILY_MAX - this.db.tradesOn(accountId, tradeDay(t)));
+    if (this.vip(accountId)) return null;
+    return Math.max(0, tradeDailyMax() - this.db.tradesOn(accountId, tradeDay(t)));
+  }
+
+  private vip(accountId: number): boolean {
+    return this.db.vipUntil(accountId) > this.now();
+  }
+
+  /**
+   * Whether a trade the account `asker` asked for doesn't count for (and isn't blocked by) the other side `other`
+   * (owner 2026-12-05, switch `vipTradeFree`): the asker is a VIP right now and the other side isn't (a VIP has no
+   * limit anyway). Checked again at every step, because the VIP can run out in the middle of a trade.
+   */
+  free(asker: number, other: number): boolean {
+    return currentBalance().vipTradeFree && this.vip(asker) && !this.vip(other);
   }
 
   // ------------------------------------------------------------ requests
 
-  /** Why `from` and `to` can't trade right now, or null. Checked when asking and again when accepting. */
+  /** Why `from` and `to` can't trade right now, or null. Checked when asking and again when accepting. `from` is always the one who asked. */
   private block(from: TradeActor, to: TradeActor): string | null {
     if (from.guest) return GUEST_MSG;
     if (to.guest) return 'เทรดกับ Guest ไม่ได้';
@@ -107,8 +124,9 @@ export class Trades {
     if (this.byChar.has(from.charId)) return 'คุณกำลังเทรดอยู่';
     if (this.byChar.has(to.charId)) return `${to.name} กำลังเทรดอยู่`;
     // The daily limit: refused up front so nobody fills a window that can't go through.
-    if (this.left(from.accountId) === 0) return TRADE_LIMIT_MSG;
-    if (this.left(to.accountId) === 0) return `${to.name} เทรดครบ ${TRADE_DAILY_MAX} ครั้งของวันนี้แล้ว`;
+    if (this.left(from.accountId) === 0) return tradeLimitMsg();
+    // A VIP who asks may trade with someone at the limit (that trade doesn't count for them).
+    if (this.left(to.accountId) === 0 && !this.free(from.accountId, to.accountId)) return `${to.name} เทรดครบ ${tradeDailyMax()} ครั้งของวันนี้แล้ว`;
     return null;
   }
 
@@ -156,7 +174,7 @@ export class Trades {
     for (const r of this.requests.filter((x) => x.to === c.charId || x.to === from.charId || x.from === c.charId)) this.host.requestGone(r.to, r.from);
     this.requests = this.requests.filter((x) => x.to !== c.charId && x.to !== from.charId && x.from !== c.charId);
     const trade: Trade = {
-      id: this.nextId++, ver: 0, countdownEnd: null,
+      id: this.nextId++, ver: 0, countdownEnd: null, freeAtOpen: this.free(from.accountId, c.accountId),
       a: { charId: from.charId, accountId: from.accountId, name: from.name, offers: [], gold: 0, confirmed: false },
       b: { charId: c.charId, accountId: c.accountId, name: c.name, offers: [], gold: 0, confirmed: false },
     };
@@ -188,8 +206,13 @@ export class Trades {
 
   private push(trade: Trade): void {
     const left = trade.countdownEnd === null ? null : Math.max(0, (trade.countdownEnd - this.now()) / 1000);
+    const free = this.free(trade.a.accountId, trade.b.accountId);
     for (const s of [trade.a, trade.b]) {
-      this.host.view(s.charId, { id: trade.id, ver: trade.ver, you: s === trade.a ? 'a' : 'b', a: this.sideView(trade.a), b: this.sideView(trade.b), cd: left, left: this.left(s.accountId) });
+      const n = this.left(s.accountId);
+      this.host.view(s.charId, {
+        id: trade.id, ver: trade.ver, you: s === trade.a ? 'a' : 'b', a: this.sideView(trade.a), b: this.sideView(trade.b), cd: left, left: n, max: tradeDailyMax(),
+        ...(free && s === trade.b && n !== null ? { free: true as const } : {}),
+      });
     }
   }
 
@@ -308,14 +331,20 @@ export class Trades {
     pb.gold = plan.goldB;
     const at = this.now();
     const day = tradeDay(at);
+    // Whether this trade is free for B (the asker A is a VIP now), decided once here and used for the check, the count and the chat.
+    let free = false;
     try {
       this.db.transaction(() => {
+        free = this.free(a.accountId, b.accountId);
         // Counted again here: two characters of one account can each have a trade open at the same time.
-        for (const s of [a, b]) {
-          if (this.left(s.accountId) === 0) throw new LimitReached(`${s.name} เทรดครบ ${TRADE_DAILY_MAX} ครั้งของวันนี้แล้ว`);
+        if (this.left(a.accountId) === 0) throw new LimitReached(`${a.name} เทรดครบ ${tradeDailyMax()} ครั้งของวันนี้แล้ว`);
+        if (!free && this.left(b.accountId) === 0) {
+          // The asker's VIP ran out during the trade and B is at the limit: the old rule is back.
+          const why = trade.freeAtOpen && !this.vip(a.accountId) ? `VIP ของ ${a.name} หมดอายุแล้ว และ ` : '';
+          throw new LimitReached(`${why}${b.name} เทรดครบ ${tradeDailyMax()} ครั้งของวันนี้แล้ว`);
         }
         this.db.tradeCountAdd(a.accountId, day);
-        this.db.tradeCountAdd(b.accountId, day);
+        if (!free) this.db.tradeCountAdd(b.accountId, day);
         this.db.tradeLogInsert({
           at, zone: a.zone,
           a: { charId: a.charId, accountId: a.accountId, name: a.name, items: trade.a.offers.map((o) => describeEntry(o.entry)), gold: trade.a.gold, tax: plan.taxA },
@@ -350,7 +379,8 @@ export class Trades {
     this.host.tell(trade.b.charId, got(trade.b, trade.a, plan.taxB));
     for (const s of [a, b]) {
       const n = this.left(s.accountId);
-      if (n !== null) this.host.tell(s.charId, `เทรดวันนี้เหลืออีก ${n}/${TRADE_DAILY_MAX} ครั้ง`);
+      if (n === null) continue;
+      this.host.tell(s.charId, free && s === b ? `${TRADE_FREE_MSG} · เทรดวันนี้ยังเหลือ ${n}/${tradeDailyMax()} ครั้ง` : `เทรดวันนี้เหลืออีก ${n}/${tradeDailyMax()} ครั้ง`);
     }
   }
 

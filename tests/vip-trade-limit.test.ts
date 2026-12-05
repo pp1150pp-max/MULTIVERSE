@@ -137,6 +137,69 @@ const D = actor('Dan');
   ok(trades.left(A.accountId) === 0, 'VIP over: the limit is back');
 }
 
+// ------------------------------------------------------------ a VIP who asks doesn't use the other side's limit (owner 2026-12-05)
+{
+  applyBalance({});
+  const day = () => tradeDay(clock);
+  const V = actor('Vic');
+  const P = actor('Pat');
+  const Q = actor('Quin');
+  const R = actor('Rae');
+  db.setVipUntil(V.accountId, clock + VIP_DAY_MS);
+  ok(trade(P, Q) && trade(P, Q) && trade(P, R) && trades.left(P.accountId) === 0 && trades.left(R.accountId) === 2, 'Pat uses up the day');
+
+  // Not a VIP asking: refused as before.
+  const e = open(R, P);
+  ok(!!e && e.includes('Pat') && e.includes('ครบ'), `a non-VIP asking someone at the limit is refused (${e})`);
+  // B a VIP, A not: A still has its own limit.
+  ok(open(P, V)?.includes('ครบ') === true, 'a non-VIP at the limit cannot ask a VIP either');
+
+  // The VIP asks Pat, who is at the limit: allowed, the window says it's free, Pat's count stays.
+  ok(open(V, P) === null, 'a VIP may ask someone at the limit');
+  ok(views.get(P.charId)?.free === true && views.get(P.charId)?.left === 0, "Pat's window says this one doesn't count");
+  ok(views.get(V.charId)?.free === undefined && views.get(V.charId)?.left === null, "the VIP's window shows no limit, not the free line");
+  trades.cancel(V);
+  const nBefore = db.tradesOn(P.accountId, day());
+  chat.set(P.charId, []);
+  ok(trade(V, P), 'the trade goes through');
+  ok(db.tradesOn(P.accountId, day()) === nBefore && trades.left(P.accountId) === 0, "Pat's trade_n did not go up");
+  const said = chat.get(P.charId) ?? [];
+  ok(said.some((t) => t.includes('ไม่นับโควตา') && t.includes('0/3')) && !said.some((t) => t.includes('เหลืออีก')), `Pat is told it didn't count (${said.at(-1)})`);
+
+  // A VIP asking someone with trades left: doesn't count for them either.
+  const nQ = db.tradesOn(Q.accountId, day());
+  ok(trade(V, Q) && db.tradesOn(Q.accountId, day()) === nQ, 'not counted for a player with trades left either');
+  // The other way round (Pat asks the VIP): Pat is at the limit, refused.
+  ok(!!open(P, V), 'asked BY the player at the limit: still refused');
+
+  // VIP runs out between accepting and the swap: back to the old rule, cancelled, nothing moves.
+  ok(open(V, P) === null, 'opened while still VIP');
+  trades.setGold(V, 100);
+  trades.confirm(V, views.get(V.charId)!.ver);
+  trades.confirm(P, views.get(P.charId)!.ver);
+  const gold = V.player.gold + P.player.gold;
+  db.setVipUntil(V.accountId, clock - 1);
+  tick(4000);
+  const r = ended.get(V.charId)?.at(-1);
+  ok(r?.ok === false && r.msg.includes('VIP ของ Vic หมดอายุ') && r.msg.includes('Pat'), `cancelled with a clear line (${r?.msg})`);
+  ok(V.player.gold + P.player.gold === gold && db.tradesOn(P.accountId, day()) === nBefore, 'nothing moved, nothing counted');
+
+  // Switch off: the old rule.
+  db.setVipUntil(V.accountId, clock + VIP_DAY_MS);
+  applyBalance({ vipTradeFree: false });
+  ok(open(V, P)?.includes('ครบ') === true, 'switch off: a VIP cannot ask someone at the limit');
+  const nR = db.tradesOn(R.accountId, day());
+  ok(trade(V, R) && db.tradesOn(R.accountId, day()) === nR + 1, 'switch off: it counts for the other side again');
+  applyBalance({});
+
+  // The daily limit from /admin.
+  applyBalance({ tradeDailyMax: 5 });
+  ok(trades.left(P.accountId) === 2, 'tradeDailyMax 5: Pat has 2 more');
+  ok(open(R, P) === null && views.get(P.charId)?.max === 5, 'and may trade again; the window shows of 5');
+  trades.cancel(R);
+  applyBalance({});
+}
+
 // ------------------------------------------------------------ VIP bonuses
 {
   applyBalance({});
