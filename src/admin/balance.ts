@@ -629,7 +629,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const auraBox = h('div');
   const drawVip = (): void => {
     vipCard.replaceChildren(
-      h('h2', {}, 'VIP: โบนัส EXP/ดรอป'),
+      h('h2', {}, 'VIP: โบนัส EXP/ดรอป และเทรด'),
       h('div', { class: 'muted' }, 'VIP ซื้อในแคชช็อป ผูกบัญชี · ซ้อนกับใบคูณ ×2 ได้ · เทรดไม่จำกัด · แพ็กวันและราคาตั้งในแท็บ ', h('a', { href: '#cashShop' }, 'แคชช็อป')),
       h('div', { class: 'row bal-line' },
         h('label', { title: `ค่าในโค้ด: ${code.vipExpPct}% (ปัดลง)` }, 'โบนัส EXP %', numBox(() => draft.vipExpPct, (n) => { draft.vipExpPct = n; }, code.vipExpPct, ...BALANCE_RANGE.vipExpPct, 1, updateSummary)),
@@ -639,6 +639,14 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         h('label', { title: 'ค่าในโค้ด: เปิด' },
           h('input', { type: 'checkbox', checked: draft.buffTotal, onchange: (e: Event) => { draft.buffTotal = (e.target as HTMLInputElement).checked; updateSummary(); } }),
           ' ป้ายบัฟรวมบนจอ: "EXP +x%" / "ดรอป +x%" รวมใบคูณกับ VIP ชี้เมาส์เห็นแยกแหล่งและเวลาที่เหลือ (ปิด = ป้ายใบคูณ ×2 แบบเดิม ไม่โชว์ VIP)'),
+      ),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${code.tradeDailyMax} (นับเฉพาะเทรดที่สำเร็จ ตัดวันเที่ยงคืนไทย)` }, 'เทรดต่อวันต่อบัญชี (ไม่ใช่ VIP)', numBox(() => draft.tradeDailyMax, (n) => { draft.tradeDailyMax = n; }, code.tradeDailyMax, ...BALANCE_RANGE.tradeDailyMax, 1, updateSummary)),
+      ),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${code.vipTradeFree ? 'เปิด' : 'ปิด'}` },
+          h('input', { type: 'checkbox', checked: draft.vipTradeFree, onchange: (e: Event) => { draft.vipTradeFree = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+          ' VIP ชวนเทรดไม่นับโควตาอีกฝ่าย: VIP เป็นคนกดขอ = เทรดได้แม้อีกฝ่ายครบโควตาวันนี้ และเทรดนั้นไม่นับโควตาของอีกฝ่าย (ปิด = ทั้งสองฝ่ายต้องมีโควตาเหลือแบบเดิม)'),
       ),
     );
   };

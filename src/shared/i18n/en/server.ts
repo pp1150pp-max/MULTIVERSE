@@ -275,6 +275,9 @@ export const EN_SERVER: Record<string, string> = {
   'วันนี้เทรดครบ {0} ครั้งแล้ว — รีเซ็ตตอนเที่ยงคืน (เวลาไทย) · VIP เทรดได้ไม่จำกัด': 'You have used all {0} trades for today — resets at midnight (Thai time) · VIP trades without limit',
   '{0} เทรดครบ {1} ครั้งของวันนี้แล้ว': '{0} has used all {1} trades for today',
   'เทรดวันนี้เหลืออีก {0}/{1} ครั้ง': 'Trades left today: {0}/{1}',
+  // A VIP who asks: the trade doesn't count for the other side (owner 2026-12-05)
+  'เทรดกับ VIP — ไม่นับโควตาวันนี้ · เทรดวันนี้ยังเหลือ {0}/{1} ครั้ง': 'Trade with a VIP — does not count toward today’s limit · Trades left today: still {0}/{1}',
+  'VIP ของ {0} หมดอายุแล้ว และ {1} เทรดครบ {2} ครั้งของวันนี้แล้ว': '{0}’s VIP has run out, and {1} has used all {2} trades for today',
   // Perfect Dodge (Sim.perfectDodge).
   'ดาเมจ +{0}% {1} วิ': 'Damage +{0}% for {1} s',
 };
