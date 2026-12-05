@@ -41,6 +41,22 @@ interface Live {
   since: number;
   until: number;
   puppet: Puppet | null;
+  /** This session it "plays in a party" (rolled on joining, BotConfig.partyPct): party search shows it, invites are refused. */
+  inParty: boolean;
+}
+
+/** An online bot as the world's name lookups see it (party invite, trade, whisper, party search, friends). */
+export interface BotOnline {
+  id: number;
+  name: string;
+  classId: BotRow['classId'];
+  level: number;
+  zone: string;
+  ch: number;
+  inParty: boolean;
+  /** Its body, when its CH has real players (null = off screen). */
+  body: Player | null;
+  sim: Sim | null;
 }
 
 export interface BotDeps {
@@ -53,12 +69,18 @@ export interface BotDeps {
   /** A bot came online (bot_roster.last_played). */
   played?(id: number): void;
   log?(line: string): void;
+  /** A bot left the game (any way: its time was up, the switch, a CH full of real players…). The world does what a real logout does. */
+  left?(id: number, name: string): void;
+  /** Where in this Sim the accounts that blocked this bot stand (it keeps BotConfig.blockKeep away from them). */
+  keepAway?(id: number, sim: Sim): { x: number; z: number }[];
 }
 
 export class BotDirector {
   private readonly online = new Map<number, Live>();
   /** Bots that were online at the last stop, with when each comes back. */
   private readonly returning = new Map<number, number>();
+  /** The map each bot was last in (an offline bot's row in a friends window shows it). Memory only. */
+  private readonly lastZone = new Map<number, string>();
   private cfg: BotConfig;
   private lastStep = -Infinity;
   /** The load guard: share of the bots shown in a CH with real players (1, 0.5, 0.25, 0.125). */
@@ -93,6 +115,45 @@ export class BotDirector {
   /** Ids of the bots online (the server notes them when it stops, so they come back after the restart). */
   onlineIds(): number[] {
     return [...this.online.keys()];
+  }
+
+  /** One bot leaves the game: every way out goes through here, so the world hears of each. */
+  private drop(id: number): void {
+    const b = this.online.get(id);
+    if (!b) return;
+    this.online.delete(id);
+    this.lastZone.set(id, b.zone);
+    this.deps.left?.(id, b.bot.name);
+  }
+
+  private view(b: Live): BotOnline {
+    return {
+      id: b.bot.id, name: b.bot.name, classId: b.bot.classId, level: b.bot.level, zone: b.zone, ch: b.ch, inParty: b.inParty,
+      body: b.puppet?.body ?? null, sim: b.puppet?.sim ?? null,
+    };
+  }
+
+  /** The online bot with this name, any letter case (the world tries it only after no real player matched). */
+  byName(name: string): BotOnline | undefined {
+    const n = name.toLowerCase();
+    for (const b of this.online.values()) if (b.bot.name.toLowerCase() === n) return this.view(b);
+    return undefined;
+  }
+
+  /** This bot, if it is online. */
+  get(id: number): BotOnline | undefined {
+    const b = this.online.get(id);
+    return b && this.view(b);
+  }
+
+  /** Every bot online (party search). */
+  all(): BotOnline[] {
+    return [...this.online.values()].map((b) => this.view(b));
+  }
+
+  /** The map this bot is in or was last in ('' = not seen since the server started). */
+  zoneOf(id: number): string {
+    return this.online.get(id)?.zone ?? this.lastZone.get(id) ?? '';
   }
 
   /** Bots in this CH of this map, with a body or not (the CH window and "ในแมพนี้"). */
@@ -156,7 +217,7 @@ export class BotDirector {
 
   /** Every bot leaves at once (the switch went off, or "ปิดบอททั้งหมดทันที"). */
   clear(): void {
-    this.online.clear();
+    for (const id of [...this.online.keys()]) this.drop(id);
   }
 
   /** The "ตอนนี้" block of the /admin card. */
@@ -192,7 +253,7 @@ export class BotDirector {
     this.cfg = this.deps.config();
     if (!this.cfg.on) {
       if (this.online.size) this.deps.log?.(`[bots] switched off: ${this.online.size} left`);
-      this.online.clear();
+      for (const id of [...this.online.keys()]) this.drop(id);
       this.returning.clear();
       return;
     }
@@ -201,9 +262,9 @@ export class BotDirector {
     let ended = false;
     for (const [id, b] of this.online) {
       const row = roster.get(id);
-      if (!row) this.online.delete(id);
+      if (!row) this.drop(id);
       else if (!ended && t >= b.until) {
-        this.online.delete(id);
+        this.drop(id);
         ended = true;
       } else b.bot = row;
     }
@@ -213,7 +274,7 @@ export class BotDirector {
     const want = [...targets.values()].reduce((s, n) => s + n, 0);
     if (this.online.size > want) {
       const first = [...this.online.values()].sort((a, b) => a.until - b.until)[0];
-      if (first) this.online.delete(first.bot.id);
+      if (first) this.drop(first.bot.id);
     }
     for (const zone of towns) this.rebalance(zone, targets.get(zone.id) ?? 0);
     this.join(roster, towns, targets, t);
@@ -303,7 +364,7 @@ export class BotDirector {
     // Still loose: the lowest CH with room, or leave the game.
     for (const b of loose) {
       const ch = slots.find((c) => used.get(c)!.length < this.capOf(zone.id, c));
-      if (ch === undefined || mine.length > target + 1) this.online.delete(b.bot.id);
+      if (ch === undefined || mine.length > target + 1) this.drop(b.bot.id);
       else this.moveTo(b, ch, used);
     }
   }
@@ -351,7 +412,8 @@ export class BotDirector {
     const [lo, hi] = this.cfg.sessionMin;
     const span = bot.habit === 'long' ? [lo + (hi - lo) / 2, hi] : bot.habit === 'town' ? [lo, lo + (hi - lo) * 0.6] : [lo, hi];
     const minutes = span[0]! + this.rand() * (span[1]! - span[0]!);
-    this.online.set(bot.id, { bot, zone: zone.id, ch, state: 'town', since: t, until: t + minutes * 60_000, puppet: null });
+    const inParty = this.rand() * 100 < this.cfg.partyPct;
+    this.online.set(bot.id, { bot, zone: zone.id, ch, state: 'town', since: t, until: t + minutes * 60_000, puppet: null, inParty });
     this.deps.played?.(bot.id);
     return true;
   }
@@ -368,7 +430,9 @@ export class BotDirector {
   }
 
   private body(b: Live, sim: Sim, at: { x: number; z: number }): void {
-    b.puppet = new Puppet(sim, b.bot.id, botCharacterData(b.bot), at, this.rand);
+    const away = this.deps.keepAway;
+    const keep = () => (away && this.cfg.blockKeep > 0 ? { r: this.cfg.blockKeep, from: away(b.bot.id, sim) } : null);
+    b.puppet = new Puppet(sim, b.bot.id, botCharacterData(b.bot), at, this.rand, keep);
   }
 
   // ------------------------------------------------------------ the load guard (plan §6, owner 2026-12-05: 2 ms)

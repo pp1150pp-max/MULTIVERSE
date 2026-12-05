@@ -37,4 +37,5 @@
 - API ใน `server/admin-reports.ts`: `GET /api/admin/reports?topic=&status=&before=` · `POST /api/admin/reports/status` · `POST /api/admin/reports/ban`
 - สวิตช์ใน `FEATURE_ROLES`: `reports` (owner และ GM: ดูรายการ เปลี่ยนสถานะ) · `reportBan` (owner เท่านั้น: ห้าม/อนุญาตให้บัญชีส่งรายงาน)
 - กรองตามหัวข้อและสถานะได้ · สถานะ: ใหม่ / กำลังดู / แก้แล้ว / ปิด · ทุกการเปลี่ยนสถานะและการห้ามลง `admin_audit` (`report-status`, `report-ban`, `report-unban`)
+- **บอทผู้เล่น** ([bots.md](bots.md) PR 4): รายงานที่ข้อความมีชื่อบอทที่ใช้อยู่ (ไม่สนตัวพิมพ์) มีป้าย "🤖 บอท: ชื่อ" ในรายการ (ช่อง `names` ของ API) และต่อท้ายข้อความแจ้ง "รายงานผู้เล่น" ในแชท **เฉพาะ staff ที่ role มีทั้ง `reports` และ `bots`** · ผู้เล่นที่ส่งไม่เห็นอะไรต่างจากเดิม
 - เทสต์: `tests/reports.test.ts`
