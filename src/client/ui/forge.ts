@@ -4,9 +4,9 @@ import {
   maxPlus, pityStep, pityBonus, plusOf, rateFor, stonesNeeded, successRate,
 } from '../../shared/data/enhance';
 import { REROLL_STONE, STONE_NAME } from '../../shared/data/stones';
-import { critCapOn, lineRanges, rerollBlock, statRerollDup, statRerollOdds } from '../../shared/data/items';
+import { critCapOn, lineRanges, mainRerollOdds, mainRows, rerollBlock, statRerollDup, statRerollOdds } from '../../shared/data/items';
 import { REROLL_NAME, type RerollKind } from '../../shared/data/reroll';
-import { lockable, lockConfig, lockedRerollCost, lockOn, lockStones, maxLocks } from '../../shared/data/lockRules';
+import { lockable, lockConfig, lockedRerollCost, lockOn, lockStones, mainRerollOn, maxLocks } from '../../shared/data/lockRules';
 import { currentBalance } from '../../shared/balance';
 import { isItem, EQUIP_SLOTS, RARITY_COLOR, SLOT_LABEL, STAT_LABEL, type BagEntry, type Item, type StatLine, type StoneKind, type StatKey } from '../../shared/types';
 import { COIN_ICON, FORGE_ICON, itemIcon, stoneIcon } from '../icons';
@@ -30,6 +30,7 @@ const FORGE_DESC: Record<ForgeMode, string> = {
   enhance: 'เพิ่มระดับ +N ทุกค่าบนชิ้นนั้นแรงขึ้นเป็น % · ยิ่งบวกสูง ยิ่งเสี่ยง',
   values: 'สุ่มค่าตัวเลขใหม่ทุกบรรทัด tier เท่าเดิม',
   stat: 'สุ่มสเตตัสเสริม 1 บรรทัด เป็นชนิดใหม่ พร้อม tier และค่าใหม่',
+  main: 'สุ่มค่าหลัก 1 บรรทัด เป็นชนิดใหม่ พร้อม tier และค่าใหม่ · ค่าเสริมไม่เปลี่ยน',
   drill: 'เจาะรูสำหรับเสียบการ์ด ได้ 0–2 ช่อง · เจาะได้ครั้งเดียวต่อชิ้น',
   fuse: 'ใช้การ์ดระดับเดียวกันและชั้นเดียวกัน 3 ใบ สุ่มได้การ์ดใบใหม่ 1 ใบ (ระดับและชั้นเดิม)',
 };
@@ -241,11 +242,14 @@ export class ForgeWindow {
     // While an attempt runs, the snapshot may already carry the new level: hold it until the bar has filled.
     if (this.enhancing) return;
     const p = this.g.player;
+    // "สุ่มค่าหลัก" shows while its /admin switch is on (owner 2026-12-05); switched off while open = back to enhance.
+    $('forge-menu').querySelector<HTMLElement>('[data-mode="main"]')?.classList.toggle('hidden', !mainRerollOn());
+    if (this.forgeMode === 'main' && !mainRerollOn()) this.forgeMode = 'enhance';
     const mode = this.forgeMode;
     for (const b of $('forge-menu').querySelectorAll<HTMLElement>('[data-mode]')) b.classList.toggle('active', b.dataset.mode === mode);
     $('forge-desc').textContent = FORGE_DESC[mode];
     // Odds table: enhance rates, or what "สุ่มสเตตัส" can give (for the item placed, if any).
-    const hasRates = mode === 'enhance' || mode === 'stat' || mode === 'drill' || mode === 'fuse';
+    const hasRates = mode === 'enhance' || mode === 'stat' || mode === 'main' || mode === 'drill' || mode === 'fuse';
     $('forge-rates-btn').classList.toggle('hidden', !hasRates);
     if (!hasRates) $('forge-rates').classList.add('hidden');
 
@@ -255,8 +259,10 @@ export class ForgeWindow {
     if (!item) this.forgeSel = null; // sold, dropped or stored since
     if (hasRates) {
       const btn = mode === 'enhance' ? 'ตารางโอกาสสำเร็จ' : 'ตารางโอกาส';
-      const title = mode === 'enhance' ? 'ตารางโอกาสสำเร็จ / โบนัส' : mode === 'drill' ? 'ตารางโอกาส — เจาะรู' : 'ตารางโอกาส — สุ่มสเตตัส';
-      const table = mode === 'enhance' ? this.rateTable() : mode === 'drill' ? this.drillOddsTable() : this.statOddsTable(item, item ? this.curLocks(item, 'stat') : []);
+      const title = mode === 'enhance' ? 'ตารางโอกาสสำเร็จ / โบนัส' : mode === 'drill' ? 'ตารางโอกาส — เจาะรู'
+        : mode === 'main' ? 'ตารางโอกาส — สุ่มค่าหลัก' : 'ตารางโอกาส — สุ่มสเตตัส';
+      const table = mode === 'enhance' ? this.rateTable() : mode === 'drill' ? this.drillOddsTable()
+        : mode === 'main' ? this.mainOddsTable(item) : this.statOddsTable(item, item ? this.curLocks(item, 'stat') : []);
       if ($('forge-rates-btn').textContent !== btn) $('forge-rates-btn').textContent = btn;
       if ($('forge-rates-title').textContent !== title) $('forge-rates-title').textContent = title;
       if ($('forge-table').innerHTML !== table) $('forge-table').innerHTML = table;
@@ -424,10 +430,11 @@ export class ForgeWindow {
       return `<label class="fd-lock${on ? ' on' : ''}${dis ? ' off' : ''}" title="${tip}"><input type="checkbox" data-lock="${i}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
     };
     return item.lines.map((l, i) => {
-      const fixed = mode === 'stat' && hasExtra && !!ranges?.[i]?.main;
+      // "สุ่มค่าหลัก" (owner 2026-12-05) never touches the extras, as "สุ่มสเตตัส" never touches the main rows.
+      const fixed = (mode === 'stat' && hasExtra && !!ranges?.[i]?.main) || (mode === 'main' && !ranges?.[i]?.main);
       const was = prev?.[i];
       const changed = was && (was.stat !== l.stat || was.value !== l.value || was.tier !== l.tier);
-      const note = fixed ? '<span class="was">หลัก ไม่เปลี่ยน</span>'
+      const note = fixed ? (mode === 'main' ? '<span class="was">เสริม ไม่เปลี่ยน</span>' : '<span class="was">หลัก ไม่เปลี่ยน</span>')
         : changed && was.stat !== l.stat ? `<span class="was">เดิม +${fmtNum(was.value)} ${STAT_LABEL[was.stat]}</span>`
         // Same stat: how much it moved, green up or red down.
         : changed && was.value !== l.value ? `<span class="${l.value > was.value ? 'up' : 'down'}">${l.value > was.value ? '+' : '−'}${fmtNum(Math.abs(l.value - was.value))}</span>`
@@ -493,7 +500,7 @@ export class ForgeWindow {
   private toggleLock(line: number, on: boolean): void {
     const item = this.forgeItem();
     const kind = this.forgeMode;
-    if (!item || (kind !== 'values' && kind !== 'stat') || this.enhancing) return;
+    if (!item || (kind !== 'values' && kind !== 'stat' && kind !== 'main') || this.enhancing) return;
     const lines = this.curLocks(item, kind).filter((i) => i !== line);
     if (on && lockable(item, kind).includes(line) && lines.length < maxLocks(item, kind)) lines.push(line);
     this.locks = { uid: item.uid, mode: kind, lines: lines.sort((a, b) => a - b) };
@@ -509,9 +516,15 @@ export class ForgeWindow {
       $('forge-cost').innerHTML = `<div class="bad">${block ?? ''}</div>`;
       return 'สุ่มไม่ได้';
     }
+    if (kind === 'main' && !mainRows(item).length) {
+      $('forge-cost').innerHTML = '<div class="bad">ชิ้นนี้ไม่มีค่าหลัก สุ่มค่าหลักไม่ได้</div>';
+      return 'ไม่มีค่าหลัก';
+    }
     const hasExtra = ranges.some((r) => !r.main);
     const what = kind === 'values'
       ? 'ทุกบรรทัดได้ค่าใหม่ในช่วงของ tier เดิม'
+      : kind === 'main'
+        ? 'สุ่ม 1 บรรทัดจากค่าหลัก เป็นสเตตัสใหม่ · ค่าเสริมไม่เปลี่ยน'
       : hasExtra
         ? 'สุ่ม 1 บรรทัดจากสเตตัสเสริม · สเตตัสหลักไม่เปลี่ยน'
         : 'ไม่มีสเตตัสเสริม: สุ่ม tier และค่าใหม่ให้สเตตัสหลัก 1 บรรทัด (ชนิดเดิม)';
@@ -548,7 +561,7 @@ export class ForgeWindow {
     const over = free.some((l) => l.value > l.max);
     // Old crit lines are rolled with the crit T1 top from now on (owner 2026-11-30): usually far lower.
     // "สุ่มสเตตัส" on an item with no extras (commons) rerolls one of its own lines in place, maybe the crit one.
-    const oldCrit = (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && free.some((l) => l.stat === 'crit' && !l.cv);
+    const oldCrit = kind !== 'main' && (kind === 'values' || !ranges.some((r) => !r.main)) && critCapOn() && free.some((l) => l.stat === 'crit' && !l.cv);
     const lockText = locks.length ? ` + ${STONE_NAME.lock} ${lockStones(locks.length)} ก้อน (ล็อก ${locks.length} แถว)` : '';
     this.host.confirm(
       `${REROLL_NAME[kind]} ${itemName(item)}?<br><small>ค่าบริการ ${lockedRerollCost(item, kind, locks.length).toLocaleString()} G + ${STONE_NAME[REROLL_STONE[kind]]} 1 ก้อน${lockText} · ค่าเดิม${locks.length ? 'ของแถวที่ไม่ล็อก' : ''}จะหายไป ย้อนคืนไม่ได้` +
@@ -848,6 +861,19 @@ export class ForgeWindow {
         ? `สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ซ้ำกับสเตตัสเสริมบรรทัดอื่นได้ · สเตตัสหลักไม่เปลี่ยน${place}`
         : `สุ่มเปลี่ยนสเตตัสเสริม 1 บรรทัด ทุกบรรทัดมีโอกาสเท่ากัน · ไม่ซ้ำกับสเตตัสเสริมบรรทัดอื่น · สเตตัสหลักไม่เปลี่ยน${place}`;
     return html + `<div class="hint">${note}</div>`;
+  }
+
+  /** What "สุ่มค่าหลัก" can give (owner 2026-12-05): every stat's chance and the tier odds over all of them. */
+  private mainOddsTable(item: Item | undefined): string {
+    const odds = mainRerollOdds(item);
+    const pct = (c: number) => `${Math.round(c * 1000) / 10}%`;
+    let html = '<div class="odds-sub">ชนิดสเตตัสที่อาจได้</div><table class="odds-stats"><tr><th>สเตตัส</th><th>โอกาส</th></tr>';
+    for (const s of odds.stats) html += `<tr class="${s.chance > 0 ? '' : 'off'}"><td>${STAT_LABEL[s.stat]}</td><td>${s.chance > 0 ? pct(s.chance) : 'ไม่ออก'}</td></tr>`;
+    html += '</table><div class="odds-sub">โอกาสได้แต่ละ tier</div><table><tr>' +
+      odds.tiers.map((_, i) => `<th><span class="tier t${i + 1}">T${i + 1}</span></th>`).join('') + '</tr><tr>' +
+      odds.tiers.map((c) => `<td>${pct(c)}</td>`).join('') + '</tr></table>';
+    return html + '<div class="hint">สุ่มเปลี่ยนค่าหลัก 1 บรรทัด ทุกบรรทัดที่ไม่ล็อกมีโอกาสเท่ากัน · ได้สเตตัสเดิมหรือซ้ำบรรทัดอื่นได้ · ' +
+      'ตัวเลขตามตารางค่าหลักของช่องนั้น ถ้าช่องไม่มีสเตตัสนั้นใช้ตัวเลขแบบค่าเสริม · ค่าเสริมไม่เปลี่ยน</div>';
   }
 
   private rateTable(): string {

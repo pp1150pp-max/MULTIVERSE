@@ -12,7 +12,7 @@ import type { CardTuning } from './cardTuning';
 import type { BalanceTuning } from './balance';
 import type { MenuIcon, MenuLayoutConfig } from './menuLayout';
 import type { HudLayoutConfig } from './hudLayout';
-import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, statT1On, tierOf, tierRanges } from './data/items';
+import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stampTier, statStep, statT1On, tierOf, tierRanges, type RowIn } from './data/items';
 import { CLASS_IDS } from './data/classes';
 import { MAX_LEVEL } from './formulas';
 import { PLUS_CAP } from './data/enhance';
@@ -612,6 +612,8 @@ export interface AdminItemRow {
    * keeps its old crit line as it was. Missing = how a crit line rolls now (the switch), for new rows and new items.
    */
   cv?: boolean;
+  /** The row's kind marker of an item that went through "สุ่มค่าหลัก" (StatLine.k), kept when the admin edits it. */
+  k?: 'm' | 'l';
 }
 
 /** Per row: measured with the crit T1 top (a row's own `cv`, else the switch). */
@@ -631,10 +633,11 @@ export function customItem(baseId: string, rarity: Rarity, level: number, cls: C
     if (!row || typeof row !== 'object' || !STAT_KEYS.includes(row.stat as StatKey)) return 'ชนิดสเตตัสไม่ถูกต้อง';
     if (typeof row.value !== 'number' || !Number.isFinite(row.value)) return 'ค่าสเตตัสต้องเป็นตัวเลข';
     if (row.cv !== undefined && typeof row.cv !== 'boolean') return 'ค่าสูตรคริไม่ถูกต้อง';
-    asked.push({ stat: row.stat as StatKey, value: row.value, ...(row.cv !== undefined ? { cv: row.cv } : {}) });
+    if (row.k !== undefined && row.k !== 'm' && row.k !== 'l') return 'ชนิดแถวค่าหลักไม่ถูกต้อง';
+    asked.push({ stat: row.stat as StatKey, value: row.value, ...(row.cv !== undefined ? { cv: row.cv } : {}), ...(row.k ? { k: row.k } : {}) });
   }
   const capped = rowsCapped(asked);
-  const ranges = rowRanges(baseId, rarity, level, asked.map((r) => r.stat), capped);
+  const ranges = rowRanges(baseId, rarity, level, asked, capped);
   const item = makeItem(baseId, rarity, level, cls);
   if (!ranges || !item) return 'ไม่มีไอเทมชนิดนี้';
   if (typeof name !== 'string' || !itemNames(baseId, rarity, cls).includes(name)) return 'ชื่อไอเทมไม่ถูกต้อง';
@@ -645,7 +648,7 @@ export function customItem(baseId: string, rarity: Rarity, level: number, cls: C
     const top = roundStat(stat, r.hi * ADMIN_STAT_MULT);
     if (value < statStep(stat) || roundStat(stat, value) !== value || value > top) return `${STAT_LABEL[stat]} ต้องอยู่ระหว่าง ${statStep(stat)}–${top}`;
     const t = tierOf(stat, level, value, r.lo, r.hi);
-    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max, ...(stat === 'crit' && capped[i] && !statT1On() ? { cv: 1 as const } : {}) });
+    lines.push({ stat, value, tier: t.tier, min: t.min, max: t.max, ...(stat === 'crit' && capped[i] && !statT1On() ? { cv: 1 as const } : {}), ...(asked[i].k ? { k: asked[i].k } : {}) });
   }
   item.name = name;
   item.lines = lines;
@@ -698,11 +701,11 @@ export function buildGearSet(body: Record<string, unknown>, cls: ClassId): { ite
 }
 
 /** What the editor shows for row `i` of these stats at this value: its normal range, cap and tier. */
-export function adminRowInfo(baseId: string, rarity: Rarity, level: number, stats: StatKey[], i: number, value: number, capped?: readonly boolean[]):
+export function adminRowInfo(baseId: string, rarity: Rarity, level: number, stats: readonly RowIn[], i: number, value: number, capped?: readonly boolean[]):
   { min: number; max: number; lo: number; hi: number; main: boolean; step: number; top: number; tier: number; tmin: number; tmax: number } | null {
   const r = rowRanges(baseId, rarity, level, stats, capped ?? critCapOn())?.[i];
   if (!r) return null;
-  const stat = stats[i];
+  const stat = r.stat;
   const t = tierOf(stat, level, value, r.lo, r.hi);
   return { min: r.min, max: r.max, lo: r.lo, hi: r.hi, main: r.main, step: statStep(stat), top: roundStat(stat, r.hi * ADMIN_STAT_MULT), tier: t.tier, tmin: t.min, tmax: t.max };
 }

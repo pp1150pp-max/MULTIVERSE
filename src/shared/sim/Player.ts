@@ -620,6 +620,13 @@ export class Player extends Unit {
   lowExpHinted = false;
   /** Told once that monsters far above them can't be hit. */
   missHinted = false;
+  /**
+   * Admin mode (src/shared/adminMode.ts), set by the server for owner / GM only, never saved: monsters don't target it
+   * and nothing hurts it. It can still fight.
+   */
+  adminGod = false;
+  /** Admin mode's run speed multiplier (1 = normal); the browser gets it too so its own walk matches. */
+  adminSpeed = 1;
   /** The party this character is in (set by the server, never saved), or null. Shares EXP and loot (Sim). */
   partyId: number | null = null;
   zone: string | undefined;
@@ -843,7 +850,7 @@ export class Player extends Unit {
   get maxHp(): number { return this.stats.maxHp; }
   get topY(): number { return 1.9; }
   get moveSpeed(): number {
-    return BASE_MOVE_SPEED * (1 + this.stats.moveSpeed / 100) * this.speedMult() * (this.mounted ? MOUNT_SPEED : 1);
+    return BASE_MOVE_SPEED * (1 + this.stats.moveSpeed / 100) * this.speedMult() * (this.mounted ? MOUNT_SPEED : 1) * this.adminSpeed;
   }
   /** Basic attacks a second: the class's rate as tuned on /admin (owner 2026-11-20) × the attack speed stat. */
   get attackRate(): number { return (currentBalance().skills.basicRate[this.cls.id] ?? this.cls.attackRate) * (1 + this.stats.atkSpeed / 100); }

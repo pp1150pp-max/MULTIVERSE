@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { adminAllowed, adminClickWarp } from '../adminModeState';
 import { FullMap, fitView, type MapView } from '../fullmap';
 import { FloorMapView } from '../floorMapView';
 import { $ } from './hudShared';
@@ -49,12 +50,14 @@ export class MapWindow {
         this.moved = false;
         return;
       }
+      if (this.adminWarpAt(e)) return;
       if (this.rightWalks()) this.togglePin(e);
       else this.walkAt(e);
     });
     cv.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.moved) return;
+      if (this.adminWarpAt(e)) return;
       if (this.rightWalks()) this.walkAt(e);
       else this.togglePin(e);
     });
@@ -93,6 +96,17 @@ export class MapWindow {
   /** Right button walks and left button pins; otherwise (touch, or switched off in /admin) the other way round. */
   private rightWalks(): boolean {
     return this.mouse && currentBalance().mapRightWalk;
+  }
+
+  /**
+   * Admin mode (owner / GM, src/client/adminPanel.ts): with the panel's "click = warp" switch, or Ctrl+click, either button on
+   * this map's tab warps there instead (the server checks the role). True when it did.
+   */
+  private adminWarpAt(e: MouseEvent): boolean {
+    if (this.tab !== 'zone' || !adminAllowed() || !(adminClickWarp() || e.ctrlKey)) return false;
+    const to = this.fullMap.toWorld(e.clientX, e.clientY);
+    this.g.backend.admin({ op: 'warpPt', x: to.x, z: to.z });
+    return true;
   }
 
   /** Walks to the clicked point, or on the whole-floor tab to the clicked map. */

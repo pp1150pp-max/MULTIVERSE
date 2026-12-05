@@ -143,6 +143,12 @@ export interface StatLine {
    * in use. Missing = the old formula (base × level growth × rarity), kept for good on lines made before.
    */
   cv?: 1;
+  /**
+   * The row's kind once the blacksmith's "สุ่มค่าหลัก" changed one of the item's main rows (owner 2026-12-05): m = main,
+   * l = the slot's locked line (weapon crit); then every main row carries one and unmarked rows are extras. Missing on
+   * every line = the old reading (main rows found by the kind's stats), so old saves are untouched.
+   */
+  k?: 'm' | 'l';
 }
 
 export type PotionKind = 'hp' | 'mp';
@@ -162,8 +168,8 @@ export interface PotionStack {
  * Boss-only blacksmith materials: protection keeps the + level on a fail, enhance is needed from +11, lock keeps the
  * ticked lines through a reroll (owner 2026-12-02, lockTuning.ts).
  */
-export type BlacksmithStone = 'protect' | 'enhance' | 'reroll_values' | 'reroll_stat' | 'drill' | 'lock';
-export const BLACKSMITH_STONES: BlacksmithStone[] = ['protect', 'enhance', 'reroll_values', 'reroll_stat', 'drill', 'lock'];
+export type BlacksmithStone = 'protect' | 'enhance' | 'reroll_values' | 'reroll_stat' | 'drill' | 'lock' | 'reroll_main';
+export const BLACKSMITH_STONES: BlacksmithStone[] = ['protect', 'enhance', 'reroll_values', 'reroll_stat', 'drill', 'lock', 'reroll_main'];
 /**
  * Boss keys (Artifacts): one per boss, put into its summoner to open the boss room. They stack, sell,
  * trade and go on the market exactly like stones, so they share the stone stack (see BOSS_KEY in data/stones).

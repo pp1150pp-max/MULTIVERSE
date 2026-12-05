@@ -315,7 +315,7 @@ export class CannonCrabBrain {
   /** The claw closes: whoever stands in the circle (its target first) is hurt, then held or flung. */
   private grab(sim: Sim, m: Monster): void {
     const r = mv('crab.clawRange') * 0.6;
-    const inside = (q: Player) => q.alive && !sim.inSafe(q) && Math.hypot(q.x - this.clawX, q.z - this.clawZ) <= r + q.radius;
+    const inside = (q: Player) => q.alive && !sim.shielded(q) && Math.hypot(q.x - this.clawX, q.z - this.clawZ) <= r + q.radius;
     const t = m.target && inside(m.target) ? m.target : sim.players.find(inside);
     sim.fx('slash', m.x, m.z, Math.atan2(this.clawZ - m.z, this.clawX - m.x), Math.PI * 0.5, r * 2 + m.radius, '#ff8a6a');
     if (!t) return;

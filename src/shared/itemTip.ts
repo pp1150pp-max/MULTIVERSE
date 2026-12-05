@@ -32,7 +32,8 @@ export function tierPos(value: number, min: number, max: number): number {
 export function lineTierInfo(item: Item, i: number): LineTierInfo | null {
   const lines = item.lines;
   if (!lines?.length || !lines[i]) return null;
-  const stats = lines.map((l) => l.stat);
+  // The lines themselves: their main-row markers ("สุ่มค่าหลัก") say which rows are main.
+  const stats = lines;
   // Each line measured with the formula it was rolled with (old crit lines keep the old one, owner 2026-11-30).
   const capped = lineCapped(item);
   const own = rowRanges(item.baseId, item.rarity, item.level, stats, capped)?.[i];

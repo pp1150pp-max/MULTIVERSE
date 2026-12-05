@@ -12,6 +12,8 @@ export interface LockConfig {
   /** Allowed in "สุ่มสเตตัส" (stat) and "สุ่มค่าตัวเลข" (values). */
   stat: boolean;
   values: boolean;
+  /** Allowed in "สุ่มค่าหลัก" (owner 2026-12-05). */
+  main: boolean;
   /** Most lines locked in one reroll (1..LOCK_ROWS). */
   maxLock: number;
   /** Lock stones per reroll by lines locked (index 0 = 1 line). */
@@ -26,6 +28,7 @@ export interface LockTuning {
   on?: boolean;
   stat?: boolean;
   values?: boolean;
+  main?: boolean;
   maxLock?: number;
   stones?: number[];
   gold?: number[];
@@ -45,6 +48,7 @@ export function codeLock(): LockConfig {
     on: true,
     stat: true,
     values: true,
+    main: true,
     maxLock: 4,
     stones: [1, 2, 4, 8, 16, 32],
     gold: [2, 3, 4, 5, 6, 7],
@@ -59,6 +63,7 @@ export function mergeLock(t: LockTuning | undefined): LockConfig {
   if (t.on !== undefined) c.on = t.on;
   if (t.stat !== undefined) c.stat = t.stat;
   if (t.values !== undefined) c.values = t.values;
+  if (t.main !== undefined) c.main = t.main;
   if (t.maxLock !== undefined) c.maxLock = t.maxLock;
   if (t.stones) c.stones = [...t.stones];
   if (t.gold) c.gold = [...t.gold];
@@ -68,8 +73,8 @@ export function mergeLock(t: LockTuning | undefined): LockConfig {
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
-const FLAGS = ['on', 'stat', 'values'] as const;
-const FLAG_NAME: Record<(typeof FLAGS)[number], string> = { on: 'สวิตช์ทั้งระบบ', stat: 'ใช้กับสุ่มสเตตัส', values: 'ใช้กับสุ่มค่าตัวเลข' };
+const FLAGS = ['on', 'stat', 'values', 'main'] as const;
+const FLAG_NAME: Record<(typeof FLAGS)[number], string> = { on: 'สวิตช์ทั้งระบบ', stat: 'ใช้กับสุ่มสเตตัส', values: 'ใช้กับสุ่มค่าตัวเลข', main: 'ใช้กับสุ่มค่าหลัก' };
 const KEYS = [...FLAGS, 'maxLock', 'stones', 'gold', 'bossPct'] as const;
 
 /**

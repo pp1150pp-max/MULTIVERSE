@@ -9,9 +9,9 @@ import { floorOf, FLOOR_HUBS, hubOf, isHub, NO_BOOST, ZONES, inSafeArea, type Mo
 import { DROP_GOLD_MULT, MONSTERS } from '../data/monsters';
 import { AUTO_EXP_MULT, expGapMult, expToNext, mitigate, MAX_LEVEL, MISS_GAP, outLevelled } from '../formulas';
 import { blockingGate, BOSS_GATE_IDS } from '../data/bossGates';
-import { lineRanges, rerollStat, rerollValues, rollItem } from '../data/items';
-import { REROLL_NAME, type RerollKind } from '../data/reroll';
-import { checkLocks, lockConfig, lockedRerollCost, lockStones } from '../data/lockRules';
+import { lineRanges, mainRows, rerollMain, rerollStat, rerollValues, rollItem } from '../data/items';
+import { REROLL_KINDS, REROLL_NAME, type RerollKind } from '../data/reroll';
+import { checkLocks, lockConfig, lockedRerollCost, lockStones, mainRerollDrop, mainRerollOn } from '../data/lockRules';
 import { arenaRadius, FARM_IDS, inWhirlpoolCircle, RIM_CLEAR, inBossArena, lairExitSpot, LAVA_BURN, LAVA_TICK, warpPadNear } from '../data/zones';
 import type { Hazard } from './volcanoHeart';
 import { stealReturn, thornsReflect } from './beachMoves';
@@ -598,6 +598,14 @@ export class Sim {
     return inSafeArea(this.zone, u.x, u.z);
   }
 
+  /**
+   * Out of monsters' reach: in the safe area, or an admin with "monsters don't hit" on (src/shared/adminMode.ts).
+   * Monsters and boss moves use this to pick targets and hit; a player's own attacks still check inSafe.
+   */
+  shielded(u: { x: number; z: number; adminGod?: boolean }): boolean {
+    return !!u.adminGod || this.inSafe(u);
+  }
+
   hitMonster(p: Player, m: Monster, mult: number, opts: HitOpts = {}): void {
     if (!m.alive || m.untargetable || this.inSafe(p)) return;
     if (m.def.pattern && !inBossArena(this.zone, p.x, p.z)) {
@@ -753,7 +761,7 @@ export class Sim {
   }
 
   hitPlayer(m: Monster, p: Player, mult: number, opts: HitOpts): void {
-    if (!p.alive || this.inSafe(p)) return;
+    if (!p.alive || this.shielded(p)) return;
     if (p.invulnT > 0 || p.guardT > 0) {
       if (!this.perfectDodge(m, p)) this.text(p.x, p.topY, p.z, 'MISS', 'info', 0.6);
       return;
@@ -819,7 +827,7 @@ export class Sim {
    * still take it first, and it stops potions and the return scroll like any hit.
    */
   hurtPlayer(m: Monster, p: Player, amount: number): void {
-    if (!p.alive || this.inSafe(p) || p.invulnT > 0) return;
+    if (!p.alive || this.shielded(p) || p.invulnT > 0) return;
     let dmg = Math.max(0, Math.round(amount * (1 - p.cardFx.dmgReduce / 100)));
     if (p.shield > 0 && this.time < p.shieldUntil) {
       const soak = Math.min(p.shield, dmg);
@@ -857,7 +865,7 @@ export class Sim {
     p.lavaT -= dt;
     if (p.lavaT > 0) return;
     p.lavaT = LAVA_TICK;
-    if (p.invulnT > 0 || p.guardT > 0) return;
+    if (p.invulnT > 0 || p.guardT > 0 || p.adminGod) return;
     const dmg = Math.max(1, Math.round(p.maxHp * LAVA_BURN));
     p.hp -= dmg;
     p.lastHurt = this.time;
@@ -949,7 +957,7 @@ export class Sim {
     const area: SpawnArea = { monster: monsterId, x: boss.x, z: boss.z, radius: 4, count: 0, respawn: [0, 0] };
     const r = Math.random;
     // Spread over everyone still standing: minion 1 on the first player, 2 on the second, and round again.
-    const prey = this.players.filter((p) => p.alive && !this.inSafe(p));
+    const prey = this.players.filter((p) => p.alive && !this.shielded(p));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + r() * 0.5;
       let x = boss.x + Math.cos(a) * (boss.radius + 1.6);
@@ -1402,6 +1410,57 @@ export class Sim {
   /** Tells the server this player was moved at once (a Warp dash): the browser jumps there and its older positions are refused. */
   markWarped(p: Player): void {
     this.events.push({ t: 'warped', id: p.id });
+  }
+
+  // ------------------------------------------------------------ admin mode (src/shared/adminMode.ts; the server checks the role)
+
+  /** Moves `p` to a point of this map at once (the nearest spot it can stand on); false when there is none. */
+  adminTeleport(p: Player, x: number, z: number): boolean {
+    const b = this.terrain.bound;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > b || Math.abs(z) > b) return false;
+    const to = this.terrain.isBlocked(x, z, p.radius) ? this.terrain.standSpot(x, z, p.radius, p) : { x, z };
+    if (!to) return false;
+    p.x = to.x;
+    p.z = to.z;
+    p.moveTarget = null;
+    p.kbx = p.kbz = 0;
+    for (const m of this.monsters) if (m.target === p) m.dropTarget();
+    this.events.push({ t: 'warped', id: p.id });
+    return true;
+  }
+
+  /** Full HP and MP, every cooldown and charge ready. */
+  adminHeal(p: Player): void {
+    if (!p.alive) return;
+    p.hp = p.maxHp;
+    p.mp = p.stats.maxMp;
+    p.cd = {};
+    p.charges = {};
+    p.potCd = 0;
+    p.restCd = 0;
+  }
+
+  /** Every monster within `radius` of `p` dies at once, bosses too, with no drops, EXP or quest counts. Returns how many. */
+  adminKill(p: Player, radius: number): number {
+    let n = 0;
+    for (const m of [...this.monsters]) {
+      if (!m.alive || Math.hypot(m.x - p.x, m.z - p.z) > radius) continue;
+      this.killMonster(m, false);
+      n++;
+    }
+    return n;
+  }
+
+  /** Every ordinary monster of this map waiting to respawn comes back on the next tick. Returns how many are on the way. */
+  adminRespawn(): number {
+    let n = 0;
+    // Boss spots keep their own timer (Sim.bossAt, the boss rooms' countdown).
+    for (const sp of this.spawners) {
+      if (sp.boss) continue;
+      sp.queue = sp.queue.map(() => this.time);
+      n += sp.queue.length;
+    }
+    return n;
   }
 
   useWarp(p: Player): boolean {
@@ -2041,7 +2100,8 @@ export class Sim {
         // Every blacksmith stone kind can drop from a boss, each rolled on its own. The drill stone at its own rate
         // (drillDropBoss on the /admin card tab, owner 2026-11-26), the stat lock stone too (/admin card "หินกันเปลี่ยนสเตตัส").
         for (const stone of BLACKSMITH_STONES) {
-          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : stone === 'lock' ? lockConfig().bossPct / 100 : loot?.stoneChance ?? BOSS_STONE_CHANCE;
+          const c = stone === 'drill' ? cardNum('drillDropBoss') / 100 : stone === 'lock' ? lockConfig().bossPct / 100
+            : stone === 'reroll_main' ? mainRerollDrop() : loot?.stoneChance ?? BOSS_STONE_CHANCE;
           if (chance(c)) this.spawnLoot(m, { type: 'stone', stone, count: 1 }, owner, party);
         }
         // Divine potion (owner 2026-11-29): one bottle, HP or MP, rolled once per key (pctBoss on the /admin card "ยา").
@@ -2814,14 +2874,18 @@ export class Sim {
    * A blacksmith reroll on gear the player owns (worn or in the bag, never the stash): `values` rerolls
    * every line inside its tier, `stat` turns one extra line into a new stat (see rerollStat). Gold is
    * checked and taken here, with one stone of the reroll's kind. `locks` = the lines kept by stat lock stones (owner
-   * 2026-12-02): checked by checkLocks, more lock stones and gold by how many. Returns the changed item, or null if nothing happened.
+   * 2026-12-02): checked by checkLocks, more lock stones and gold by how many. `main` (owner 2026-12-05) turns one main row
+   * into a new stat (rerollMain), only while its /admin switch is on and the item has a main row.
+   * Returns the changed item, or null if nothing happened.
    */
   reroll(p: Player, uid: string, kind: RerollKind, locks?: unknown): Item | null {
-    if (!this.near(p, 'blacksmith')) return null;
+    if (!REROLL_KINDS.includes(kind) || !this.near(p, 'blacksmith')) return null;
+    if (kind === 'main' && !mainRerollOn()) return null;
     if (this.time < p.forgeAt + forgeCd()) return null;
     const worn = Object.values(p.equipment).find((w) => w?.uid === uid);
     const item = worn ?? p.bag.find((w): w is Item => isItem(w) && w.uid === uid);
     if (!item || !lineRanges(item)) return null;
+    if (kind === 'main' && !mainRows(item).length) return null;
     const kept = checkLocks(item, kind, locks);
     if (!kept) return null;
     const cost = lockedRerollCost(item, kind, kept.length);
@@ -2833,8 +2897,10 @@ export class Sim {
     p.takeStones(stone, 1);
     if (lockNeed) p.takeStones('lock', lockNeed);
     if (kind === 'values') rerollValues(item, Math.random, kept);
+    else if (kind === 'main') rerollMain(item, Math.random, kept);
     else rerollStat(item, Math.random, kept);
-    this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
+    // The tutorial's two reroll steps name their own menus; "สุ่มค่าหลัก" is neither (it still counts for the daily quest below).
+    if (kind !== 'main') this.tutTask(p, kind === 'values' ? 'rerollValues' : 'rerollStat');
     this.events.push({ t: 'quest', to: p.id, kind: 'forge' });
     if (worn) p.recompute();
     this.log(`🔨 ${REROLL_NAME[kind]} ${itemName(item)}${kept.length ? ` 🔒${kept.length}` : ''} (−${cost.toLocaleString()} G)`, '#c9a8ff', p.id);
@@ -2998,6 +3064,8 @@ export class Sim {
       this.tickBuffs(p, dt);
       // Shrine buffs and cooldowns count down for everyone (the dead too: their buffs are already gone).
       p.tickShrines(dt);
+      // Admin mode: a boss move that slows or stuns without a hit (a pool, a roar) doesn't hold an admin either.
+      if (p.adminGod) p.stunT = p.slowT = 0;
     }
     if (this.chestGone.size) {
       const now = this.chestClock();
@@ -3267,7 +3335,7 @@ export class Sim {
   private keepOutOfSafe(safe: SafeArea): void {
     for (const m of this.monsters) {
       if (!m.alive) continue;
-      if (m.target && this.inSafe(m.target)) m.dropTarget();
+      if (m.target && this.shielded(m.target)) m.dropTarget();
       const dx = m.x - safe.x;
       const dz = m.z - safe.z;
       const min = safe.half + m.radius;

@@ -317,6 +317,9 @@ export const EN_ITEMS: Record<string, string> = {
   'รวมการ์ดไม่ได้: ช่องประเภทใช้งานเต็ม': "Can't fuse cards: the usable-items tab is full",
   '🃏 รวมการ์ดได้ {0}!{1}': '🃏 Fused into {0}!{1}',
   'หินกันเปลี่ยนสเตตัส': 'Stat Lock Stone',
-  'ใช้ตอนสุ่มสเตตัส/สุ่มค่าตัวเลขที่ช่างตีเหล็ก: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน · ยิ่งล็อกหลายแถว ยิ่งใช้หินและทองมากขึ้นแบบทวีคูณ':
-    'Used at the blacksmith\'s Stat Reroll / Value Reroll: tick 🔒 beside the lines to keep · the more lines locked, the more stones and gold (doubling)',
+  'ใช้ตอนสุ่มสเตตัส/สุ่มค่าตัวเลข/สุ่มค่าหลักที่ช่างตีเหล็ก: ติ๊ก 🔒 หน้าแถวที่ไม่อยากให้เปลี่ยน · ยิ่งล็อกหลายแถว ยิ่งใช้หินและทองมากขึ้นแบบทวีคูณ':
+    'Used at the blacksmith\'s Stat Reroll / Value Reroll / Main Stat Reroll: tick 🔒 beside the lines to keep · the more lines locked, the more stones and gold (doubling)',
+  'หินสุ่มค่าหลัก': 'Main Stat Reroll Stone',
+  'ใช้ตอนสุ่มค่าหลักที่ช่างตีเหล็ก (ใช้ 1 ก้อนต่อครั้ง) · เปลี่ยนชนิดสเตตัสของค่าหลัก 1 แถว':
+    'Used at the blacksmith\'s Main Stat Reroll (1 per reroll) · changes the stat of one main line',
 };

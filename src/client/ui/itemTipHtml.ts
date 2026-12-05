@@ -10,7 +10,7 @@ import { fmtNum } from './hudShared';
 /** Item lines whose kinds are known (so the two sections can be drawn); null = draw the old tooltip. */
 function mainFlags(item: Item): boolean[] | null {
   if (!itemTipOn() || !item.lines?.length) return null;
-  const r = rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), lineCapped(item));
+  const r = rowRanges(item.baseId, item.rarity, item.level, item.lines, lineCapped(item));
   return r ? r.map((x) => x.main) : null;
 }
 

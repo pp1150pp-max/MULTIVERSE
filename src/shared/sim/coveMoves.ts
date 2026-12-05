@@ -110,7 +110,7 @@ export function kegTick(dt: number, sim: Sim, m: Monster): void {
   let best: Player | null = null;
   let bd = Infinity;
   for (const p of sim.players) {
-    if (!p.alive || sim.inSafe(p)) continue;
+    if (!p.alive || sim.shielded(p)) continue;
     const d = Math.hypot(p.x - m.x, p.z - m.z);
     if (d < bd) {
       bd = d;

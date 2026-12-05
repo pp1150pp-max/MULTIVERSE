@@ -178,7 +178,7 @@ export class GhostCaptainBrain {
   /** Players alive in his arena. */
   private inArena(sim: Sim, m: Monster): Player[] {
     const edge = arenaRadius(sim.zone) + EDGE;
-    return sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.area.x, p.z - m.area.z) <= edge);
+    return sim.players.filter((p) => p.alive && !sim.shielded(p) && Math.hypot(p.x - m.area.x, p.z - m.area.z) <= edge);
   }
 
   /** Every tick, before anything can stop him (stuns): the fog still lifts, and what is on the ground still lands, on time. */
@@ -277,7 +277,7 @@ export class GhostCaptainBrain {
         }
         continue;
       }
-      if (!sh.on?.alive || sim.inSafe(sh.on)) sh.on = this.nearest(sim, m, s);
+      if (!sh.on?.alive || sim.shielded(sh.on)) sh.on = this.nearest(sim, m, s);
       const p = sh.on;
       if (!p) continue;
       const dx = p.x - s.x;
@@ -412,7 +412,7 @@ export class GhostCaptainBrain {
         continue;
       }
       r.left -= dt;
-      if (!r.on.alive || sim.inSafe(r.on)) r.on = this.nearest(sim, m, c) ?? r.on;
+      if (!r.on.alive || sim.shielded(r.on)) r.on = this.nearest(sim, m, c) ?? r.on;
       const p = r.on;
       const dx = p.x - c.x;
       const dz = p.z - c.z;
@@ -660,7 +660,7 @@ export class GhostCaptainBrain {
 
   /** Back behind his target (where they face away from), with the slash's warning circle. */
   private reappear(sim: Sim, m: Monster): void {
-    const p = this.warpOn?.alive && !sim.inSafe(this.warpOn) ? this.warpOn : m.target;
+    const p = this.warpOn?.alive && !sim.shielded(this.warpOn) ? this.warpOn : m.target;
     if (p) {
       const fl = Math.hypot(p.faceX, p.faceZ) || 1;
       m.x = p.x - (p.faceX / fl) * WARP_BEHIND;
@@ -681,7 +681,7 @@ export class GhostCaptainBrain {
     sim.fx('ring', m.x, m.z, r, '#7fe0d0', 0.35);
     sim.fx('slash', m.x, m.z, Math.atan2(m.faceZ, m.faceX), Math.PI * 2, r + 0.4, '#7fe0d0');
     for (const p of sim.players) {
-      if (p.alive && !sim.inSafe(p) && Math.hypot(p.x - m.x, p.z - m.z) <= r + p.radius) {
+      if (p.alive && !sim.shielded(p) && Math.hypot(p.x - m.x, p.z - m.z) <= r + p.radius) {
         sim.hitPlayer(m, p, mv('ghost.warpMult'), { kb: 4, fromX: m.x, fromZ: m.z });
       }
     }

@@ -17,6 +17,8 @@ const TESTS = [
   'tests/admin-server.test.ts',
   'tests/admin-spawn-set.test.ts',
   'tests/admin-items-server.test.ts',
+  'tests/admin-mode.test.ts',
+  'tests/admin-mode-server.test.ts',
   { file: 'tests/admin-spawn-set.test.ts', cli: true },
   'tests/shutdown-server.test.ts',
   'tests/slow-link.test.ts',
@@ -233,6 +235,7 @@ const TESTS = [
   'tests/cast-ask-server.test.ts',
   'tests/lock-stone.test.ts',
   'tests/chat-fade.test.ts',
+  'tests/main-reroll.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

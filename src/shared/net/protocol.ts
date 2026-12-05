@@ -1,5 +1,6 @@
 // WebSocket messages between the browser and the game server (JSON). The server runs the
 // simulation; clients send their input and get snapshots of what is near them plus SimEvents.
+import type { AdminModeState, AdminOp } from '../adminMode';
 import type { MeterSnap } from '../sim/dmgMeter';
 import type { SellPick } from '../sim/Sim';
 import type { AutoTally, GearPick } from '../sim/autoTally';
@@ -100,6 +101,8 @@ export interface InputMsg {
 
 export type ActionMsg =
   | { t: 'act'; a: 'respawn' }
+  // Admin mode (src/shared/adminMode.ts): owner / GM only, the server checks the role on every call.
+  | ({ t: 'act'; a: 'admin' } & AdminOp)
   | { t: 'act'; a: 'rest' }
   // Step through the warp circle you stand at (Sim.useWarp checks alive + range).
   | { t: 'act'; a: 'warp' }
@@ -474,7 +477,7 @@ export interface SnapshotMsg {
 export type ServerMsg =
   /** `guest`: playing a guest character (no stash, deleted after a day offline). */
   /** `ch`: the channel of that zone (1 when it has none). */
-  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean; /** This account's staff role has the damage meter tool (`dmgMeter`). */ dmStaff?: boolean }
+  | { t: 'welcome'; you: number; time: number; zone: string; ch?: number; map?: number; guest?: boolean; auto?: boolean; preview?: boolean; orbLook?: OrbLook; cosTuning?: CosTuning; animTuning?: AnimTuning; cardTuning?: CardTuning; cosHidden?: string[]; orbItems?: OrbItem[]; balance?: BalanceTuning; cash?: CashCatalog; cashState?: CashState; topup?: TopupView; redeem?: boolean; /** This account's staff role has the damage meter tool (`dmgMeter`). */ dmStaff?: boolean; /** Owner / GM: may use admin mode (F10), with its switches now. */ adm?: AdminModeState }
   /** The cash shop's catalogue changed (the owner saved /admin, or a cosmetic's price / hiding changed). */
   | { t: 'cash'; cat: CashCatalog }
   /** Your account's crystals and purchase counts changed (a purchase by any of its characters). */
@@ -563,6 +566,8 @@ export type ServerMsg =
   | { t: 'pong'; id: number }
   /** The connection is about to close; `msg` explains why. */
   | { t: 'kick'; msg: string }
+  /** Admin mode's switches now (after a change, or a refusal: `msg`). Only ever sent to owner / GM, or to clear a revoked role's. */
+  | { t: 'admin'; st: AdminModeState; msg?: string }
   /** The server stops (or restarts) in `seconds`; sent once a second during the countdown. */
   | { t: 'shutdown'; mode: ShutdownMode; seconds: number; text?: string }
   /** An announcement from the server's owner (admin page): shown as a banner and a chat line. */
