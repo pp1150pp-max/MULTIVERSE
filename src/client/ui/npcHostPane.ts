@@ -43,6 +43,11 @@ export interface HostPaneSpec {
   fitH?: boolean;
   /** The NPC window fills the panel's height too (it scrolls inside itself, not the panel): the cash shop's new layout. */
   fill?(): boolean;
+  /** The bigger window (the market, /admin `npcTalk.marketBig`): the talk window grows with the screen, the text stays
+   *  as big as in the narrow panel (the zoom is held there) and the NPC window gets the extra room. */
+  big?(): boolean;
+  /** In the bigger window: no bag on the right now (a tab that takes nothing from the bag), the NPC window takes the whole width. */
+  noBag?(): boolean;
   /** `index` = its bag slot, or its place in EQUIP_SLOTS on the worn tab. */
   cell(e: BagEntry, view: BagView, index: number): CellInfo;
   /** A click (tap) on a cell: `index` = its bag slot, or its place in EQUIP_SLOTS on the worn tab. */
@@ -134,6 +139,7 @@ export class NpcHostPane {
       this.home.parent.insertBefore(host, this.home.next);
     }
     this.home = null;
+    this.root.closest('#npc-talk')?.classList.remove('nt-big');
   }
 
   /** The NPC says one of its /admin lines for `key` (picked at random), {0} {1} filled in. Plain text. */
@@ -156,7 +162,9 @@ export class NpcHostPane {
   update(): void {
     const w = this.box.clientWidth;
     const host = document.getElementById(this.spec.hostId);
-    if (w > 0 && host) {
+    const big = this.bigWindow();
+    if (w > 0 && host && big) this.fitBig(host);
+    else if (w > 0 && host) {
       const fit = !!this.spec.fitW && currentBalance().npcTalk.paneFit;
       this.root.classList.toggle('nh-fit', fit);
       let zn = fit ? w / this.spec.fitW! : Math.min(1, w / this.spec.designW);
@@ -202,6 +210,41 @@ export class NpcHostPane {
     for (const b of this.bagTabs.querySelectorAll<HTMLElement>(':scope > .ns-tab')) b.classList.toggle('on', b.dataset.v === this.view);
     this.foot.innerHTML = `<span class="g">${COIN_ICON} ${p.gold.toLocaleString()} G</span><span class="pots">${potionTotals(p)}</span>`;
     this.drawBag();
+  }
+
+  /** Sets the bigger window on or off (each frame); true when it is on. */
+  private bigWindow(): boolean {
+    const t = currentBalance().npcTalk;
+    const big = !!this.spec.big?.();
+    const win = this.root.closest<HTMLElement>('#npc-talk');
+    if (win) {
+      win.classList.toggle('nt-big', big);
+      if (big) {
+        const vars: [string, string][] = [['--mk-w', `${t.marketW}vw`], ['--mk-h', `${t.marketH}vh`], ['--mk-mw', `${t.marketMaxW}px`], ['--mk-mh', `${t.marketMaxH}px`]];
+        for (const [k, v] of vars) if (win.style.getPropertyValue(k) !== v) win.style.setProperty(k, v);
+      }
+    }
+    this.root.classList.toggle('nh-big', big);
+    this.root.classList.toggle('nh-nobag', big && !!this.spec.noBag?.());
+    return big;
+  }
+
+  /** The bigger window: the zoom the narrow panel (29.9em) gives today, so the text is as big as before on every tab;
+   *  the NPC window is laid out as wide and as tall as the panel at that zoom (it scrolls inside itself). */
+  private fitBig(host: HTMLElement): void {
+    this.root.classList.remove('nh-fit');
+    this.box.classList.remove('nh-still');
+    this.box.classList.add('nh-fill');
+    const fs = parseFloat(getComputedStyle(this.root).fontSize) || 10;
+    const design = this.spec.fitW ?? this.spec.designW;
+    // 29.9em panel − padding and border − the scroll bar it used to have = what the narrow panel's window got.
+    const zn = Math.max(0.3, Math.round(((fs * 28.9 - 16) / design) * 1000) / 1000);
+    const z = String(zn);
+    if (host.style.zoom !== z) host.style.zoom = z;
+    const wid = `${Math.floor(this.box.clientWidth / zn)}px`;
+    if (host.style.width !== wid) host.style.width = wid;
+    const hgt = `${Math.floor(this.box.clientHeight / zn)}px`;
+    if (host.style.height !== hgt) host.style.height = hgt;
   }
 
   /** Redraw on the next frame (after an action changed what the cells show). */
