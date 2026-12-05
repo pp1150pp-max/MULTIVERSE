@@ -46,6 +46,7 @@ import type { AnimTuning } from '../src/shared/animTuning';
 import { currentCardTuning, type CardTuning } from '../src/shared/cardTuning';
 import { banMessage } from '../src/shared/api';
 import { Market, type MarketNote } from './market';
+import { BotMarket } from './bot-market';
 import { CrystalMarket } from './crystal-market';
 import { Daily } from './daily';
 import type { QuestKind } from '../src/shared/dailyQuests';
@@ -680,6 +681,18 @@ export class GameWorld {
     setInterval(() => this.waveRooms.tick(), 250);
     this.expireMarket();
     setInterval(() => this.expireMarket(), MARKET_EXPIRE_MS);
+    // Gear the bots list on the market (plan §12, server/bot-market.ts): a round every 40–80 s (uneven, so listing
+    // times don't all share one offset within the minute), nothing new while switched off.
+    const botMarket = new BotMarket(this.db, () => this.market.clearCache());
+    const botRound = (): void => {
+      try {
+        botMarket.tick();
+      } catch (e) {
+        console.error('[market] bot round failed', e);
+      }
+      setTimeout(botRound, 40_000 + Math.random() * 40_000);
+    };
+    setTimeout(botRound, 40_000 + Math.random() * 40_000);
     this.expireCrystals();
     setInterval(() => this.expireCrystals(), MARKET_EXPIRE_MS);
   }

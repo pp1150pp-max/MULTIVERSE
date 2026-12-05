@@ -744,7 +744,8 @@ function rollLine(stat: StatKey, level: number, lo: number, hi: number, r: Rng, 
   return lineOfTier(stat, level, rollTier(stat, level, r, boss), lo, hi, r);
 }
 
-const RARITY_WEIGHT = [62, 24, 10, 3.4, 0.6];
+/** How often each grade drops (common → legendary); server code reuses it to roll between allowed grades. */
+export const RARITY_WEIGHT: readonly number[] = [62, 24, 10, 3.4, 0.6];
 const RARITY_MULT: Record<Rarity, number> = { common: 1, uncommon: 1.15, rare: 1.3, epic: 1.5, legendary: 1.8 };
 const AFFIX_COUNT: Record<Rarity, number> = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 const PREFIX: Partial<Record<Rarity, string[]>> = {
