@@ -1,7 +1,7 @@
 // Admin page (/admin): roles, limits and the shapes of the /api/admin requests, shared by the page
 // and the server. The server checks the role and every value on each call; the page is only a view.
-import { isPotion, isStack, isStone, RARITIES, RARITY_LABEL, sameStack, SLOTS, STAT_KEYS, STAT_LABEL, STONE_KINDS, type BagEntry, type PotionKind, type PotionStack, type StoneStack, type ClassId, type EquipSlot, type Item, type Rarity, type SlotId, type StatKey, type StatLine } from './types';
-import { tabRange, type BagSlots } from './bagTabs';
+import { isPotion, isStack, isStone, RARITIES, RARITY_LABEL, SLOTS, STAT_KEYS, STAT_LABEL, type BagEntry, type ClassId, type EquipSlot, type Item, type Rarity, type SlotId, type StatKey, type StatLine } from './types';
+import type { BagSlots } from './bagTabs';
 import type { ShutdownMode } from './net/protocol';
 import type { OrbLook } from './orbLook';
 import type { OrbItem, OrbItems } from './orbItems';
@@ -16,8 +16,7 @@ import { critCapOn, ITEM_BASES, itemNames, makeItem, roundStat, rowRanges, stamp
 import { CLASS_IDS } from './data/classes';
 import { MAX_LEVEL } from './formulas';
 import { PLUS_CAP } from './data/enhance';
-import { entryName, POTION_SIZES, potionName, stackLimit } from './data/potions';
-import { STONE_NAME } from './data/stones';
+import { entryName } from './data/potions';
 import { cardName, isCardId, type CardId } from './data/cards';
 import { cardDef } from './cardTuning';
 import { MAX_SOCKETS, SLOT_CARD_GROUP } from './cardSockets';
@@ -46,13 +45,10 @@ export const CUSTOM_ROLES_MAX = 20;
 /** The display name of a built-in role until the owner renames it ('owner' can't be renamed). */
 export const BUILTIN_ROLE_NAME: Record<string, string> = { owner: 'Owner', gm: 'GM' };
 
-// Limits per admin action (change them here).
-/** Most gold one action may give or take. */
-export const ADMIN_GOLD_MAX = 1_000_000;
+// Limits per admin action (change them here). Gold and item counts live in ./adminStack (see there).
+export { ADMIN_GOLD_MAX, ADMIN_ITEMS_MAX } from './adminStack';
 /** Most crystals one action may give or take. */
 export const ADMIN_CRYSTAL_MAX = 1_000_000;
-/** Most items one action may spawn. */
-export const ADMIN_ITEMS_MAX = 20;
 /** Most stat rows an item with chosen stats may have (one per stat in the game; repeats allowed). */
 export const ADMIN_ITEM_ROWS_MAX = 10;
 /** A chosen stat may be at most this many times the top of its normal range. */
@@ -206,7 +202,7 @@ export interface AdminDirectWs {
  * switch: the Permissions tab, the audit log, restarting / stopping the server, deleting accounts or
  * characters, and making someone owner (command line).
  */
-export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'rigEdit' | 'rigRollback' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean' | 'dmgMeter';
+export type AdminFeature = 'online' | 'charView' | 'charEdit' | 'kick' | 'teleport' | 'staffTarget' | 'customItem' | 'users' | 'resetPassword' | 'ban' | 'broadcast' | 'backup' | 'sessions' | 'stats' | 'chatLog' | 'chatDelete' | 'shutdownText' | 'mail' | 'tradeLog' | 'orbPreview' | 'orbLook' | 'channelWarp' | 'reports' | 'reportBan' | 'cosmetics' | 'crystalGrant' | 'vipGrant' | 'cosPreview' | 'cosLook' | 'cosManage' | 'cosManageEdit' | 'orbShopAdd' | 'cardView' | 'cardTune' | 'balance' | 'itemEdit' | 'itemStatMult' | 'daily' | 'netDelta' | 'directWs' | 'googleLogin' | 'accountAuth' | 'cashShop' | 'cashShopEdit' | 'topup' | 'topupConfirm' | 'redeem' | 'redeemEdit' | 'animPreview' | 'animTune' | 'menuLayout' | 'menuLayoutEdit' | 'hudLayout' | 'hudLayoutEdit' | 'mapEdit' | 'mapRollback' | 'mapExport' | 'mapCreate' | 'mapDelete' | 'rigEdit' | 'rigRollback' | 'spawnSet' | 'mysteryBox' | 'mysteryBoxEdit' | 'news' | 'newsEdit' | 'contact' | 'leaderboard' | 'leaderboardClean' | 'dmgMeter' | 'bots';
 
 /**
  * The defaults: which built-in role may use each tool (owner always has all). The owner can change
@@ -333,6 +329,8 @@ export const FEATURE_ROLES: Record<AdminFeature, AdminRole[]> = {
   rigRollback: ['owner'],
   // Spawning a whole set (every wear slot) at one rarity / tier / level / +N into the bag (owner 2026-11-21: owner and GMs).
   spawnSet: ['owner', 'gm'],
+  // The "บอทผู้เล่น" tab (docs/systems/bots.md, owner 2026-12-04): owner only by default; nothing about bots shows anywhere else.
+  bots: ['owner'],
 };
 
 export const ADMIN_FEATURES = Object.keys(FEATURE_ROLES) as AdminFeature[];
@@ -396,6 +394,7 @@ export const FEATURE_INFO: Record<AdminFeature, { name: string; desc: string; gr
   daily: { name: 'ล็อกอินรายวัน', desc: 'แท็บ "ล็อกอินรายวัน": แก้ของรางวัลแต่ละวันของปฏิทิน (มีผลกับของที่ส่งหลังบันทึก)', group: 'ปรับเกม' },
   leaderboard: { name: 'อันดับ (ตั้งค่า)', desc: 'แท็บ "อันดับ": เปิด/ปิดระบบและแต่ละกระดาน จำนวนอันดับ เวลารีเฟรช ซ่อนแอดมิน ไม่บันทึกสถิติของแอดมิน/ทดสอบ และรางวัลรายสัปดาห์', group: 'ปรับเกม' },
   leaderboardClean: { name: 'อันดับ (ล้างสถิติ)', desc: 'แท็บ "อันดับ": ลบสถิติบอส กู้จากถังขยะ และติ๊กบัญชีทดสอบไม่ให้ขึ้นอันดับ (บัญชีทีมงานต้องมีสิทธิ์จัดการบัญชีทีมงานคนอื่น · บัญชี owner แตะไม่ได้)', group: 'ปรับเกม' },
+  bots: { name: 'บอทผู้เล่น', desc: 'แท็บ "บอทผู้เล่น": เปิด/ปิดบอท ปุ่มปิดฉุกเฉิน จำนวนบอทต่อแมพ/CH เพดาน กราฟเวลาของวัน และรายชื่อบอท (ดู เพิ่ม ลบ สุ่ม)', group: 'ปรับเกม' },
   dmgMeter: { name: 'มิเตอร์ดาเมจในเกม', desc: 'เปิดหน้าต่างมิเตอร์ดาเมจรายสกิลในเกม (ปุ่มในเมนูเกม) ได้แม้การ์ด "มิเตอร์ดาเมจ" ยังไม่เปิดให้ผู้เล่นทุกคน', group: 'ปรับเกม' },
   mysteryBox: { name: 'กล่องปริศนา (ดู)', desc: 'แท็บ "กล่องปริศนา": ดูของในกล่องและโอกาสเป็น %', group: 'ปรับเกม' },
   news: { name: 'มีอะไรใหม่ (ดู)', desc: 'แท็บ "มีอะไรใหม่": ดูประกาศอัปเดตที่ผู้เล่นเห็นในเกม', group: 'สื่อสาร' },
@@ -784,59 +783,9 @@ export function describeEntry(e: BagEntry): string {
 /** The smallest value a chosen stat row may have. */
 export { statStep };
 
-// ------------------------------------------------------------ potions and stones
-
-/** What the spawn form may give besides gear: one kind of potion or stone, stacked like a pickup. */
-export type AdminStack = PotionStack | StoneStack;
-
-/**
- * The potion or stone the page asked for (`kind` 'potion' with `potion` + `size`, or 'stone' with
- * `stone`), with count 0; a Thai error if any value is wrong.
- */
-export function adminStack(body: Record<string, unknown>): AdminStack | string {
-  if (body.kind === 'potion') {
-    const potion = (['hp', 'mp'] as PotionKind[]).find((k) => k === body.potion);
-    if (!potion) return 'ชนิดยาไม่ถูกต้อง';
-    const size = POTION_SIZES.find((s) => s === body.size);
-    if (!size) return 'ขนาดยาไม่ถูกต้อง';
-    return { potion, size, count: 0 };
-  }
-  if (body.kind === 'stone') {
-    // A fixed stone kind or a monster card (card_<monster>, plan card-system PR 1); orb items are not made here.
-    const stone = STONE_KINDS.find((k) => k === body.stone) ?? (isCardId(body.stone) ? body.stone : undefined);
-    if (!stone) return 'ชนิดหินไม่ถูกต้อง';
-    return { stone, count: 0 };
-  }
-  return 'ประเภทไอเทมไม่ถูกต้อง';
-}
-
-/** Display name of a potion or stone kind ("ยา HP ใหญ่", "หินตีบวก"). */
-export const adminStackName = (s: AdminStack): string => (isPotion(s) ? potionName(s.potion, s.size) : STONE_NAME[s.stone]);
-
-/**
- * Puts up to `n` of this potion/stone into the bag's usable tab like a pickup: tops up stacks of the same kind
- * first, then fills empty slots (each slot holds at most a stack's limit). Returns how many went in.
- */
-export function addStackToBag(bag: (BagEntry | null)[], slots: BagSlots, kind: AdminStack, n: number): number {
-  const limit = stackLimit(kind);
-  let left = n;
-  const [ua, ub] = tabRange(slots, 'use');
-  for (let i = 0; i < ub && left > 0; i++) {
-    const e = bag[i];
-    if (e && sameStack(e, kind) && isStack(e) && e.count < limit) {
-      const add = Math.min(left, limit - e.count);
-      e.count += add;
-      left -= add;
-    }
-  }
-  for (let i = ua; i < ub && left > 0; i++) {
-    if (bag[i]) continue;
-    const add = Math.min(left, limit);
-    bag[i] = { ...kind, count: add };
-    left -= add;
-  }
-  return n - left;
-}
+// Potions and stones the spawn form / mail / codes give: in ./adminStack (kept apart so the game bundle,
+// which needs them for mail and codes, doesn't take this file's admin tables with it).
+export { addStackToBag, adminStack, adminStackName, type AdminStack } from './adminStack';
 
 /** GET/POST /api/admin/card-tune: the server-wide card tuning (only what differs from the code defaults). */
 export interface AdminCardTune {

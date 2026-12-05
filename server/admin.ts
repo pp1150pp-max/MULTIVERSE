@@ -18,6 +18,7 @@ import { leaderboardAdminApi } from './admin-leaderboard';
 import { powerAdminApi } from './admin-power';
 import { landingAdminApi } from './landing';
 import { contactAdminApi } from './contact';
+import { botsAdminApi } from './admin-bots';
 import { cashAdminApi } from './admin-cash';
 import { topupAdminApi } from './admin-topup';
 import { redeemAdminApi } from './admin-redeem';
@@ -146,6 +147,7 @@ export async function adminApi(
   if (await powerAdminApi(req, res, path, method, db)) return;
   if (await landingAdminApi(req, res, path, method, db)) return;
   if (await contactAdminApi(req, res, path, db)) return;
+  if (await botsAdminApi(req, res, path, method, db)) return;
   if (await cashAdminApi(req, res, path, method, db, world)) return;
   if (await topupAdminApi(req, res, path, method, db, world)) return;
   if (await redeemAdminApi(req, res, path, method, db, world)) return;

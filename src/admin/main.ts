@@ -21,6 +21,7 @@ import { renderCosManage } from './cosManage';
 import { renderCashShop } from './cashShop';
 import { renderTopup } from './topup';
 import { renderRedeem } from './redeem';
+import { renderBots } from './bots';
 import { ADMIN_TOKEN, h, read, store, token, setToken, hooks, ApiError, api, root, me, setMe, setMeta, type Tab, tab, setCurrentTab, view, stopRefresh, closeSheet, can } from './core';
 import { stopOrbBench, setOrbOpenId, renderOrbs, renderCos, renderRig, renderAnim } from './tabs/orbBench';
 import { renderRigEdit, stopRigEditor } from './tabs/rigEditor';
@@ -175,14 +176,14 @@ const CATEGORIES: { name: (typeof FEATURE_GROUPS)[number] | 'ปรับ มอ
   { name: 'ผู้เล่น', tabs: ['online', 'users'] },
   { name: 'ประวัติ', tabs: ['stats', 'sessions', 'chat', 'trades', 'audit'] },
   { name: 'สื่อสาร', tabs: ['mail', 'reports', 'broadcast', 'news'] },
-  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'hoshi', 'maps', 'leaderboard'] },
+  { name: 'ปรับเกม', tabs: ['balance', 'skills', 'cards', 'daily', 'mysteryBox', 'cashShop', 'topup', 'redeem', 'menuLayout', 'hudLayout', 'hoshi', 'maps', 'leaderboard', 'bots'] },
   { name: 'ปรับ มอน-บอส', tabs: ['mobUnits', 'mobMaps', 'mobServer'] },
   { name: 'หน้าตา', tabs: ['orbs', 'cos', 'cosManage', 'rig', 'rigEdit', 'anim'] },
   { name: 'ระบบ', tabs: ['server', 'roles'] },
 ];
 const TAB_LABEL: Record<Tab, string> = {
   online: 'ออนไลน์', users: 'ผู้ใช้และตัวละคร', stats: 'สถิติ', sessions: 'การเข้าเล่น', chat: 'แชท', trades: 'เทรด',
-  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', mobUnits: 'มอนและบอสรายตัว', mobMaps: 'แมพและช่วงเลเวล', mobServer: 'ค่าทั้งเซิร์ฟ', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
+  audit: 'ประวัติ (audit)', mail: 'จดหมาย', reports: 'รายงาน', broadcast: 'ประกาศ', news: 'มีอะไรใหม่', balance: 'ปรับสมดุล', mobUnits: 'มอนและบอสรายตัว', mobMaps: 'แมพและช่วงเลเวล', mobServer: 'ค่าทั้งเซิร์ฟ', skills: 'ระบบสกิล', cards: 'การ์ด', daily: 'ล็อกอินรายวัน', leaderboard: 'อันดับ', mysteryBox: 'กล่องปริศนา', cashShop: 'แคชช็อป', topup: 'เติมเงิน', redeem: 'โค้ดแจกของ', bots: 'บอทผู้เล่น', menuLayout: 'จัดเมนูเกม', hudLayout: 'จัดหน้าจอเกม', hoshi: 'โฮชิ', maps: 'แมพ',
   orbs: 'ลูกแก้วตีบวก', cos: 'ของแต่งตัว', cosManage: 'จัดการของแต่งตัว', rig: 'นักดาบกระดาษ', rigEdit: 'แก้กระดูก', anim: 'ท่าตัวละคร', server: 'Server', roles: 'สิทธิ์',
 };
 
@@ -212,6 +213,7 @@ function tabAllowed(t: Tab): boolean {
     case 'cashShop': return f.includes('cashShop');
     case 'topup': return f.includes('topup');
     case 'redeem': return f.includes('redeem');
+    case 'bots': return f.includes('bots');
     case 'menuLayout': return f.includes('menuLayout');
     case 'hudLayout': return f.includes('hudLayout');
     case 'cards': return f.includes('cardView');
@@ -231,7 +233,7 @@ const catOf = (t: Tab) => CATEGORIES.find((c) => c.tabs.includes(t))!;
 /** An icon per tab in the side menu (looks only). */
 const TAB_ICON: Record<Tab, string> = {
   online: '🟢', users: '👤', stats: '📈', sessions: '🕒', chat: '💬', trades: '🤝', audit: '📜', mail: '✉️', reports: '🚩',
-  broadcast: '📢', news: '🆕', balance: '⚖️', mobUnits: '👾', mobMaps: '📍', mobServer: '⚙️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️', rigEdit: '🦴',
+  broadcast: '📢', news: '🆕', balance: '⚖️', mobUnits: '👾', mobMaps: '📍', mobServer: '⚙️', skills: '✨', cards: '🃏', daily: '📅', leaderboard: '🏆', mysteryBox: '🎁', cashShop: '💎', topup: '💳', redeem: '🎟️', bots: '🤖', menuLayout: '🧭', hudLayout: '🖼️', hoshi: '⭐', maps: '🗺️', orbs: '🔮', cos: '🪽', cosManage: '🧺', rig: '🗡️', rigEdit: '🦴',
   anim: '🏃', server: '🖥️', roles: '🔑',
 };
 
@@ -296,6 +298,7 @@ const SEARCH_INDEX: { tab: Tab; title: string; words?: string }[] = [
   { tab: 'mysteryBox', title: 'กล่องปริศนา', words: 'กล่อง สุ่ม โอกาส ดรอป ลูกแก้ว ประกาศ' },
   { tab: 'cashShop', title: 'แคชช็อป', words: 'คริสตัลมิติ เปิดขาย แพ็กเกจ' },
   { tab: 'topup', title: 'เติมเงิน', words: 'พร้อมเพย์ QR ยืนยัน โอน คืนเพชร close beta' },
+  { tab: 'bots', title: 'บอทผู้เล่น', words: 'บอท bot คนปลอม ตั้งค่า ปิดฉุกเฉิน รายชื่อ สุ่มชื่อ จำนวนต่อแมพ ch เวลาของวัน' },
   { tab: 'redeem', title: 'โค้ดแจกของ', words: 'โค้ด redeem code แจก กิจกรรม สุ่มโค้ด คริสตัล รางวัล' },
   { tab: 'cosManage', title: 'จัดการของแต่งตัว', words: 'ซ่อน ราคา ปีก สัตว์ขี่ สัตว์เลี้ยง ออร่า' },
   { tab: 'roles', title: 'Role และเครื่องมือที่ใช้ได้', words: 'สิทธิ์ gm' },
@@ -463,6 +466,7 @@ function setTab(t: Tab): void {
   else if (t === 'cashShop') void renderCashShop(view, h, api);
   else if (t === 'topup') void renderTopup(view, h, api);
   else if (t === 'redeem') void renderRedeem();
+  else if (t === 'bots') void renderBots();
   else if (t === 'menuLayout') void renderMenuLayout(view, h, api, () => undefined);
   else if (t === 'hudLayout') void renderHudLayout(view, h, api);
   else if (t === 'hoshi') void renderHoshi(view, h, api, (tuning) => applyBalance(tuning));
