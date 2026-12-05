@@ -739,7 +739,7 @@ export class Sim {
     this.events.push({ t: 'flash', id: m.id });
     this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id);
     if (crit) this.sfx('crit', m.x, m.z);
-    if (m.hp <= 0) this.killMonster(m, false, respawnMult);
+    if (m.hp <= 0) this.killMonster(m, true, respawnMult);
     return dmg;
   }
 
@@ -985,8 +985,8 @@ export class Sim {
     return minions;
   }
 
-  /** `rewards` false (quietHit): no EXP, loot, quest or card progress, nothing it leaves behind; back in `respawnMult` × the time. */
-  private killMonster(m: Monster, rewards = true, respawnMult = 1): void {
+  /** `noReward` (quietHit, adminKill): no EXP, loot, quest or card progress, nothing it leaves behind; back in `respawnMult` × the time. */
+  private killMonster(m: Monster, noReward = false, respawnMult = 1): void {
     m.alive = false;
     m.deadT = 0;
     m.hp = 0;
@@ -1000,7 +1000,7 @@ export class Sim {
     m.kraken?.remove(this);
     // A gull shot down with stolen gold: it goes back (sim/beachMoves.ts).
     stealReturn(this, m);
-    if (!m.summoned && rewards) {
+    if (!m.summoned && !noReward) {
       this.shareExp(m);
       // Wave monsters give EXP but no loot (owner 2026-11-21: not a farm).
       if (!this.waveRun?.ids.has(m.id)) {
@@ -1025,7 +1025,7 @@ export class Sim {
       if (sp.roam && sp.alive <= 0) this.moveSpawner(sp);
     }
     // A powder-keg prisoner gets up for one last run at the nearest player (sim/coveMoves.ts): a new monster, no rewards.
-    if (m.def.move === 'keg' && !m.summoned && rewards) {
+    if (m.def.move === 'keg' && !m.summoned && !noReward) {
       const runner = this.spawnSummon(m.def.id, m.x, m.z, m.level);
       if (runner) {
         kegStart(this, runner, m);
@@ -1034,7 +1034,7 @@ export class Sim {
       }
     }
     // A barnacle ghost crew breaks into small ones (sim/graveMoves.ts): summons, no rewards.
-    if (m.def.move === 'split' && !m.summoned && rewards) splitOnDeath(this, m);
+    if (m.def.move === 'split' && !m.summoned && !noReward) splitOnDeath(this, m);
     if (m.isBoss) {
       this.log(`🏆 ปราบ ${m.def.name} สำเร็จ!`, '#ffcf5a');
       this.shake(0.4, m);
@@ -1445,7 +1445,7 @@ export class Sim {
     let n = 0;
     for (const m of [...this.monsters]) {
       if (!m.alive || Math.hypot(m.x - p.x, m.z - p.z) > radius) continue;
-      this.killMonster(m, false);
+      this.killMonster(m, true);
       n++;
     }
     return n;

@@ -259,7 +259,7 @@
 
 - `server/bots.ts` `BotDirector`: เป้าต่อแมพทุกแมพ, `goal`/`next`/การพัก/การเดินทาง, บอทต่อ CH แยกเมือง/แมพฟาร์ม
 - `server/botPuppet.ts` `Puppet`: โหมด town / farm / rest, `travel` (หาทาง), `huntable`, `farmSpot`, `anyFarmSpot`, `arrivalSpot`
-- `src/shared/sim/Sim.ts`: `quietHit`, `killMonster(m, rewards, respawnMult)`, `Monster.hitAt` ตั้งใน `hitMonster` · `src/shared/sim/Monster.ts`: `hitAt`, `holdUntil` (ไม่มีคำว่า bot ในไฟล์เหล่านี้)
+- `src/shared/sim/Sim.ts`: `quietHit`, `killMonster(m, noReward, respawnMult)`, `Monster.hitAt` ตั้งใน `hitMonster` · `src/shared/sim/Monster.ts`: `hitAt`, `holdUntil` (ไม่มีคำว่า bot ในไฟล์เหล่านี้)
 - `src/shared/bots.ts` ค่าใหม่ 3 ตัว + สถานะ `farm`/`rest` · `src/admin/bots.ts` ช่องในการ์ด "บอทผู้เล่น: ตั้งค่า" · `server/admin-bots.ts` ชื่อใน audit
 
 | ค่าใหม่ในการ์ดตั้งค่า (สิทธิ์ `bots` owner + GM เดิม ลง audit) | ช่วง | ค่าในโค้ด |
