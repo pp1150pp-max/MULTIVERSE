@@ -48,6 +48,9 @@
 
 .plate { text-align: center; font-size: 11px; text-shadow: 0 0 3px #000; }
 .plate .pname { color: #f2e6c8; margin-bottom: 2px; }
+/* A staff line under a name (PlayerSnap.sn): only staff viewers ever get one. */
+.plate .pnote { font-size: 9px; font-weight: 700; color: #ffb35c; letter-spacing: 0.5px; margin-bottom: 1px; }
+.plate .pnote.hidden { display: none; }
 /* A player's name never wraps: floating.ts setPlateName cuts it with … past fxLayer.plateMaxW. */
 .plate.ally .pname { white-space: nowrap; }
 .plate .pdebuffs { display: flex; justify-content: center; gap: 2px; margin-bottom: 2px; min-height: 0; }

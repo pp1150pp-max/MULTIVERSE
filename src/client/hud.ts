@@ -1012,7 +1012,7 @@ export class Hud {
       // The whole server's count: the server sends it to owner and GM only.
       const all = this.g.backend.onlineCount;
       $('hud-online-all').classList.toggle('hidden', all === null);
-      if (all !== null) $('hud-online-all').textContent = `🛡 ออนไลน์ทั้งหมด ${all} คน`;
+      if (all !== null) $('hud-online-all').textContent = `🛡 ออนไลน์ทั้งหมด ${all} คน${this.g.backend.onlineNote ? ` · ${this.g.backend.onlineNote}` : ''}`;
     }
     this.showPing(this.g.backend.ping);
 

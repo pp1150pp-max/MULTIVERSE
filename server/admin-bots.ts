@@ -1,7 +1,7 @@
 // "บอทผู้เล่น" tab of the admin page (src/admin/bots.ts, docs/systems/bots.md, plan docs/plans/BOT_PLAYERS_PLAN.md §7):
 // the bot settings (only what differs from the code is stored), the emergency stop buttons, and the roster of names.
-// Everything is behind the `bots` tool (owner only by default) and goes to the audit. No bot walks in the game yet
-// (that is the next PR), so the switches only store values here.
+// Everything is behind the `bots` tool (owner + GM by default) and goes to the audit. The bots in the game (server/bots.ts)
+// read these settings every few seconds; the "ตอนนี้" block (real players and bots apart) comes from them.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db';
 import { HttpError, readJson, send } from './http';
@@ -12,19 +12,28 @@ import { MAX_LEVEL } from '../src/shared/formulas';
 import {
   BOT_GENERATE_MAX, BOT_HABIT_NAME, BOT_HABITS, BOT_RETIRE_DAYS, BOT_ROSTER_MAX, BOTS_SETTING,
   botConfigDiff, botDraft, botHabit, botLevel, botMaps, botClass, classWeights, cleanBotConfig, mapDefault, readBotConfig,
-  type AdminBots, type BotConfig, type BotHabit,
+  type AdminBots, type BotConfig, type BotHabit, type BotLive,
 } from '../src/shared/bots';
+
+/** What the page needs from the bots in the game (server/bots.ts BotDirector). */
+export interface BotsLiveSource {
+  live(): BotLive;
+  /** Every bot leaves at once. */
+  clear(): void;
+}
+
+const NO_LIVE: BotLive = { online: 0, real: 0, target: 0, maps: [], bots: [], ms: 0, scale: 1 };
 
 export const botConfig = (db: Db): BotConfig => readBotConfig(db.getSetting(BOTS_SETTING));
 
-function state(db: Db): AdminBots {
+function stateOf(db: Db, game?: BotsLiveSource): AdminBots {
   db.purgeRetiredBots();
   return {
     config: botConfig(db),
     defaults: readBotConfig(null),
     maps: botMaps().map((m) => ({ id: m.id, name: m.name, town: m.town, floor: m.floor, def: mapDefault(m.town) })),
     roster: db.botRoster(),
-    live: { online: 0 },
+    live: game?.live() ?? NO_LIVE,
     limits: { rosterMax: BOT_ROSTER_MAX, generateMax: BOT_GENERATE_MAX, retireDays: BOT_RETIRE_DAYS },
   };
 }
@@ -41,7 +50,7 @@ function changes(before: BotConfig, after: BotConfig): string {
   const names: Record<keyof BotConfig, string> = {
     on: 'สวิตช์หลัก', market: 'ลงขายในตลาด', perChTown: 'บอทต่อ CH เมือง', perChFarm: 'บอทต่อ CH แมพฟาร์ม', maps: 'บอทต่อแมพ',
     total: 'บอทรวม', hours: 'กราฟเวลาของวัน', reduceAt: 'ลดบอทเมื่อคนจริงถึง', sessionMin: 'เวลาเล่นต่อรอบ', releaseR: 'ระยะ R',
-    respawnMult: 'ตัวคูณเวลาเกิดมอน', cashPct: '% ของจากร้านเงินจริง', skinPct: '% สกินพิเศษ',
+    respawnMult: 'ตัวคูณเวลาเกิดมอน', cashPct: '% ของจากร้านเงินจริง', skinPct: '% สกินพิเศษ', perfMs: 'เกณฑ์ลดบอท (ms/tick)',
   };
   const show = (v: unknown): string => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : JSON.stringify(v));
   const parts: string[] = [];
@@ -59,9 +68,10 @@ const idOf = (path: string, what: string): number | null => {
 };
 
 /** Handles /api/admin/bots…; returns false for any other path. */
-export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, path: string, method: string, db: Db): Promise<boolean> {
+export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, path: string, method: string, db: Db, game?: BotsLiveSource): Promise<boolean> {
   if (path !== '/api/admin/bots' && !path.startsWith('/api/admin/bots/')) return false;
   const a = requireFeature(req, db, 'bots');
+  const state = (d: Db): AdminBots => stateOf(d, game);
 
   if (method === 'GET' && path === '/api/admin/bots') {
     send(res, 200, state(db));
@@ -91,13 +101,14 @@ export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, pa
     return true;
   }
 
-  // Emergency stop: 'now' = every bot gone at once (and off the market, PR 6); 'drain' = they leave one by one over 10 minutes (PR 7).
-  // Both switch the bots off; with no bot in the game yet that is all they do.
+  // Emergency stop: 'now' = every bot gone at once (and off the market, PR 6); 'drain' = they leave one by one over 10 minutes (PR 7;
+  // until then they leave at the next step, a few seconds later, like the switch going off).
   if (path === '/api/admin/bots/stop') {
     const mode = body.mode === 'now' ? 'now' : body.mode === 'drain' ? 'drain' : null;
     if (!mode) throw new HttpError(400, 'ไม่รู้จักวิธีปิด');
     const before = botConfig(db);
     save(db, { ...before, on: false, market: mode === 'now' ? false : before.market });
+    if (mode === 'now') game?.clear();
     // 'now' also takes every bot listing off the market (plan §12.4).
     const pulled = mode === 'now' ? pullAllBotListings(db) : 0;
     log(db, a, mode === 'now' ? 'bots-stop-now' : 'bots-stop-drain', 'บอทผู้เล่น', mode === 'now' ? `ปิดบอททั้งหมดทันที (ถอดประกาศในตลาด ${pulled} รายการ)` : 'ทยอยปิดใน 10 นาที');

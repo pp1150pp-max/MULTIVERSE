@@ -1,9 +1,9 @@
 // The "บอทผู้เล่น" tab (docs/systems/bots.md, plan docs/plans/BOT_PLAYERS_PLAN.md §7): the main switch and the market switch
 // (both off in the code), the emergency stop buttons, targets per CH / map / server, the hour graph, the other numbers,
-// and the roster of names (look, add, delete, roll new ones). Only the `bots` tool opens it; the server checks every value
-// again (server/admin-bots.ts). No bot walks in the game yet (next PR), so saving here only stores the values.
+// the roster of names (look, add, delete, roll new ones), and "ตอนนี้": real players and bots apart per map / CH, and every
+// bot online (plan §7, §7.1). Only the `bots` tool opens it; the server checks every value again (server/admin-bots.ts).
 import {
-  BOT_CH_MAX, BOT_HABIT_NAME, BOT_HABITS, BOT_RANGES, type AdminBots, type BotConfig, type BotHabit, type BotRow,
+  BOT_CH_MAX, BOT_HABIT_NAME, BOT_HABITS, BOT_RANGES, BOT_STATE_NAME, type AdminBots, type BotConfig, type BotHabit, type BotRow,
 } from '../shared/bots';
 import { CLASS_IDS } from '../shared/data/classes';
 import { MAX_LEVEL } from '../shared/formulas';
@@ -71,6 +71,7 @@ export async function renderBots(): Promise<void> {
     const respawn = num(c.respawnMult, BOT_RANGES.respawnMult, 0.05);
     const cash = num(c.cashPct, BOT_RANGES.cashPct);
     const skin = num(c.skinPct, BOT_RANGES.skinPct);
+    const perfMs = num(c.perfMs, BOT_RANGES.perfMs, 0.5);
 
     const read = (): BotConfig => ({
       on: on.checked, market: market.checked,
@@ -78,7 +79,7 @@ export async function renderBots(): Promise<void> {
       maps: Object.fromEntries(st.maps.map((m) => [m.id, Number(mapIn.get(m.id)!.value)])),
       hours: hourIn.map((x) => Number(x.value)), reduceAt: Number(reduceAt.value),
       sessionMin: [Number(sMin.value), Number(sMax.value)], releaseR: Number(releaseR.value), respawnMult: Number(respawn.value),
-      cashPct: Number(cash.value), skinPct: Number(skin.value),
+      cashPct: Number(cash.value), skinPct: Number(skin.value), perfMs: Number(perfMs.value),
     });
     const save = h('button', { class: 'primary', onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/config', { config: read() }), 'บันทึกแล้ว') }, 'บันทึกค่าบอท');
     const reset = h('button', { onclick: () => confirm('คืนค่าบอททั้งหมดเป็นค่าในโค้ด? (สวิตช์ทุกตัวกลับเป็นปิด · รายชื่อบอทไม่หาย)') && void run(() => api<AdminBots>('POST', '/admin/bots/reset', {}), 'คืนค่าในโค้ดแล้ว') }, 'คืนค่าในโค้ด');
@@ -88,7 +89,7 @@ export async function renderBots(): Promise<void> {
 
     return h('div', { class: 'card' },
       h('h2', {}, 'บอทผู้เล่น: ตั้งค่า'),
-      h('div', { class: 'muted' }, `บอทยังไม่เข้าเกมใน PR นี้ ค่าที่บันทึกจะเริ่มมีผลเมื่อ PR ถัดไป (บอทในเมือง) เข้า · ห้ามเปิดสวิตช์หลักบน server จริงจนกว่า PR ที่ทำให้ชวนตี้/กระซิบ/ขอเป็นเพื่อนบอทได้จะเข้า (แผนข้อ 10)`),
+      h('div', { class: 'muted' }, `ตอนนี้บอทอยู่ได้แค่ในเมือง (แมพฟาร์มมากับ PR ถัดไป) · ค่าที่บันทึกมีผลภายในไม่กี่วินาที · ห้ามเปิดสวิตช์หลักบน server จริงจนกว่า PR ที่ทำให้ชวนตี้/กระซิบ/ขอเป็นเพื่อนบอทได้จะเข้า (แผนข้อ 10)`),
       h('h3', {}, 'สวิตช์'),
       row(on, ` สวิตช์หลัก: เปิดบอท${dflt(d.on)}`),
       row(market, ` บอทลงขายในตลาดฝากขาย${dflt(d.market)}`),
@@ -112,6 +113,8 @@ export async function renderBots(): Promise<void> {
       row('% บอทที่ใส่ของจากร้านเงินจริงได้ 1 ชิ้น ', cash, dflt(d.cashPct)),
       h('div', { class: 'muted' }, 'ใส่ได้เฉพาะของที่มีคนจริงซื้อแล้ว ตอนนี้แคชช็อปยังปิดขาย จึงยังไม่มีบอทใส่ (0%) ไม่ว่าตั้งเท่าไร'),
       row('% บอทที่ใส่สกินเปลี่ยนเพศ/สกินพิเศษ ', skin, dflt(d.skinPct)),
+      row('ลดบอทที่มีตัวในจอลงครึ่งหนึ่งเมื่อบอทใช้เวลาเฉลี่ยเกิน ', perfMs, ' ms ต่อ tick (0 = ไม่ลดเอง)', dflt(d.perfMs)),
+      h('div', { class: 'muted' }, '1 tick มีเวลา 33 ms · เช็กทุก 1 นาที ลดได้ถึง 1/8 แล้วเขียน log · ต่ำกว่า 1/3 ของเกณฑ์นาน 10 นาที = คืนทีละขั้น'),
       h('div', { style: 'margin-top:8px' }, save, ' ', reset));
   };
 
@@ -121,6 +124,29 @@ export async function renderBots(): Promise<void> {
     h('button', { onclick: () => confirm('ปิดบอททั้งหมดทันที? บอทจะหายพร้อมกันทุกตัว และถอดของที่บอทลงขาย') && void run(() => api<AdminBots>('POST', '/admin/bots/stop', { mode: 'now' }), 'ปิดบอททั้งหมดแล้ว') }, '⛔ ปิดบอททั้งหมดทันที'),
     ' ',
     h('button', { onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/stop', { mode: 'drain' }), 'สั่งทยอยปิดแล้ว (สวิตช์หลักปิด)') }, '🌙 ทยอยปิดใน 10 นาที'));
+
+  /** "ตอนนี้" (plan §7, §7.1): real players and bots apart, per map / CH, and every bot online. */
+  const liveCard = (): HTMLElement => {
+    const L = st.live;
+    const chRows = L.maps.map((m) => h('tr', {}, h('td', {}, m.name), h('td', {}, `CH ${m.ch}`), h('td', {}, fmt(m.real)), h('td', {}, fmt(m.bots)),
+      h('td', { class: 'muted' }, m.real ? `${fmt(m.shown)} มีตัวในจอ` : 'นอกจอ (ไม่มีคนจริง)')));
+    const botRows = L.bots.map((b) => h('tr', {}, h('td', {}, b.name), h('td', {}, CLASS_NAME[b.classId] ?? b.classId), h('td', {}, String(b.level)),
+      h('td', {}, `${L.maps.find((m) => m.id === b.zone)?.name ?? b.zone} · CH ${b.ch}`), h('td', {}, BOT_STATE_NAME[b.state] ?? b.state),
+      h('td', {}, b.shown ? 'ในจอ' : 'นอกจอ'), h('td', { class: 'muted' }, time(b.since))));
+    const refresh = h('button', { onclick: () => void run(() => api<AdminBots>('GET', '/admin/bots'), 'อัปเดตแล้ว') }, '↻ อัปเดต');
+    return h('div', { class: 'card' },
+      h('h2', {}, 'บอทผู้เล่น: ตอนนี้'),
+      h('div', {}, `คนจริงออนไลน์ ${fmt(L.real)} คน · บอท ${fmt(L.online)} ตัว (เป้าตอนนี้ ${fmt(L.target)}) `, refresh),
+      h('div', { class: 'muted' }, `บอทใช้เวลาเฉลี่ย ${L.ms} ms ต่อ tick (นาทีล่าสุด)${L.scale < 1 ? ` · ⚠ ภาระสูง: ลดบอทที่มีตัวในจอเหลือ ×${L.scale}` : ''} · จำนวนคนจริงที่ใช้โฆษณา/โพสต์ได้คือ "คนจริง" เท่านั้น`),
+      h('h3', {}, 'ต่อแมพและ CH'),
+      chRows.length ? h('div', { style: 'overflow-x:auto' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'แมพ'), h('th', {}, 'CH'), h('th', {}, 'คนจริง'), h('th', {}, 'บอท'), h('th', {}, ''))),
+        h('tbody', {}, ...chRows))) : h('div', { class: 'muted' }, 'ยังไม่มีใครในเมือง'),
+      h('h3', {}, 'บอทที่ออนไลน์'),
+      botRows.length ? h('div', { style: 'overflow-x:auto' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'ชื่อ'), h('th', {}, 'อาชีพ'), h('th', {}, 'Lv'), h('th', {}, 'อยู่ที่'), h('th', {}, 'สถานะ'), h('th', {}, ''), h('th', {}, 'เข้าเกมเมื่อ'))),
+        h('tbody', {}, ...botRows))) : h('div', { class: 'muted' }, 'ไม่มีบอทออนไลน์'));
+  };
 
   const rosterCard = (): HTMLElement => {
     const active = st.roster.filter((b) => b.status === 'active');
@@ -173,7 +199,7 @@ export async function renderBots(): Promise<void> {
         h('h2', {}, 'บอทผู้เล่น'),
         h('div', { class: 'muted' }, 'บอทเป็นแค่ภาพให้เมืองและแมพดูมีคน ไม่มีบัญชี ไม่มีของ ไม่ขึ้นอันดับ ไม่แชท และไม่ถูกนับในสถิติคนจริง · ผู้เล่นทั่วไปต้องไม่รู้ว่าเป็นบอท: ห้ามพูดถึงในประกาศ "มีอะไรใหม่" แชท หรือโพสต์ใดๆ'),
         msg),
-      stopCard(), settingsCard(), marketCard, rosterCard());
+      stopCard(), liveCard(), settingsCard(), marketCard, rosterCard());
   }
   draw();
 }

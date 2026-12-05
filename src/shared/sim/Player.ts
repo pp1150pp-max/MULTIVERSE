@@ -524,6 +524,8 @@ export class Player extends Unit {
    * other players' mirrors in the browser have no equipment, so theirs comes from the snapshot.
    */
   aura = 0;
+  /** Browser mirrors only: the staff line the server sent under this name (PlayerSnap.sn), '' = none. */
+  plateNote = '';
   /**
    * Enhancement orbs (see orbCodes): one per worn item at +7 or higher. Not saved; the server works it
    * out from the gear, and the browser's mirrors take it from the snapshot like `aura`.

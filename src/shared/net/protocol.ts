@@ -340,6 +340,8 @@ export interface PlayerSnap {
   /** The worn weapon's and armour's item kinds (baseId), for the papercraft sword rig's look (missing = none). */
   wpn?: string;
   arm?: string;
+  /** A short line the server writes under the name, for staff viewers only (missing = none). */
+  sn?: string;
 }
 
 /** The look bundle (def, lv, mhp) works like PlayerSnap's: `def` missing = keep what you have. */
@@ -449,6 +451,8 @@ export interface SnapshotMsg {
   here: number;
   /** Players in the whole server: only sent to owner and GM (owner 2026-11-12). */
   online?: number;
+  /** A short line the server adds after that count, for staff viewers only (missing = none). */
+  sn?: string;
   me: PrivateSnap;
   players: PlayerSnap[];
   monsters: MonsterSnap[];

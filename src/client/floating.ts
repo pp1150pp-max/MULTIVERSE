@@ -35,7 +35,7 @@ interface Num {
   tick?: number;
 }
 /** Cached last-written values (w = fill width, f = class flags), so unchanged plates touch no styles. */
-interface Plate { el: HTMLDivElement; fill: HTMLDivElement; title?: HTMLDivElement; name?: HTMLDivElement; cos?: string; debuffs?: HTMLDivElement; mask?: number; w?: string; f?: number }
+interface Plate { el: HTMLDivElement; fill: HTMLDivElement; title?: HTMLDivElement; name?: HTMLDivElement; note?: HTMLDivElement; cos?: string; debuffs?: HTMLDivElement; mask?: number; w?: string; f?: number }
 
 /** DOM overlay for damage numbers, monster nameplates and loot labels. */
 /** Which row of the number sheet each kind of number uses. */
@@ -621,9 +621,13 @@ export class Floating {
         bar.append(fill);
         const title = document.createElement('div');
         title.className = 'cos-title hidden';
-        el.append(title, name, bar);
+        // A staff line under the name (PlayerSnap.sn): only staff viewers ever get one.
+        const note = document.createElement('div');
+        note.className = 'pnote hidden';
+        note.translate = false;
+        el.append(title, name, note, bar);
         this.root.append(el);
-        pl = { el, fill, title, name };
+        pl = { el, fill, title, name, note };
         this.names.set(p, pl);
       }
       const set = shownCos(p, 'title');
@@ -635,6 +639,10 @@ export class Floating {
       // The name row, not firstChild: the (usually hidden) title row comes first in the plate.
       const label = `Lv.${p.level} ${p.name}${p.alive ? '' : ' 💀'}`;
       setPlateName(pl.name!, label);
+      if (pl.note && pl.note.textContent !== p.plateNote) {
+        pl.note.textContent = p.plateNote;
+        pl.note.classList.toggle('hidden', !p.plateNote);
+      }
       const party = g.party.memberOf(p) ? 1 : 0;
       if (pl.f !== party) {
         pl.f = party;
