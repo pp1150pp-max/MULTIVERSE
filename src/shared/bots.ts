@@ -64,12 +64,17 @@ export interface BotConfig {
   partyPct: number;
   /** A bot keeps this far (world units) from anyone who blocked it, and walks off when they come nearer (owner 2026-12-05: 6). */
   blockKeep: number;
+  /** Minutes on one farm map before it may move to another or back to town (plan §3.3: 10–40). */
+  farmMin: [number, number];
+  /** A rest on a farm map, seconds (plan §3.3: 20–120), and minutes of farming between two rests. */
+  restSec: [number, number];
+  restEvery: [number, number];
 }
 
 export const BOT_RANGES = {
   perChTown: [0, BOT_CH_MAX], perChFarm: [0, BOT_CH_MAX], map: [0, BOT_MAP_MAX], total: [0, BOT_TOTAL_MAX],
   hour: [0, 100], reduceAt: [0, 1000], sessionMin: [5, 600], releaseR: [1, 60], respawnMult: [0.05, 1], cashPct: [0, 100], skinPct: [0, 100], perfMs: [0, 30],
-  partyPct: [0, 100], blockKeep: [0, 30],
+  partyPct: [0, 100], blockKeep: [0, 30], farmMin: [1, 240], restSec: [5, 600], restEvery: [1, 60],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The hour graph (plan §4.6): 02–06 quiet, daytime about half, 19–22 full. */
@@ -82,7 +87,7 @@ export const BOT_DEFAULTS: Readonly<BotConfig> = {
   perChTown: 10, perChFarm: 5, maps: {}, total: 60,
   hours: [...BOT_HOURS_DEFAULT], reduceAt: 0, sessionMin: [20, 120],
   releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10, perfMs: 2,
-  partyPct: 25, blockKeep: 6,
+  partyPct: 25, blockKeep: 6, farmMin: [10, 40], restSec: [20, 120], restEvery: [3, 8],
 };
 
 /** The maps bots may be in (plan §1 #5): every floor's town and every farm map with channels; never boss rooms. */
@@ -128,11 +133,17 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
   if (!inRange(r.perfMs, BOT_RANGES.perfMs, false)) return `เกณฑ์ลดบอท (ms ต่อ tick) ต้องอยู่ระหว่าง ${BOT_RANGES.perfMs[0]}–${BOT_RANGES.perfMs[1]}`;
   if (!inRange(r.partyPct, BOT_RANGES.partyPct)) return '% บอทที่อยู่ในปาร์ตี้ต้องเป็นเลขเต็ม 0–100';
   if (!inRange(r.blockKeep, BOT_RANGES.blockKeep)) return `ระยะที่บอทหลบคนที่บล็อกต้องเป็นเลขเต็ม ${BOT_RANGES.blockKeep[0]}–${BOT_RANGES.blockKeep[1]}`;
+  const pair = (v: unknown, k: 'farmMin' | 'restSec' | 'restEvery'): v is [number, number] =>
+    Array.isArray(v) && v.length === 2 && inRange(v[0], BOT_RANGES[k]) && inRange(v[1], BOT_RANGES[k]) && v[0] <= v[1];
+  if (!pair(r.farmMin, 'farmMin')) return `เวลาอยู่แมพฟาร์มต้องเป็นนาที ${BOT_RANGES.farmMin[0]}–${BOT_RANGES.farmMin[1]} และค่าแรกไม่เกินค่าหลัง`;
+  if (!pair(r.restSec, 'restSec')) return `เวลาพักต้องเป็นวินาที ${BOT_RANGES.restSec[0]}–${BOT_RANGES.restSec[1]} และค่าแรกไม่เกินค่าหลัง`;
+  if (!pair(r.restEvery, 'restEvery')) return `ช่วงระหว่างการพักต้องเป็นนาที ${BOT_RANGES.restEvery[0]}–${BOT_RANGES.restEvery[1]} และค่าแรกไม่เกินค่าหลัง`;
   return {
     on: r.on, market: r.market, perChTown: r.perChTown, perChFarm: r.perChFarm, maps, total: r.total,
     hours: [...(r.hours as number[])], reduceAt: r.reduceAt, sessionMin: [s[0] as number, s[1] as number],
     releaseR: r.releaseR, respawnMult: Math.round(r.respawnMult * 100) / 100, cashPct: r.cashPct, skinPct: r.skinPct,
     perfMs: Math.round(r.perfMs * 10) / 10, partyPct: r.partyPct, blockKeep: r.blockKeep,
+    farmMin: [...r.farmMin], restSec: [...r.restSec], restEvery: [...r.restEvery],
   };
 }
 
@@ -157,7 +168,10 @@ export function botConfigDiff(c: BotConfig): Partial<BotConfig> | null {
  * row can never switch bots on. Map ids this code doesn't know stay in `maps` (another branch may have them).
  */
 export function readBotConfig(stored: string | null): BotConfig {
-  const base: BotConfig = { ...BOT_DEFAULTS, hours: [...BOT_DEFAULTS.hours], sessionMin: [...BOT_DEFAULTS.sessionMin], maps: {} };
+  const base: BotConfig = {
+    ...BOT_DEFAULTS, hours: [...BOT_DEFAULTS.hours], sessionMin: [...BOT_DEFAULTS.sessionMin], maps: {},
+    farmMin: [...BOT_DEFAULTS.farmMin], restSec: [...BOT_DEFAULTS.restSec], restEvery: [...BOT_DEFAULTS.restEvery],
+  };
   if (!stored) return base;
   let o: Record<string, unknown>;
   try {
@@ -302,9 +316,9 @@ export function botDraft(taken: (name: string) => boolean, classes: Record<Class
 
 // ------------------------------------------------------------ the /admin card
 
-/** What a bot online is doing (plan §3.3). PR 3 has town only; farm / rest come with PR 5. */
-export type BotState = 'town';
-export const BOT_STATE_NAME: Record<BotState, string> = { town: 'เมือง' };
+/** What a bot online is doing (plan §3.3): in town, farming a farm map, or resting on one. */
+export type BotState = 'town' | 'farm' | 'rest';
+export const BOT_STATE_NAME: Record<BotState, string> = { town: 'เมือง', farm: 'ฟาร์ม', rest: 'พัก' };
 
 /** The "ตอนนี้" block of the card (plan §7, §7.1): real players and bots kept apart. */
 export interface BotLive {

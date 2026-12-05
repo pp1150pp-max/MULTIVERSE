@@ -74,6 +74,12 @@ export async function renderBots(): Promise<void> {
     const perfMs = num(c.perfMs, BOT_RANGES.perfMs, 0.5);
     const partyPct = num(c.partyPct, BOT_RANGES.partyPct);
     const blockKeep = num(c.blockKeep, BOT_RANGES.blockKeep);
+    const fMin = num(c.farmMin[0], BOT_RANGES.farmMin);
+    const fMax = num(c.farmMin[1], BOT_RANGES.farmMin);
+    const rMin = num(c.restSec[0], BOT_RANGES.restSec);
+    const rMax = num(c.restSec[1], BOT_RANGES.restSec);
+    const eMin = num(c.restEvery[0], BOT_RANGES.restEvery);
+    const eMax = num(c.restEvery[1], BOT_RANGES.restEvery);
 
     const read = (): BotConfig => ({
       on: on.checked, market: market.checked,
@@ -83,6 +89,7 @@ export async function renderBots(): Promise<void> {
       sessionMin: [Number(sMin.value), Number(sMax.value)], releaseR: Number(releaseR.value), respawnMult: Number(respawn.value),
       cashPct: Number(cash.value), skinPct: Number(skin.value), perfMs: Number(perfMs.value),
       partyPct: Number(partyPct.value), blockKeep: Number(blockKeep.value),
+      farmMin: [Number(fMin.value), Number(fMax.value)], restSec: [Number(rMin.value), Number(rMax.value)], restEvery: [Number(eMin.value), Number(eMax.value)],
     });
     const save = h('button', { class: 'primary', onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/config', { config: read() }), 'บันทึกแล้ว') }, 'บันทึกค่าบอท');
     const reset = h('button', { onclick: () => confirm('คืนค่าบอททั้งหมดเป็นค่าในโค้ด? (สวิตช์ทุกตัวกลับเป็นปิด · รายชื่อบอทไม่หาย)') && void run(() => api<AdminBots>('POST', '/admin/bots/reset', {}), 'คืนค่าในโค้ดแล้ว') }, 'คืนค่าในโค้ด');
@@ -92,7 +99,7 @@ export async function renderBots(): Promise<void> {
 
     return h('div', { class: 'card' },
       h('h2', {}, 'บอทผู้เล่น: ตั้งค่า'),
-      h('div', { class: 'muted' }, `ตอนนี้บอทอยู่ได้แค่ในเมือง (แมพฟาร์มมากับ PR ถัดไป) · ค่าที่บันทึกมีผลภายในไม่กี่วินาที · ผู้เล่นชวนตี้ ขอเทรด กระซิบ ขอเป็นเพื่อน และบล็อกบอทได้เหมือนคนจริง (บอทไม่ตอบ)`),
+      h('div', { class: 'muted' }, `บอทอยู่ในเมืองและแมพฟาร์ม (ไม่เข้าห้องบอส) · ค่าที่บันทึกมีผลภายในไม่กี่วินาที · ผู้เล่นชวนตี้ ขอเทรด กระซิบ ขอเป็นเพื่อน และบล็อกบอทได้เหมือนคนจริง (บอทไม่ตอบ)`),
       h('h3', {}, 'สวิตช์'),
       row(on, ` สวิตช์หลัก: เปิดบอท${dflt(d.on)}`),
       row(market, ` บอทลงขายในตลาดฝากขาย${dflt(d.market)}`),
@@ -113,6 +120,10 @@ export async function renderBots(): Promise<void> {
       row('เวลาเล่นต่อรอบ ', sMin, ' ถึง ', sMax, ' นาที', dflt(`${d.sessionMin[0]}–${d.sessionMin[1]}`)),
       row('ระยะ R ที่บอทปล่อยมอนเมื่อคนจริงเข้าใกล้ ', releaseR, ' หน่วย', dflt(d.releaseR)),
       row('เวลาเกิดของมอนที่บอทฆ่า × ', respawn, dflt(d.respawnMult)),
+      h('div', { class: 'muted' }, 'บอทตีเฉพาะมอนธรรมดาที่ไม่มีคนจริงในระยะ R ไม่ได้ไล่คนจริง และไม่โดนคนจริงตีใน 10 วิ · มอนที่บอทฆ่าไม่ดรอปของ ไม่ให้ EXP ไม่นับเควส'),
+      row('อยู่แมพฟาร์มแมพหนึ่ง ', fMin, ' ถึง ', fMax, ' นาที แล้วย้ายแมพหรือกลับเมือง', dflt(`${d.farmMin[0]}–${d.farmMin[1]}`)),
+      row('พักในแมพฟาร์มครั้งละ ', rMin, ' ถึง ', rMax, ' วินาที', dflt(`${d.restSec[0]}–${d.restSec[1]}`)),
+      row('ฟาร์ม ', eMin, ' ถึง ', eMax, ' นาที แล้วพัก 1 ครั้ง', dflt(`${d.restEvery[0]}–${d.restEvery[1]}`)),
       row('% บอทที่ใส่ของจากร้านเงินจริงได้ 1 ชิ้น ', cash, dflt(d.cashPct)),
       h('div', { class: 'muted' }, 'ใส่ได้เฉพาะของที่มีคนจริงซื้อแล้ว ตอนนี้แคชช็อปยังปิดขาย จึงยังไม่มีบอทใส่ (0%) ไม่ว่าตั้งเท่าไร'),
       row('% บอทที่ใส่สกินเปลี่ยนเพศ/สกินพิเศษ ', skin, dflt(d.skinPct)),

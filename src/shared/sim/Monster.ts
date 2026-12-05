@@ -107,6 +107,10 @@ export class Monster extends Unit {
   target: Player | null = null;
   /** Damage dealt by each player id — EXP is split by these shares. */
   readonly damageBy = new Map<number, number>();
+  /** Sim time of the last hit a player in the fight landed (Sim.hitMonster). */
+  hitAt = -Infinity;
+  /** Until this Sim time it stands where it is after a hit with no reward (Sim.quietHit): no walking home, no healing. */
+  holdUntil = 0;
   /** Spawn-spot radius × it was born with (Balance.spawnRadius): it wanders that much wider and its run-home leash grows with it. */
   spread = 1;
   private wanderT = Math.random() * 3;
@@ -832,6 +836,11 @@ export class Monster extends Unit {
             mz = st ? st.z : dz / d;
             spd = this.chaseSpeed();
           }
+        } else if (sim.time < this.holdUntil) {
+          // Hit with no reward a moment ago (Sim.quietHit): it stands there; once the hold runs out it walks home healing.
+          this.state = 'idle';
+          this.target = null;
+          this.wandering = false;
         } else if (!this.hunter && (this.hp < this.maxHp || this.enraged) &&
           // Kept its HP and already home (keepsRoomHp): it stays hurt, so it idles there instead of walking home again.
           !(this.keepsRoomHp(sim) && leash <= this.area.radius * this.spread + 1)) {
