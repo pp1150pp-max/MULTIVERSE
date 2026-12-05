@@ -9,7 +9,7 @@ import { Sim } from '../src/shared/sim/Sim';
 import { newCharacterData } from '../src/shared/sim/Player';
 import { HUB_ID, ZONES } from '../src/shared/data/zones';
 import { hasChannels, CH_SOLO_CAP } from '../src/shared/channels';
-import { readBotConfig, type BotConfig, type BotRow } from '../src/shared/bots';
+import { botMaps, readBotConfig, type BotConfig, type BotRow } from '../src/shared/bots';
 import { CLASS_IDS } from '../src/shared/data/classes';
 
 let clock = Date.UTC(2026, 11, 5, 13); // 20:00 Thai time
@@ -22,7 +22,9 @@ const roster: BotRow[] = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1, name: `Tester${i + 1}`, classId: CLASS_IDS[i % 3]!, level: 8 + (i % 5), habit: 'town', look: { seed: 1000 + i },
   status: 'active', retiredAt: null, lastPlayed: null, createdAt: 0,
 }));
-let cfg: BotConfig = { ...readBotConfig(null), on: true, hours: Array(24).fill(100) };
+// Towns only here (PR 3): no bot is meant for a farm map (PR 5 has its own tests, tests/bots-farm.test.ts).
+const noFarms = Object.fromEntries(botMaps().filter((m) => !m.town).map((m) => [m.id, 0]));
+let cfg: BotConfig = { ...readBotConfig(null), on: true, hours: Array(24).fill(100), maps: { ...noFarms } };
 const played: number[] = [];
 const make = (ch: Channels, were: number[] = []) => new BotDirector(ch, {
   config: () => cfg, roster: () => roster, realOnline: () => 0, played: (id) => played.push(id),
@@ -115,7 +117,7 @@ ok(d.count === 0, 'hour graph at 0% → every bot leaves over the steps');
 cfg = { ...cfg, hours: Array(24).fill(100), total: 3 };
 for (let i = 0; i < 40; i++) d.step();
 ok(d.count === 3, `total cap 3 (got ${d.count})`);
-cfg = { ...cfg, total: 60, perChTown: 2, maps: { [HUB_ID]: 4 } };
+cfg = { ...cfg, total: 60, perChTown: 2, maps: { ...noFarms, [HUB_ID]: 4 } };
 for (let i = 0; i < 40; i++) d.step();
 ok(d.count === 4 && d.live().maps.every((m) => m.bots <= 2), `per map 4, per CH 2 (got ${d.count})`);
 
@@ -125,7 +127,7 @@ d.step();
 ok(d.count === 0, 'switch off → every bot leaves');
 
 // ---- back after a restart: the bots online before come back first (within the return window)
-cfg = { ...cfg, on: true, maps: {}, perChTown: 10 };
+cfg = { ...cfg, on: true, maps: { ...noFarms }, perChTown: 10 };
 const d2 = make(new Channels(zones, now), [5, 6, 7]);
 clock += 5 * 60_000;
 d2.step();

@@ -83,6 +83,8 @@ const LOOT_STAND_R = 0.4;
 /** Players more than BOSS_LEVEL_GAP levels below a boss deal only this share of their damage to it, without telling them (owner). */
 const BOSS_LEVEL_GAP = 5;
 const BOSS_UNDERLEVEL_MULT = 0.1;
+/** Seconds a monster stands still after a quietHit before it walks home healing (25%/s: full again within ~4 s more). */
+const QUIET_HOLD = 2.5;
 
 export function isBulkSellable(e: BagEntry | null, rarity: Rarity): e is Item {
   // Enhanced and drilled gear (with or without cards) is never sold in bulk (card plan 4.4).
@@ -619,6 +621,7 @@ export class Sim {
       return;
     }
     this.hitCount++;
+    m.hitAt = this.time;
     let raw = p.stats.atk * mult * (0.9 + Math.random() * 0.2) * passiveDealMult(p, m, opts.skill);
     if (this.time < p.dmgUntil) raw *= p.dmgMult;
     if (this.time < p.perfectUntil) raw *= p.perfectMult;
@@ -716,6 +719,28 @@ export class Sim {
       p.onKill(m);
     }
     if (reaction) runReaction(this, p, m, reaction);
+  }
+
+  /**
+   * A hit that counts for nothing: `p`'s ATK and crit against the monster's DEF, the flash and the number like any hit
+   * (`by` = p, so "own numbers only" leaves it out for others), but no share of the fight, no EXP, no loot, no quest or
+   * card progress, no aggro (the monster neither turns on `p` nor wakes its pack). It stands still meanwhile (holdUntil)
+   * and walks home healing once nobody keeps hitting it. A kill this way comes back after `respawnMult` × the usual time.
+   * Returns the damage.
+   */
+  quietHit(p: Player, m: Monster, mult: number, respawnMult = 1): number {
+    if (!m.alive || m.untargetable) return 0;
+    let raw = p.stats.atk * mult * (0.9 + Math.random() * 0.2);
+    const crit = Math.random() * 100 < Math.min(currentBalance().critCap, p.stats.crit);
+    if (crit) raw *= 1 + p.stats.critDmg / 100;
+    const dmg = Math.max(1, Math.round(mitigate(raw, m.defense)));
+    m.hp -= dmg;
+    m.holdUntil = this.time + QUIET_HOLD;
+    this.events.push({ t: 'flash', id: m.id });
+    this.dmgText(m, crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', p.id);
+    if (crit) this.sfx('crit', m.x, m.z);
+    if (m.hp <= 0) this.killMonster(m, true, respawnMult);
+    return dmg;
   }
 
   /**
@@ -960,7 +985,8 @@ export class Sim {
     return minions;
   }
 
-  private killMonster(m: Monster, noReward = false): void {
+  /** `noReward` (quietHit, adminKill): no EXP, loot, quest or card progress, nothing it leaves behind; back in `respawnMult` × the time. */
+  private killMonster(m: Monster, noReward = false, respawnMult = 1): void {
     m.alive = false;
     m.deadT = 0;
     m.hp = 0;
@@ -995,7 +1021,7 @@ export class Sim {
     if (sp) {
       sp.alive--;
       // A boss room's boss never comes back: the room closes after it.
-      if (!this.zone.roomOf) sp.queue.push(this.time + rand(Math.random, sp.area.respawn[0], sp.area.respawn[1]));
+      if (!this.zone.roomOf) sp.queue.push(this.time + rand(Math.random, sp.area.respawn[0], sp.area.respawn[1]) * respawnMult);
       if (sp.roam && sp.alive <= 0) this.moveSpawner(sp);
     }
     // A powder-keg prisoner gets up for one last run at the nearest player (sim/coveMoves.ts): a new monster, no rewards.

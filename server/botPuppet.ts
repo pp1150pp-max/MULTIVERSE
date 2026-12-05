@@ -2,10 +2,18 @@
 // from the bot's roster row, so its look in the snapshot (name, class, level, max HP, gear kinds, passive aura) comes out
 // of the same code as a real player's, field for field (plan §0.1). It is NEVER put in `sim.players`: monsters don't see
 // it, channel placing doesn't count it, nothing saves it. It only exists while its CH has real players (server/bots.ts);
-// it walks between the town's NPCs, the fountain and the gates and stands a while, like someone shopping or waiting.
+// in town it walks between the NPCs, the fountain and the gates and stands a while, like someone shopping or waiting;
+// on a farm map it hunts monsters nobody real is near (plan §4.5), rests now and then, and walks to a gate to leave.
 // Server only: this file must never be imported by the game's browser code.
 import { newCharacterData, Player } from '../src/shared/sim/Player';
 import type { Sim } from '../src/shared/sim/Sim';
+import type { Monster } from '../src/shared/sim/Monster';
+import { quarksCue } from '../src/shared/sim/skills';
+import { rankedDmg, skillReach } from '../src/shared/skillBook';
+import { outLevelled } from '../src/shared/formulas';
+import { inBossArena, type ZoneDef } from '../src/shared/data/zones';
+import { findPath } from '../src/client/pathfind';
+import * as RANGE from '../src/shared/data/skillRanges';
 import type { CharacterData } from '../src/shared/sim/Player';
 import { ITEM_BASES, makeItem } from '../src/shared/data/items';
 import { CLASSES } from '../src/shared/data/classes';
@@ -17,6 +25,11 @@ type Rand = () => number;
 type Vec2 = { x: number; z: number };
 /** People this bot keeps away from (those who blocked it, docs/systems/bots.md): how far, and where they stand. Null = nobody. */
 export type KeepAway = () => { r: number; from: Vec2[] } | null;
+/** The /admin values a farming bot reads (plan §4.5): how near a real player makes it let go, and its kills' respawn ×. */
+export interface FarmRules { releaseR: number; respawnMult: number }
+export const DEFAULT_FARM_RULES: FarmRules = { releaseR: 12, respawnMult: 0.3 };
+/** What the body is doing: walking about town, hunting on a farm map, or standing still resting. */
+export type PuppetMode = 'town' | 'farm' | 'rest';
 
 /** A seeded random source (mulberry32): the same bot at the same level always wears the same thing. */
 export function seeded(seed: number): Rand {
@@ -98,8 +111,24 @@ export class Puppet {
   private think = 0;
   /** Already cut this pause short because someone it keeps away from came near. */
   private leaving = false;
+  private modeNow: PuppetMode = 'town';
+  /** Farm: the monster it is on (never one a real player is near or fighting, see huntable). */
+  target: Monster | null = null;
+  /** Its own basic-attack timer (seconds). */
+  private atkT = 0;
+  /** Seconds until its HP bar takes the next knock while fighting, and how low it goes this stint (plan §9.1, owner 2026-12-05). */
+  private knockT = 3;
+  private hpFloor = 0.8;
+  /** Walking to a gate: the route left (null = not travelling); `arrived` turns true at its end. */
+  private route: Vec2[] | null = null;
+  arrived = false;
+  /** Monsters it gave up on (no straight way there), until this Sim time. */
+  private readonly skip = new Map<Monster, number>();
 
-  constructor(readonly sim: Sim, readonly botId: number, data: CharacterData, at: Vec2, private readonly rand: Rand = Math.random, private readonly keep: KeepAway = () => null) {
+  constructor(
+    readonly sim: Sim, readonly botId: number, data: CharacterData, at: Vec2, private readonly rand: Rand = Math.random,
+    private readonly keep: KeepAway = () => null, private readonly rules: () => FarmRules = () => DEFAULT_FARM_RULES,
+  ) {
     this.body = new Player(sim.newUnitId(), sim, data);
     this.body.zone = sim.zone.id;
     this.body.x = at.x;
@@ -110,25 +139,60 @@ export class Puppet {
     this.waitLeft = rand() * WAIT[1] * 0.5;
   }
 
+  get mode(): PuppetMode {
+    return this.modeNow;
+  }
+
+  /** Town / farm / rest (server/bots.ts follows the bot's state). Leaving farming lets go of its monster. */
+  set mode(m: PuppetMode) {
+    if (m === this.modeNow) return;
+    if (m !== 'farm') this.release();
+    if (m === 'farm') this.hpFloor = 0.6 + this.rand() * 0.35;
+    if (m === 'rest') {
+      this.goal = null;
+      this.body.moving = false;
+    }
+    this.modeNow = m;
+    this.waitLeft = 0;
+  }
+
+  /** Walks to `to` (a gate) on a path around things; `arrived` turns true there (at once when there is no way). */
+  travel(to: Vec2): void {
+    this.release();
+    const path = findPath(this.sim.terrain, this.body, to);
+    this.route = path ?? [];
+    this.goal = null;
+    this.arrived = !path;
+  }
+
+  get travelling(): boolean {
+    return this.route !== null;
+  }
+
+  /** Lets go of its monster: with nobody hitting it, it walks home healing (full within ~4 s). */
+  release(): void {
+    const m = this.target;
+    this.target = null;
+    if (!m) return;
+    claimed(this.sim).delete(m);
+    m.holdUntil = 0;
+  }
+
   step(dt: number): void {
     const b = this.body;
+    if (this.route) {
+      this.walkRoute(dt);
+      return;
+    }
+    if (this.modeNow === 'farm') {
+      this.farm(dt);
+      return;
+    }
+    // Resting or in town: the HP bar fills back up (plan §9.1).
+    if (b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.04 * dt);
+    if (this.modeNow === 'rest') return;
     if (this.goal) {
-      const dx = this.goal.x - b.x;
-      const dz = this.goal.z - b.z;
-      const d = Math.hypot(dx, dz);
-      const move = b.moveSpeed * dt;
-      if (d <= move) {
-        b.x = this.goal.x;
-        b.z = this.goal.z;
-        this.goal = null;
-        b.moving = false;
-        this.waitLeft = WAIT[0] + this.rand() * (WAIT[1] - WAIT[0]);
-      } else {
-        b.x += (dx / d) * move;
-        b.z += (dz / d) * move;
-        b.face(dx, dz);
-        b.moving = true;
-      }
+      if (this.walk(dt)) this.waitLeft = WAIT[0] + this.rand() * (WAIT[1] - WAIT[0]);
       return;
     }
     this.waitLeft -= dt;
@@ -145,6 +209,241 @@ export class Puppet {
     this.goal = townSpot(this.sim, b, this.rand, away);
     if (this.goal) this.leaving = false;
   }
+
+  /** One tick of walking toward `this.goal`; true when there (or when there is no goal). */
+  private walk(dt: number): boolean {
+    const b = this.body;
+    if (!this.goal) return true;
+    const dx = this.goal.x - b.x;
+    const dz = this.goal.z - b.z;
+    const d = Math.hypot(dx, dz);
+    const move = b.moveSpeed * dt;
+    if (d <= move) {
+      b.x = this.goal.x;
+      b.z = this.goal.z;
+      this.goal = null;
+      b.moving = false;
+      return true;
+    }
+    b.x += (dx / d) * move;
+    b.z += (dz / d) * move;
+    b.face(dx, dz);
+    b.moving = true;
+    return false;
+  }
+
+  private walkRoute(dt: number): void {
+    if (!this.goal) this.goal = this.route!.shift() ?? null;
+    if (!this.goal) {
+      this.route = null;
+      this.arrived = true;
+      this.body.moving = false;
+      return;
+    }
+    this.walk(dt);
+  }
+
+  // ------------------------------------------------------------ farming (plan §4.5)
+
+  private farm(dt: number): void {
+    const b = this.body;
+    this.atkT -= dt;
+    this.think -= dt;
+    if (this.think <= 0) {
+      this.think = THINK_EVERY;
+      this.decide();
+    }
+    const m = this.target;
+    if (m) {
+      const reach = this.reach();
+      const d = Math.hypot(m.x - b.x, m.z - b.z) - m.radius;
+      if (d > reach) {
+        // Run at it, stopping a little inside its reach.
+        const k = (d - reach * 0.8) / (d + m.radius || 1);
+        this.goal = { x: b.x + (m.x - b.x) * k, z: b.z + (m.z - b.z) * k };
+        this.walk(dt);
+      } else {
+        this.goal = null;
+        b.moving = false;
+        b.face(m.x - b.x, m.z - b.z);
+        if (this.atkT <= 0) this.swing(m);
+      }
+      // The HP bar people see dips now and then while it fights, never below this stint's floor (display only, no damage).
+      this.knockT -= dt;
+      if (this.knockT <= 0) {
+        this.knockT = 2.5 + this.rand() * 3.5;
+        b.hp = Math.max(Math.round(b.maxHp * this.hpFloor), Math.round(b.hp - b.maxHp * (0.02 + this.rand() * 0.06)));
+      }
+      return;
+    }
+    if (this.goal) {
+      this.walk(dt);
+      return;
+    }
+    if (b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.01 * dt);
+  }
+
+  /** How close it stands to hit: a sword just inside its slash, a gun or a staff from a fair way off. */
+  private reach(): number {
+    const sk = this.body.cls.skills.find((s) => s.kind === 'basic');
+    const r = sk ? skillReach(sk) : undefined;
+    const far = r && r.kind !== 'self' ? r.range : 0;
+    if (this.body.cls.id === 'sword') return (far || RANGE.SLASH_RANGE) * 0.8;
+    return Math.min(8, (far || RANGE.BOLT_RANGE) * 0.65);
+  }
+
+  /** At most 5 times a second: keep its monster while the rules allow, else let go and find another, else stroll. */
+  private decide(): void {
+    const sim = this.sim;
+    const b = this.body;
+    const r = this.rules();
+    const m = this.target;
+    if (m && !huntable(sim, b, m, r.releaseR)) this.release();
+    if (this.target) return;
+    const next = this.pick(r.releaseR);
+    if (next) {
+      this.target = next;
+      claimed(sim).add(next);
+      this.goal = null;
+      this.atkT = Math.max(this.atkT, 0.2 + this.rand() * 0.4);
+      return;
+    }
+    // Nothing to hunt near it: stand a little, then stroll toward where monsters are.
+    this.waitLeft -= THINK_EVERY;
+    if (this.goal || this.waitLeft > 0) return;
+    this.waitLeft = 2 + this.rand() * 5;
+    this.goal = farmSpot(sim, b, this.rand);
+  }
+
+  /** The nearest monster it may hunt (huntable, not another bot's), reachable in a straight line. */
+  private pick(R: number): Monster | null {
+    const sim = this.sim;
+    const b = this.body;
+    const taken = claimed(sim);
+    let best: Monster | null = null;
+    let bd = HUNT_SEARCH;
+    for (const m of sim.monsters) {
+      if (taken.has(m)) continue;
+      const d = Math.hypot(m.x - b.x, m.z - b.z);
+      if (d >= bd || (this.skip.get(m) ?? 0) > sim.time) continue;
+      if (!huntable(sim, b, m, R)) continue;
+      if (!clearLine(sim, b, m)) {
+        this.skip.set(m, sim.time + 10);
+        continue;
+      }
+      best = m;
+      bd = d;
+    }
+    return best;
+  }
+
+  /**
+   * Its basic attack as anyone around sees it (the swing, the slash / bolt / bullet, the class's particle cue), but the
+   * damage goes through Sim.quietHit and only on its own monster: a bolt or bullet flies with no damage of its own
+   * (mult 0) and the hit lands when it would arrive, if the monster is still one it may hit.
+   */
+  private swing(m: Monster): void {
+    const sim = this.sim;
+    const b = this.body;
+    const sk = b.cls.skills.find((s) => s.kind === 'basic');
+    if (!sk) return;
+    this.atkT = 1 / Math.max(0.2, b.attackRate);
+    const ang = Math.atan2(m.z - b.z, m.x - b.x);
+    const d = Math.hypot(m.x - b.x, m.z - b.z);
+    let delay = 0;
+    sim.asCaster(b, () => {
+      quarksCue(sim, b, sk.id, ang);
+      if (b.cls.id === 'sword') {
+        const range = RANGE.SLASH_RANGE;
+        sim.fx('effect', 'slash', b.x + Math.cos(ang) * range * 0.55, b.z + Math.sin(ang) * range * 0.55, ang, range * 0.8);
+      } else if (b.cls.id === 'mage') {
+        sim.addProjectile(b, { x: b.x, z: b.z, angle: ang, speed: 16, range: d + 0.5, radius: 0.35, mult: 0, color: '#9fd8ff', size: 0.7, hit: { src: sk.id } });
+        delay = Math.max(0, d - m.radius) / 16;
+      } else {
+        sim.addProjectile(b, { x: b.x, z: b.z, angle: ang, speed: 26, range: d + 0.5, radius: 0.3, mult: 0, color: '#ffe08a', size: 0.45, hit: { src: sk.id } });
+        sim.fx('effect', 'muzzle', b.x + Math.cos(ang) * 0.9, b.z + Math.sin(ang) * 0.9, ang, 0.55);
+        delay = Math.max(0, d - m.radius) / 26;
+      }
+    }, sk.id);
+    sim.anim(b.id, 'attack', { duration: b.attackAnimDuration() });
+    const land = (): void => {
+      if (this.target !== m || !huntable(sim, b, m, this.rules().releaseR)) return;
+      sim.quietHit(b, m, rankedDmg(sk, 1), this.rules().respawnMult);
+      if (!m.alive) this.release();
+    };
+    if (delay <= 0) land();
+    else sim.schedule(delay, land);
+  }
+}
+
+/** How far a farming bot looks for its next monster. */
+const HUNT_SEARCH = 28;
+/** Kinds a bot never hunts: ones that do something when they die or carry gold off (keg, parrot, barrel, split, gull) and tentacles. */
+const SKIP_MOVES: ReadonlySet<string> = new Set(['keg', 'parrot', 'barrel', 'split', 'steal', 'tentacle']);
+/** A monster a real player hit this recently is theirs (plan §4.5: 10 s). */
+const REAL_HIT_HOLD = 10;
+
+/** The monsters each Sim's bots are on (two bots never share one). */
+const CLAIMS = new WeakMap<Sim, Set<Monster>>();
+function claimed(sim: Sim): Set<Monster> {
+  let s = CLAIMS.get(sim);
+  if (!s) CLAIMS.set(sim, (s = new Set()));
+  for (const m of s) if (!m.alive) s.delete(m);
+  return s;
+}
+
+/**
+ * Whether a bot may hit this monster now (plan §4.5): an ordinary one (no boss, no boss arena, no special-move kind, nothing
+ * summoned) that no real player is within `R` of, is chasing, has hit in the last 10 s or has a share of, and one the bot
+ * would not miss for its level. Checked 5 times a second and before each hit lands: failing it, the bot lets go at once.
+ */
+export function huntable(sim: Sim, body: Player, m: Monster, R: number): boolean {
+  if (!m.alive || m.untargetable || m.isBoss || m.summoned || m.hunter || m.def.pattern || m.def.anchored) return false;
+  if (m.def.move && SKIP_MOVES.has(m.def.move)) return false;
+  if (m.target || m.damageBy.size > 0 || sim.time - m.hitAt < REAL_HIT_HOLD) return false;
+  if (outLevelled(body.level, m.level) || inBossArena(sim.zone, m.x, m.z) || sim.inSafe(m) || sim.inSafe(body)) return false;
+  for (const p of sim.players) if (Math.hypot(p.x - m.x, p.z - m.z) < R) return false;
+  return true;
+}
+
+/** Somewhere a few steps toward the monsters, reachable in a straight line (a farming bot with nothing to hit strolls). */
+export function farmSpot(sim: Sim, from: Vec2, rand: Rand = Math.random): Vec2 | null {
+  const alive = sim.monsters.filter((m) => m.alive && !m.isBoss);
+  for (let i = 0; i < 12; i++) {
+    const c = alive.length ? alive[Math.floor(rand() * alive.length)]! : from;
+    const dx = c.x - from.x;
+    const dz = c.z - from.z;
+    const d = Math.hypot(dx, dz);
+    const a = rand() * Math.PI * 2;
+    // Part of the way toward it (never right next to it), or a short stroll when it is close.
+    const k = d > 14 ? Math.min(1, (6 + rand() * 8) / d) : 0;
+    const p = { x: from.x + dx * k + Math.cos(a) * 3, z: from.z + dz * k + Math.sin(a) * 3 };
+    if (Math.hypot(p.x - from.x, p.z - from.z) < 1.5) continue;
+    if (sim.terrain.isBlocked(p.x, p.z, RADIUS) || sim.inSafe(p) || !clearLine(sim, from, p)) continue;
+    return p;
+  }
+  return null;
+}
+
+/** Somewhere on a farm map to put a bot that was already there when a real player arrives: near some monsters. */
+export function anyFarmSpot(sim: Sim, rand: Rand = Math.random): Vec2 {
+  const alive = sim.monsters.filter((m) => m.alive && !m.isBoss);
+  for (let i = 0; i < 20 && alive.length; i++) {
+    const c = alive[Math.floor(rand() * alive.length)]!;
+    const a = rand() * Math.PI * 2;
+    const r = 3 + rand() * 4;
+    const p = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
+    if (!sim.terrain.isBlocked(p.x, p.z, RADIUS) && !sim.inSafe(p) && !inBossArena(sim.zone, p.x, p.z)) return p;
+  }
+  return sim.spawnPoint();
+}
+
+/** Where someone coming from `fromZone` steps out in `zone`: a few steps from the portal back, toward the middle (as Sim.addPlayer). */
+export function arrivalSpot(zone: ZoneDef, fromZone: string): Vec2 | null {
+  const back = zone.portals.find((pt) => pt.to === fromZone);
+  if (!back) return null;
+  const d = Math.hypot(back.x - zone.start.x, back.z - zone.start.z) || 1;
+  return { x: back.x + ((zone.start.x - back.x) / d) * 3.5, z: back.z + ((zone.start.z - back.z) / d) * 3.5 };
 }
 
 /** The places in a town people go to: each NPC, the fountain / camp, and a step inside each gate. */
