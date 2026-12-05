@@ -57,6 +57,8 @@ export interface AdminBotMarket {
   defaults: BotMarketConfig;
   /** The market switch from bots_config. */
   on: boolean;
+  /** Active roster names (0 = nothing gets listed). */
+  sellers: number;
   /** Bot listings up now, by grade. */
   active: number;
   activeBy: Partial<Record<Rarity, number>>;

@@ -121,6 +121,9 @@ export class BotMarket {
       if (plus > 0) item.plus = plus;
       const entry = upgradeItem(item);
       if (!marketSellable(entry)) continue;
+      // A real piece dropped some time before it was listed, and its uid starts with that time (newUid): give this one
+      // an older uid in the same format, or anyone could read "made the moment it was listed" from it (plan §0.1).
+      entry.uid = this.oldUid(now);
       const seller = sellers[Math.floor(this.rand() * sellers.length)];
       const price = this.priceFor(entry, cfg, now);
       const hours = cfg.hours[0] + (cfg.hours[1] - cfg.hours[0]) * this.rand();
@@ -133,6 +136,12 @@ export class BotMarket {
       return true;
     }
     return false;
+  }
+
+  /** A uid like newUid() makes, from a time 10 minutes to 3 days before `now`. */
+  private oldUid(now: number): string {
+    const at = now - Math.round(600_000 + this.rand() * (3 * 86_400_000 - 600_000));
+    return at.toString(36) + Math.floor(this.rand() * 2000).toString(36) + Math.floor(this.rand() * 1e6).toString(36);
   }
 
   /** A grade from the allowed ones, at the real drop rates between them (legendary stays rare). */

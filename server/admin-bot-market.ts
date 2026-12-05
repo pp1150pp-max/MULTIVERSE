@@ -33,6 +33,7 @@ function state(db: Db): AdminBotMarket {
     config: botMarketConfig(db),
     defaults: readBotMarket(null, botItemKinds()),
     on: readBotConfig(db.getSetting(BOTS_SETTING)).market,
+    sellers: db.botRoster().filter((b) => b.status === 'active').length,
     active: active.length,
     activeBy,
     days: [...days].map(([day, v]) => ({ day, ...v })).sort((a, b) => (a.day < b.day ? 1 : -1)),

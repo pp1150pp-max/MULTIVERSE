@@ -111,6 +111,8 @@ try {
   ok(up.every((r) => r.bot_pull! - r.created_at >= 12 * 3_600_000 && r.bot_pull! - r.created_at <= 48 * 3_600_000), 'taken down 12–48 h after going up');
   ok(up.every((r) => { const e = JSON.parse(r.entry) as Item; return isItem(e) && e.level >= 1 && e.level <= 40 && plusOf(e) === r.plus; }), 'gear at real players’ levels');
   ok(changes > 0, 'the search cache is told when listings change');
+  ok(up.every((r) => { const t = parseInt(r.uid!.slice(0, 8), 36); return t < r.created_at - 500_000 && t > r.created_at - 4 * 86_400_000; }), 'each item’s uid dates from before it was listed, like a dropped piece');
+  ok(new Set(up.map((r) => r.uid)).size === up.length, 'uids unique');
 
   // ---- the same rows look exactly like a player's
   const realItem = makeItem((JSON.parse(up[0].entry) as Item).baseId, up[0].rarity as Item['rarity'], 40, 'mage')!;
