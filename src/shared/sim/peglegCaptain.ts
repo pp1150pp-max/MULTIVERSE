@@ -243,7 +243,7 @@ export class PeglegCaptainBrain {
         break;
       case 'fly': {
         const p = this.perchOn;
-        if (!p?.alive || sim.inSafe(p)) {
+        if (!p?.alive || sim.shielded(p)) {
           this.pState = 'home';
           break;
         }
@@ -262,7 +262,7 @@ export class PeglegCaptainBrain {
       }
       case 'perch': {
         const p = this.perchOn;
-        if (!p?.alive || sim.inSafe(p)) {
+        if (!p?.alive || sim.shielded(p)) {
           this.pState = 'home';
           b.lift = LIFT.fly;
           break;
@@ -353,7 +353,7 @@ export class PeglegCaptainBrain {
     const waiting = this.moves.broadsideReady;
     if (!waiting && this.parrotCd <= 0 && this.pState === 'shoulder' && this.parrot) {
       // On whoever he is not fighting when he can (the parrot singles someone else out), else his target.
-      const others = sim.players.filter((o) => o.alive && o !== p && !sim.inSafe(o) && Math.hypot(o.x - m.area.x, o.z - m.area.z) <= arenaRadius(sim.zone) + 2);
+      const others = sim.players.filter((o) => o.alive && o !== p && !sim.shielded(o) && Math.hypot(o.x - m.area.x, o.z - m.area.z) <= arenaRadius(sim.zone) + 2);
       const on = others.length ? others[Math.floor(Math.random() * others.length)] : p;
       this.parrotCd = mv('captain.parrotCd');
       this.perchOn = on;
@@ -396,7 +396,7 @@ export class PeglegCaptainBrain {
     let hit: Player | null = null;
     let along = Infinity;
     for (const p of sim.players) {
-      if (!p.alive || sim.inSafe(p)) continue;
+      if (!p.alive || sim.shielded(p)) continue;
       const rx = p.x - m.x;
       const rz = p.z - m.z;
       const t = rx * ux + rz * uz;

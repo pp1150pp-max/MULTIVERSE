@@ -84,6 +84,7 @@ import { Topup } from './topup';
 import { Redeem } from './redeem';
 import type { NewsView } from '../src/shared/news';
 import { orbItemsRegistered } from '../src/shared/orbItems';
+import { ADMIN_KILL_RADIUS, ADMIN_MODE_OFF, ADMIN_SPEEDS, adminModeOn, cleanAdminMode, isAdminModeRole, type AdminModeState, type AdminOp } from '../src/shared/adminMode';
 
 /** How often the world looks for the Thai calendar day turning over. */
 /** Stands in for the Sim and body of a bot off screen (a trade target that is in a CH no real player is in). Never used for anything but comparing. */
@@ -249,6 +250,8 @@ interface Session {
   dmStaff: boolean;
   /** The account's staff role has the `bots` tool: its snapshots carry the staff lines on bots (docs/systems/bots.md). */
   botTool: boolean;
+  /** Admin mode's switches (src/shared/adminMode.ts): all off unless an owner / GM turned them on; checked against the DB role on every admin call. */
+  adm: AdminModeState;
   /**
    * Our damage meter (src/shared/sim/dmgMeter.ts, docs/systems/dmg-meter.md): made when the window is first opened, then
    * counts for the rest of this connection (null = never opened, nothing counted). Sent only while `dmOpen`.
@@ -355,6 +358,13 @@ const vec = (v: unknown): Vec2 | null => {
 };
 
 /** Where an event happens, so far-away effects aren't sent to everyone. */
+/** The player (or monster) an event is about or comes from, for leaving out an invisible admin's (src/shared/adminMode.ts). */
+function eventActor(ev: SimEvent): number | undefined {
+  if ('by' in ev && typeof ev.by === 'number') return ev.by;
+  if ('id' in ev && typeof ev.id === 'number') return ev.id;
+  return undefined;
+}
+
 function eventPos(ev: SimEvent, sim: Sim): Vec2 | null {
   if (ev.t === 'text' || ev.t === 'banner' || ev.t === 'sfx') return { x: ev.x, z: ev.z };
   if (ev.t === 'shake' && ev.x !== undefined && ev.z !== undefined) return { x: ev.x, z: ev.z };
@@ -430,6 +440,8 @@ const clamp = (v: unknown, max: number): number | undefined =>
 
 export class GameWorld {
   /** Every open map's Sims, one per channel (server/channels.ts). */
+  /** Characters of admins with "invisible" on (src/shared/adminMode.ts): other players get nothing of them. */
+  private readonly invis = new WeakSet<Player>();
   readonly channels = new Channels(Object.values(ZONES), Date.now, undefined, (z) => ZONES[z.id] ?? z, (id) => ZONES[id], {
     load: (key) => this.db.chestState(key),
     // A failed write only costs the chests their places after a restart: it must not break the tick that opened one.
@@ -623,10 +635,12 @@ export class GameWorld {
       },
     });
     setInterval(() => this.trades.tick(), 250);
+    this.channels.hidden = (p) => this.invis.has(p);
     this.friends = new Friends(db, {
       playing: (accountId) => {
         const s = this.playingSession(accountId);
-        return s ? this.friendChar(s) : null;
+        // An invisible admin shows as offline (src/shared/adminMode.ts).
+        return s && !s.adm.invis ? this.friendChar(s) : null;
       },
       tell: (accountId, text) => {
         for (const s of this.sessions) if (s.accountId === accountId) this.send(s.ws, { t: 'chat', name: '', text });
@@ -987,7 +1001,7 @@ export class GameWorld {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], asks: new Map(), stopsNew: [], stopsLast: [], dash: false, potion: null, recall: false,
       auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
-      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), botTool: this.hasTool(acc, 'bots'), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
+      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), botTool: this.hasTool(acc, 'bots'), adm: { ...ADMIN_MODE_OFF }, dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
       lastFriendAt: -Infinity, friendKey: '', lastCh: back?.channel.ch ?? this.lastChOf(sim), fight: new FightClock(Math.max(player.lastHurt, player.lastAttack)), lastChListAt: -Infinity, lastChAt: -Infinity,
@@ -1012,6 +1026,12 @@ export class GameWorld {
     } catch (e) {
       console.error('[world] recording the play session failed', e);
     }
+    // Admin mode remembered for this account (owner / GM only): on before the join line and the friends' note.
+    const admOk = !acc.guest && !pv && isAdminModeRole(this.db.adminRole(acc.id));
+    if (admOk) {
+      s.adm = this.savedAdminMode(acc.id);
+      this.applyAdminMode(s);
+    }
     const accountWasOnline = [...this.sessions].some((o) => o.accountId === acc.id);
     this.sessions.add(s);
     this.byPlayer.set(player, s);
@@ -1022,8 +1042,8 @@ export class GameWorld {
     // The close beta refund (once per account, after the owner switched it on), before the welcome carries the crystals.
     const refunded = !acc.guest && !pv ? this.topup.refundOnJoin(acc.id, acc.username) : 0;
     if (refunded) this.crystalsChanged(acc.id);
-    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on, ...(s.dmStaff ? { dmStaff: true } : {}) });
-    if (!pv) this.broadcastSystem(`${player.name} เข้าสู่โลก`);
+    this.send(ws, { t: 'welcome', you: player.id, time: sim.time, zone: sim.zone.id, ch: this.chOf(s), map: sim.terrain.mapRev, guest: acc.guest, ...(s.auto ? { auto: true } : {}), ...(pv ? { preview: true } : {}), orbLook: this.db.orbLook(), cosTuning: this.db.cosTuning(), animTuning: this.db.animTuning(), cardTuning: currentCardTuning(), cosHidden: [...this.cosHidden], orbItems: [...orbItemsRegistered()], balance: currentBalanceTuning(), cash: this.cash.catalog(), cashState: this.cash.state(acc.id, acc.guest), topup: this.topup.view(acc.id, acc.guest), redeem: this.redeem.cfg().on, ...(s.dmStaff ? { dmStaff: true } : {}), ...(admOk ? { adm: s.adm } : {}) });
+    if (!pv && !s.adm.invis) this.broadcastSystem(`${player.name} เข้าสู่โลก`);
     // A moment later, once the browser has its game screen up (messages before the first snapshot are dropped).
     // The update notes (everyone, guests too), after the same moment as the notices below.
     if (!pv) setTimeout(() => this.sessions.has(s) && this.send(s.ws, { t: 'news', v: this.newsView() }), MARKET_JOIN_NOTE_MS);
@@ -1246,7 +1266,7 @@ export class GameWorld {
     // A lost connection or a login elsewhere comes straight back: don't tell the friends "online" again then.
     if (how === 'quit') this.friendDroppedAt.delete(s.accountId);
     else this.friendDroppedAt.set(s.accountId, Date.now());
-    this.broadcastSystem(`${s.player.name} ออกจากเกม`);
+    if (!s.adm.invis) this.broadcastSystem(`${s.player.name} ออกจากเกม`);
     console.log(`[world] ${s.username} (${s.player.name}) left: ${note ?? how} (${this.onlineText()})`);
   }
 
@@ -1674,6 +1694,7 @@ export class GameWorld {
     if (typeof m.a === 'string' && m.a.startsWith('trade')) return this.onTrade(s, m);
     if (typeof m.a === 'string' && m.a.startsWith('friend')) return this.onFriend(s, m);
     if (m.a === 'chList' || m.a === 'chSwitch' || m.a === 'chJoin') return this.onChannel(s, m);
+    if (m.a === 'admin') return this.onAdmin(s, m);
     if (m.a === 'roomOpen' || m.a === 'roomAnswer' || m.a === 'roomStart' || m.a === 'roomCancel') {
       if (m.a !== 'roomOpen' || !this.trades.busy(s.charId)) return this.onRoom(s, m);
     }
@@ -2242,7 +2263,7 @@ export class GameWorld {
     this.friendDroppedAt.delete(s.accountId);
     const t = Date.now();
     for (const [acc, at] of this.friendDroppedAt) if (t - at >= FRIEND_QUIET_MS) this.friendDroppedAt.delete(acc);
-    if (!accountWasOnline && (dropped === undefined || t - dropped >= FRIEND_QUIET_MS)) {
+    if (!accountWasOnline && !s.adm.invis && (dropped === undefined || t - dropped >= FRIEND_QUIET_MS)) {
       for (const f of this.friends.friendsOf(s.accountId)) {
         for (const o of this.sessions) if (o.accountId === f) this.send(o.ws, { t: 'chat', name: '', text: `เพื่อนของคุณ ${s.player.name} เข้าเกมแล้ว` });
       }
@@ -2310,7 +2331,8 @@ export class GameWorld {
   private whisper(s: Session, to: unknown, text: string, links?: ChatLink[]): void {
     if (typeof to !== 'string' || !to.trim() || to.length > FRIEND_NAME_MAX) return;
     const name = to.trim().toLowerCase();
-    const o = [...this.sessions].find((x) => x.player.name.toLowerCase() === name);
+    // An invisible admin can't be found (src/shared/adminMode.ts), except by its own account.
+    const o = [...this.sessions].find((x) => x.player.name.toLowerCase() === name && (!x.adm.invis || x.accountId === s.accountId));
     const tell = (t: string) => this.send(s.ws, { t: 'chat', name: '', text: t });
     // An online bot: the sender sees their line as always; nobody answers (docs/systems/bots.md).
     const bot = o ? undefined : this.bots.byName(name);
@@ -2935,6 +2957,8 @@ export class GameWorld {
       simMs += performance.now() - t0;
       // A kill counts once per account, even with two of its characters hitting the monster.
       const counted = new Set<string>();
+      // Invisible admins here: what they do (their hits, animations, damage numbers) goes to themselves only.
+      const hidIds = this.invisIds(sim);
       for (const ev of sim.drainEvents()) {
         if (ev.t === 'save') {
           const s = this.sessionById(sim, ev.to);
@@ -2982,9 +3006,12 @@ export class GameWorld {
         const to = 'to' in ev ? ev.to : undefined;
         // "Only your own damage numbers" (/admin, effects card): others' hits aren't sent at all.
         const own = ev.t === 'text' && ev.by !== undefined && ownNumsOnly ? ev.by : undefined;
+        const actor = hidIds.size ? eventActor(ev) : undefined;
+        const only = actor !== undefined && hidIds.has(actor) ? actor : undefined;
         for (const s of this.sessions) {
           if (s.sim !== sim) continue;
           if (to !== undefined && to !== s.player.id) continue;
+          if (only !== undefined && only !== s.player.id) continue;
           if (own !== undefined && own !== s.player.id) continue;
           if (at && Math.hypot(at.x - s.player.x, at.z - s.player.z) > INTEREST_RADIUS + 6) continue;
           s.outbox.push(ev);
@@ -3080,6 +3107,8 @@ export class GameWorld {
     s.sim = dest;
     s.player = p;
     this.byPlayer.set(p, s);
+    // Admin mode lives on the Player, which is new here.
+    this.applyAdminMode(s);
     const chan = this.channels.of(dest);
     if (chan && hasChannels(chan.zone)) s.lastCh = chan.ch;
     // The new Player starts with no fighting on record; the wall-clock fightAt carries over.
@@ -3221,6 +3250,8 @@ export class GameWorld {
       me.tut = p.tut;
     }
     const sim = s.sim;
+    // Invisible admins (src/shared/adminMode.ts): not drawn, not counted, their shots not sent; an admin still sees itself.
+    const hid = this.invisIds(sim, p);
     // Treasure chests near this player that are here now, only when that list changes.
     const shown = sim.chestsShown().filter(near);
     const shownKey = JSON.stringify(shown);
@@ -3232,12 +3263,12 @@ export class GameWorld {
       t: 'snap',
       time: r2(sim.time),
       // Bots count where they are (docs/systems/bots.md); the staff line on the count only for the `bots` tool.
-      here: sim.players.length + this.bots.countInSim(sim),
+      here: sim.players.length - hid.size + this.bots.countInSim(sim),
       ...(s.staff ? { online: this.sessions.size } : {}),
       ...(s.staff && s.botTool && this.bots.count ? { sn: `บอท ${this.bots.count}` } : {}),
       me,
       // Bots' bodies go in with the real players, in id order like everyone (nothing in the list tells them apart).
-      players: [...sim.players.filter(near), ...bodies.filter(near)].sort((a, b) => a.id - b.id).map((o): PlayerSnap => ({
+      players: [...sim.players.filter((o) => near(o) && !hid.has(o.id)), ...bodies.filter(near)].sort((a, b) => a.id - b.id).map((o): PlayerSnap => ({
         id: o.id,
         x: r2(o.x), z: r2(o.z), fx: r2(o.faceX), fz: r2(o.faceZ), mv: o.moving,
         alive: o.alive, hp: Math.round(o.hp), dash: o.isDashing ? o.dashKind : 0,
@@ -3259,7 +3290,7 @@ export class GameWorld {
         ...(markCode(m, sim.time) ? { el: markCode(m, sim.time) } : {}),
         ...withLook<MonsterLook>(s.seenM, nextM, m.id, monsterLook(m, looks)),
       })),
-      projectiles: sim.projectiles.filter(near).map((pr) => ({
+      projectiles: sim.projectiles.filter((pr) => near(pr) && !('by' in pr && hid.has(pr.by))).map((pr) => ({
         id: pr.id, x: r2(pr.x), z: r2(pr.z),
         vx: r2(Math.cos(pr.o.angle) * pr.o.speed), vz: r2(Math.sin(pr.o.angle) * pr.o.speed),
         color: pr.o.color, size: pr.o.size, art: pr.o.art,
@@ -3486,6 +3517,127 @@ export class GameWorld {
     this.leave(s, 'quit', `kicked (${msg})`);
     s.ws.close();
     return true;
+  }
+
+  // ------------------------------------------------------------ admin mode (src/shared/adminMode.ts, docs/systems/accounts-and-admin.md)
+
+  /** Ids of the invisible admins' characters in `sim`, `viewer` left out (an admin sees itself). */
+  private invisIds(sim: Sim, viewer?: Player): Set<number> {
+    const ids = new Set<number>();
+    for (const o of sim.players) if (o !== viewer && this.invis.has(o)) ids.add(o.id);
+    return ids;
+  }
+
+  /** Puts the session's admin switches on its character (on joining, after a change and after every map change). */
+  private applyAdminMode(s: Session): void {
+    const p = s.player;
+    p.adminGod = s.adm.god;
+    p.adminSpeed = s.adm.speed;
+    if (s.adm.invis) this.invis.add(p);
+    else this.invis.delete(p);
+    if (s.adm.god) for (const m of s.sim.monsters) if (m.target === p) m.dropTarget();
+  }
+
+  private savedAdminMode(accountId: number): AdminModeState {
+    try {
+      return cleanAdminMode(JSON.parse(this.db.getSetting(`adminMode:${accountId}`) ?? 'null'));
+    } catch {
+      return { ...ADMIN_MODE_OFF };
+    }
+  }
+
+  /**
+   * The admin panel (F10). Owner / GM only: the role is read from the database on every call (a role taken away
+   * mid-session turns everything off), and every value from the browser is checked. Each call goes into admin_audit.
+   */
+  private onAdmin(s: Session, m: { t: 'act'; a: 'admin' } & AdminOp): void {
+    const role = s.guest || s.preview ? null : this.db.adminRole(s.accountId);
+    if (!isAdminModeRole(role)) {
+      if (adminModeOn(s.adm)) {
+        s.adm = { ...ADMIN_MODE_OFF };
+        this.applyAdminMode(s);
+        this.friendsMoved(s.accountId);
+      }
+      // Nothing remembered for an account without the role (it comes back all off if the role is given again).
+      if (!s.guest) this.db.setSetting(`adminMode:${s.accountId}`, null);
+      this.send(s.ws, { t: 'admin', st: s.adm, msg: 'ไม่มีสิทธิ์ใช้โหมด admin' });
+      console.warn(`[admin] ${s.username} (${s.player.name}) tried admin mode "${String((m as { op?: unknown }).op)}" without the role`);
+      return;
+    }
+    const p = s.player;
+    const sim = s.sim;
+    const audit = (action: string, details: string) => this.db.audit(s.accountId, s.username, action, p.name, details);
+    const reply = (msg?: string) => this.send(s.ws, { t: 'admin', st: s.adm, ...(msg ? { msg } : {}) });
+    switch (m.op) {
+      case 'set': {
+        const before = s.adm;
+        const speed = ADMIN_SPEEDS.find((v) => v === m.speed);
+        s.adm = {
+          god: typeof m.god === 'boolean' ? m.god : before.god,
+          invis: typeof m.invis === 'boolean' ? m.invis : before.invis,
+          speed: speed ?? before.speed,
+        };
+        this.applyAdminMode(s);
+        this.db.setSetting(`adminMode:${s.accountId}`, adminModeOn(s.adm) ? JSON.stringify(s.adm) : null);
+        // Friends see an invisible admin as offline (and back online when it shows again).
+        if (before.invis !== s.adm.invis && !s.guest) this.friendsMoved(s.accountId);
+        audit('adminMode', `มอนไม่ตี ${s.adm.god ? 'เปิด' : 'ปิด'} · ล่องหน ${s.adm.invis ? 'เปิด' : 'ปิด'} · วิ่ง ×${s.adm.speed}`);
+        return reply();
+      }
+      case 'warp': {
+        const zone = typeof m.zone === 'string' ? ZONES[m.zone] : undefined;
+        if (!zone || zone.roomOf || zone.waves) return reply('วาร์ปไปแมพนี้ไม่ได้');
+        const ch = m.ch === undefined ? undefined : num(m.ch, -1);
+        if (ch !== undefined && (!Number.isInteger(ch) || ch < 1 || ch > 99)) return reply('เลข CH ไม่ถูกต้อง');
+        const err = this.teleportCharacter(s.charId, zone.id, ch);
+        if (err) return reply(err);
+        audit('adminWarp', `${zone.id}${ch ? ` CH ${ch}` : ''}`);
+        return reply();
+      }
+      case 'warpPt': {
+        const x = num(m.x, NaN);
+        const z = num(m.z, NaN);
+        if (!p.alive || !sim.adminTeleport(p, x, z)) return reply('วาร์ปไปจุดนั้นไม่ได้');
+        s.pendingPos = null;
+        s.walkTo = null;
+        audit('adminWarp', `${sim.zone.id} (${Math.round(p.x)}, ${Math.round(p.z)})`);
+        return reply();
+      }
+      case 'warpTo': {
+        if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > FRIEND_NAME_MAX) return reply('ใส่ชื่อตัวละคร');
+        const name = m.name.trim().toLowerCase();
+        const o = [...this.sessions].find((x) => x !== s && !x.preview && x.player.name.toLowerCase() === name);
+        if (!o) return reply(`ไม่พบ ${m.name.trim()} (ต้องออนไลน์อยู่)`);
+        if (o.sim.zone.roomOf || o.sim.zone.waves) return reply(`${o.player.name} อยู่ในห้องบอส/มินิเกม วาร์ปไปไม่ได้`);
+        const q = o.player;
+        if (o.sim === sim) {
+          if (!p.alive || !sim.adminTeleport(p, q.x + 1, q.z)) return reply('วาร์ปไปจุดนั้นไม่ได้');
+          s.pendingPos = null;
+          s.walkTo = null;
+        } else {
+          const spot = o.sim.terrain.standSpot(q.x + 1, q.z, p.radius, q) ?? { x: q.x, z: q.z };
+          this.travel(s, o.sim, false, spot);
+        }
+        audit('adminWarp', `ไปหา ${q.name} (${o.sim.zone.id} CH ${this.chOf(o)})`);
+        return reply();
+      }
+      case 'heal':
+        sim.adminHeal(p);
+        audit('adminHeal', sim.zone.id);
+        return reply('ฟื้น HP/MP และคูลดาวน์แล้ว');
+      case 'kill': {
+        const n = sim.adminKill(p, ADMIN_KILL_RADIUS);
+        audit('adminKill', `${sim.zone.id} CH ${this.chOf(s)}: ${n} ตัว`);
+        return reply(`ฆ่ามอนรอบตัว ${n} ตัว (ไม่ดรอป ไม่ได้ EXP)`);
+      }
+      case 'respawn': {
+        const n = sim.adminRespawn();
+        audit('adminRespawn', `${sim.zone.id} CH ${this.chOf(s)}: ${n} ตัว`);
+        return reply(`มอนเกิดใหม่ ${n} ตัว`);
+      }
+      default:
+        return reply();
+    }
   }
 
   /**

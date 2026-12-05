@@ -219,7 +219,7 @@ export class KrakenBrain {
 
     // Everyone on the floor (measured from the room's middle, not from its corner).
     const c = sim.zone.boss ?? { x: 0, z: 0 };
-    const inRoom = sim.players.filter((p) => p.alive && !sim.inSafe(p) && Math.hypot(p.x - c.x, p.z - c.z) <= arenaRadius(sim.zone) + 3);
+    const inRoom = sim.players.filter((p) => p.alive && !sim.shielded(p) && Math.hypot(p.x - c.x, p.z - c.z) <= arenaRadius(sim.zone) + 3);
     if (!inRoom.length) {
       // Whole group down: it waits as it is (holdsOnWipe, a phoenix feather may bring them back); nobody there at all: it resets.
       // Hurt but no longer fighting counts only while it would still heal (else it would reset every tick).

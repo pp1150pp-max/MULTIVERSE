@@ -355,7 +355,7 @@ export class Monster extends Unit {
     const others: Player[] = [];
     for (const id of this.damageBy.keys()) {
       const o = sim.players.find((x) => x.id === id);
-      if (o && o.alive && o !== this.target) others.push(o);
+      if (o && o.alive && !o.adminGod && o !== this.target) others.push(o);
     }
     if (!others.length) return;
     this.target = others[Math.floor(Math.random() * others.length)];
@@ -442,7 +442,7 @@ export class Monster extends Unit {
     // Still takes the damage (and heals on the way); only the aggro / pack wake-up is skipped.
     if (this.ignoresHits) return;
     this.aggroT = this.aggroTime;
-    if (!this.target?.alive) this.target = attacker;
+    if (!this.target?.alive && !attacker.adminGod) this.target = attacker;
     if (this.state !== 'charge' && this.state !== 'leap') this.state = 'chase';
     if (this.def.behavior === 'skittish' && Math.random() < this.own('flee.chance')) this.fleeT = this.own('flee.sec');
     if (this.def.move === 'shell') shellOnHit(sim, this);
@@ -453,7 +453,7 @@ export class Monster extends Unit {
         if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < range) {
           m.aggroT = m.aggroTime;
           m.state = 'chase';
-          if (!m.target?.alive) m.target = attacker;
+          if (!m.target?.alive && !attacker.adminGod) m.target = attacker;
         }
       }
     }
@@ -461,7 +461,7 @@ export class Monster extends Unit {
 
   /** Turn on `p` whoever it was after (the sword's charge). It keeps that target like any other. */
   taunt(p: Player): void {
-    if (!this.alive || this.state === 'return' || this.untargetable) return;
+    if (!this.alive || this.state === 'return' || this.untargetable || p.adminGod) return;
     this.target = p;
     this.swT = 0;
     this.aggroT = this.aggroTime;
@@ -502,7 +502,7 @@ export class Monster extends Unit {
     let best: { p: Player; d: number } | null = null;
     const skipSafe = !this.isBoss && currentBalance().mobDropOnSafe;
     for (const p of sim.players) {
-      if (!p.alive || (skipSafe && sim.inSafe(p))) continue;
+      if (!p.alive || p.adminGod || (skipSafe && sim.inSafe(p))) continue;
       const d = Math.hypot(p.x - this.x, p.z - this.z);
       if (!best || d < best.d) best = { p, d };
     }
@@ -523,6 +523,8 @@ export class Monster extends Unit {
       this.moving = false;
       return;
     }
+    // Admin mode: whatever picked an admin (a boss move's own pick, a pack call) lets go at once (src/shared/adminMode.ts).
+    if (this.target?.adminGod) this.dropTarget();
     this.moving = false;
     // A powder-keg prisoner's last run, and the captain's parrot and rolling kegs (his brain moves them): nothing else
     // (sim/coveMoves.ts, peglegCaptain.ts, captainMoves.ts).

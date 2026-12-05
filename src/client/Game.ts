@@ -1,4 +1,5 @@
 import { DmgMeterUI } from './dmgMeterUI';
+import { AdminPanel } from './adminPanel';
 import * as THREE from 'three';
 import { SHRINE_BUFF_NAME, shrinePct } from '../shared/treasure';
 import type { ShrineKind } from '../shared/mapSchema';
@@ -152,6 +153,8 @@ export class Game {
   readonly album: AlbumUI;
   readonly news: NewsUI;
   readonly dmgMeter: DmgMeterUI;
+  /** Owner / GM: the admin mode panel (F10). */
+  readonly adminPanel: AdminPanel;
   readonly skillWin: SkillWindow;
   /** Another player under the mouse (when no monster or usable thing is): a left click offers a party invite. */
   private hoveredPlayer: Player | null = null;
@@ -303,6 +306,7 @@ export class Game {
     this.album = new AlbumUI(this);
     this.news = new NewsUI(this);
     this.dmgMeter = new DmgMeterUI(this);
+    this.adminPanel = new AdminPanel(this);
     this.leaderboard = new LeaderboardUI(this);
     this.skillWin = new SkillWindow(this);
     initDraggableWindows(document.getElementById('hud')!);

@@ -3,6 +3,8 @@
 // and Auto Play work unchanged), smooths their movement between snapshots, and walks your own
 // character immediately so controls feel instant. The server checks every reported position.
 import { meterWanted, setMeterSnap, setMeterStaff } from '../dmgMeterState';
+import { adminState, setAdminState, useAdminWelcome } from '../adminModeState';
+import type { AdminOp } from '../../shared/adminMode';
 import { suctionStep } from '../../shared/sim/kraken';
 import { Terrain } from '../../shared/sim/terrain';
 import { cleanAlbum } from '../../shared/cardAlbum';
@@ -138,6 +140,7 @@ function useWelcome(m: WelcomeMsg): void {
   useTopup(m.topup);
   useRedeem(m.redeem);
   setMeterStaff(m.dmStaff);
+  useAdminWelcome(m.adm);
 }
 
 /** Opens the connection (direct or through the tunnel: route.ts), joins with the chosen character and resolves once the first snapshot arrives. */
@@ -871,6 +874,11 @@ export class OnlineBackend implements Backend {
       case 'kick':
         this.kickMsg = m.msg;
         break;
+      case 'admin':
+        setAdminState(m.st, m.msg);
+        this.me.adminSpeed = m.st.speed;
+        if (m.msg) this.onChat?.('', m.msg);
+        break;
       case 'shutdown':
         this.onShutdown?.(m.mode, m.seconds, m.text);
         break;
@@ -989,6 +997,8 @@ export class OnlineBackend implements Backend {
     this.serverTime = s.time;
     this.serverTimeAt = performance.now();
     this.hereCount = s.here;
+    // Admin mode's run speed (owner / GM): our own walk must match what the server allows.
+    this.me.adminSpeed = adminState().speed;
     this.onlineCount = s.online ?? null;
     this.onlineNote = s.sn ?? '';
     this.hazards = s.hazards ?? [];
@@ -1544,6 +1554,7 @@ export class OnlineBackend implements Backend {
   leaderboard(q: LbQuery): void { this.send({ t: 'act', a: 'leaderboard', q }); }
   sortBag(key: SortKey, desc: boolean): void { this.send({ t: 'act', a: 'sort', key, desc }); }
   dmgMeter(op: 'open' | 'close' | 'reset'): void { this.send({ t: 'act', a: 'dmeter', op }); }
+  admin(op: AdminOp): void { this.send({ t: 'act', a: 'admin', ...op }); }
   moveInBag(from: number, to: number): void { this.send({ t: 'act', a: 'move', from, to }); }
   setAuto(on: boolean): void { this.send({ t: 'act', a: 'auto', on }); }
   setLootFilter(filter: LootFilter): void {

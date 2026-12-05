@@ -17,6 +17,8 @@ const TESTS = [
   'tests/admin-server.test.ts',
   'tests/admin-spawn-set.test.ts',
   'tests/admin-items-server.test.ts',
+  'tests/admin-mode.test.ts',
+  'tests/admin-mode-server.test.ts',
   { file: 'tests/admin-spawn-set.test.ts', cli: true },
   'tests/shutdown-server.test.ts',
   'tests/slow-link.test.ts',

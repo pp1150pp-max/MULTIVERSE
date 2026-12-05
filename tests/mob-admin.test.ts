@@ -134,7 +134,7 @@ ok(walkers.length === 6 && bossMissing.length === 0, `nothing a walking boss rea
   ok(Math.abs(witch.skillMult() - 0.2) < 1e-9, "the witch's frenzy takes its set multiplier");
   const player = { id: 7, x: 3, z: 0, alive: true };
   let n = 0;
-  const sim = { players: [player], hazards: [] as { k: string; r: number; start: number; hit: number }[], time: 0, inSafe: () => false, nextHazardId: () => ++n, anim: () => {}, sfx: () => {}, text: () => {} };
+  const sim = { players: [player], hazards: [] as { k: string; r: number; start: number; hit: number }[], time: 0, inSafe: () => false, shielded: () => false, nextHazardId: () => ++n, anim: () => {}, sfx: () => {}, text: () => {} };
   new WitchSpells().cast(sim as never, witch, null);
   ok(sim.hazards[0]?.k === 'vial' && sim.hazards[0].r === 6 && sim.hazards[0].hit - sim.hazards[0].start === 2, 'a spell takes its set size and timing');
   applyBalance({});
