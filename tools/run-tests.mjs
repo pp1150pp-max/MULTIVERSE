@@ -178,6 +178,7 @@ const TESTS = [
   'tests/multi-hub.test.ts',
   'tests/harbor.test.ts',
   'tests/floor2-map1.test.ts',
+  'tests/boss-windups.test.ts',
   'tests/floor2-map2.test.ts',
   'tests/floor2-map3.test.ts',
   'tests/floor2-map4.test.ts',

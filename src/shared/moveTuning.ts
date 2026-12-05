@@ -73,17 +73,21 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('crab.atkMult', 'ตัวคูณ ATK บอส', 1, 0.1, 10, 0.05, '×'),
       walk('crab'),
       p('crab.cannonCd', 'ปืนใหญ่: คูลดาวน์', 6, 1, 60, 0.5, 'วิ'),
+      // Every move's own wind-up (owner 2026-12-05): these were fixed in the code or shared before.
+      p('crab.cannonWindup', 'ปืนใหญ่: ง้าง (ยกกระดองก่อนยิง)', 0.5, 0.1, 5, 0.05, 'วิ'),
       p('crab.cannonShells', 'ปืนใหญ่: จำนวนลูก', 3, 1, 20, 1, 'ลูก'),
       p('crab.cannonRadius', 'ปืนใหญ่: รัศมีวง', 2.2, 0.5, 8, 0.1),
       p('crab.cannonWarn', 'ปืนใหญ่: เตือนก่อนตก', 1.2, 0.2, 5, 0.1, 'วิ'),
       p('crab.cannonMult', 'ปืนใหญ่: ดาเมจ', 1.5, 0, 20, 0.1, '×ATK'),
       p('crab.clawRange', 'ก้ามหนีบ: ระยะ', 3, 0.5, 10, 0.1),
-      p('crab.clawWindup', 'ก้ามหนีบ: ง้าง', 0.7, 0.1, 5, 0.1, 'วิ'),
       p('crab.clawMult', 'ก้ามหนีบ: ดาเมจ (ทั้งสองท่า)', 1.2, 0, 20, 0.1, '×ATK'),
       p('crab.holdCd', 'ก้ามจับไว้: คูลดาวน์', 10, 1, 60, 0.5, 'วิ'),
+      // crab.clawWindup until 2026-12-05 (one wind-up for both claws): a saved one still counts for both (LEGACY_MOVES).
+      p('crab.holdWindup', 'ก้ามจับไว้: ง้าง', 0.7, 0.1, 5, 0.05, 'วิ'),
       p('crab.holdSec', 'ก้ามจับไว้: จับค้าง (แล้วปล่อยตรงนั้น)', 2.3, 0, 10, 0.1, 'วิ'),
       pick('crab.holdCannon', 'ก้ามจับไว้: ปืนใหญ่ระหว่างจับ', 1, ['ยิงตามคูลดาวน์ปืนใหญ่ปกติ', 'ยิงใส่คนที่ถูกจับทันทีเมื่อเริ่มจับ']),
       p('crab.flingCd', 'ก้ามเหวี่ยง: คูลดาวน์', 10, 1, 60, 0.5, 'วิ'),
+      p('crab.flingWindup', 'ก้ามเหวี่ยง: ง้าง', 0.7, 0.1, 5, 0.05, 'วิ'),
       p('crab.clawFling', 'ก้ามเหวี่ยง: เหวี่ยงไกล', 10, 0, 30, 0.5, 'หน่วย'),
       p('crab.flingDaze', 'ก้ามเหวี่ยง: มึน (นับตอนหยุดกระเด็น)', 2, 0, 10, 0.1, 'วิ'),
       p('crab.sideCd', 'เดินข้าง: คูลดาวน์ (ใช้ร่วมกับหลบสกิล)', 7, 1, 60, 0.5, 'วิ'),
@@ -155,6 +159,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('captain.parrotHp', 'นกแก้ว: HP (×จำนวนกุญแจ)', 15000, 1, 10000000, 100),
       p('captain.parrotDown', 'นกแก้ว: ตีตกแล้วหายไป', 8, 1, 60, 0.5, 'วิ'),
       p('captain.shoutCd', 'ตะโกนสั่ง: คูลดาวน์', 18, 2, 120, 1, 'วิ'),
+      p('captain.shoutWindup', 'ตะโกนสั่ง: ง้าง', 0.6, 0.1, 5, 0.05, 'วิ'),
       p('captain.shoutSpeed', 'ตะโกนสั่ง: เร็วขึ้น', 0.4, 0, 3, 0.05, '×'),
       p('captain.shoutSec', 'ตะโกนสั่ง: นาน', 6, 0.5, 30, 0.5, 'วิ'),
       p('captain.shoutRange', 'ตะโกนสั่ง: รัศมีลูกน้อง', 12, 1, 40, 1),
@@ -237,6 +242,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
       walk('ghost'),
       pick('ghost.fogOn', 'หมอกผี: ใช้ท่านี้ (ปิด = ไม่มีเงาแยกร่าง/ดูดวิญญาณด้วย)', 1, ['ปิด', 'เปิด']),
       p('ghost.fogCd', 'หมอกผี: คูลดาวน์', 22, 3, 120, 1, 'วิ'),
+      p('ghost.fogIn', 'หมอกผี: ค่อย ๆ ปิดลาน (เตือนก่อนมืด)', 0.8, 0.1, 5, 0.05, 'วิ'),
       p('ghost.fogSec', 'หมอกผี: นาน', 7, 1, 60, 0.5, 'วิ'),
       p('ghost.fogSight', 'หมอกผี: มองเห็นรอบตัว', 5, 1, 20, 0.5, 'หน่วย'),
       // Darker fog (owner 2026-12-02): it could be seen through before.
@@ -244,6 +250,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('ghost.fogEdge', 'หมอกผี: ขอบนุ่มของวงที่เห็น (กว้าง)', 2.5, 0, 10, 0.5, 'หน่วย'),
       pick('ghost.bellOn', 'ระฆังเรือผี: ใช้ท่านี้ (ปิด = ไม่มีกะลาสีให้สั่งระเบิด)', 1, ['ปิด', 'เปิด']),
       p('ghost.bellCd', 'ระฆังเรือผี: คูลดาวน์', 16, 2, 120, 1, 'วิ'),
+      p('ghost.bellWindup', 'ระฆังเรือผี: ง้าง (ตีระฆังก่อนกะลาสีโผล่)', 0.8, 0.1, 5, 0.05, 'วิ'),
       p('ghost.bellCount', 'ระฆังเรือผี: กะลาสีผีต่อครั้ง', 2, 0, 10, 1, 'ตัว'),
       p('ghost.bellMax', 'ระฆังเรือผี: กะลาสีผีอยู่พร้อมกันไม่เกิน', 6, 0, 30, 1, 'ตัว'),
       pick('ghost.warpOn', 'วาร์ปข้างหลัง: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
@@ -274,6 +281,8 @@ export const MOVE_GROUPS: MoveGroup[] = [
       pick('ghost.swordOn', 'ดาบผีสิงร่าง: ใช้ท่านี้', 1, ['ปิด', 'เปิด']),
       p('ghost.swordCd', 'ดาบผีสิงร่าง: คูลดาวน์', 16, 2, 120, 0.5, 'วิ'),
       p('ghost.swordFirst', 'ดาบผีสิงร่าง: ครั้งแรกหลังเริ่มสู้', 12, 0, 180, 1, 'วิ'),
+      // The rings on the ground warn for both (plant + warn), as before.
+      p('ghost.swordPlant', 'ดาบผีสิงร่าง: ง้าง (ปักดาบ ก่อนวงเริ่มนับเตือน)', 0.4, 0.1, 5, 0.05, 'วิ'),
       p('ghost.swordWarn', 'ดาบผีสิงร่าง: วงเตือนใต้ผู้เล่น', 1.2, 0.3, 5, 0.1, 'วิ'),
       p('ghost.swordRadius', 'ดาบผีสิงร่าง: รัศมีวง', 2.2, 0.5, 6, 0.1),
       p('ghost.swordMult', 'ดาบผีสิงร่าง: ดาเมจ', 1.6, 0, 20, 0.1, '×ATK'),
@@ -364,6 +373,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('kraken.sweepMult', 'หนวดกวาดพัด: ดาเมจ', 2.2, 0, 20, 0.1, '×ATK'),
       p('kraken.sweepKb', 'หนวดกวาดพัด: กระเด็น', 3, 0, 10, 0.5),
       p('kraken.suckCd', 'น้ำวนดึงออก (เฟส 2): คูลดาวน์', 20, 3, 120, 1, 'วิ'),
+      p('kraken.suckWarn', 'น้ำวนดึงออก: เตือนก่อนดึง', 1, 0.1, 5, 0.05, 'วิ'),
       p('kraken.suckSec', 'น้ำวนดึงออก: นาน', 3, 0.5, 15, 0.5, 'วิ'),
       p('kraken.suckSpeed', 'น้ำวนดึงออก: แรงดึง', 2.6, 0, 8, 0.1, 'หน่วย/วิ'),
       p('kraken.suckMult', 'น้ำวนดึงออก: ดาเมจที่ขอบพื้น (ทุก 0.5 วิ)', 0.4, 0, 20, 0.05, '×ATK'),
@@ -379,6 +389,7 @@ export const MOVE_GROUPS: MoveGroup[] = [
       p('kraken.waveMult', 'คลื่นยักษ์: ดาเมจ', 1.4, 0, 20, 0.1, '×ATK'),
       p('kraken.waveKb', 'คลื่นยักษ์: ผลัก', 4, 0, 12, 0.5),
       p('kraken.sharkCd', 'เรียกฉลาม (เฟส 3): คูลดาวน์', 35, 5, 180, 1, 'วิ'),
+      p('kraken.sharkWarn', 'เรียกฉลาม: วงเตือนก่อนโผล่', 1, 0.1, 5, 0.05, 'วิ'),
       p('kraken.sharks', 'เรียกฉลาม: จำนวน (บนพื้นพร้อมกันไม่เกินนี้)', 3, 0, 10, 1, 'ตัว'),
       p('kraken.sharkHp', 'เรียกฉลาม: ตัวคูณ HP ฉลาม', 1, 0.1, 10, 0.05, '×'),
       p('kraken.sharkAtk', 'เรียกฉลาม: ตัวคูณดาเมจฉลาม', 1, 0.1, 10, 0.05, '×'),
@@ -429,9 +440,30 @@ export function codeMoves(): MoveConfig {
   return Object.fromEntries(Object.values(MOVE_PARAMS).map((q) => [q.key, q.code]));
 }
 
+/**
+ * Keys that were split into one per move (owner 2026-12-05: every boss move its own wind-up). A number saved under the old
+ * key counts for each new one the save has no number of its own for; the old key is never kept. Read by checkMoveTuning
+ * (every load and save) and mergeMoves, so the database is never changed for it.
+ */
+export const LEGACY_MOVES: Record<string, string[]> = {
+  'crab.clawWindup': ['crab.holdWindup', 'crab.flingWindup'],
+};
+
+/** `t` with its old keys (LEGACY_MOVES) turned into the new ones; a new key already there wins. */
+export function upgradeMoves<T>(t: Record<string, T>): Record<string, T> {
+  if (!Object.keys(LEGACY_MOVES).some((k) => k in t)) return t;
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(t)) if (!(k in LEGACY_MOVES)) out[k] = v;
+  for (const [old, keys] of Object.entries(LEGACY_MOVES)) {
+    if (!(old in t)) continue;
+    for (const k of keys) if (!(k in t)) out[k] = t[old];
+  }
+  return out;
+}
+
 export function mergeMoves(t: MoveTuning | undefined): MoveConfig {
   const c = codeMoves();
-  for (const [k, v] of Object.entries(t ?? {})) if (k in c) c[k] = v;
+  for (const [k, v] of Object.entries(upgradeMoves(t ?? {}))) if (k in c) c[k] = v;
   return c;
 }
 
@@ -445,7 +477,7 @@ export function checkMoveTuning(x: unknown, strict: boolean): { tuning: MoveTuni
   if (x === undefined) return { tuning: undefined };
   if (!isObj(x)) return strict ? { error: 'ค่าท่ามอน/บอสไม่ถูกต้อง' } : { tuning: undefined };
   const out: MoveTuning = {};
-  for (const [k, v] of Object.entries(x)) {
+  for (const [k, v] of Object.entries(upgradeMoves(x))) {
     const q = MOVE_PARAMS[k];
     if (!q) {
       if (strict) return { error: `ท่ามอน/บอส: ไม่รู้จัก "${k.slice(0, 30)}"` };

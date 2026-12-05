@@ -34,8 +34,6 @@ type Band = 0 | 1 | 2;
 
 /** Seconds before each move's first use in a fight, or after its phase starts. */
 const FIRST = { arms: 1.5, ink: 6, erupt: 9, sweep: 4, suck: 10, grab: 15, wave: 4, shark: 10 };
-/** The suction's warning before it pulls. */
-const SUCK_WARN = 1;
 /** Rim hits during the pull: this close to the floor's shore, every RIM_TICK seconds. */
 const RIM_NEAR = 0.9;
 const RIM_TICK = 0.5;
@@ -478,9 +476,11 @@ export class KrakenBrain {
   // ---- the whirlpool dragging everyone out to the shore
 
   private startPull(sim: Sim, m: Monster): void {
+    // The suction's warning before it pulls.
+    const warn = mv('kraken.suckWarn');
     this.suction = {
       id: sim.nextHazardId(), k: 'suction', x: 0, z: 0, r: ROOM_ISLAND + 1, speed: mv('kraken.suckSpeed'), out: true,
-      start: sim.time, hit: sim.time + SUCK_WARN, end: sim.time + SUCK_WARN + mv('kraken.suckSec'),
+      start: sim.time, hit: sim.time + warn, end: sim.time + warn + mv('kraken.suckSec'),
     };
     this.rimT = 0;
     this.publish(sim);
@@ -611,12 +611,14 @@ export class KrakenBrain {
     // Never more than kraken.sharks on the floor at once: a call only tops them up.
     this.sharks = this.sharks.filter((s) => s.alive);
     const n = Math.max(0, Math.round(mv('kraken.sharks')) - this.sharks.length);
+    // The circle where each one leaps out, this long before it does.
+    const warn = mv('kraken.sharkWarn');
     for (const a of this.shoreAngles(n)) {
       const d = ROOM_ISLAND - 1.5;
       const x = Math.cos(a) * d;
       const z = Math.sin(a) * d;
-      this.sharkCalls.push({ x, z, at: sim.time + 1 });
-      sim.fx('telegraph', x, z, 1.2, 1);
+      this.sharkCalls.push({ x, z, at: sim.time + warn });
+      sim.fx('telegraph', x, z, 1.2, warn);
     }
     if (n) sim.text(m.x, m.topY, m.z, 'คราเคนเรียกฉลาม!', 'info', 1);
   }

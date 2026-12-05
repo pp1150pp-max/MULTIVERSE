@@ -35,8 +35,6 @@ const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', '
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
-const JUMP_OUT_TIME = 0.9;
-const FALL_TIME = 1.1;
 const JUMP_HEIGHT = 16;
 const LEAP_TIME = 0.45;
 const LEAP_HEIGHT = 3;
@@ -136,6 +134,9 @@ export class Monster extends Unit {
   private leapToX = 0;
   private leapToZ = 0;
   private jumpOutT = 0;
+  /** How long this jump-out and fall-back take (its own numbers when it started, summon.jump / summon.fall). */
+  private jumpOutSec = 1;
+  private fallSec = 1;
   /** Has used its once-per-fight vanish. */
   private vanished = false;
   private fallT = 0;
@@ -587,14 +588,14 @@ export class Monster extends Unit {
     if (this.def.move === 'steal') stealTick(sim, this);
     if (this.jumpOutT > 0) {
       this.jumpOutT -= dt;
-      const up = Math.max(0, 1 - this.jumpOutT / JUMP_OUT_TIME - 0.3) / 0.7;
+      const up = Math.max(0, 1 - this.jumpOutT / this.jumpOutSec - 0.3) / 0.7;
       this.lift = up * up * JUMP_HEIGHT;
       if (this.jumpOutT <= 0) sim.onBossGone(this);
       return;
     }
     if (this.fallT > 0) {
       this.fallT -= dt;
-      const up = Math.max(0, this.fallT / FALL_TIME);
+      const up = Math.max(0, this.fallT / this.fallSec);
       this.lift = up * up * JUMP_HEIGHT;
       if (this.fallT <= 0) {
         this.lift = 0;
@@ -1044,7 +1045,7 @@ export class Monster extends Unit {
   /** Below half HP with a `vanish` summon: crouch, then jump off the map. */
   jumpOut(sim: Sim): void {
     this.windupT = 0;
-    this.jumpOutT = JUMP_OUT_TIME;
+    this.jumpOutT = this.jumpOutSec = this.own('summon.jump');
     sim.fx('burst', this.x, 0.3, this.z, '#dcecf7', 16, 5);
     if (this.def.fx?.jump) sim.fx('effect', this.def.fx.jump, this.x, this.z, 0, this.radius * 2.2);
     sim.shake(0.3, this);
@@ -1053,14 +1054,14 @@ export class Monster extends Unit {
   /** Back from vanishing: falls where it left, slamming the ground on the marked spot. */
   fallBack(sim: Sim, target: Player | null): void {
     this.gone = false;
-    this.fallT = FALL_TIME;
+    this.fallT = this.fallSec = this.own('summon.fall');
     this.lift = JUMP_HEIGHT;
     this.target = target;
     this.aggroT = target ? this.aggroTime : 0;
     this.state = target ? 'chase' : 'idle';
     this.rampT = 0;
     this.slamCd = this.own('slam.cd');
-    sim.fx('telegraph', this.x, this.z, this.slamRadius, FALL_TIME);
+    sim.fx('telegraph', this.x, this.z, this.slamRadius, this.fallSec);
   }
 
   /** Where `p` will be as a throw winding up now (windupT) reaches them, if they walk on as they do. Standing: where they are. */
