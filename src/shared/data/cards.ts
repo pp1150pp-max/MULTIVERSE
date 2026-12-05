@@ -236,7 +236,7 @@ export const CARD_NUM_FIELDS: readonly CardNumField[] = [
   { key: 'drill2', name: 'เจาะแล้วได้ 2 ช่อง', group: 'เจาะรู (3 ช่องรวมกันต้องได้ 100%)', def: 10, min: 0, max: 100, step: 0.1, unit: '%' },
   { key: 'drillCostMult', name: 'ค่าทองเจาะรู = (15 + Lv×6) × ค่านี้ × ตัวคูณความหายากของไอเทม', group: 'เจาะรู (3 ช่องรวมกันต้องได้ 100%)', def: 5, min: 0, max: 1000, step: 0.1, unit: '×' },
   { key: 'socketCost', name: 'ค่าเสียบการ์ด', group: 'ค่าทอง', def: 0, min: 0, max: 100_000_000, step: 1, unit: 'G' },
-  { key: 'unsocketCost', name: 'ค่าถอดการ์ด (การ์ดแตก)', group: 'ค่าทอง', def: 0, min: 0, max: 100_000_000, step: 1, unit: 'G' },
+  { key: 'unsocketCost', name: 'ค่าถอดการ์ด (การ์ดแตก · คิดตอนใส่ทับด้วย)', group: 'ค่าทอง', def: 0, min: 0, max: 100_000_000, step: 1, unit: 'G' },
   ...CARD_RARITIES.map((r): CardNumField => ({ key: `fuseCost_${r}`, name: `ค่ารวมการ์ด${RARITY_TH[r]}`, group: 'รวมการ์ด', def: r === 'rare' ? 5000 : r === 'epic' ? 20000 : 100000, min: 0, max: 100_000_000, step: 1, unit: 'G' })),
   ...CARD_RARITIES.map((r): CardNumField => ({ key: `fuseOn_${r}`, name: `เปิดรวมการ์ด${RARITY_TH[r]} (1 = เปิด, 0 = ปิด)`, group: 'รวมการ์ด', def: r === 'epic' ? 0 : 1, min: 0, max: 1, step: 1, unit: '' })),
   ...CARD_RARITIES.map((r): CardNumField => ({ key: `sell_${r}`, name: `ขายพ่อค้า: การ์ด${RARITY_TH[r]}`, group: 'ราคาขายพ่อค้า', def: r === 'rare' ? 2000 : r === 'epic' ? 10000 : 50000, min: 0, max: 100_000_000, step: 1, unit: 'G' })),

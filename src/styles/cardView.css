@@ -92,6 +92,8 @@
 .cardpop-sock .cs-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 0; border-top: 1px solid #5a4a32; }
 .cardpop-sock .cs-slot .cs-meta { flex: 1 1 100%; }
 .cardpop-sock .cs-out { margin-left: auto; font-size: 12px; padding: 2px 8px; }
+.cardpop-sock .cs-full { color: #ffb36a; }
+.cardpop-sock .cs-back { align-self: flex-start; font-size: 12px; padding: 2px 8px; margin-top: 4px; }
 .cardpop-itemwrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
 /* Socket lines in item tooltips and the blacksmith's drill menu; "ผลการ์ด" in the character window. */

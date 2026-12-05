@@ -114,6 +114,26 @@ ok(!sim.unsocketCard(p, sword.uid, 5) && !sim.unsocketCard(p, sword.uid, 'x'), '
 ok(sim.unsocketCard(p, sword.uid, 0) && JSON.stringify(sword.cards) === JSON.stringify([null, WOLF]) && p.stoneCount(WOLF) === 1, 'socket 0 emptied, the card is gone (not back in the bag)');
 ok(!sim.unsocketCard(p, sword.uid, 0), 'an empty socket has nothing to take out');
 
+// Overwriting (owner 2026-12-05): a card into a chosen socket, the card already there breaks; costs socket + unsocket.
+{
+  const HEART: CardId = 'card_volcano_heart'; // weapon group
+  ok(sim.socketCard(p, sword.uid, WOLF) && JSON.stringify(sword.cards) === JSON.stringify([WOLF, WOLF]) && p.stoneCount(WOLF) === 0, 'full again: wolf, wolf');
+  p.addStones(HEART, 2);
+  ok(!sim.socketCard(p, sword.uid, HEART) && p.stoneCount(HEART) === 2, 'no socket given on full gear: refused');
+  ok([2, -1, 0.5, 'x', null].every((i) => !sim.socketCard(p, sword.uid, HEART, i)) && p.stoneCount(HEART) === 2, 'a bad socket index is refused');
+  ok(!sim.socketCard(p, sword.uid, BOAR, 0) && p.stoneCount(BOAR) === 1, 'overwrite with a card of the wrong group: refused');
+  tune({ nums: { socketCost: 100, unsocketCost: 50 } });
+  p.gold = 149;
+  ok(!sim.socketCard(p, sword.uid, HEART, 1) && JSON.stringify(sword.cards) === JSON.stringify([WOLF, WOLF]) && p.stoneCount(HEART) === 2, 'not enough gold for socket + unsocket: nothing changes');
+  p.gold = 1000;
+  ok(sim.socketCard(p, sword.uid, HEART, 1) && JSON.stringify(sword.cards) === JSON.stringify([WOLF, HEART]), 'socket 1 now holds the heart');
+  ok(p.gold === 850 && p.stoneCount(HEART) === 1 && p.stoneCount(WOLF) === 0, 'charged 100 + 50, the new card used, the old wolf gone for good');
+  ok(sim.unsocketCard(p, sword.uid, 0) && p.gold === 800, 'unsocket socket 0 (50 G)');
+  ok(sim.socketCard(p, sword.uid, HEART, 0) && p.gold === 700 && JSON.stringify(sword.cards) === JSON.stringify([HEART, HEART]), 'an empty chosen socket costs only the socket fee');
+  applyCardTuning({});
+  ok(socketBlock(HEART, sword) !== '' && socketBlock(HEART, sword, 1) === '' && socketBlock(HEART, sword, 2) !== '', 'socketBlock: full needs a socket index, which must exist');
+}
+
 // ---------------------------------------------------------- effects on stats
 {
   const q = sim.addPlayer({ ...newCharacterData('E', 'sword'), level: 30 });

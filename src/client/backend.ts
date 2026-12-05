@@ -157,8 +157,8 @@ export interface Backend {
   reroll(uid: string, kind: RerollKind, locks?: number[]): Promise<Item | null>;
   /** Blacksmith drilling of worn or bag gear; resolves with the drilled item, or null if refused. */
   drill(uid: string): Promise<Item | null>;
-  /** Puts a card from the bag into the first empty socket of worn or bag gear (anywhere). */
-  socketCard(uid: string, card: string): void;
+  /** Puts a card from the bag into the first empty socket of worn or bag gear (anywhere); with `i` into socket `i`, breaking a card there. */
+  socketCard(uid: string, card: string, i?: number): void;
   /** Takes the card out of socket `i` (the card breaks). */
   unsocketCard(uid: string, i: number): void;
   /** Blacksmith card fusion of 3 cards; resolves with the new card, or null if refused. */

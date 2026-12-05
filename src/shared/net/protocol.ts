@@ -163,8 +163,11 @@ export type ActionMsg =
   | { t: 'act'; a: 'reroll'; uid: string; kind: RerollKind; req: number; /** Lines kept by stat lock stones (missing = none). */ locks?: number[] }
   /** Blacksmith drilling (see Sim.drill); answered with `drilled`. */
   | { t: 'act'; a: 'drill'; uid: string; req: number }
-  /** A card from the bag into the first empty socket of worn or bag gear (Sim.socketCard), from anywhere. */
-  | { t: 'act'; a: 'socketCard'; uid: string; card: string }
+  /**
+   * A card from the bag into the first empty socket of worn or bag gear (Sim.socketCard), from anywhere; with `i` into
+   * socket `i`, breaking a card already there.
+   */
+  | { t: 'act'; a: 'socketCard'; uid: string; card: string; i?: number }
   /** Takes the card out of socket `i`: the card breaks (Sim.unsocketCard). */
   | { t: 'act'; a: 'unsocketCard'; uid: string; i: number }
   /** Blacksmith card fusion: 3 cards of one rarity and floor (Sim.fuseCards); answered with `fused`. */
