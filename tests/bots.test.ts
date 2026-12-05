@@ -68,9 +68,10 @@ ok(lvls.every((l) => l >= 1 && l <= 30) && lvls.some((l) => l === 30), 'levels n
 ok(Array.from({ length: 100 }, () => botLevel([], rand)).every((l) => l >= 1 && l <= 40), 'no data: a floor-1 farm map’s range');
 ok(botDraft(() => true, w, [], rand) === null, 'gives up when every name is taken');
 
-// ---- the bots permission: owner only by default
-ok(JSON.stringify(FEATURE_ROLES.bots) === JSON.stringify(['owner']), '`bots` tool: owner only by default');
-ok(roleFeatures('owner').includes('bots') && !roleFeatures('gm').includes('bots') && roleFeatures('gm', { bots: true }).includes('bots'), 'GM gets it only when the owner turns it on');
+// ---- the bots permission: owner + GM by default (GM same as owner)
+ok(JSON.stringify(FEATURE_ROLES.bots) === JSON.stringify(['owner', 'gm']), '`bots` tool: owner + GM by default');
+ok(roleFeatures('owner').includes('bots') && roleFeatures('gm').includes('bots') && !roleFeatures('gm', { bots: false }).includes('bots'), 'GM has it by default; the owner can still take it away');
+ok(roleFeatures('gm', { dmgMeter: false }).includes('bots'), 'an older saved override for another tool leaves the GM bots tool on');
 
 // ---- the table: names reserved both ways, and no leaderboard sees a bot
 const dir = mkdtempSync(join(tmpdir(), 'multiverse-bots-test-'));

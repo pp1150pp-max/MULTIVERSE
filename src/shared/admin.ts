@@ -329,8 +329,8 @@ export const FEATURE_ROLES: Record<AdminFeature, AdminRole[]> = {
   rigRollback: ['owner'],
   // Spawning a whole set (every wear slot) at one rarity / tier / level / +N into the bag (owner 2026-11-21: owner and GMs).
   spawnSet: ['owner', 'gm'],
-  // The "บอทผู้เล่น" tab (docs/systems/bots.md, owner 2026-12-04): owner only by default; nothing about bots shows anywhere else.
-  bots: ['owner'],
+  // The "บอทผู้เล่น" tab (docs/systems/bots.md, owner 2026-12-04): owner + GM by default (GM same as owner, 2026-12-05); the owner can still take it from GMs on the Permissions tab.
+  bots: ['owner', 'gm'],
 };
 
 export const ADMIN_FEATURES = Object.keys(FEATURE_ROLES) as AdminFeature[];
