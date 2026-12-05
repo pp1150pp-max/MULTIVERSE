@@ -209,6 +209,11 @@ export class MarketWindow {
     else this.tab = t;
   }
 
+  /** The tab shown ("buy", "sell", "box"). */
+  get tabNow(): Tab {
+    return this.tab;
+  }
+
   get bagHint(): string {
     return 'คลิกขวา = เลือกของมาลงขายในตลาด · คลิกซ้าย = สวมใส่ · ยาลงขายไม่ได้';
   }

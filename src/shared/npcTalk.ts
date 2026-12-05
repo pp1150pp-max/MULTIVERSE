@@ -17,6 +17,11 @@ export interface NpcTalkConfig {
   bubbleSec: number;
   /** The least time between two lines of the same NPC (seconds). */
   bubbleGap: number;
+  /** The big market window (marketBig): % of the screen's width / height, and the most px on a big screen. */
+  marketW: number;
+  marketH: number;
+  marketMaxW: number;
+  marketMaxH: number;
   /** What the NPC says when the window opens (one picked at random; "พูดคุย" picks another). */
   greet: Record<NpcId, string[]>;
   /** The lines over its head. */
@@ -38,6 +43,9 @@ export interface NpcTalkConfig {
   /** The blacksmith and the market in the talk window get a layout made for the narrow left panel (owner 2026-11-29),
    *  text as big as the shop's. Off = their old windows zoomed down to fit. */
   paneFit: boolean;
+  /** The market in the talk window gets a bigger window (owner 2026-12-05): wider and taller with the screen (marketW/H %,
+   *  up to marketMaxW/H px), text as now; the buy and box tabs take the whole width (no bag). Off = as before. */
+  marketBig: boolean;
   /** The cash shop opens inside the talk window with the crystal merchant, from the NPC and the top icon (owner 2026-11-28). Off = the old window. */
   cashPane: boolean;
   /** What the crystal merchant says there; {0} = the values CASH_LINES names. */
@@ -155,6 +163,10 @@ export interface NpcTalkTuning {
   bubbleRange?: number;
   bubbleSec?: number;
   bubbleGap?: number;
+  marketW?: number;
+  marketH?: number;
+  marketMaxW?: number;
+  marketMaxH?: number;
   greet?: Partial<Record<NpcId, string[]>>;
   chat?: Partial<Record<NpcId, string[]>>;
   shop?: Partial<Record<ShopLineKey, string[]>>;
@@ -164,6 +176,7 @@ export interface NpcTalkTuning {
   stash?: Partial<Record<StashLineKey, string[]>>;
   marketPane?: boolean;
   paneFit?: boolean;
+  marketBig?: boolean;
   market?: Partial<Record<MarketLineKey, string[]>>;
   cashPane?: boolean;
   cash?: Partial<Record<CashLineKey, string[]>>;
@@ -178,6 +191,10 @@ export const TALK_NUMS = {
   bubbleRange: { name: 'ระยะเห็นคำพูดเหนือหัว (หน่วยแมพ)', range: [2, 20] as [number, number] },
   bubbleSec: { name: 'คำพูดค้าง (วิ)', range: [1, 15] as [number, number] },
   bubbleGap: { name: 'NPC ตัวเดิมพูดซ้ำทุก (วิ)', range: [3, 300] as [number, number] },
+  marketW: { name: 'ตลาดหน้าต่างใหญ่: กว้าง (% ของจอ)', range: [60, 98] as [number, number] },
+  marketH: { name: 'สูง (% ของจอ)', range: [60, 98] as [number, number] },
+  marketMaxW: { name: 'กว้างไม่เกิน (px)', range: [900, 3000] as [number, number] },
+  marketMaxH: { name: 'สูงไม่เกิน (px)', range: [500, 2000] as [number, number] },
 } as const;
 export type TalkNumKey = keyof typeof TALK_NUMS;
 export const TALK_NUM_KEYS = Object.keys(TALK_NUMS) as TalkNumKey[];
@@ -193,6 +210,10 @@ export function codeNpcTalk(): NpcTalkConfig {
     bubbleRange: 7,
     bubbleSec: 4,
     bubbleGap: 25,
+    marketW: 90,
+    marketH: 88,
+    marketMaxW: 1800,
+    marketMaxH: 1000,
     greet: {
       seeker: [
         'แสงแห่ง The Origin นำทางเจ้ามาถึงที่นี่… มีอะไรให้ข้าช่วยหรือ?',
@@ -278,6 +299,7 @@ export function codeNpcTalk(): NpcTalkConfig {
     },
     marketPane: true,
     paneFit: true,
+    marketBig: true,
     market: {
       open: ['ตลาดวันนี้คึกคักดี อยากหาอะไรก็ค้นได้เลย'],
       box: ['เงินกับของที่รอเจ้าอยู่ในกล่องนี้ รับไปได้เลย'],
@@ -327,6 +349,7 @@ export function mergeNpcTalk(t: NpcTalkTuning | undefined): NpcTalkConfig {
   for (const k of STASH_LINE_KEYS) if (t.stash?.[k]) c.stash[k] = [...t.stash[k]!];
   if (t.marketPane !== undefined) c.marketPane = t.marketPane;
   if (t.paneFit !== undefined) c.paneFit = t.paneFit;
+  if (t.marketBig !== undefined) c.marketBig = t.marketBig;
   for (const k of MARKET_LINE_KEYS) if (t.market?.[k]) c.market[k] = [...t.market[k]!];
   if (t.cashPane !== undefined) c.cashPane = t.cashPane;
   for (const k of CASH_LINE_KEYS) if (t.cash?.[k]) c.cash[k] = [...t.cash[k]!];
@@ -358,7 +381,7 @@ export function checkNpcTalkTuning(x: unknown, strict: boolean): { tuning: NpcTa
   if (!isObj(x)) return strict ? { error: 'ค่าหน้าต่างคุย NPC ไม่ถูกต้อง' } : { tuning: undefined };
   const out: NpcTalkTuning = {};
   const fail = (msg: string): { error: string } | null => (strict ? { error: `หน้าต่างคุย NPC: ${msg}` } : null);
-  for (const k of ['on', 'shopPane', 'forgePane', 'stashPane', 'marketPane', 'paneFit', 'cashPane', 'seekerPane', 'paneSort', 'bubbles'] as const) {
+  for (const k of ['on', 'shopPane', 'forgePane', 'stashPane', 'marketPane', 'paneFit', 'marketBig', 'cashPane', 'seekerPane', 'paneSort', 'bubbles'] as const) {
     if (x[k] === undefined) continue;
     if (typeof x[k] !== 'boolean') { const f = fail('สวิตช์ไม่ถูกต้อง'); if (f) return f; continue; }
     if (x[k] !== CODE[k]) out[k] = x[k] as boolean;
@@ -419,6 +442,7 @@ export function npcTalkChanges(a: NpcTalkConfig, b: NpcTalkConfig): string[] {
   if (a.paneSort !== b.paneSort) out.push(`ปุ่มเรียงในแผงกระเป๋า ${onOff(a.paneSort)} → ${onOff(b.paneSort)}`);
   if (a.cashPane !== b.cashPane) out.push(`แคชช็อปในหน้าต่างคุย ${onOff(a.cashPane)} → ${onOff(b.cashPane)}`);
   if (a.paneFit !== b.paneFit) out.push(`จัดหน้าช่างตีเหล็ก/ตลาดให้พอดีแผง ${onOff(a.paneFit)} → ${onOff(b.paneFit)}`);
+  if (a.marketBig !== b.marketBig) out.push(`ตลาดหน้าต่างใหญ่ ${onOff(a.marketBig)} → ${onOff(b.marketBig)}`);
   if (a.marketPane !== b.marketPane) out.push(`ตลาดในหน้าต่างคุย ${onOff(a.marketPane)} → ${onOff(b.marketPane)}`);
   if (a.stashPane !== b.stashPane) out.push(`คลังในหน้าต่างคุย ${onOff(a.stashPane)} → ${onOff(b.stashPane)}`);
   if (a.forgePane !== b.forgePane) out.push(`ช่างตีเหล็กในหน้าต่างคุย ${onOff(a.forgePane)} → ${onOff(b.forgePane)}`);

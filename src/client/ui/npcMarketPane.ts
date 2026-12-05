@@ -3,6 +3,7 @@
 // right. A click on a bag item picks it for listing (the old right click). Switch: currentBalance().npcTalk.marketPane
 // (off = the old window). Browser only.
 import type { Game } from '../Game';
+import { currentBalance } from '../../shared/balance';
 import { marketSellable } from '../../shared/sim/market';
 import { NpcHostPane, type HostPaneSpec } from './npcHostPane';
 
@@ -17,6 +18,9 @@ export function npcMarketPane(g: Game, say: (text: string) => void): NpcHostPane
     hint: (touch) => `${touch ? 'แตะ' : 'คลิก'}ของในกระเป๋า = เลือกมาลงขาย · ยาและของผูกตัวลงขายไม่ได้`,
     designW: 660,
     fitW: 440,
+    // /admin "ตลาดหน้าต่างใหญ่": the window grows with the screen; buy and the box take nothing from the bag (owner 2026-12-05).
+    big: () => currentBalance().npcTalk.marketBig,
+    noBag: () => market().tabNow !== 'sell',
     cell: (e, _view, i) => (marketSellable(e)
       ? { usable: true, on: i === market().picked, tip: 'คลิก: เลือกมาลงขาย' }
       : { usable: false, tip: 'ลงขายในตลาดไม่ได้' }),
