@@ -69,12 +69,24 @@ export interface BotConfig {
   /** A rest on a farm map, seconds (plan §3.3: 20–120), and minutes of farming between two rests. */
   restSec: [number, number];
   restEvery: [number, number];
+  /**
+   * Switching bots off (the main switch, or "ทยอยปิด"): they leave one by one at random times over this many minutes, so
+   * nobody sees a crowd vanish at once (plan §7, §9.1). 0 = all at once. "ปิดบอททั้งหมดทันที" never waits.
+   */
+  drainMin: number;
+  /** Each bot that played on a Thai day goes up this many levels [fewest, most] at midnight (owner 2026-12-06: 0–2). */
+  levelDay: [number, number];
+  /** From this level up, each of those levels comes only half the time (higher levels take longer, like for real players). */
+  levelSlow: number;
+  /** While farming, a bot uses one of its class's Q/E/R skills every [shortest, longest] seconds (looks only; 0–0 = never). */
+  skillSec: [number, number];
 }
 
 export const BOT_RANGES = {
   perChTown: [0, BOT_CH_MAX], perChFarm: [0, BOT_CH_MAX], map: [0, BOT_MAP_MAX], total: [0, BOT_TOTAL_MAX],
   hour: [0, 100], reduceAt: [0, 1000], sessionMin: [5, 600], releaseR: [1, 60], respawnMult: [0.05, 1], cashPct: [0, 100], skinPct: [0, 100], perfMs: [0, 30],
   partyPct: [0, 100], blockKeep: [0, 30], farmMin: [1, 240], restSec: [5, 600], restEvery: [1, 60],
+  drainMin: [0, 60], levelDay: [0, 10], levelSlow: [1, 80], skillSec: [0, 300],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The hour graph (plan §4.6): 02–06 quiet, daytime about half, 19–22 full. */
@@ -88,6 +100,7 @@ export const BOT_DEFAULTS: Readonly<BotConfig> = {
   hours: [...BOT_HOURS_DEFAULT], reduceAt: 0, sessionMin: [20, 120],
   releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10, perfMs: 2,
   partyPct: 25, blockKeep: 6, farmMin: [10, 40], restSec: [20, 120], restEvery: [3, 8],
+  drainMin: 10, levelDay: [0, 2], levelSlow: 40, skillSec: [10, 30],
 };
 
 /** The maps bots may be in (plan §1 #5): every floor's town and every farm map with channels; never boss rooms. */
@@ -133,17 +146,22 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
   if (!inRange(r.perfMs, BOT_RANGES.perfMs, false)) return `เกณฑ์ลดบอท (ms ต่อ tick) ต้องอยู่ระหว่าง ${BOT_RANGES.perfMs[0]}–${BOT_RANGES.perfMs[1]}`;
   if (!inRange(r.partyPct, BOT_RANGES.partyPct)) return '% บอทที่อยู่ในปาร์ตี้ต้องเป็นเลขเต็ม 0–100';
   if (!inRange(r.blockKeep, BOT_RANGES.blockKeep)) return `ระยะที่บอทหลบคนที่บล็อกต้องเป็นเลขเต็ม ${BOT_RANGES.blockKeep[0]}–${BOT_RANGES.blockKeep[1]}`;
-  const pair = (v: unknown, k: 'farmMin' | 'restSec' | 'restEvery'): v is [number, number] =>
+  const pair = (v: unknown, k: 'farmMin' | 'restSec' | 'restEvery' | 'levelDay' | 'skillSec'): v is [number, number] =>
     Array.isArray(v) && v.length === 2 && inRange(v[0], BOT_RANGES[k]) && inRange(v[1], BOT_RANGES[k]) && v[0] <= v[1];
   if (!pair(r.farmMin, 'farmMin')) return `เวลาอยู่แมพฟาร์มต้องเป็นนาที ${BOT_RANGES.farmMin[0]}–${BOT_RANGES.farmMin[1]} และค่าแรกไม่เกินค่าหลัง`;
   if (!pair(r.restSec, 'restSec')) return `เวลาพักต้องเป็นวินาที ${BOT_RANGES.restSec[0]}–${BOT_RANGES.restSec[1]} และค่าแรกไม่เกินค่าหลัง`;
   if (!pair(r.restEvery, 'restEvery')) return `ช่วงระหว่างการพักต้องเป็นนาที ${BOT_RANGES.restEvery[0]}–${BOT_RANGES.restEvery[1]} และค่าแรกไม่เกินค่าหลัง`;
+  if (!inRange(r.drainMin, BOT_RANGES.drainMin)) return `เวลาทยอยปิดต้องเป็นนาที ${BOT_RANGES.drainMin[0]}–${BOT_RANGES.drainMin[1]}`;
+  if (!pair(r.levelDay, 'levelDay')) return `เลเวลที่ขึ้นต่อวันต้องเป็นเลขเต็ม ${BOT_RANGES.levelDay[0]}–${BOT_RANGES.levelDay[1]} และค่าแรกไม่เกินค่าหลัง`;
+  if (!inRange(r.levelSlow, BOT_RANGES.levelSlow)) return `เลเวลที่เริ่มขึ้นช้าต้องเป็นเลขเต็ม ${BOT_RANGES.levelSlow[0]}–${BOT_RANGES.levelSlow[1]}`;
+  if (!pair(r.skillSec, 'skillSec')) return `ช่วงใช้สกิลต้องเป็นวินาที ${BOT_RANGES.skillSec[0]}–${BOT_RANGES.skillSec[1]} และค่าแรกไม่เกินค่าหลัง`;
   return {
     on: r.on, market: r.market, perChTown: r.perChTown, perChFarm: r.perChFarm, maps, total: r.total,
     hours: [...(r.hours as number[])], reduceAt: r.reduceAt, sessionMin: [s[0] as number, s[1] as number],
     releaseR: r.releaseR, respawnMult: Math.round(r.respawnMult * 100) / 100, cashPct: r.cashPct, skinPct: r.skinPct,
     perfMs: Math.round(r.perfMs * 10) / 10, partyPct: r.partyPct, blockKeep: r.blockKeep,
     farmMin: [...r.farmMin], restSec: [...r.restSec], restEvery: [...r.restEvery],
+    drainMin: r.drainMin, levelDay: [...r.levelDay], levelSlow: r.levelSlow, skillSec: [...r.skillSec],
   };
 }
 
@@ -171,6 +189,7 @@ export function readBotConfig(stored: string | null): BotConfig {
   const base: BotConfig = {
     ...BOT_DEFAULTS, hours: [...BOT_DEFAULTS.hours], sessionMin: [...BOT_DEFAULTS.sessionMin], maps: {},
     farmMin: [...BOT_DEFAULTS.farmMin], restSec: [...BOT_DEFAULTS.restSec], restEvery: [...BOT_DEFAULTS.restEvery],
+    levelDay: [...BOT_DEFAULTS.levelDay], skillSec: [...BOT_DEFAULTS.skillSec],
   };
   if (!stored) return base;
   let o: Record<string, unknown>;
@@ -190,6 +209,28 @@ export function readBotConfig(stored: string | null): BotConfig {
     for (const [id, v] of Object.entries(o.maps as Record<string, unknown>)) if (inRange(v, BOT_RANGES.map) && /^[a-z0-9_]{1,40}$/.test(id)) out.maps[id] = v;
   }
   return out;
+}
+
+/**
+ * "ลดบอทเมื่อคนจริงถึง N" (owner 2026-12-06): the share of the targets kept with this many real players online. Under N
+ * all of them; from N it falls in a straight line to none at 2×N (bots then leave one by one). N = 0: not used.
+ */
+export function busyShare(real: number, reduceAt: number): number {
+  if (reduceAt <= 0 || real < reduceAt) return 1;
+  return Math.max(0, 1 - (real - reduceAt) / reduceAt);
+}
+
+/**
+ * How many levels a bot that played on a day reaches at Thai midnight (owner 2026-12-06): a roll in `levelDay`, each level
+ * from `levelSlow` up kept only half the time, never past `cap` (the highest real level, plan §4.3) or MAX_LEVEL. Never
+ * down: a bot already above the cap stays where it is.
+ */
+export function dailyLevel(level: number, c: Pick<BotConfig, 'levelDay' | 'levelSlow'>, cap: number, rand: () => number = Math.random): number {
+  const top = Math.min(MAX_LEVEL, cap);
+  let lv = level;
+  const n = roll(rand, c.levelDay[0], c.levelDay[1]);
+  for (let i = 0; i < n && lv < top; i++) if (lv < c.levelSlow || rand() < 0.5) lv++;
+  return lv;
 }
 
 /** Every map's target: the page's value, else the code's default. */
@@ -335,6 +376,10 @@ export interface BotLive {
   /** Bots' share of the game tick over the last minute (ms per tick) and the load guard: 1 = all shown, 0.5 = halved… */
   ms: number;
   scale: number;
+  /** "ลดบอทเมื่อคนจริงถึง N": share of the targets kept now (1 = no cut, 0 = all leaving). */
+  busy: number;
+  /** Switched off and leaving one by one: when the last one goes (null = not draining). */
+  drainEnd: number | null;
 }
 
 /** GET /api/admin/bots (feature `bots`). */

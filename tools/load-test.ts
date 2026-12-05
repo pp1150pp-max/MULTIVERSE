@@ -19,6 +19,10 @@
 //           --wave-base N monsters every wave (no growth, 50 waves, 1 s rests, no room limit), --wave-mon the monster kind,
 //           --wave-alive N at most N standing at once, --wave-spawn N let out N a second (default: the /admin values)
 // --auto 0..1  share of the farm bots with Auto Play on (the rest fight by hand)
+// --player-bots N  also turns on the player-bot system (docs/systems/bots.md) with N roster bots, every map's target at
+//              the maximum, the total N, the load guard off (perfMs 0) and the hour graph at 100%, and waits for them to
+//              join before the first step (the server's BOT_STEP_MS is 500 ms so they fill in minutes, not an hour). Each
+//              row then also shows bots online, bots with a body (in a CH with real players) and their ms per tick.
 // --prof       runs the server with --cpu-prof (a .cpuprofile lands in --out's folder)
 // --out file   writes the results as JSON as well
 //
@@ -305,6 +309,7 @@ async function main(): Promise<void> {
   const waveMon = arg('wave-mon', 'green_slime');
   const waveAlive = arg('wave-alive', '');
   const waveSpawn = arg('wave-spawn', '');
+  const playerBots = Number(arg('player-bots', '0'));
 
   const dir = mkdtempSync(join(tmpdir(), 'multiverse-load-'));
   const DB_FILE = join(dir, 'load.db');
@@ -314,7 +319,7 @@ async function main(): Promise<void> {
   if (prof) mkdirSync(profDir, { recursive: true });
   const server: ChildProcess = spawn(process.execPath, [...(prof ? ['--cpu-prof', `--cpu-prof-dir=${profDir}`] : []), '--import', 'tsx', 'server/main.ts'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), DB_FILE, PERF_LOG_MS: String(perfMs), PERF_JSON: '1', SHUTDOWN_SECONDS: '1' },
+    env: { ...process.env, PORT: String(PORT), DB_FILE, PERF_LOG_MS: String(perfMs), PERF_JSON: '1', SHUTDOWN_SECONDS: '1', ...(playerBots ? { BOT_STEP_MS: '500' } : {}) },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const perfLines: PerfReport[] = [];
@@ -345,6 +350,30 @@ async function main(): Promise<void> {
   const ownerTok: string = reg.data.token;
   const cli = spawnSync(process.execPath, ['--import', 'tsx', 'server/admin-role.ts', 'loadowner', 'owner'], { cwd: ROOT, env: { ...process.env, DB_FILE }, encoding: 'utf8' });
   if (cli.status !== 0) throw new Error(`admin-role failed: ${cli.stderr}`);
+
+  const botLive = async (): Promise<{ online: number; shown: number; target: number }> => {
+    const r = await api('GET', '/admin/bots', undefined, ownerTok);
+    const L = r.data.live ?? { online: 0, maps: [], target: 0 };
+    return { online: L.online, shown: L.maps.reduce((n: number, m: { shown: number }) => n + m.shown, 0), target: L.target };
+  };
+  if (playerBots > 0) {
+    for (let left = playerBots; left > 0; left -= 100) {
+      const g = await api('POST', '/admin/bots/roster/generate', { n: Math.min(100, left) }, ownerTok);
+      if (g.status !== 200) throw new Error(`bot roster: ${g.status} ${JSON.stringify(g.data)}`);
+    }
+    const cur = (await api('GET', '/admin/bots', undefined, ownerTok)).data;
+    const maps = Object.fromEntries(cur.maps.map((m: { id: string }) => [m.id, 100]));
+    const config = { ...cur.config, on: true, total: Math.min(300, playerBots), maps, hours: Array(24).fill(100), perfMs: 0, drainMin: 0 };
+    const c = await api('POST', '/admin/bots/config', { config }, ownerTok);
+    if (c.status !== 200) throw new Error(`bot config: ${c.status} ${JSON.stringify(c.data)}`);
+    const t0 = performance.now();
+    let l = await botLive();
+    while (performance.now() - t0 < 900_000 && (l.online < l.target || !l.target)) {
+      await sleep(5000);
+      l = await botLive();
+    }
+    console.log(`player bots: ${l.online} online (target ${l.target}) after ${Math.round((performance.now() - t0) / 1000)} s`);
+  }
 
   let waveZone = '';
   if (scenario === 'waves') {
@@ -475,15 +504,17 @@ async function main(): Promise<void> {
       botBusyMax: Math.round(Math.max(0, ...ws.map((s) => s.busy)) * 100),
       recvKbpsPerBot: target ? Math.round((ws.reduce((n, s) => n + s.bytes, 0) * 8) / 1000 / secs / target) : 0,
     };
+    const bl = playerBots ? await botLive() : null;
+    Object.assign(row, { pBots: bl?.online ?? 0, pShown: bl?.shown ?? 0, botMs: r1(avg(perf.map((p) => p.parts.bots ?? 0)) * 100) / 100 });
     results.push(row);
     console.log(
       `${String(target).padStart(4)} bots (${row.online} on, ${row.sims} sims, ${row.monsters} monsters): tick avg ${row.tickAvg} p99 ${row.tickP99} max ${row.tickMax} ms` +
-        ` [sim ${row.sim} ev ${row.events} snap ${row.snap} save ${row.save}] autosave ${row.autosaveMax} ms · ${row.ticksPerSec} t/s` +
+        ` [sim ${row.sim} ev ${row.events} snap ${row.snap} save ${row.save}${playerBots ? ` bots ${(row as any).botMs}` : ''}]${playerBots ? ` · player bots ${(row as any).pBots} (${(row as any).pShown} shown)` : ''} autosave ${row.autosaveMax} ms · ${row.ticksPerSec} t/s` +
         ` · lag p99 ${row.lagP99} max ${row.lagMax} · busy ${row.busy}% cpu ${row.cpu}% · ${row.rssMb} MB` +
         ` · out ${row.wireKbps} kbps (json ${row.jsonKbps}) · ping p50 ${row.pingP50} p95 ${row.pingP95} max ${row.pingMax}` +
         ` · ${row.snapsPerBot} snap/s/bot gap max ${row.maxSnapGap} (${row.gaps250} >250ms) · ${row.recvKbpsPerBot} kbps/bot · bot workers busy ≤${row.botBusyMax}%`,
     );
-    if (out) writeFileSync(out, JSON.stringify({ scenario, autoShare, hubShare, hold, results }, null, 2));
+    if (out) writeFileSync(out, JSON.stringify({ scenario, autoShare, hubShare, hold, playerBots, results }, null, 2));
   }
 
   for (const c of workers) c.send({ t: 'quit' });

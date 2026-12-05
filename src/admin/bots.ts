@@ -80,6 +80,12 @@ export async function renderBots(): Promise<void> {
     const rMax = num(c.restSec[1], BOT_RANGES.restSec);
     const eMin = num(c.restEvery[0], BOT_RANGES.restEvery);
     const eMax = num(c.restEvery[1], BOT_RANGES.restEvery);
+    const drainMin = num(c.drainMin, BOT_RANGES.drainMin);
+    const lvMin = num(c.levelDay[0], BOT_RANGES.levelDay);
+    const lvMax = num(c.levelDay[1], BOT_RANGES.levelDay);
+    const lvSlow = num(c.levelSlow, BOT_RANGES.levelSlow);
+    const skMin = num(c.skillSec[0], BOT_RANGES.skillSec);
+    const skMax = num(c.skillSec[1], BOT_RANGES.skillSec);
 
     const read = (): BotConfig => ({
       on: on.checked, market: market.checked,
@@ -90,6 +96,8 @@ export async function renderBots(): Promise<void> {
       cashPct: Number(cash.value), skinPct: Number(skin.value), perfMs: Number(perfMs.value),
       partyPct: Number(partyPct.value), blockKeep: Number(blockKeep.value),
       farmMin: [Number(fMin.value), Number(fMax.value)], restSec: [Number(rMin.value), Number(rMax.value)], restEvery: [Number(eMin.value), Number(eMax.value)],
+      drainMin: Number(drainMin.value), levelDay: [Number(lvMin.value), Number(lvMax.value)], levelSlow: Number(lvSlow.value),
+      skillSec: [Number(skMin.value), Number(skMax.value)],
     });
     const save = h('button', { class: 'primary', onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/config', { config: read() }), 'บันทึกแล้ว') }, 'บันทึกค่าบอท');
     const reset = h('button', { onclick: () => confirm('คืนค่าบอททั้งหมดเป็นค่าในโค้ด? (สวิตช์ทุกตัวกลับเป็นปิด · รายชื่อบอทไม่หาย)') && void run(() => api<AdminBots>('POST', '/admin/bots/reset', {}), 'คืนค่าในโค้ดแล้ว') }, 'คืนค่าในโค้ด');
@@ -117,6 +125,13 @@ export async function renderBots(): Promise<void> {
       hours,
       h('h3', {}, 'อื่น ๆ'),
       row('ลดบอทเมื่อคนจริงออนไลน์ถึง ', reduceAt, ' คน (0 = ไม่ใช้)', dflt(d.reduceAt)),
+      h('div', { class: 'muted' }, 'คนจริงถึง N = เริ่มลด ยิ่งคนจริงเยอะบอทยิ่งน้อย ถึง 2 เท่าของ N บอทเหลือ 0 · บอทออกทีละตัว ไม่หายพร้อมกัน'),
+      row('ปิดสวิตช์แล้วบอททยอยออกภายใน ', drainMin, ' นาที (0 = ออกพร้อมกันทันที)', dflt(d.drainMin)),
+      row('บอทที่เล่นในวันนั้นเลเวลขึ้น ', lvMin, ' ถึง ', lvMax, ' เลเวลตอนเที่ยงคืน', dflt(`${d.levelDay[0]}–${d.levelDay[1]}`)),
+      row('ตั้งแต่เลเวล ', lvSlow, ' ขึ้นไป แต่ละเลเวลขึ้นแค่ครึ่งหนึ่งของครั้ง (ช้าลง)', dflt(d.levelSlow)),
+      h('div', { class: 'muted' }, 'เวลาไทย · ไม่เกินเลเวลสูงสุดของคนจริงที่เล่นใน 7 วัน (ยังไม่มีคนจริง = ไม่ขึ้น) · server รีสตาร์ทไม่ขึ้นซ้ำ'),
+      row('ระหว่างฟาร์ม บอทใช้สกิล Q/E/R ทุก ', skMin, ' ถึง ', skMax, ' วินาที (0–0 = ไม่ใช้)', dflt(`${d.skillSec[0]}–${d.skillSec[1]}`)),
+      h('div', { class: 'muted' }, 'เฉพาะสกิลโจมตีที่เลเวลถึง ภาพเหมือนคนจริง ดาเมจเข้าเฉพาะมอนที่บอทตีได้ (ไม่ดรอป ไม่มี EXP)'),
       row('เวลาเล่นต่อรอบ ', sMin, ' ถึง ', sMax, ' นาที', dflt(`${d.sessionMin[0]}–${d.sessionMin[1]}`)),
       row('ระยะ R ที่บอทปล่อยมอนเมื่อคนจริงเข้าใกล้ ', releaseR, ' หน่วย', dflt(d.releaseR)),
       row('เวลาเกิดของมอนที่บอทฆ่า × ', respawn, dflt(d.respawnMult)),
@@ -141,7 +156,8 @@ export async function renderBots(): Promise<void> {
     h('div', { class: 'muted' }, `ตอนนี้บอทอยู่ในเกม ${fmt(st.live.online)} ตัว · ทั้งสองปุ่มปิดสวิตช์หลักให้ด้วย`),
     h('button', { onclick: () => confirm('ปิดบอททั้งหมดทันที? บอทจะหายพร้อมกันทุกตัว และถอดของที่บอทลงขาย') && void run(() => api<AdminBots>('POST', '/admin/bots/stop', { mode: 'now' }), 'ปิดบอททั้งหมดแล้ว') }, '⛔ ปิดบอททั้งหมดทันที'),
     ' ',
-    h('button', { onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/stop', { mode: 'drain' }), 'สั่งทยอยปิดแล้ว (สวิตช์หลักปิด)') }, '🌙 ทยอยปิดใน 10 นาที'));
+    h('button', { onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/stop', { mode: 'drain' }), 'สั่งทยอยปิดแล้ว (สวิตช์หลักปิด)') }, `🌙 ทยอยปิดใน ${st.config.drainMin} นาที`),
+    st.live.drainEnd ? h('div', { class: 'muted' }, `กำลังทยอยปิด: บอทตัวสุดท้ายออกราว ${time(st.live.drainEnd)}`) : '');
 
   /** "ตอนนี้" (plan §7, §7.1): real players and bots apart, per map / CH, and every bot online. */
   const liveCard = (): HTMLElement => {
@@ -155,7 +171,7 @@ export async function renderBots(): Promise<void> {
     return h('div', { class: 'card' },
       h('h2', {}, 'บอทผู้เล่น: ตอนนี้'),
       h('div', {}, `คนจริงออนไลน์ ${fmt(L.real)} คน · บอท ${fmt(L.online)} ตัว (เป้าตอนนี้ ${fmt(L.target)}) `, refresh),
-      h('div', { class: 'muted' }, `บอทใช้เวลาเฉลี่ย ${L.ms} ms ต่อ tick (นาทีล่าสุด)${L.scale < 1 ? ` · ⚠ ภาระสูง: ลดบอทที่มีตัวในจอเหลือ ×${L.scale}` : ''} · จำนวนคนจริงที่ใช้โฆษณา/โพสต์ได้คือ "คนจริง" เท่านั้น`),
+      h('div', { class: 'muted' }, `บอทใช้เวลาเฉลี่ย ${L.ms} ms ต่อ tick (นาทีล่าสุด)${L.scale < 1 ? ` · ⚠ ภาระสูง: ลดบอทที่มีตัวในจอเหลือ ×${L.scale}` : ''}${L.busy < 1 ? ` · คนจริงเยอะ: เป้าบอทเหลือ ${Math.round(L.busy * 100)}%` : ''} · จำนวนคนจริงที่ใช้โฆษณา/โพสต์ได้คือ "คนจริง" เท่านั้น`),
       h('h3', {}, 'ต่อแมพและ CH'),
       chRows.length ? h('div', { style: 'overflow-x:auto' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'แมพ'), h('th', {}, 'CH'), h('th', {}, 'คนจริง'), h('th', {}, 'บอท'), h('th', {}, ''))),

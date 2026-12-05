@@ -1738,6 +1738,29 @@ export class Db {
     return ids;
   }
 
+  /** Active bots that came online at or after `since` (bot_roster.last_played), with their level. */
+  botsPlayedSince(since: number): { id: number; level: number }[] {
+    return this.db.prepare("SELECT id, level FROM bot_roster WHERE status = 'active' AND last_played >= ?").all(since) as { id: number; level: number }[];
+  }
+
+  /** Sets these bots' levels (the daily level-up, docs/systems/bots.md). */
+  setBotLevels(rows: readonly { id: number; level: number }[]): void {
+    this.transaction(() => {
+      const one = this.db.prepare('UPDATE bot_roster SET level = ? WHERE id = ?');
+      for (const r of rows) one.run(r.level, r.id);
+    });
+  }
+
+  /**
+   * Cosmetic ids real players have bought in the cash shop (no guests, no staff, no test accounts): the only cash-shop
+   * pieces a bot may wear (plan §4.4).
+   */
+  cosBoughtByReal(): string[] {
+    const rows = this.db.prepare(`SELECT DISTINCT substr(p.item, 5) AS id FROM cash_purchases p JOIN accounts a ON a.id = p.account_id
+      WHERE p.item LIKE 'cos:%' AND a.is_guest = 0 AND a.admin_role IS NULL AND NOT EXISTS (SELECT 1 FROM lb_test t WHERE t.account_id = a.id)`).all() as { id: string }[];
+    return rows.map((r) => r.id);
+  }
+
   /** Levels and classes of real characters played in the last `days` (no guests, no staff, no test accounts), for new bots. */
   recentRealPlayers(days = 7, now = Date.now()): { levels: number[]; classes: Partial<Record<ClassId, number>> } {
     const rows = this.db.prepare(`SELECT c.class_id, json_extract(c.data, '$.level') AS lv FROM characters c JOIN accounts a ON a.id = c.account_id

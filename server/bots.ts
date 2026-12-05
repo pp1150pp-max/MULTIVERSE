@@ -13,17 +13,20 @@
 //   it farms 10–40 min (resting now and then), then moves to another farm map through town or goes back to town.
 //   Changing map is walking to the gate (on screen) or just moving (off screen); it comes out by the portal it took.
 //
+// - Switching off (PR 7): they leave one by one at random times over BotConfig.drainMin minutes (0 = at once); "ปิดบอท
+//   ทั้งหมดทันที" (clear) never waits. Many real players online (BotConfig.reduceAt) cut the targets, so they leave one by one.
+// - Thai midnight: the world raises the levels of the bots that played that day (deps.newDay → botNewDay, owner 2026-12-06).
+//
 // Knows nothing of sockets or sessions (server/world.ts asks it), so tests drive it with plain Channels and Sims.
-// Drain and "fewer when busy" come with PR 7.
 import type { Sim } from '../src/shared/sim/Sim';
 import type { Player } from '../src/shared/sim/Player';
 import { CH_RESERVED, CH_SOLO_CAP, hasChannels } from '../src/shared/channels';
 import { currentBalance } from '../src/shared/balance';
 import { INTEREST_RADIUS } from '../src/shared/net/protocol';
 import { FLOOR_HUBS, floorOf, isHub, ZONES, type ZoneDef } from '../src/shared/data/zones';
-import { botMaps, mapTargets, type BotConfig, type BotLive, type BotRow, type BotState } from '../src/shared/bots';
+import { botMaps, BOTS_SETTING, busyShare, dailyLevel, mapTargets, readBotConfig, type BotConfig, type BotLive, type BotRow, type BotState } from '../src/shared/bots';
 import type { Channels } from './channels';
-import { anyFarmSpot, anyTownSpot, arrivalSpot, botCharacterData, Puppet } from './botPuppet';
+import { anyFarmSpot, anyTownSpot, arrivalSpot, botCharacterData, Puppet, type BotLookPool } from './botPuppet';
 
 /** How often the director decides who joins / leaves / moves (ms). Tests set BOT_STEP_MS to go faster. */
 export const BOT_STEP_MS = Math.max(50, Number(process.env.BOT_STEP_MS) || 5000);
@@ -49,6 +52,9 @@ const LEVEL_SLACK: [number, number] = [2, 3];
 
 /** The hour of the day in Thailand (UTC+7, no daylight saving), whatever the server's clock zone is. */
 export const thaiHour = (now: number): number => new Date(now + 7 * 3_600_000).getUTCHours();
+/** The day number in Thailand (days since 1970, a day starting at 00:00 Thai time), and when a day starts (ms). */
+export const thaiDay = (now: number): number => Math.floor((now + 7 * 3_600_000) / 86_400_000);
+export const thaiDayStart = (day: number): number => day * 86_400_000 - 7 * 3_600_000;
 
 interface Live {
   bot: BotRow;
@@ -104,6 +110,10 @@ export interface BotDeps {
   left?(id: number, name: string): void;
   /** Where in this Sim the accounts that blocked this bot stand (it keeps BotConfig.blockKeep away from them). */
   keepAway?(id: number, sim: Sim): { x: number; z: number }[];
+  /** A new Thai day began (and once at the first step): `played` = bots online at some point of the day before. */
+  newDay?(day: number, played: number[]): void;
+  /** Cosmetics a bot may wear: only pieces real players bought in the cash shop (plan §4.4, owner 2026-12-06). */
+  looks?(): BotLookPool;
 }
 
 export class BotDirector {
@@ -121,6 +131,12 @@ export class BotDirector {
   private windowAt: number;
   private calmSince: number;
   private lastMs = 0;
+  /** Switched off: when the last bot is gone, and when each one leaves (null = not draining). */
+  private drainEnd: number | null = null;
+  private readonly drainAt = new Map<number, number>();
+  /** The Thai day the levels were last looked at (-1 = not yet), and the bots online at some point of today. */
+  private day = -1;
+  private readonly playedToday = new Set<number>();
 
   constructor(
     private readonly channels: Channels,
@@ -152,7 +168,7 @@ export class BotDirector {
   private drop(id: number): void {
     const b = this.online.get(id);
     if (!b) return;
-    b.puppet?.release();
+    b.puppet?.remove();
     this.online.delete(id);
     this.lastZone.set(id, b.zone);
     this.deps.left?.(id, b.bot.name);
@@ -248,7 +264,7 @@ export class BotDirector {
       const c = this.channels.get(b.zone, b.ch);
       const shown = c && live.has(c.sim) && c.sim.players.length > 0 ? c.sim : null;
       if (b.puppet && b.puppet.sim !== shown) {
-        b.puppet.release();
+        b.puppet.remove();
         b.puppet = null;
       }
       if (shown && !b.puppet) {
@@ -270,6 +286,7 @@ export class BotDirector {
   /** Every bot leaves at once (the switch went off, or "ปิดบอททั้งหมดทันที"). */
   clear(): void {
     for (const id of [...this.online.keys()]) this.drop(id);
+    this.drainAt.clear();
   }
 
   /** The "ตอนนี้" block of the /admin card. */
@@ -292,6 +309,8 @@ export class BotDirector {
       })),
       ms: Math.round(this.lastMs * 100) / 100,
       scale: this.scale,
+      busy: Math.round(this.busy() * 100) / 100,
+      drainEnd: this.drainAt.size ? this.drainEnd : null,
     };
   }
 
@@ -302,11 +321,12 @@ export class BotDirector {
     const t = this.now();
     this.lastStep = t;
     this.cfg = this.deps.config();
-    if (!this.cfg.on) {
-      if (this.online.size) this.deps.log?.(`[bots] switched off: ${this.online.size} left`);
-      for (const id of [...this.online.keys()]) this.drop(id);
-      this.returning.clear();
-      return;
+    this.newDay(t);
+    if (!this.cfg.on) return this.drain(t);
+    if (this.drainEnd !== null) {
+      // Switched back on while leaving: whoever is still here stays.
+      this.drainEnd = null;
+      this.drainAt.clear();
     }
     const roster = new Map(this.deps.roster().map((b) => [b.id, b]));
     const maps = this.maps();
@@ -338,6 +358,65 @@ export class BotDirector {
     this.retarget(maps, targets, t);
     for (const zone of maps) this.rebalance(zone, targets.get(zone.id) ?? 0);
     this.join(roster, maps, targets, t);
+  }
+
+  /**
+   * The switch is off: every bot online gets a random time to leave within BotConfig.drainMin minutes (0 = now), and goes
+   * then, wherever it is (like someone logging out). Nobody joins, nobody comes back after a restart.
+   */
+  private drain(t: number): void {
+    this.returning.clear();
+    if (!this.online.size) {
+      this.drainEnd = null;
+      this.drainAt.clear();
+      return;
+    }
+    if (this.drainEnd === null) {
+      this.drainEnd = t + this.cfg.drainMin * 60_000;
+      for (const id of this.online.keys()) this.drainAt.set(id, t + this.rand() * (this.drainEnd - t));
+      this.deps.log?.(`[bots] switched off: ${this.online.size} leave within ${this.cfg.drainMin} min`);
+    }
+    const roster = new Set(this.deps.roster().map((b) => b.id));
+    for (const id of [...this.online.keys()]) {
+      if (!roster.has(id) || t >= (this.drainAt.get(id) ?? 0)) {
+        this.drop(id);
+        this.drainAt.delete(id);
+      }
+    }
+    // The ones still here go on with what they were doing where they are (no new map, no joins).
+    for (const b of this.online.values()) this.stageDraining(b, t);
+  }
+
+  /** While draining: keep farming / resting where it is; a walk to a gate whose body is gone just ends on the other side. */
+  private stageDraining(b: Live, t: number): void {
+    if (b.travelTo && !b.puppet) this.transfer(b, b.travelTo);
+    const zone = ZONES[b.zone];
+    if (!zone || isHub(zone)) return;
+    if (b.state === 'farm' && t >= b.restAt) {
+      b.state = 'rest';
+      b.restUntil = t + this.span(this.cfg.restSec) * 1000;
+    } else if (b.state === 'rest' && t >= b.restUntil) {
+      b.state = 'farm';
+      b.restAt = t + this.span(this.cfg.restEvery) * 60_000;
+    }
+    if (b.puppet && !b.travelTo) b.puppet.mode = b.state;
+  }
+
+  /** At the first step and when a Thai day turns over, the world raises the levels of the bots that played (deps.newDay). */
+  private newDay(t: number): void {
+    for (const id of this.online.keys()) this.playedToday.add(id);
+    const d = thaiDay(t);
+    if (d === this.day) return;
+    const played = this.day < 0 ? [] : [...this.playedToday];
+    this.day = d;
+    this.playedToday.clear();
+    for (const id of this.online.keys()) this.playedToday.add(id);
+    this.deps.newDay?.(d, played);
+  }
+
+  /** "ลดบอทเมื่อคนจริงถึง N": share of the targets kept now. */
+  private busy(): number {
+    return busyShare(this.deps.realOnline(), this.cfg.reduceAt);
   }
 
   /** One bot's plan for this step: off to its farm map, on from a farm map, resting, logging out in town. */
@@ -427,7 +506,7 @@ export class BotDirector {
     const zone = ZONES[to];
     const from = b.zone;
     b.travelTo = null;
-    b.puppet?.release();
+    b.puppet?.remove();
     b.puppet = null;
     if (!zone) return this.drop(b.bot.id);
     const room = (ch: number) => this.countIn(to, ch) < this.capOf(to, ch);
@@ -471,7 +550,7 @@ export class BotDirector {
 
   /** How many bots each map wants now: its target × the hour graph, all of them together never past the total cap. */
   private zoneTargets(maps: ZoneDef[]): Map<string, number> {
-    const pct = (this.cfg.hours[thaiHour(this.now())] ?? 100) / 100;
+    const pct = ((this.cfg.hours[thaiHour(this.now())] ?? 100) / 100) * this.busy();
     const per = mapTargets(this.cfg);
     const out = new Map<string, number>();
     let left = Math.round(this.cfg.total * pct);
@@ -570,7 +649,7 @@ export class BotDirector {
 
   private moveTo(b: Live, ch: number, used: Map<number, Live[]>): void {
     if (b.ch !== ch) {
-      b.puppet?.release();
+      b.puppet?.remove();
       b.puppet = null;
       b.arrive = null;
     }
@@ -626,6 +705,7 @@ export class BotDirector {
       ending: false, travelTo: null, travelSince: 0, arrive: null,
     });
     this.deps.played?.(bot.id);
+    this.playedToday.add(bot.id);
     return true;
   }
 
@@ -649,7 +729,7 @@ export class BotDirector {
   private body(b: Live, sim: Sim, at: { x: number; z: number }): void {
     const away = this.deps.keepAway;
     const keep = () => (away && this.cfg.blockKeep > 0 ? { r: this.cfg.blockKeep, from: away(b.bot.id, sim) } : null);
-    b.puppet = new Puppet(sim, b.bot.id, botCharacterData(b.bot), at, this.rand, keep, () => this.cfg);
+    b.puppet = new Puppet(sim, b.bot.id, botCharacterData(b.bot, this.deps.looks?.()), at, this.rand, keep, () => this.cfg);
     if (!b.travelTo) b.puppet.mode = b.state;
   }
 
@@ -678,4 +758,44 @@ export class BotDirector {
     }
     if (limit <= 0 && this.scale < 1) this.scale = 1;
   }
+}
+
+/** Setting key: the Thai day the bots' levels were last raised (so a restart never raises them twice in one day). */
+export const BOT_LEVEL_DAY_SETTING = 'bots_level_day';
+
+/** What the daily level-up needs from the database (server/db.ts Db). */
+export interface BotLevelDb {
+  getSetting(key: string): string | null;
+  setSetting(key: string, value: string | null): void;
+  botsPlayedSince(since: number): { id: number; level: number }[];
+  botRoster(): BotRow[];
+  setBotLevels(rows: readonly { id: number; level: number }[]): void;
+  recentRealPlayers(days?: number, now?: number): { levels: number[] };
+}
+
+/**
+ * A Thai day turned over (BotDirector deps.newDay; owner 2026-12-06): every active bot that played since the last day
+ * this ran (came online then, or was online during it) goes up BotConfig.levelDay levels, slower from levelSlow, never
+ * above the highest level a real player has reached lately (plan §4.3; no real data = no change). Runs once per day
+ * even across restarts; the first run ever only notes the day. Returns how many bots went up.
+ */
+export function botNewDay(db: BotLevelDb, day: number, played: readonly number[], rand: () => number = Math.random, now = Date.now()): number {
+  const stored = Number(db.getSetting(BOT_LEVEL_DAY_SETTING));
+  if (Number.isFinite(stored) && stored >= day) return 0;
+  db.setSetting(BOT_LEVEL_DAY_SETTING, String(day));
+  if (!stored) return 0;
+  const cfg = readBotConfig(db.getSetting(BOTS_SETTING));
+  const real = db.recentRealPlayers(7, now).levels;
+  if (!real.length) return 0;
+  const cap = Math.max(...real);
+  const levels = new Map(db.botsPlayedSince(thaiDayStart(stored)).map((r) => [r.id, r.level]));
+  const ids = new Set(played);
+  for (const b of db.botRoster()) if (ids.has(b.id) && b.status === 'active') levels.set(b.id, b.level);
+  const up: { id: number; level: number }[] = [];
+  for (const [id, lv] of levels) {
+    const next = dailyLevel(lv, cfg, cap, rand);
+    if (next > lv) up.push({ id, level: next });
+  }
+  if (up.length) db.setBotLevels(up);
+  return up.length;
 }
