@@ -3,7 +3,8 @@
 //    nothing is audited, it can't hide or move itself;
 //  - an owner hides: the other player no longer gets it (players list, `here`); the owner still sees itself;
 //    the switches are remembered and audited;
-//  - the role taken away mid-session: the next admin call turns everything off and the owner shows again.
+//  - the role taken away mid-session: the next admin call turns everything off and the owner shows again;
+//  - a GM can do all of it like an owner (owner 2026-12-05).
 // Runs its own game server on a free port with a throwaway database.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -159,8 +160,23 @@ async function run(): Promise<void> {
   const last = O.adminMsgs().at(-1);
   ok(!!last?.msg && !last.st.invis && !last.st.god && last.st.speed === 1, 'a revoked owner is refused and everything turns off');
   ok(P.sees(O.you()), 'the player sees the former owner again');
+
+  // ---------------------------------------------------------- a GM has all of it too (owner 2026-12-05: GM = owner by default)
+  const ga = await account('gm1', 'Gemmy');
+  role('gm1', 'gm');
+  const G = joinWorld(ga.tok, ga.id);
+  await G.ready;
+  ok(!!G.welcome()?.adm, 'a GM gets admin mode in its welcome');
+  G.admin({ op: 'set', invis: true, god: true, speed: 3 });
+  G.admin({ op: 'heal' });
+  await sleep(800);
+  const gst = G.adminMsgs().find((m) => m.st?.invis)?.st;
+  ok(gst?.god === true && gst?.speed === 3, `a GM's switches are on (${JSON.stringify(gst)})`);
+  ok(!G.adminMsgs().some((m) => m.msg === 'ไม่มีสิทธิ์ใช้โหมด admin'), 'a GM is never refused');
+  ok(!P.sees(G.you()), 'the player no longer gets the invisible GM');
   P.ws.close();
   O.ws.close();
+  G.ws.close();
 }
 
 try {
