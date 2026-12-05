@@ -147,7 +147,7 @@ export async function adminApi(
   if (await powerAdminApi(req, res, path, method, db)) return;
   if (await landingAdminApi(req, res, path, method, db)) return;
   if (await contactAdminApi(req, res, path, db)) return;
-  if (await botsAdminApi(req, res, path, method, db)) return;
+  if (await botsAdminApi(req, res, path, method, db, world.bots)) return;
   if (await cashAdminApi(req, res, path, method, db, world)) return;
   if (await topupAdminApi(req, res, path, method, db, world)) return;
   if (await redeemAdminApi(req, res, path, method, db, world)) return;

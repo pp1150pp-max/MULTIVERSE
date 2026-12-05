@@ -232,6 +232,7 @@ export class OnlineBackend implements Backend {
   loots: Loot[] = [];
   hereCount = 1;
   onlineCount: number | null = null;
+  onlineNote = '';
   /**
    * Hooks for the game screen. `ch: 'party'` = party chat or a party notice; `ch: 'whisper'` = a whisper
    * from `name`, or (with `to`) your own whisper to `to`.
@@ -989,6 +990,7 @@ export class OnlineBackend implements Backend {
     this.serverTimeAt = performance.now();
     this.hereCount = s.here;
     this.onlineCount = s.online ?? null;
+    this.onlineNote = s.sn ?? '';
     this.hazards = s.hazards ?? [];
     this.roomSnap = s.room ?? null;
     this.waveSnap = s.waves ?? null;
@@ -1037,6 +1039,7 @@ export class OnlineBackend implements Backend {
       p.buffSkill = ps.bs ?? '';
       p.guardT = ps.gd ? 1 : 0;
       p.pet.goal = ps.pg ?? null;
+      p.plateNote = ps.sn ?? '';
       const at = petAt.get(ps.id);
       if (at) p.pet.snap = at;
       if (look) {

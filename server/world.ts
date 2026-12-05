@@ -38,7 +38,7 @@ import {
 import { EQUIP_SLOTS, RARITIES, type Vec2 } from '../src/shared/types';
 import type { SkillSlot } from '../src/shared/data/classes';
 import { cleanStash, type StashData } from '../src/shared/sim/stash';
-import type { AdminDirectWs, AdminOnline, AdminOnlineRow, AdminSnapDelta, SnapDeltaStats } from '../src/shared/admin';
+import type { AdminDirectWs, AdminFeature, AdminOnline, AdminOnlineRow, AdminSnapDelta, SnapDeltaStats } from '../src/shared/admin';
 import { ADMIN_ITEMS_MAX, DIRECT_WS_HOST_DEFAULT, DIRECT_WS_IP_MAX_DEFAULT } from '../src/shared/admin';
 import type { OrbLook } from '../src/shared/orbLook';
 import type { CosTuning } from '../src/shared/cosTuning';
@@ -58,6 +58,8 @@ import type { MailCall } from '../src/shared/mail';
 import { hasAttach, MAIL_MS, describeAttach } from '../src/shared/mail';
 import { TUT_STEPS, TUT_STEP_NAME, type TutorialData, type TutStep } from '../src/shared/tutorial';
 import { Reports } from './reports';
+import { BotDirector } from './bots';
+import { BOTS_SETTING, readBotConfig } from '../src/shared/bots';
 import { REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
 import type { MarketCall } from '../src/shared/sim/market';
 import { CMK_FAST_MSG } from '../src/shared/crystalMarket';
@@ -242,6 +244,8 @@ interface Session {
   staff: boolean;
   /** The account's staff role has the damage meter tool (`dmgMeter`, /admin → สิทธิ์). */
   dmStaff: boolean;
+  /** The account's staff role has the `bots` tool: its snapshots carry the staff lines on bots (docs/systems/bots.md). */
+  botTool: boolean;
   /**
    * Our damage meter (src/shared/sim/dmgMeter.ts, docs/systems/dmg-meter.md): made when the window is first opened, then
    * counts for the rest of this connection (null = never opened, nothing counted). Sent only while `dmOpen`.
@@ -511,6 +515,8 @@ export class GameWorld {
   private tickN = 0;
   /** Load numbers for the `[perf]` log line (server/perf.ts). */
   readonly perf = new Perf();
+  /** Player bots (server/bots.ts, docs/systems/bots.md): never sessions, never in sim.players. */
+  readonly bots: BotDirector;
   /** Socket bytesWritten at the last perf report, per connection; and bytes of connections closed since. */
   private readonly wireAt = new WeakMap<WebSocket, number>();
   private wireGone = 0;
@@ -533,6 +539,13 @@ export class GameWorld {
     setBoxHiddenCos(this.cosHidden);
     const wss = new WebSocketServer({ server: http, path: WS_PATH, maxPayload: 16 * 1024, perMessageDeflate: WS_DEFLATE });
     wss.on('connection', (ws, req) => this.onConnection(ws, req));
+    this.bots = new BotDirector(this.channels, {
+      config: () => readBotConfig(db.getSetting(BOTS_SETTING)),
+      roster: () => db.botRoster().filter((b) => b.status === 'active'),
+      realOnline: () => this.sessions.size,
+      played: (id) => db.botPlayed(id),
+      log: (line) => console.log(line),
+    }, Date.now, Math.random, db.takeBotsWereOnline());
     this.startTicking();
     setInterval(() => this.saveAll(), AUTOSAVE_MS);
     setInterval(() => this.logPings(), PING_LOG_MS);
@@ -901,6 +914,7 @@ export class GameWorld {
     const back = pv ? undefined : this.channels.returning(charId);
     const sim = pv ? new Sim(pv.zone, { map: pv.map }) : (back?.channel ?? this.channels.place(loginHub(data).id)!).sim;
     if (pv) this.previews.add(sim);
+    this.bots.entering(sim);
     const player = sim.addPlayer(data);
     if (back) {
       player.x = back.x;
@@ -943,7 +957,7 @@ export class GameWorld {
       ws, accountId: acc.id, username: acc.username, guest: acc.guest, charId: pv ? -(charId + 1) : charId, sim, player,
       preview: !!pv, move: null, aim: { x: player.x, z: player.z }, basic: false, skills: [], asks: new Map(), stopsNew: [], stopsLast: [], dash: false, potion: null, recall: false,
       auto: null, lastInputAt: 0, walkTo: null, walkEpoch: 0, serverWalk: false, walkAnchor: { x: 0, z: 0 }, walkAnchorAt: 0, pendingPos: null, lastPosAt: performance.now(), lastSeq: 0, epoch: 0, lastInv: '', lastChests: '', lastStash: '', lastTut: '', questSig: null, lastAlbum: '-', lastAg: '-', cosOwned: acc.guest ? [] : this.db.cosmeticsOwned(acc.id), lastCosOwned: '-', delta, lastMe: new Map(), tally: this.keptTally(charId), seenP: new Map(), seenM: new Map(), outbox: [], lastChatAt: 0, lastMarketAt: -Infinity, lastMailAt: -Infinity, lastCashAt: -Infinity, crystalAt: { view: -Infinity, quote: -Infinity, act: -Infinity }, lastTopupAt: -Infinity, lastRedeemAt: -Infinity, saveDue: null,
-      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
+      ip, edge, lastPingAt: -Infinity, rttSum: 0, rttCount: 0, fpsSum: 0, fpsCount: 0, maxFrame: 0, maxWait: 0, skipped: 0, deflate: ws.extensions.includes('permessage-deflate'), staff: !acc.guest && ['owner', 'gm'].includes(this.db.adminRole(acc.id) ?? ''), dmStaff: this.hasMeterTool(acc), botTool: this.hasTool(acc, 'bots'), dm: null, dmOpen: false, dmRev: -1, dmAt: -Infinity, pongAt: null, slowSnapAt: -Infinity,
       hidden: false, warnAt: -Infinity, gpuLogged: false, lastRtt: null, lastFps: null, gpu: null, joinedAt: Date.now(),
       totRtt: 0, totRttN: 0, totFps: 0, totFpsN: 0, playRow: -1, blockInvites: false, lastPartySearchAt: -Infinity, blockTrades: false,
       lastFriendAt: -Infinity, friendKey: '', lastCh: back?.channel.ch ?? this.lastChOf(sim), fight: new FightClock(Math.max(player.lastHurt, player.lastAttack)), lastChListAt: -Infinity, lastChAt: -Infinity,
@@ -992,9 +1006,14 @@ export class GameWorld {
 
   /** This account's staff role has the damage meter tool (docs/systems/dmg-meter.md). */
   private hasMeterTool(acc: { id: number; guest: boolean }): boolean {
+    return this.hasTool(acc, 'dmgMeter');
+  }
+
+  /** This account's staff role has this /admin tool (checked once when it joins). */
+  private hasTool(acc: { id: number; guest: boolean }, tool: AdminFeature): boolean {
     if (acc.guest) return false;
     const role = this.db.adminRole(acc.id);
-    return !!role && this.db.roleFeatures(role).includes('dmgMeter');
+    return !!role && this.db.roleFeatures(role).includes(tool);
   }
 
   /** The damage meter window opened / closed / reset: only for who may (the /admin switches or the role's tool). */
@@ -1379,7 +1398,7 @@ export class GameWorld {
   }
 
   /** Who is online right now, for the minute samples behind the admin graphs. */
-  sample(): { total: number; zones: Record<string, number>; avgLevel: number | null; avgRtt: number | null } {
+  sample(): { total: number; zones: Record<string, number>; avgLevel: number | null; avgRtt: number | null; bots: number } {
     const zones: Record<string, number> = {};
     let lv = 0;
     let rtt = 0;
@@ -1393,7 +1412,7 @@ export class GameWorld {
       }
     }
     const n = this.sessions.size;
-    return { total: n, zones, avgLevel: n ? lv / n : null, avgRtt: rttN ? rtt / rttN : null };
+    return { total: n, zones, avgLevel: n ? lv / n : null, avgRtt: rttN ? rtt / rttN : null, bots: this.bots.count };
   }
 
   /** Accounts with a character in the world right now (each once, however many characters play). */
@@ -2909,6 +2928,8 @@ export class GameWorld {
       for (const c of this.channels.sweep()) console.log(`[channels] ${c.zone.name} CH ${c.ch} closed (empty)`);
     }
 
+    this.perf.part('bots', this.bots.frame(dt));
+
     const tSnap = performance.now();
     if (++this.tickN % Math.round(TICK_HZ / SNAPSHOT_HZ) === 0) {
       // Each player's / monster's look bundle is worked out once per round, not once per viewer.
@@ -2954,6 +2975,7 @@ export class GameWorld {
     s.fight.seen(Math.max(old.lastHurt, old.lastAttack), Date.now());
     from.removePlayer(old);
     this.byPlayer.delete(old);
+    this.bots.entering(dest);
     const p = dest.addPlayer(old.toData(), atCamp ? undefined : from.zone.id);
     if (spot) {
       p.x = spot.x;
@@ -3128,15 +3150,20 @@ export class GameWorld {
     // Treasure chests near this player that are here now, only when that list changes.
     const shown = sim.chestsShown().filter(near);
     const shownKey = JSON.stringify(shown);
+    const bodies = this.bots.bodiesIn(sim);
+    const bodySet = new Set(bodies);
     const chests = shownKey === s.lastChests ? undefined : shown;
     s.lastChests = shownKey;
     const msg: SnapshotMsg = {
       t: 'snap',
       time: r2(sim.time),
-      here: sim.players.length,
+      // Bots count where they are (docs/systems/bots.md); the staff line on the count only for the `bots` tool.
+      here: sim.players.length + this.bots.countInSim(sim),
       ...(s.staff ? { online: this.sessions.size } : {}),
+      ...(s.staff && s.botTool && this.bots.count ? { sn: `บอท ${this.bots.count}` } : {}),
       me,
-      players: sim.players.filter(near).map((o): PlayerSnap => ({
+      // Bots' bodies go in with the real players, in id order like everyone (nothing in the list tells them apart).
+      players: [...sim.players.filter(near), ...bodies.filter(near)].sort((a, b) => a.id - b.id).map((o): PlayerSnap => ({
         id: o.id,
         x: r2(o.x), z: r2(o.z), fx: r2(o.faceX), fz: r2(o.faceZ), mv: o.moving,
         alive: o.alive, hp: Math.round(o.hp), dash: o.isDashing ? o.dashKind : 0,
@@ -3145,6 +3172,7 @@ export class GameWorld {
         // The pet away fetching a drop: its goal only, the browser walks it there (owner 2026-11-29).
         ...(o.pet.goal ? { pg: [r2(o.pet.goal[0]), r2(o.pet.goal[1])] as [number, number] } : {}),
         ...withLook<PlayerLook>(s.seenP, nextP, o.id, playerLook(o, looks)),
+        ...(s.botTool && bodySet.has(o) ? { sn: 'BOT' } : {}),
       })),
       monsters: sim.monsters.filter(near).map((m): MonsterSnap => ({
         id: m.id,
@@ -3215,12 +3243,14 @@ export class GameWorld {
   /** From now on joins are refused; tells everyone the server stops in `seconds`, with the line to show. */
   announceShutdown(mode: ShutdownMode, seconds: number, text: string): void {
     this.closing = mode;
+    this.db.markBotsOnline(this.bots.onlineIds());
     for (const s of this.sessions) this.send(s.ws, { t: 'shutdown', mode, seconds, text });
   }
 
   /** The countdown was cancelled: joins are allowed again and everyone is told. */
   cancelShutdown(mode: ShutdownMode): void {
     this.closing = null;
+    this.db.markBotsOnline([]);
     for (const s of this.sessions) this.send(s.ws, { t: 'shutdownCancel', mode });
   }
 
@@ -3230,6 +3260,7 @@ export class GameWorld {
    */
   closeAll(mode: ShutdownMode): number {
     this.closing = mode;
+    if (this.bots.count) this.db.markBotsOnline(this.bots.onlineIds());
     this.rooms.closeAll();
     const all = [...this.sessions];
     for (const s of all) {
@@ -3497,7 +3528,7 @@ export class GameWorld {
   }
 
   private channelsView(s: Session): ChannelsView {
-    return { zone: s.sim.zone.id, ch: this.chOf(s), list: this.channels.list(s.sim.zone.id), wait: Math.ceil(this.calmLeft(s)) };
+    return { zone: s.sim.zone.id, ch: this.chOf(s), list: this.channels.list(s.sim.zone.id, (ch) => this.bots.countIn(s.sim.zone.id, ch)), wait: Math.ceil(this.calmLeft(s)) };
   }
 
   /**

@@ -1619,6 +1619,27 @@ export class Db {
     return Number(this.db.prepare("DELETE FROM bot_roster WHERE status = 'retired' AND retired_at < ?").run(now - BOT_RETIRE_DAYS * 86_400_000).changes);
   }
 
+  /** A bot came online (server/bots.ts): from now on removing it on the page only retires it (its name stays reserved). */
+  botPlayed(id: number, now = Date.now()): void {
+    this.db.prepare('UPDATE bot_roster SET last_played = ? WHERE id = ?').run(now, id);
+  }
+
+  /** The bots online as the server starts stopping (plan §3.3): they come back over the first minutes after it starts. */
+  markBotsOnline(ids: readonly number[]): void {
+    this.transaction(() => {
+      this.db.prepare('UPDATE bot_roster SET was_online = 0 WHERE was_online != 0').run();
+      const one = this.db.prepare("UPDATE bot_roster SET was_online = 1 WHERE id = ? AND status = 'active'");
+      for (const id of ids) one.run(id);
+    });
+  }
+
+  /** The bots that were online when the server last stopped, and forgets them (read once at start). */
+  takeBotsWereOnline(): number[] {
+    const ids = (this.db.prepare("SELECT id FROM bot_roster WHERE was_online != 0 AND status = 'active'").all() as { id: number }[]).map((r) => r.id);
+    this.db.prepare('UPDATE bot_roster SET was_online = 0 WHERE was_online != 0').run();
+    return ids;
+  }
+
   /** Levels and classes of real characters played in the last `days` (no guests, no staff, no test accounts), for new bots. */
   recentRealPlayers(days = 7, now = Date.now()): { levels: number[]; classes: Partial<Record<ClassId, number>> } {
     const rows = this.db.prepare(`SELECT c.class_id, json_extract(c.data, '$.level') AS lv FROM characters c JOIN accounts a ON a.id = c.account_id

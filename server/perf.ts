@@ -8,8 +8,8 @@ export const PERF_LOG_MS = Math.max(1000, Number(process.env.PERF_LOG_MS) || 60_
 const PERF_JSON = process.env.PERF_JSON === '1';
 
 /** Parts of a tick timed separately (ms). */
-export type TickPart = 'sim' | 'events' | 'snap' | 'save';
-const PARTS: TickPart[] = ['sim', 'events', 'snap', 'save'];
+export type TickPart = 'sim' | 'events' | 'snap' | 'save' | 'bots';
+const PARTS: TickPart[] = ['sim', 'events', 'snap', 'save', 'bots'];
 
 /** What one report says (also the `[perf-json]` line). */
 export interface PerfReport {
@@ -54,7 +54,7 @@ export class Perf {
   private cpu = process.cpuUsage();
   private from = performance.now();
   private ticks: number[] = [];
-  private readonly partSum: Record<TickPart, number> = { sim: 0, events: 0, snap: 0, save: 0 };
+  private readonly partSum: Record<TickPart, number> = { sim: 0, events: 0, snap: 0, save: 0, bots: 0 };
   private autosaveMax = 0;
   private msgs = 0;
   private jsonBytes = 0;
@@ -130,7 +130,7 @@ export class Perf {
     const kb = (k: number) => (k >= 1000 ? `${r1(k / 1000)} Mbit/s` : `${k} kbit/s`);
     console.log(
       `[perf] ${r.online} online${r.away ? ` (${r.away} away with Auto)` : ''} · ${r.sims} maps/CH · ${r.monsters} monsters · tick avg ${r.tickAvg} ms p99 ${r.tickP99} max ${r.tickMax}` +
-        ` (sim ${r.parts.sim} · events ${r.parts.events} · snapshots ${r.parts.snap} · saves ${r.parts.save}) · ${r.ticksPerSec} ticks/s` +
+        ` (sim ${r.parts.sim} · events ${r.parts.events} · snapshots ${r.parts.snap} · saves ${r.parts.save}${r.parts.bots ? ` · bots ${r.parts.bots}` : ''}) · ${r.ticksPerSec} ticks/s` +
         ` · autosave max ${r.autosaveMax} ms · loop lag p99 ${r.lagP99} ms max ${r.lagMax} · busy ${Math.round(r.busy * 100)}% · CPU ${r.cpu}%` +
         ` · RAM ${r.rssMb} MB · out ${kb(r.wireKbps)} (JSON ${kb(r.jsonKbps)}, ${r.msgsPerSec} msg/s)${r.snapsSkipped ? ` · ${r.snapsSkipped} snapshots skipped` : ''}`,
     );

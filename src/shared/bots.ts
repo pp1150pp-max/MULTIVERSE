@@ -55,11 +55,16 @@ export interface BotConfig {
   cashPct: number;
   /** % of bots that may wear a gender swap / special skin. */
   skinPct: number;
+  /**
+   * Server load guard (plan §6, owner 2026-12-05: 2 ms): when bots take more than this many ms per game tick on average over
+   * a minute, the server halves the bots shown in CHs with real players and logs it (0 = never).
+   */
+  perfMs: number;
 }
 
 export const BOT_RANGES = {
   perChTown: [0, BOT_CH_MAX], perChFarm: [0, BOT_CH_MAX], map: [0, BOT_MAP_MAX], total: [0, BOT_TOTAL_MAX],
-  hour: [0, 100], reduceAt: [0, 1000], sessionMin: [5, 600], releaseR: [1, 60], respawnMult: [0.05, 1], cashPct: [0, 100], skinPct: [0, 100],
+  hour: [0, 100], reduceAt: [0, 1000], sessionMin: [5, 600], releaseR: [1, 60], respawnMult: [0.05, 1], cashPct: [0, 100], skinPct: [0, 100], perfMs: [0, 30],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The hour graph (plan §4.6): 02–06 quiet, daytime about half, 19–22 full. */
@@ -71,7 +76,7 @@ export const BOT_DEFAULTS: Readonly<BotConfig> = {
   on: false, market: false,
   perChTown: 10, perChFarm: 5, maps: {}, total: 60,
   hours: [...BOT_HOURS_DEFAULT], reduceAt: 0, sessionMin: [20, 120],
-  releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10,
+  releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10, perfMs: 2,
 };
 
 /** The maps bots may be in (plan §1 #5): every floor's town and every farm map with channels; never boss rooms. */
@@ -114,10 +119,12 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
   if (!inRange(r.releaseR, BOT_RANGES.releaseR)) return `ระยะ R ต้องเป็นเลขเต็ม ${BOT_RANGES.releaseR[0]}–${BOT_RANGES.releaseR[1]}`;
   if (!inRange(r.respawnMult, BOT_RANGES.respawnMult, false)) return `ตัวคูณเวลาเกิดต้องอยู่ระหว่าง ${BOT_RANGES.respawnMult[0]}–${BOT_RANGES.respawnMult[1]}`;
   if (!inRange(r.cashPct, BOT_RANGES.cashPct) || !inRange(r.skinPct, BOT_RANGES.skinPct)) return '% ต้องเป็นเลขเต็ม 0–100';
+  if (!inRange(r.perfMs, BOT_RANGES.perfMs, false)) return `เกณฑ์ลดบอท (ms ต่อ tick) ต้องอยู่ระหว่าง ${BOT_RANGES.perfMs[0]}–${BOT_RANGES.perfMs[1]}`;
   return {
     on: r.on, market: r.market, perChTown: r.perChTown, perChFarm: r.perChFarm, maps, total: r.total,
     hours: [...(r.hours as number[])], reduceAt: r.reduceAt, sessionMin: [s[0] as number, s[1] as number],
     releaseR: r.releaseR, respawnMult: Math.round(r.respawnMult * 100) / 100, cashPct: r.cashPct, skinPct: r.skinPct,
+    perfMs: Math.round(r.perfMs * 10) / 10,
   };
 }
 
@@ -287,13 +294,34 @@ export function botDraft(taken: (name: string) => boolean, classes: Record<Class
 
 // ------------------------------------------------------------ the /admin card
 
+/** What a bot online is doing (plan §3.3). PR 3 has town only; farm / rest come with PR 5. */
+export type BotState = 'town';
+export const BOT_STATE_NAME: Record<BotState, string> = { town: 'เมือง' };
+
+/** The "ตอนนี้" block of the card (plan §7, §7.1): real players and bots kept apart. */
+export interface BotLive {
+  /** Bots online now (in a CH with real players or not). */
+  online: number;
+  /** Real players online now (sessions; bots never count here). */
+  real: number;
+  /** How many the hour graph and the caps want online now. */
+  target: number;
+  /** One row per bot map and CH that has real players or bots: `shown` = bots with a body there (the CH has real players). */
+  maps: { id: string; name: string; ch: number; real: number; bots: number; shown: number }[];
+  /** Every bot online, with where it is. */
+  bots: { id: number; name: string; classId: ClassId; level: number; zone: string; ch: number; state: BotState; shown: boolean; since: number }[];
+  /** Bots' share of the game tick over the last minute (ms per tick) and the load guard: 1 = all shown, 0.5 = halved… */
+  ms: number;
+  scale: number;
+}
+
 /** GET /api/admin/bots (feature `bots`). */
 export interface AdminBots {
   config: BotConfig;
   defaults: BotConfig;
   maps: { id: string; name: string; town: boolean; floor: number; def: number }[];
   roster: BotRow[];
-  /** Bots in the game now (none until the PR that brings them in: plan PR 3). */
-  live: { online: number };
+  /** Bots in the game now (server/bots.ts BotDirector). */
+  live: BotLive;
   limits: { rosterMax: number; generateMax: number; retireDays: number };
 }

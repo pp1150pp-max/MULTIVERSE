@@ -306,6 +306,11 @@ export class Sim {
     return this.newId();
   }
 
+  /** A fresh id from the same counter as every unit here (for people the server shows that this Sim doesn't step). */
+  newUnitId(): number {
+    return this.newId();
+  }
+
   /**
    * A monster a move brings in (the captain's parrot, a fallen powder-keg prisoner's last run): summoned (no rewards, never
    * respawns), with its own home spot, boosted like this zone's. Null for an unknown kind.

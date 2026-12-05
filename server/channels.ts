@@ -157,15 +157,23 @@ export class Channels {
     return c.sim.players.length;
   }
 
-  /** Each channel of a zone with its number of players, for the channel window and /admin. */
-  list(zoneId: string): ChannelRow[] {
+  /**
+   * Each channel of a zone with its number of players, for the channel window and /admin. `extra(ch)` adds people the
+   * server shows there who are not players (player bots, server/bots.ts, docs/systems/bots.md): shown, never used to place
+   * anyone (place / switchError / sweep count real players only), and never past CH_SOLO_CAP on top of the real ones.
+   */
+  list(zoneId: string, extra: (ch: number) => number = () => 0): ChannelRow[] {
     const open = this.channels(zoneId);
     const zone = open[0]?.zone ?? this.zoneOf(zoneId);
-    if (!zone || !hasChannels(zone)) return open.map((c) => ({ ch: c.ch, n: this.count(c) }));
+    const n = (ch: number, real: number) => real + Math.max(0, Math.min(extra(ch), CH_SOLO_CAP - real));
+    if (!zone || !hasChannels(zone)) return open.map((c) => ({ ch: c.ch, n: n(c.ch, this.count(c)) }));
     // CH 1–CH_RESERVED always show (no Sim behind a free one: 0 players); above that only the open ones.
     const rows: ChannelRow[] = [];
-    for (let ch = 1; ch <= CH_RESERVED; ch++) rows.push({ ch, n: open.find((c) => c.ch === ch) ? this.count(open.find((c) => c.ch === ch)!) : 0 });
-    for (const c of open) if (c.ch > CH_RESERVED) rows.push({ ch: c.ch, n: this.count(c) });
+    for (let ch = 1; ch <= CH_RESERVED; ch++) {
+      const c = open.find((o) => o.ch === ch);
+      rows.push({ ch, n: n(ch, c ? this.count(c) : 0) });
+    }
+    for (const c of open) if (c.ch > CH_RESERVED) rows.push({ ch: c.ch, n: n(c.ch, this.count(c)) });
     return rows;
   }
 

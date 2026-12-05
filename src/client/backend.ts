@@ -74,6 +74,8 @@ export interface Backend {
   readonly hereCount: number;
   /** Players in the whole server; null unless you are owner or GM. */
   readonly onlineCount: number | null;
+  /** A staff line shown after that count ('' = none; staff viewers only). */
+  readonly onlineNote: string;
   /** Round trip to the server in ms, or null when disconnected or not measured yet. */
   readonly ping: number | null;
   /** Online only: the game loop drew a frame (frame rate and stalls go to the server's lag log). */
