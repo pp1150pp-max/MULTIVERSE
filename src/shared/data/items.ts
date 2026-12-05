@@ -458,7 +458,9 @@ function scaleMoveGrowth(it: Item): void {
   const from = it.mvG ?? MAIN_GROWTH;
   const lv = Math.max(0, it.level - 1);
   const ratio = (1 + lv * MOVE_GROWTH) / (1 + lv * from);
-  const at = it.lines?.findIndex((l) => l.stat === 'moveSpeed') ?? -1;
+  const base = BASES.find((b) => b.id === it.baseId);
+  const kinds = base && it.lines ? rowKinds(base, it.lines) : [];
+  const at = it.lines?.findIndex((l, i) => l.stat === 'moveSpeed' && kinds[i] === 'main') ?? -1;
   if (it.lines && at >= 0) {
     it.lines = it.lines.map((l, i) => (i === at ? { ...l, value: fmt(l.stat, l.value * ratio) } : l));
     it.stats = sumLines(it.lines);
@@ -595,7 +597,7 @@ function itemT1Key(item: Item): string {
   let key = '1';
   if (T1.rarity[ri] !== CODE_T1_RARITY[ri]) key += `;r=${T1.rarity[ri]}`;
   const band = Math.min(T1_BANDS - 1, tierBandOf(item.level));
-  const kinds = rowKinds(base, item.lines.map((l) => l.stat));
+  const kinds = rowKinds(base, item.lines);
   const seen = new Set<string>();
   item.lines.forEach((l, i) => {
     const { g, row } = t1Cell(base, l.stat, kinds[i]);
@@ -630,18 +632,18 @@ function moveInRange(stat: StatKey, v: number, from: { min: number; max: number 
 function convertT1(it: Item): void {
   const lines = it.lines!;
   const cap = critCapOn();
-  const ranges = rowRanges(it.baseId, it.rarity, it.level, lines.map((l) => l.stat), lines.map(() => cap));
+  const ranges = rowRanges(it.baseId, it.rarity, it.level, lines, lines.map(() => cap));
   if (!ranges) return;
   it.lines = lines.map((l, i) => {
     const r = ranges[i];
     const known = Number.isFinite(l.min) && Number.isFinite(l.max) && l.tier >= 1 && l.tier <= 5;
     if (!known) {
       const t = tierOf(l.stat, it.level, l.value, r.lo, r.hi);
-      return marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, cap);
+      return withMark(marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, cap), l);
     }
     const to = tierRanges(l.stat, it.level, r.lo, r.hi)[l.tier - 1];
     const value = to.min === l.min && to.max === l.max ? l.value : moveInRange(l.stat, l.value, l, to);
-    return marked({ stat: l.stat, value, tier: l.tier, min: to.min, max: to.max }, cap);
+    return withMark(marked({ stat: l.stat, value, tier: l.tier, min: to.min, max: to.max }, cap), l);
   });
   it.stats = sumLines(it.lines);
   stampTier(it);
@@ -659,6 +661,13 @@ function critTop(extra: boolean, rarity: Rarity, level: number): number {
 }
 
 /** A line as rolled: crit lines rolled with the T1 top get `cv`. */
+/** `line` with the main-row marker (`k`, set by "สุ่มค่าหลัก") of the line it replaces, so a rebuilt line keeps its row kind. */
+function withMark(line: StatLine, from: { k?: RowMark }): StatLine {
+  if (from.k) line.k = from.k;
+  else delete line.k;
+  return line;
+}
+
 function marked(line: StatLine, capped: boolean): StatLine {
   if (line.stat === 'crit' && capped) line.cv = 1;
   else delete line.cv;
@@ -865,7 +874,8 @@ function rowMean(base: BaseItem, rarity: Rarity, level: number, stat: StatKey, k
   }
   // The item stat multiplier scales the whole range, so every tier moves with it.
   const rm = RARITY_MULT[rarity] * itemStatMult(stat);
-  if (kind === 'main') return (base.main[stat] ?? 0) * (1 + (level - 1) * mainGrowth(stat)) * rm;
+  if (kind === 'main' && base.main[stat] !== undefined) return base.main[stat]! * (1 + (level - 1) * mainGrowth(stat)) * rm;
+  // A main row "สุ่มค่าหลัก" gave a stat the kind doesn't have (owner 2026-12-05): its table row, like a locked line.
   // Extras average the middle of their table min–max, raised with item level.
   const a = AFFIXES.find((x) => x.stat === stat)!;
   const scale = kind === 'extra' ? EXTRA_SCALE[stat] ?? 1 : 1;
@@ -898,10 +908,12 @@ export function expectedItemStats(baseId: string, rarity: Rarity, level: number)
  * its LOCKED_LINE stat is locked, every other row is extra. `withLocked = false` gives the rules from
  * before locked lines (TIER_VERSION < 3).
  */
-function rowKinds(base: BaseItem, stats: StatKey[], withLocked = true): RowKind[] {
+function rowKinds(base: BaseItem, rows: readonly RowIn[], withLocked = true): RowKind[] {
+  // An item that went through "สุ่มค่าหลัก" (owner 2026-12-05) has its main rows marked: the marks say it all.
+  if (rows.some((r) => typeof r !== 'string' && r.k)) return rows.map((r) => (typeof r === 'string' || !r.k ? 'extra' : r.k === 'l' ? 'locked' : 'main'));
   const seen = new Set<StatKey>();
   let lockedSeen = !withLocked || !LOCKED_LINE[base.slot];
-  return stats.map((stat) => {
+  return rows.map(rowStat).map((stat) => {
     if (stat in base.main && !seen.has(stat)) {
       seen.add(stat);
       return 'main';
@@ -927,6 +939,15 @@ export function itemRowKinds(baseId: string): { stat: StatKey; kind: RowKind }[]
   return stats.map((stat, i) => ({ stat, kind: kinds[i] }));
 }
 
+/**
+ * A row's kind marker (`StatLine.k`, owner 2026-12-05): m = main, l = the slot's locked line. Only items that went
+ * through "สุ่มค่าหลัก" carry them (then on every main row, and no mark = extra); others are read by stat (rowKinds).
+ */
+export type RowMark = 'm' | 'l';
+/** A row given to rowRanges: a stat, or a line with its marker (an item's own lines). */
+export type RowIn = StatKey | { stat: StatKey; k?: RowMark };
+const rowStat = (r: RowIn): StatKey => (typeof r === 'string' ? r : r.stat);
+
 /** Item stats: the total of its lines. */
 function sumLines(lines: StatLine[]): Partial<Stats> {
   const stats: Partial<Stats> = {};
@@ -942,11 +963,11 @@ export interface RowRange { stat: StatKey; main: boolean; level: number; lo: num
  * stone never changes them. Null for an unknown kind. `capped`: crit rows measured with the crit T1 top, one for
  * all or per row (an item's own lines: lineCapped); default = how a crit line rolls now (the switch).
  */
-export function rowRanges(baseId: string, rarity: Rarity, level: number, stats: StatKey[], capped: boolean | readonly boolean[] = critCapOn()): RowRange[] | null {
+export function rowRanges(baseId: string, rarity: Rarity, level: number, rows: readonly RowIn[], capped: boolean | readonly boolean[] = critCapOn()): RowRange[] | null {
   const base = BASES.find((b) => b.id === baseId);
   if (!base) return null;
-  const kinds = rowKinds(base, stats);
-  return stats.map((stat, i) => {
+  const kinds = rowKinds(base, rows);
+  return rows.map(rowStat).map((stat, i) => {
     const main = kinds[i] !== 'extra';
     const [lo, hi] = rowRange(base, rarity, level, stat, kinds[i], typeof capped === 'boolean' ? capped : !!capped[i]);
     const t = tierRanges(stat, level, lo, hi);
@@ -971,7 +992,7 @@ export function itemNames(baseId: string, rarity: Rarity, cls: ClassId): string[
 /** Each line's whole range on this item, in order (null: no lines, or an unknown kind). See rowRanges. */
 export function lineRanges(item: Item): RowRange[] | null {
   if (!item.lines?.length) return null;
-  return rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), lineCapped(item));
+  return rowRanges(item.baseId, item.rarity, item.level, item.lines, lineCapped(item));
 }
 
 /** A string's 32-bit hash, to seed rolls that must come out the same every time (FNV-1a). */
@@ -1027,7 +1048,7 @@ export function upgradeItem<T>(item: T): T {
   const ranges = lineRanges(it)!;
   it.lines = it.lines.map((l, i) => {
     const t = tierOf(l.stat, it.level, l.value, ranges[i].lo, ranges[i].hi);
-    return marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, !!l.cv);
+    return withMark(marked({ stat: l.stat, value: l.value, tier: t.tier, min: t.min, max: t.max }, !!l.cv), l);
   });
   stampTier(it);
   return item;
@@ -1052,10 +1073,10 @@ function relines(item: Item, lines: StatLine[]): void {
 export function rerollValues(item: Item, r: Rng = Math.random, locks: readonly number[] = []): boolean {
   // Every line is a new roll, so crit lines follow today's rules, old ones too (owner 2026-11-30).
   const cap = critCapOn();
-  const ranges = item.lines?.length ? rowRanges(item.baseId, item.rarity, item.level, item.lines.map((l) => l.stat), cap) : null;
+  const ranges = item.lines?.length ? rowRanges(item.baseId, item.rarity, item.level, item.lines, cap) : null;
   if (!ranges || !item.lines) return false;
   // Locked lines (stat lock stone, owner 2026-12-02) stay exactly as they are: value, tier and crit marker.
-  relines(item, item.lines.map((l, i) => (locks.includes(i) ? { ...l } : marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap))));
+  relines(item, item.lines.map((l, i) => (locks.includes(i) ? { ...l } : withMark(marked(lineOfTier(l.stat, item.level, l.tier, ranges[i].lo, ranges[i].hi, r), cap), l))));
   return true;
 }
 
@@ -1092,11 +1113,74 @@ export function rerollStat(item: Item, r: Rng = Math.random, locks: readonly num
     at = free[Math.floor(r() * free.length)];
     const own = lineCapped(item);
     own[at] = critCapOn();
-    const nr = rowRanges(item.baseId, item.rarity, item.level, lines.map((l) => l.stat), own)![at];
-    lines[at] = marked(rollLine(lines[at].stat, item.level, nr.lo, nr.hi, r), critCapOn());
+    const nr = rowRanges(item.baseId, item.rarity, item.level, lines, own)![at];
+    lines[at] = withMark(marked(rollLine(lines[at].stat, item.level, nr.lo, nr.hi, r), critCapOn()), lines[at]);
   }
   relines(item, lines);
   return at;
+}
+
+/**
+ * How likely each stat is when "สุ่มค่าหลัก" picks a main row's new stat (owner 2026-12-05: every stat of AFFIXES,
+ * weight 1 each), apart from the extras' affixWeight. Set from the /admin card "สุ่มค่าหลัก" (mainRerollTuning.ts). Missing = 1.
+ */
+let MAIN_WEIGHT: Partial<Record<StatKey, number>> = {};
+export const mainRerollWeight = (stat: StatKey): number => MAIN_WEIGHT[stat] ?? 1;
+/** Uses these main-row weights from now on (already checked by mainRerollTuning.ts). */
+export function setMainRerollWeights(w: Partial<Record<StatKey, number>>): void {
+  MAIN_WEIGHT = { ...w };
+}
+/** Each AFFIXES stat's chance (0..1, same order) as a main row's new stat; all equal when every weight is 0. */
+function mainChances(): number[] {
+  const w = AFFIXES.map((a) => Math.max(0, mainRerollWeight(a.stat)));
+  const total = w.reduce((x, y) => x + y, 0);
+  return total > 0 ? w.map((x) => x / total) : AFFIXES.map(() => 1 / AFFIXES.length);
+}
+
+/** The main rows of an item (its own stats and its locked line), in order; [] when it has none or can't be rerolled. */
+export function mainRows(item: Item): number[] {
+  const ranges = lineRanges(item);
+  return ranges ? ranges.map((x, i) => (x.main ? i : -1)).filter((i) => i >= 0) : [];
+}
+
+/**
+ * The blacksmith's "สุ่มค่าหลัก" (owner 2026-12-05): one random unlocked main row (the kind's own stats, a weapon's crit
+ * line too) becomes a new stat from every stat of AFFIXES by mainRerollWeight, with a new tier and value. Repeats are
+ * allowed (the stat it had, another main row's, an extra's). The new line's numbers follow the row it sits on: the slot's
+ * main T1 row of that stat when the slot has one, else the extra row (the T1 rule, t1Cell). Every main row gets its
+ * kind marker (`k`) so the item still knows which rows are main. Locked lines are never picked; the caller checks one
+ * is left (checkLocks). Returns the index of the changed line, or -1 if the item has no main row to change.
+ */
+export function rerollMain(item: Item, r: Rng = Math.random, locks: readonly number[] = []): number {
+  const ranges = lineRanges(item);
+  const base = BASES.find((b) => b.id === item.baseId);
+  if (!ranges || !item.lines || !base) return -1;
+  const kinds = rowKinds(base, item.lines);
+  const free = mainRows(item).filter((i) => !locks.includes(i));
+  if (!free.length) return -1;
+  const at = free[Math.floor(r() * free.length)];
+  const c = mainChances();
+  let roll = r();
+  let pick = c.length - 1;
+  for (let i = 0; i < c.length; i++) {
+    roll -= c[i];
+    if (roll < 0 && c[i] > 0) { pick = i; break; }
+  }
+  const stat = AFFIXES[pick].stat;
+  const lines = item.lines.map((l, i): StatLine => (kinds[i] === 'extra' ? { ...l } : { ...l, k: kinds[i] === 'locked' ? 'l' : 'm' }));
+  const cap = critCapOn();
+  lines[at] = withMark(marked(rollLine(stat, item.level, ...rowRange(base, item.rarity, item.level, stat, kinds[at], cap), r), cap), lines[at]);
+  relines(item, lines);
+  return at;
+}
+
+/** What "สุ่มค่าหลัก" can give, for the blacksmith's odds table: every stat's chance, and T1 … T5 over all of them. */
+export function mainRerollOdds(item?: Item | null): { stats: { stat: StatKey; chance: number }[]; tiers: number[] } {
+  const level = item?.level ?? 1;
+  const c = mainChances();
+  const tiers = [0, 0, 0, 0, 0];
+  AFFIXES.forEach((a, i) => tierChances(a.stat, level).forEach((t, j) => (tiers[j] += c[i] * t)));
+  return { stats: AFFIXES.map((a, i) => ({ stat: a.stat, chance: c[i] })), tiers };
 }
 
 /** What "สุ่มสเตตัส" can give, for the blacksmith's odds table. Chances are 0..1. */

@@ -84,6 +84,7 @@ export const EN_UI: Record<string, string> = {
   'ตีบวก': 'Enhance',
   'สุ่มค่าตัวเลข': 'Reroll values',
   'สุ่มสเตตัส': 'Reroll stats',
+  'สุ่มค่าหลัก': 'Reroll main stat',
   'ตารางโอกาสสำเร็จ': 'Success rates',
   'นำออก': 'Remove',
   'ตารางโอกาสสำเร็จ / โบนัส': 'Success rates / bonuses',

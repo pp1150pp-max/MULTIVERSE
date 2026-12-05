@@ -490,4 +490,13 @@ export const EN_SHOPS: Record<string, string> = {
   "+ {0} {1} ก้อน (ล็อก {2} แถว)": "+ {1} {0} ({2} lines locked)",
   "ค่าบริการ {0} G + {1} 1 ก้อน{2} · ค่าเดิม{3}จะหายไป ย้อนคืนไม่ได้": "Fee {0} G + 1 {1}{2} · the old values{3} are lost and cannot be restored",
   "ของแถวที่ไม่ล็อก": " of the unlocked lines",
+  // "สุ่มค่าหลัก" (owner 2026-12-05)
+  'สุ่มค่าหลัก 1 บรรทัด เป็นชนิดใหม่ พร้อม tier และค่าใหม่ · ค่าเสริมไม่เปลี่ยน': 'Rerolls one main line into a new stat, with a new tier and value · extra lines stay',
+  'ตารางโอกาส — สุ่มค่าหลัก': 'Odds — main stat reroll',
+  'เสริม ไม่เปลี่ยน': 'extra, unchanged',
+  'ชิ้นนี้ไม่มีค่าหลัก สุ่มค่าหลักไม่ได้': 'This item has no main stats to reroll',
+  'ไม่มีค่าหลัก': 'No main stats',
+  'สุ่ม 1 บรรทัดจากค่าหลัก เป็นสเตตัสใหม่ · ค่าเสริมไม่เปลี่ยน': 'One main line becomes a new stat · extra lines stay',
+  'สุ่มเปลี่ยนค่าหลัก 1 บรรทัด ทุกบรรทัดที่ไม่ล็อกมีโอกาสเท่ากัน · ได้สเตตัสเดิมหรือซ้ำบรรทัดอื่นได้ · ตัวเลขตามตารางค่าหลักของช่องนั้น ถ้าช่องไม่มีสเตตัสนั้นใช้ตัวเลขแบบค่าเสริม · ค่าเสริมไม่เปลี่ยน':
+    'Rerolls one main line, each unlocked line equally likely · it can keep its stat or repeat another line\'s · numbers follow the slot\'s main table, or the extra-line numbers when the slot has no such stat · extra lines stay',
 };

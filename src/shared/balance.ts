@@ -7,7 +7,7 @@
 import { checkDodgeTuning, codeDodge, dodgeChanges, mergeDodge, type DodgeConfig, type DodgeTuning } from './dodgeTuning';
 import { CLASSES, CLASS_IDS, MP_COST_PER_LEVEL } from './data/classes';
 import {
-  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, CODE_STAT_REROLL_DUP, setAffixWeights, setStatRerollDup, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
+  CODE_BOSS_TIER_BOOST, CODE_RANGE_FLOOR, CODE_STAT_REROLL_DUP, setAffixWeights, setMainRerollWeights, setStatRerollDup, CODE_TIER_WEIGHT, CODE_TIER_WIDTH, setItemStatMult, setMoveGrowth, setCritRange, setStatT1, CODE_MOVE_GROWTH, setTierTables, TIER_BAND_NAME, TIER_BANDS, tierBandOf, type TierBand, type TierTableDef,
 } from './data/items';
 import { CODE_PCT_DROP, CODE_POTIONS, CODE_POTION_DROP, CODE_SWORD_POTION_BONUS, PCT_SIZE, POTION_RANGE, POTION_SIZE_LABEL, POTION_SIZE_ORDER, type PotionNums } from './data/potionTable';
 import { MONSTERS, type MonsterDef } from './data/monsters';
@@ -46,6 +46,8 @@ import { checkWaveTuning, codeWaves, mergeWaves, waveChanges, type WaveConfig, t
 import { checkTreasureTuning, codeTreasure, mergeTreasure, treasureChanges, type TreasureConfig, type TreasureTuning } from './treasure';
 import { checkForgeTuning, codeForge, forgeChanges, mergeForge, type ForgeConfig, type ForgeTuning } from './forgeTuning';
 import { checkLockTuning, codeLock, lockChanges, mergeLock, type LockConfig, type LockTuning } from './lockTuning';
+import { checkMainRerollTuning, codeMainReroll, mainRerollChanges, mergeMainReroll, type MainRerollConfig, type MainRerollTuning } from './mainRerollTuning';
+import { setMainRerollGold } from './data/reroll';
 import { checkSkillTuning, codeSkills, mergeSkills, skillChanges, type SkillConfig, type SkillTuning } from './skillTuning';
 import { addInto, emptyStats, setExpTune } from './formulas';
 import { STAT_KEYS, STAT_LABEL, type ClassId, type PotionKind, type PotionSize, type StatKey, type Stats } from './types';
@@ -346,6 +348,8 @@ export interface Balance {
   forge: ForgeConfig;
   /** The stat lock stone at the blacksmith's rerolls: switches, stones and gold by lines locked, boss drop (lockTuning.ts). */
   lock: LockConfig;
+  /** The blacksmith's "สุ่มค่าหลัก": switch, gold multiplier, boss drop of its stone, new-stat weights (mainRerollTuning.ts). */
+  mainReroll: MainRerollConfig;
   /** A clicked walk goes on while the tab is hidden (server walks to the spot); off = the character stops as before. */
   walkHidden: boolean;
   /** The quest tracker's 📍 (walk to the quest's spot) and its "go take a quest" rows; off = neither shows. */
@@ -570,6 +574,8 @@ export interface BalanceTuning {
   forge?: ForgeTuning;
   /** Stat lock stone numbers that differ from the code. */
   lock?: LockTuning;
+  /** "สุ่มค่าหลัก" numbers that differ from the code. */
+  mainReroll?: MainRerollTuning;
   /** Walking on in a hidden tab, when not the code's (on). */
   walkHidden?: boolean;
   /** Quest tracker 📍 walk, when not the code's (on). */
@@ -801,6 +807,7 @@ export function codeBalance(): Balance {
     english: CODE_ENGLISH,
     forge: codeForge(),
     lock: codeLock(),
+    mainReroll: codeMainReroll(),
     walkHidden: CODE_WALK_HIDDEN,
     questWalk: CODE_QUEST_WALK,
     mapZoom: CODE_MAP_ZOOM,
@@ -960,6 +967,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.english !== undefined) b.english = t.english;
   b.forge = mergeForge(t.forge);
   b.lock = mergeLock(t.lock);
+  b.mainReroll = mergeMainReroll(t.mainReroll);
   if (t.walkHidden !== undefined) b.walkHidden = t.walkHidden;
   if (t.questWalk !== undefined) b.questWalk = t.questWalk;
   if (t.mapZoom !== undefined) b.mapZoom = t.mapZoom;
@@ -1032,6 +1040,8 @@ export function applyBalance(t: BalanceTuning): void {
   setItemStatMult(b.itemStatMult);
   setAffixWeights(b.affixWeight);
   setStatRerollDup(b.statRerollDup);
+  setMainRerollWeights(b.mainReroll.weight);
+  setMainRerollGold(b.mainReroll.gold);
   setMoveGrowth(b.moveGrowth);
   setCritRange(b.critRange);
   setStatT1(b.statT1);
@@ -1162,7 +1172,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'mainReroll', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -2037,6 +2047,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.forge = c.tuning;
     return null;
   };
+  const mainReroll = (): string | null => {
+    const c = checkMainRerollTuning(o.mainReroll, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.mainReroll = c.tuning;
+    return null;
+  };
   const lock = (): string | null => {
     const c = checkLockTuning(o.lock, strict);
     if ('error' in c) return c.error;
@@ -2087,6 +2103,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     english() ??
     forge() ??
     lock() ??
+    mainReroll() ??
     walkHidden() ??
     questWalk() ??
     mapFlag('mapZoom', 'ซูมแผนที่')() ??
@@ -2304,6 +2321,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.reviveGuardSec !== b.reviveGuardSec) out.push(`เวลาอมตะหลังชุบ ${a.reviveGuardSec} → ${b.reviveGuardSec} วิ`);
   out.push(...forgeChanges(a.forge, b.forge));
   out.push(...lockChanges(a.lock, b.lock));
+  out.push(...mainRerollChanges(a.mainReroll, b.mainReroll));
   if (a.english !== b.english) out.push(`ภาษาอังกฤษ ${a.english ? 'เปิด' : 'ปิด'} → ${b.english ? 'เปิด' : 'ปิด'}`);
   if (a.forgeAuto !== b.forgeAuto) out.push(`ตีบวก Auto ${a.forgeAuto ? 'เปิด' : 'ปิด'} → ${b.forgeAuto ? 'เปิด' : 'ปิด'}`);
   if (a.hubChannels !== b.hubChannels) out.push(`แบ่งห้องเมืองกลาง ${a.hubChannels ? 'เปิด' : 'ปิด'} → ${b.hubChannels ? 'เปิด' : 'ปิด'}`);

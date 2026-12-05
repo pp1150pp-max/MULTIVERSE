@@ -228,7 +228,8 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
     baseId: it.baseId, rarity: it.rarity, level: it.level, classId: (itemClass(it) ?? (owner.place !== 'stash' ? owner.cls : CLASS_IDS[0])) as ClassId,
     name: it.name, plus: plusOf(it), pity: it.pity ?? 0,
     // Crit rows keep the formula they were rolled with (old lines the old one, owner 2026-11-30).
-    rows: (it.lines ?? []).map((l) => (l.stat === 'crit' ? { stat: l.stat, value: l.value, cv: !!l.cv } : { stat: l.stat, value: l.value })) as AdminItemRow[],
+    // Main rows changed by "สุ่มค่าหลัก" keep their kind marker (k) so the row stays main.
+    rows: (it.lines ?? []).map((l) => ({ stat: l.stat, value: l.value, ...(l.stat === 'crit' ? { cv: !!l.cv } : {}), ...(l.k ? { k: l.k } : {}) })) as AdminItemRow[],
   };
   // Items from before tiers have totals only: they start as one row per total.
   if (!it.lines?.length) draft.rows = (Object.keys(it.stats) as AdminItemRow['stat'][]).map((k) => ({ stat: k, value: it.stats[k] ?? 0 }));
@@ -277,7 +278,7 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
 
   const drawRows = () => {
     rowsBox.replaceChildren();
-    const stats = draft.rows.map((r) => r.stat);
+    const stats = draft.rows.map((r) => ({ stat: r.stat, k: r.k }));
     const capped = draft.rows.map((r) => r.cv ?? critCapOn());
     const rows = draft.rows.map((row, i) => {
       const infoEl = h('span', { class: 'muted' });
@@ -294,7 +295,7 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
         row.stat = stat.value as AdminItemRow['stat'];
         // A new stat on the row = a new line: it follows how crit rolls now.
         delete row.cv;
-        const r = rowRanges(draft.baseId, draft.rarity, draft.level, draft.rows.map((x) => x.stat), draft.rows.map((x) => x.cv ?? critCapOn()))?.[i];
+        const r = rowRanges(draft.baseId, draft.rarity, draft.level, draft.rows, draft.rows.map((x) => x.cv ?? critCapOn()))?.[i];
         if (r) row.value = roundStat(row.stat, (r.lo + r.hi) / 2);
         drawRows();
       };
@@ -315,7 +316,7 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
     add.onclick = () => {
       const used = new Set(draft.rows.map((r) => r.stat));
       const stat = STAT_KEYS.find((k) => !used.has(k)) ?? 'atk';
-      const r = rowRanges(draft.baseId, draft.rarity, draft.level, [...draft.rows.map((x) => x.stat), stat])?.at(-1);
+      const r = rowRanges(draft.baseId, draft.rarity, draft.level, [...draft.rows, { stat }])?.at(-1);
       draft.rows.push({ stat, value: r ? roundStat(stat, (r.lo + r.hi) / 2) : 1 });
       drawRows();
     };
@@ -339,6 +340,8 @@ function gearEditor(ctx: ItemCtx, owner: ItemOwner, key: EquipSlot | number, it:
   };
   base.onchange = () => {
     draft.baseId = base.value;
+    // Another kind has its own main stats: the "สุ่มค่าหลัก" markers of the old kind no longer fit.
+    for (const r of draft.rows) delete r.k;
     changed();
   };
   rarity.onchange = () => {
