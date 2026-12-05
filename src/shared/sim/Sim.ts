@@ -29,14 +29,14 @@ import { splitExp } from '../party';
 import { CLASS_IDS, SLOT_KIND, WEAR_SLOTS, type WearSlot } from '../data/classes';
 import { emptySkillBook, learnable, learnBlock, pointsSpent, rankOf, refundPrice, unlearnOne, wear, wearBlock } from '../skillBook';
 import { classBalance, currentBalance, packCount, spawnRadiusMult } from '../balance';
-import { cleanPickup } from '../autoTuning';
+import { cleanPickup, LOOT_CATS, PICKUP_V, type PickupDefaults } from '../autoTuning';
 import { vipDropMult, vipExp } from '../vip';
 import { COS_SLOT_NAME, cosById, MOUNT_CALM } from '../data/cosmetics';
 import {
   isBuffScroll, isOrbStone, type OrbStoneKind, isItem, isPotion, isStack, isStone, RARITY_LABEL, sameStack, SLOT_LABEL, BLACKSMITH_STONES, BUFF_SCROLLS, type BagEntry, type BuffScroll, type Item, type StoneKind, type PotionKind, type PotionSize, type Rarity } from '../types';
 import { PORTAL_RANGE, REST_CD, restSpotNear, Terrain, type RestSpot } from './terrain';
 import {
-  BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPots, petFilterOf, Player, sortEntries,
+  BUYBACK_RESET, buybackPrice, cleanAutoSettings, cleanPetFilter, LOOT_POTS_V, lootPick, lootPots, petFilterOf, Player, sortEntries,
   type AutoSettings, type CharacterData, type LootFilter, type SortKey,
 } from './Player';
 import { Monster } from './Monster';
@@ -2350,7 +2350,7 @@ export class Sim {
     p.lootFilter = {
       rarities: [...f.rarities], potions: pots.hp.length + pots.mp.length > 0, pots, potsV: LOOT_POTS_V,
       // Kept when the client didn't send one (an older page); cleanPickup clamps whatever it sent.
-      pick: f.pick && typeof f.pick === 'object' ? cleanPickup(f.pick) : p.lootFilter.pick,
+      pick: f.pick && typeof f.pick === 'object' ? keepGold(cleanPickup(f.pick), f.pick, lootPick(p.lootFilter)) : p.lootFilter.pick,
       // The pet's own ticks never change here; none yet = the pet keeps following these.
       ...(p.lootFilter.pet ? { pet: p.lootFilter.pet } : {}),
       ...(p.lootFilter.petOff ? { petOff: true } : {}),
@@ -2360,7 +2360,10 @@ export class Sim {
 
   /** The pet's own pickup ticks (undefined = keep them) and the player's "Auto สัตว์เลี้ยงเก็บของ" switch. */
   setPetLootFilter(p: Player, f: unknown, on: boolean): void {
-    const pet = cleanPetFilter(f) ?? petFilterOf(p.lootFilter);
+    const was = petFilterOf(p.lootFilter);
+    const pet = cleanPetFilter(f) ?? was;
+    const raw = (f as { pick?: unknown } | null)?.pick;
+    if (pet.pick && raw && typeof raw === 'object') pet.pick = keepGold(pet.pick, raw, lootPick(was));
     const { petOff: _was, ...rest } = p.lootFilter;
     p.lootFilter = { ...rest, pet, ...(on ? {} : { petOff: true }) };
     this.events.push({ t: 'save', to: p.id });
@@ -3374,4 +3377,13 @@ export class Sim {
       }
     }
   }
+}
+
+/**
+ * A pickup filter sent by a page from before the gold category (no `v`) can't say anything about gold: keep the
+ * player's (or pet's) gold tick as it was instead of the tick cleanPickup gives it.
+ */
+function keepGold(sent: PickupDefaults, raw: object, was: PickupDefaults): PickupDefaults {
+  if ((raw as { v?: unknown }).v === PICKUP_V) return sent;
+  return { ...sent, cats: LOOT_CATS.filter((c) => (c === 'gold' ? was.cats.includes('gold') : sent.cats.includes(c))) };
 }

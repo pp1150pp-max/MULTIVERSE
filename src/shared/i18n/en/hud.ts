@@ -31,7 +31,7 @@ export const EN_HUD: Record<string, string> = {
   '(แทนแหวน 1 · ลากไปช่องแหวน 2 เพื่อแทนวงนั้น)': '(replaces ring 1 · drag to ring slot 2 to replace that one)',
   'น้อย → มาก': 'Low → high',
   'เก็บ': 'Pick up',
-  'ของ/ยาที่ไม่ได้ติ๊กจะไม่ถูกเก็บ (ทั้งตอน Auto และเดินเอง) · ทองเก็บเสมอ': 'Unticked items / potions are not picked up (Auto or manual) · gold is always picked up',
+  'ของ/ยาที่ไม่ได้ติ๊กจะไม่ถูกเก็บ (ทั้งตอน Auto และเดินเอง) · หมวดอื่น (รวมทอง) ตั้งในหน้าต่างตั้งค่า Auto': 'Unticked items / potions are not picked up (Auto or manual) · other categories (gold too) are set in the Auto settings',
   'คลิก / ลาก: วางที่ช่างตีเหล็ก': 'Click / drag: place at the blacksmith',
   'คลิก: ถอดเก็บเข้ากระเป๋า': 'Click: unequip to the bag',
   'คลิกขวา: ย้ายเข้ากระเป๋า · ลากเพื่อย้าย{0}': 'Right-click: move to the bag · drag to move{0}',

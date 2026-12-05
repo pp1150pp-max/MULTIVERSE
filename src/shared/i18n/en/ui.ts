@@ -119,7 +119,7 @@ export const EN_UI: Record<string, string> = {
   'Auto สัตว์เลี้ยงเก็บของ': 'Auto pet pickup',
   'สัตว์เลี้ยงเก็บตามช่องที่ติ๊กด้านล่าง (ทั้งตอน Auto และเล่นเอง)': 'The pet picks up what is ticked below (with Auto on and by hand)',
   'ต้องสวมสัตว์เลี้ยงที่เก็บของได้ก่อน': 'Wear a pet that picks up loot first',
-  'ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ': 'Unticked = not picked up; it stays on the ground for others · gold is always picked up',
+  'ติ๊กออก = ไม่เก็บ ของจะอยู่บนพื้นให้คนอื่นเก็บได้ · คลิกที่ของตรง ๆ ยังเก็บได้': 'Unticked = not picked up; it stays on the ground for others · clicking a drop still picks it up',
   'รายละเอียดอุปกรณ์ ▾': 'Gear details ▾',
   'รายละเอียดอุปกรณ์ ▴': 'Gear details ▴',
   'ยา': 'Potions',

@@ -24,7 +24,7 @@ import {
   type Balance, type BalanceTuning, type StatPart, type TierParts,
 } from '../shared/balance';
 import {
-  LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY,
+  AUTO_GOLD_CAT_NAME, LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY,
   AUTO_ALLOW_NAME, AUTO_ALLOWS, AUTO_HOME_WAIT_NAME, AUTO_OFFLINE_NAME, AUTO_PRIORITY_LOOT_NAME, AUTO_SUMMARY_NAME, AUTO_AOE_GUARD_NAME, AUTO_DEFAULT_NAME, AUTO_LOOT_ORDERS, AUTO_NUM_NAME, AUTO_OUT_ACTIONS, AUTO_RANGE, AUTO_TARGET_MODES, autoDefaultValueName,
   type AutoAllow, type AutoDefaults,
 } from '../shared/autoTuning';
@@ -1181,6 +1181,11 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
       h('div', { class: 'muted' }, 'สวิตช์ทั้งเซิร์ฟ (ติ๊กออก = ผู้เล่นเลือกไม่ได้ Auto ใช้แบบปลอดภัยแทน: เก็บของก่อน→สมดุล, ของคนอื่น→ของตัวเอง, ม้วน→หยุด Auto, ชนิดมอนที่ไม่ตี→ตีทุกชนิด)'),
       h('div', { class: 'row bal-line' }, ...AUTO_ALLOWS.map(allow)),
       h('h3', {}, 'ตัวกรองเก็บของ: ค่าเริ่มต้นของผู้เล่น'),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: 'ค่าในโค้ด: เปิด · ปิด = ทองเก็บเสมอ (ทั้งผู้เล่นและสัตว์เลี้ยง) ซ่อนช่องทองในหน้าต่างตั้งค่า Auto ค่าที่ผู้เล่นติ๊กไว้ยังจำอยู่' },
+          h('input', { type: 'checkbox', checked: a.goldCat, onchange: (e: Event) => { a.goldCat = (e.target as HTMLInputElement).checked; refresh(); } }),
+          ` ${AUTO_GOLD_CAT_NAME}`),
+      ),
       h('div', { class: 'row bal-line' }, ...LOOT_CATS.map((c) =>
         h('label', { title: 'ค่าในโค้ด: เก็บ' }, h('input', {
           type: 'checkbox', checked: a.pickup.cats.includes(c),
@@ -1198,7 +1203,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         h('label', {}, 'เลเวลต่ำสุด', numBox(() => a.pickup.gearLvMin, (n) => { a.pickup.gearLvMin = n; }, ca.pickup.gearLvMin, 1, LOOT_LV_MAX, 1, refresh)),
         h('label', {}, 'เลเวลสูงสุด', numBox(() => a.pickup.gearLvMax, (n) => { a.pickup.gearLvMax = n; }, ca.pickup.gearLvMax, 1, LOOT_LV_MAX, 1, refresh)),
       ),
-      h('div', { class: 'muted' }, 'เจ้าของ 2026-11-28: ใช้กับผู้เล่นที่ยังไม่เคยติ๊กตัวกรองเก็บของเองในหน้าต่างตั้งค่า Auto (มีผลทันที) · ใช้ทั้งตอน Auto เดินเก็บเอง และสัตว์เลี้ยงช่วยเก็บ · ของที่ไม่เก็บอยู่บนพื้นให้คนอื่นเก็บได้ · ทองเก็บเสมอ · เกรดอุปกรณ์และขนาดยาตั้งแยกโดยผู้เล่น (ค่าเริ่มต้นเก็บทั้งหมด) · เทียร์: T1 ดีสุด "มี T2 ขึ้นไป" = มีค่าสถานะอย่างน้อย 1 บรรทัดเป็น T1/T2 · เลเวลต่ำสุดมากกว่าสูงสุด = สลับให้เอง'),
+      h('div', { class: 'muted' }, 'เจ้าของ 2026-11-28: ใช้กับผู้เล่นที่ยังไม่เคยติ๊กตัวกรองเก็บของเองในหน้าต่างตั้งค่า Auto (มีผลทันที) · ใช้ทั้งตอน Auto เดินเก็บเอง และสัตว์เลี้ยงช่วยเก็บ · ของที่ไม่เก็บอยู่บนพื้นให้คนอื่นเก็บได้ · ทองมีหมวดของตัวเอง (สวิตช์ด้านบน ปิด = ทองเก็บเสมอ) · เกรดอุปกรณ์และขนาดยาตั้งแยกโดยผู้เล่น (ค่าเริ่มต้นเก็บทั้งหมด) · เทียร์: T1 ดีสุด "มี T2 ขึ้นไป" = มีค่าสถานะอย่างน้อย 1 บรรทัดเป็น T1/T2 · เลเวลต่ำสุดมากกว่าสูงสุด = สลับให้เอง'),
       h('h3', {}, 'ฟาร์มต่อหลังหลุด · รอที่จุดกด · ระยะสกิล'),
       h('div', { class: 'row bal-line' },
         h('label', {}, h('input', { type: 'checkbox', checked: a.offline, onchange: (e: Event) => { a.offline = (e.target as HTMLInputElement).checked; refresh(); } }), ` ${AUTO_OFFLINE_NAME}`),
