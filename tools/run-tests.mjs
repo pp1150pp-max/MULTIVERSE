@@ -44,6 +44,7 @@ const TESTS = [
   'tests/boss-hp.test.ts',
   'tests/rest.test.ts',
   'tests/loot-click.test.ts',
+  'tests/loot-gold.test.ts',
   'tests/level-gap.test.ts',
   'tests/party.test.ts',
   'tests/mail.test.ts',

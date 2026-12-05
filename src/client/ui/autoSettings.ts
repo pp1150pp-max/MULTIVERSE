@@ -1,19 +1,20 @@
 import type { Game } from '../Game';
 import { AUTO_PX_PER_UNIT, AUTO_RANGE_MAX, AUTO_RANGE_MIN, cleanAutoSettings, lootPick, lootPots, petFilterOf, type AutoSkill, type LootFilter } from '../../shared/sim/Player';
 import { petCollects } from '../../shared/petLootTuning';
-import { LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY, type LootCat, type PickupDefaults } from '../../shared/autoTuning';
+import { LOOT_CAT_NAME, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY, PICKUP_V, type LootCat, type PickupDefaults } from '../../shared/autoTuning';
 import { RARITIES, RARITY_COLOR, RARITY_LABEL, type PotionKind, type PotionSize, type Rarity, type StoneKind } from '../../shared/types';
 import { CARD_IDS } from '../../shared/data/cards';
 import { MONSTERS } from '../../shared/data/monsters';
 import { currentBalance } from '../../shared/balance';
 import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDER_NAME, AUTO_LOOT_ORDERS, AUTO_OUT_ACTION_NAME, AUTO_OUT_ACTIONS, AUTO_TARGET_MODES, AUTO_TARGET_NAME } from '../../shared/autoTuning';
-import { cardIcon, iconImg, potionIcon, skillIcon, stoneIcon } from '../icons';
+import { cardIcon, COIN_ICON, iconImg, potionIcon, skillIcon, stoneIcon } from '../icons';
 import { $, chkRow, syncPots } from './hudShared';
 
 /** The small paper icon of each pickup category: the picture of an item of that kind (owner 2026-11-28). */
 function catIcon(c: LootCat): string {
   const stone = (k: StoneKind) => stoneIcon(k);
   switch (c) {
+    case 'gold': return COIN_ICON;
     case 'gear': return iconImg('item_helm');
     case 'potion': return potionIcon('hp');
     case 'stone': return stone('enhance');
@@ -108,6 +109,8 @@ export class AutoSettingsWindow {
       $('aset-pet-hint').textContent = has ? 'สัตว์เลี้ยงเก็บตามช่องที่ติ๊กด้านล่าง (ทั้งตอน Auto และเล่นเอง)' : 'ต้องสวมสัตว์เลี้ยงที่เก็บของได้ก่อน';
     }
     for (const cb of $('aset-cats').querySelectorAll<HTMLInputElement>('[data-cat]')) cb.checked = pick.cats.includes(cb.dataset.cat as LootCat);
+    // /admin "ตัวกรองเก็บของมีหมวดทอง" off: gold is always picked up. Hidden, not removed, so its tick is still sent as it was.
+    box.querySelector('[data-cat="gold"]')?.closest('label')?.classList.toggle('hidden', !currentBalance().auto.goldCat);
     for (const cb of $('aset-gear').querySelectorAll<HTMLInputElement>('[data-rarity]')) cb.checked = f.rarities.includes(cb.dataset.rarity as (typeof RARITIES)[number]);
     $<HTMLSelectElement>('aset-gtier').value = String(pick.gearTier);
     $<HTMLInputElement>('aset-glo').value = String(pick.gearLvMin);
@@ -132,6 +135,7 @@ export class AutoSettingsWindow {
       gearTier: Number($<HTMLSelectElement>('aset-gtier').value) || LOOT_TIER_ANY,
       gearLvMin: lo,
       gearLvMax: hi,
+      v: PICKUP_V,
     };
   }
 

@@ -35,12 +35,13 @@ export interface AutoDefaults {
 
 /**
  * Pickup filter categories (owner 2026-11-28): which kinds of drops a player picks up, for Auto, walking over loot,
- * and the pet. Gold is always picked up. Sorting a drop into one is Loot.lootCat.
+ * and the pet. Sorting a drop into one is Loot.lootCat. Gold got its own category on 2026-12-05 (owner: the player can
+ * leave gold to the pet); /admin AutoConfig.goldCat off = gold is always picked up, as before.
  */
-export type LootCat = 'card' | 'potion' | 'stone' | 'gear' | 'key' | 'scroll' | 'box' | 'other';
-export const LOOT_CATS: readonly LootCat[] = ['gear', 'potion', 'stone', 'card', 'key', 'scroll', 'box', 'other'];
+export type LootCat = 'gold' | 'card' | 'potion' | 'stone' | 'gear' | 'key' | 'scroll' | 'box' | 'other';
+export const LOOT_CATS: readonly LootCat[] = ['gold', 'gear', 'potion', 'stone', 'card', 'key', 'scroll', 'box', 'other'];
 export const LOOT_CAT_NAME: Record<LootCat, string> = {
-  gear: 'อุปกรณ์', potion: 'ยา', stone: 'หินตีบวก', card: 'การ์ด', key: 'กุญแจ', scroll: 'ม้วน', box: 'กล่อง', other: 'อื่น ๆ',
+  gold: 'ทอง', gear: 'อุปกรณ์', potion: 'ยา', stone: 'หินตีบวก', card: 'การ์ด', key: 'กุญแจ', scroll: 'ม้วน', box: 'กล่อง', other: 'อื่น ๆ',
 };
 /** Stat line tiers: 1 is the best. "Pick up gear with a line of tier X or better"; 5 = any gear. */
 export const LOOT_TIER_ANY = 5;
@@ -55,7 +56,14 @@ export interface PickupDefaults {
   gearTier: number;
   gearLvMin: number;
   gearLvMax: number;
+  /**
+   * PICKUP_V = `cats` knows the gold category. Missing = saved (or sent by an old page / stored on /admin) before it
+   * existed: cleanPickup ticks gold, so nobody stops picking up gold by surprise. Always set on what cleanPickup returns.
+   */
+  v?: number;
 }
+/** Current PickupDefaults.v (2 = has the gold category). */
+export const PICKUP_V = 2;
 
 /** Server-wide switches: an option switched off can't be chosen, and Auto uses the safe one instead. */
 export type AutoAllow = 'lootFirst' | 'othersLoot' | 'scroll' | 'skip';
@@ -115,6 +123,8 @@ export interface AutoConfig {
   summaryGear: number;
   /** Pickup filter defaults for players who haven't set their own (owner 2026-11-28). */
   pickup: PickupDefaults;
+  /** The pickup filter has a gold category (owner 2026-12-05). Off = gold is always picked up, the tick is hidden. */
+  goldCat: boolean;
 }
 
 /** What is saved: only what differs from the code. */
@@ -136,6 +146,7 @@ export interface AutoTuning {
   summaryMin?: number;
   summaryGear?: number;
   pickup?: Partial<PickupDefaults>;
+  goldCat?: boolean;
 }
 
 export const AUTO_RANGE = {
@@ -167,6 +178,8 @@ export const AUTO_SUMMARY_NAME = 'หน้าสรุปผล Auto ตอน�
 export const AUTO_AOE_GUARD_NAME = 'Auto กดสกิลเมื่อสกิลถึงเป้าเท่านั้น (ทุกอาชีพ)';
 /** Name of the "fetch stones / boxes / cards first" switch (categories the player unticked are still skipped). */
 export const AUTO_PRIORITY_LOOT_NAME = 'Auto เก็บหิน กล่อง กุญแจ ม้วน การ์ด (ไม่รวมทอง ยา อุปกรณ์ · ข้ามหมวดที่ผู้เล่นติ๊กออก) ก่อนเสมอ แม้มอนตีอยู่';
+/** Name of the "the pickup filter has a gold category" switch. */
+export const AUTO_GOLD_CAT_NAME = 'ตัวกรองเก็บของมีหมวดทอง (ปิด = ทองเก็บเสมอแบบเดิม)';
 export const AUTO_OFFLINE_NAME = 'Auto ฟาร์มต่อหลังหลุดการเชื่อมต่อ (ไม่ใช่ Guest)';
 /** Name of the "no monster in the circle = wait at the Auto start spot" switch. */
 export const AUTO_HOME_WAIT_NAME = 'ไม่มีมอนในวง = กลับไปรอที่จุดกด Auto';
@@ -191,7 +204,8 @@ export function codeAuto(): AutoConfig {
     summary: true,
     summaryMin: 3,
     summaryGear: 100,
-    pickup: { cats: [...LOOT_CATS], gearTier: LOOT_TIER_ANY, gearLvMin: 1, gearLvMax: LOOT_LV_MAX },
+    pickup: { cats: [...LOOT_CATS], gearTier: LOOT_TIER_ANY, gearLvMin: 1, gearLvMax: LOOT_LV_MAX, v: PICKUP_V },
+    goldCat: true,
   };
 }
 const CODE = codeAuto();
@@ -203,14 +217,15 @@ const wholeIn = (v: unknown, def: number, lo: number, hi: number): number =>
 
 /**
  * Any pickup settings (a save, a client, a tuning) made safe: known categories once each in LOOT_CATS order, tier 1..5,
- * levels 1..LOOT_LV_MAX with min <= max. Missing fields take `def`.
+ * levels 1..LOOT_LV_MAX with min <= max. Missing fields take `def`. Categories from before the gold one (no `v`) get gold.
  */
 export function cleanPickup(raw: Partial<Record<keyof PickupDefaults, unknown>>, def: PickupDefaults = CODE_PICKUP): PickupDefaults {
-  const cats = Array.isArray(raw.cats) ? LOOT_CATS.filter((c) => (raw.cats as unknown[]).includes(c)) : [...def.cats];
+  const old = raw.v !== PICKUP_V;
+  const cats = Array.isArray(raw.cats) ? LOOT_CATS.filter((c) => (raw.cats as unknown[]).includes(c) || (c === 'gold' && old)) : [...def.cats];
   let lo = wholeIn(raw.gearLvMin, def.gearLvMin, 1, LOOT_LV_MAX);
   let hi = wholeIn(raw.gearLvMax, def.gearLvMax, 1, LOOT_LV_MAX);
   if (lo > hi) [lo, hi] = [hi, lo];
-  return { cats, gearTier: wholeIn(raw.gearTier, def.gearTier, 1, LOOT_TIER_ANY), gearLvMin: lo, gearLvMax: hi };
+  return { cats, gearTier: wholeIn(raw.gearTier, def.gearTier, 1, LOOT_TIER_ANY), gearLvMin: lo, gearLvMax: hi, v: PICKUP_V };
 }
 
 /** Thai text of pickup defaults, for the audit log. */
@@ -230,6 +245,7 @@ export function mergeAuto(t: AutoTuning | undefined): AutoConfig {
   if (t.aoeGuard !== undefined) c.aoeGuard = t.aoeGuard;
   if (t.priorityLoot !== undefined) c.priorityLoot = t.priorityLoot;
   if (t.summary !== undefined) c.summary = t.summary;
+  if (t.goldCat !== undefined) c.goldCat = t.goldCat;
   if (t.pickup) c.pickup = cleanPickup(t.pickup, c.pickup);
   return c;
 }
@@ -269,7 +285,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export function checkAutoTuning(x: unknown, strict: boolean): { tuning: AutoTuning | undefined } | { error: string } {
   if (x === undefined) return { tuning: undefined };
   if (!isObj(x)) return strict ? { error: 'ค่า Auto ไม่ถูกต้อง' } : { tuning: undefined };
-  const TOP = ['defaults', ...NUMS, 'allow', 'offline', 'homeWait', 'aoeGuard', 'priorityLoot', 'summary', 'pickup'];
+  const TOP = ['defaults', ...NUMS, 'allow', 'offline', 'homeWait', 'aoeGuard', 'priorityLoot', 'summary', 'pickup', 'goldCat'];
   if (strict) {
     const extra = Object.keys(x).find((k) => !TOP.includes(k));
     if (extra) return { error: `Auto: ไม่รู้จักค่า "${extra.slice(0, 20)}"` };
@@ -355,13 +371,18 @@ export function checkAutoTuning(x: unknown, strict: boolean): { tuning: AutoTuni
       if (strict) return { error: `${AUTO_SUMMARY_NAME} ต้องเป็นเปิด/ปิด` };
     } else if (x.summary !== CODE.summary) out.summary = x.summary;
   }
+  if (x.goldCat !== undefined) {
+    if (typeof x.goldCat !== 'boolean') {
+      if (strict) return { error: `${AUTO_GOLD_CAT_NAME} ต้องเป็นเปิด/ปิด` };
+    } else if (x.goldCat !== CODE.goldCat) out.goldCat = x.goldCat;
+  }
   if (x.pickup !== undefined) {
     if (!isObj(x.pickup)) {
       if (strict) return { error: 'ค่าเริ่มต้นตัวกรองเก็บของไม่ถูกต้อง' };
     } else {
       const g = x.pickup;
       if (strict) {
-        const extra = Object.keys(g).find((k) => !['cats', 'gearTier', 'gearLvMin', 'gearLvMax'].includes(k));
+        const extra = Object.keys(g).find((k) => !['cats', 'gearTier', 'gearLvMin', 'gearLvMax', 'v'].includes(k));
         if (extra) return { error: `ตัวกรองเก็บของ: ไม่รู้จัก "${extra.slice(0, 20)}"` };
         if (g.cats !== undefined && (!Array.isArray(g.cats) || g.cats.some((c) => !(LOOT_CATS as unknown[]).includes(c)))) {
           return { error: 'ตัวกรองเก็บของ: หมวดไม่ถูกต้อง' };
@@ -372,7 +393,8 @@ export function checkAutoTuning(x: unknown, strict: boolean): { tuning: AutoTuni
       }
       const c = cleanPickup(g);
       const p: Partial<PickupDefaults> = {};
-      if (c.cats.join() !== CODE_PICKUP.cats.join()) p.cats = c.cats;
+      // With `v`, so the stored categories aren't read as from before the gold one (which would tick gold again).
+      if (c.cats.join() !== CODE_PICKUP.cats.join()) { p.cats = c.cats; p.v = PICKUP_V; }
       if (c.gearTier !== CODE_PICKUP.gearTier) p.gearTier = c.gearTier;
       if (c.gearLvMin !== CODE_PICKUP.gearLvMin) p.gearLvMin = c.gearLvMin;
       if (c.gearLvMax !== CODE_PICKUP.gearLvMax) p.gearLvMax = c.gearLvMax;
@@ -396,6 +418,7 @@ export function autoChanges(a: AutoConfig, b: AutoConfig): string[] {
   if (a.homeWait !== b.homeWait) out.push(`${AUTO_HOME_WAIT_NAME} ${a.homeWait ? 'เปิด' : 'ปิด'} → ${b.homeWait ? 'เปิด' : 'ปิด'}`);
   if (a.priorityLoot !== b.priorityLoot) out.push(`${AUTO_PRIORITY_LOOT_NAME} ${a.priorityLoot ? 'เปิด' : 'ปิด'} → ${b.priorityLoot ? 'เปิด' : 'ปิด'}`);
   if (a.aoeGuard !== b.aoeGuard) out.push(`${AUTO_AOE_GUARD_NAME} ${a.aoeGuard ? 'เปิด' : 'ปิด'} → ${b.aoeGuard ? 'เปิด' : 'ปิด'}`);
+  if (a.goldCat !== b.goldCat) out.push(`${AUTO_GOLD_CAT_NAME} ${a.goldCat ? 'เปิด' : 'ปิด'} → ${b.goldCat ? 'เปิด' : 'ปิด'}`);
   if (a.summary !== b.summary) out.push(`${AUTO_SUMMARY_NAME} ${a.summary ? 'เปิด' : 'ปิด'} → ${b.summary ? 'เปิด' : 'ปิด'}`);
   if (pickupText(a.pickup) !== pickupText(b.pickup)) out.push(`ค่าเริ่มต้นตัวกรองเก็บของ ${pickupText(a.pickup)} → ${pickupText(b.pickup)}`);
   return out;

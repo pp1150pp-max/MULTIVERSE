@@ -77,7 +77,7 @@ export const SORT_KEYS: SortKey[] = ['rarity', 'level', 'slot', 'value'];
 /** Which potion size the quick keys (1 / 2) use. */
 export type PotionSelect = Record<PotionKind, PotionSize>;
 /**
- * What the player picks up from monster drops. Gold is always picked up.
+ * What the player picks up from monster drops (gold too, by its category in `pick`, owner 2026-12-05).
  * `pots` = which potion sizes to take, per kind. Saves from before it existed only have `potions`
  * (take all or none); `potions` is kept true while any size is picked so they still read sensibly.
  */
@@ -1100,13 +1100,15 @@ export class Player extends Unit {
   }
 
   /**
-   * Whether the loot filter lets this player pick it up (gold always; a thrown-away item always). Used by Auto, walking
+   * Whether the loot filter lets this player pick it up (a thrown-away item always; gold unless its category is unticked). Used by Auto, walking
    * over loot and the pet alike; anything filtered out stays on the ground for others. `forPet` = the pet's own ticks
    * (while /admin "สัตว์เลี้ยงมีตัวกรองเก็บของแยก" is on; off = the player's).
    */
   wantsLoot(kind: LootKind, dropped: boolean, forPet = false): boolean {
     const cat = lootCat(kind);
     if (!cat || dropped) return true;
+    // /admin "ตัวกรองเก็บของมีหมวดทอง" off: gold is always picked up, as before 2026-12-05.
+    if (cat === 'gold' && !currentBalance().auto.goldCat) return true;
     const f: Partial<LootFilter> & { rarities: Rarity[] } = forPet && currentBalance().petLoot.own ? petFilterOf(this.lootFilter) : this.lootFilter;
     const pick = lootPick(f);
     if (!pick.cats.includes(cat)) return false;

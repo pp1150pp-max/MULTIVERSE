@@ -9,7 +9,7 @@ import { cleanPetFilter, petFilterOf } from '../src/shared/sim/Player';
 import { tickPetLoot } from '../src/shared/sim/petLoot';
 import { newPetWalk } from '../src/shared/sim/petWalk';
 import { applyBalance, checkBalance, currentBalance } from '../src/shared/balance';
-import { cleanPickup, LOOT_CATS } from '../src/shared/autoTuning';
+import { cleanPickup, LOOT_CATS, PICKUP_V } from '../src/shared/autoTuning';
 import { RARITIES, type Item } from '../src/shared/types';
 
 const sword = (): LootKind => ({
@@ -23,25 +23,25 @@ const sim = new Sim(ZONE_1);
 // An old save: a player filter without the pet's ticks.
 const p = sim.addPlayer({
   name: 'A', classId: 'sword', level: 30, exp: 0, gold: 0, equipment: {}, bag: [],
-  lootFilter: { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: [...LOOT_CATS] }) },
+  lootFilter: { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: [...LOOT_CATS], v: PICKUP_V }) },
 });
 ok(p.lootFilter.pet === undefined && !p.lootFilter.petOff, 'old save: no pet ticks, pet switch on');
 ok(p.wantsLoot(BOX, false, true), 'old save: the pet follows the player\'s ticks');
 
 // ---- until the pet tab is used, the pet follows the player's changes
-sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear'] }) });
+sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear'], v: PICKUP_V }) });
 ok(!p.wantsLoot(BOX, false) && p.wantsLoot(sword(), false), 'player: only gear now');
 ok(!p.lootFilter.pet && !p.wantsLoot(BOX, false, true) && p.wantsLoot(sword(), false, true), 'pet: still follows the player (no own ticks yet)');
 sim.setPetLootFilter(p, undefined, true);
 ok(p.lootFilter.pet?.pick?.cats.join() === 'gear', 'first pet tab change starts from a copy of the player\'s ticks');
 
 // ---- the pet tab changes only the pet
-sim.setPetLootFilter(p, { rarities: ['common'], pots: { hp: [], mp: [] }, pick: cleanPickup({ cats: ['stone', 'box'] }) }, true);
+sim.setPetLootFilter(p, { rarities: ['common'], pots: { hp: [], mp: [] }, pick: cleanPickup({ cats: ['stone', 'box'], v: PICKUP_V }) }, true);
 ok(p.wantsLoot(BOX, false, true) && !p.wantsLoot(sword(), false, true), 'pet: box yes, gear no');
 ok(!p.wantsLoot(BOX, false) && p.wantsLoot(sword(), false), 'player ticks unchanged by the pet tab');
-sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear', 'box'] }) });
+sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear', 'box'], v: PICKUP_V }) });
 ok(p.lootFilter.pet?.pick?.cats.join() === 'stone,box', 'a later player change leaves the pet\'s own ticks alone');
-sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear'] }) });
+sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: cleanPickup({ cats: ['gear'], v: PICKUP_V }) });
 
 // ---- the pet really picks up by its own ticks
 let id = 880000;
@@ -96,7 +96,7 @@ ok('error' in bad, 'own must be on/off');
 ok(cleanPetFilter('x') === undefined && cleanPetFilter([1]) === undefined, 'junk is not a pet filter');
 const c = cleanPetFilter({ rarities: ['rare', 'nope'], pots: { hp: ['s', 'zz'], mp: 5 }, pick: { cats: ['card', 'bad'], gearTier: 99 } });
 ok(c?.rarities.join() === 'rare' && c.pots.hp.join() === 's' && c.pots.mp.length === 0, 'rarities and sizes cleaned');
-ok(c?.pick?.cats.join() === 'card' && c.pick.gearTier >= 1 && c.pick.gearTier <= 5, 'categories and tier cleaned');
+ok(c?.pick?.cats.join() === 'gold,card' && c.pick.gearTier >= 1 && c.pick.gearTier <= 5, 'categories and tier cleaned (no `v` = from before the gold category: gold added)');
 sim.setPetLootFilter(p, 'junk', true);
 ok(p.lootFilter.pet?.pick?.cats.join() === 'stone,box' && !p.lootFilter.petOff, 'junk ticks keep the old ones, switch back on');
 

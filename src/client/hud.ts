@@ -469,7 +469,7 @@ export class Hud {
       const rarities = RARITIES.filter((r) => lf.querySelector<HTMLInputElement>(`[data-rarity="${r}"]`)!.checked);
       this.sendLootFilter({ rarities, pots: readPots(lf) });
     });
-    lf.title = 'ของ/ยาที่ไม่ได้ติ๊กจะไม่ถูกเก็บ (ทั้งตอน Auto และเดินเอง) · ทองเก็บเสมอ';
+    lf.title = 'ของ/ยาที่ไม่ได้ติ๊กจะไม่ถูกเก็บ (ทั้งตอน Auto และเดินเอง) · หมวดอื่น (รวมทอง) ตั้งในหน้าต่างตั้งค่า Auto';
     // The same potion toggles in the Auto settings window.
     const ap = $('aset-pots');
     ap.innerHTML = potToggles();

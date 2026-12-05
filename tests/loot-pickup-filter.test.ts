@@ -7,7 +7,7 @@ import { Loot, lootCat, type LootKind } from '../src/shared/sim/Loot';
 import { DEFAULT_LOOT_FILTER, gearPasses, lootPick } from '../src/shared/sim/Player';
 import { tickPetLoot } from '../src/shared/sim/petLoot';
 import { applyBalance, balanceChanges, checkBalance, currentBalance } from '../src/shared/balance';
-import { cleanPickup, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY } from '../src/shared/autoTuning';
+import { cleanPickup, LOOT_CATS, LOOT_LV_MAX, LOOT_TIER_ANY, PICKUP_V } from '../src/shared/autoTuning';
 import { CARD_IDS } from '../src/shared/data/cards';
 import { RARITIES, type Item, type StatTier } from '../src/shared/types';
 
@@ -21,7 +21,7 @@ const POT: LootKind = { type: 'potion', pot: 'hp', size: 's', count: 1 };
 const GOLD: LootKind = { type: 'gold', amount: 5 };
 
 // ---- categories
-ok(lootCat(GOLD) === null, 'gold has no category (always picked up)');
+ok(lootCat(GOLD) === 'gold', 'gold has its own category (2026-12-05, tests/loot-gold.test.ts)');
 ok(lootCat(item()) === 'gear' && lootCat(POT) === 'potion', 'gear and potions');
 ok(lootCat(stone('enhance')) === 'stone' && lootCat(stone('protect')) === 'stone', 'blacksmith stones');
 ok(lootCat(stone(CARD_IDS[0])) === 'card', 'monster cards');
@@ -41,7 +41,7 @@ const q = sim.addPlayer({ name: 'B', classId: 'mage', level: 30, exp: 0, gold: 0
 ok(q.lootFilter.pick === undefined && p.wantsLoot(stone('mystery_box'), false), 'a save from before `pick` loads fine');
 
 // ---- the player's own settings (cleaned by the server)
-const set = (pick: unknown) => sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: pick as never });
+const set = (pick: unknown) => sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pick: (pick && typeof pick === 'object' ? { ...pick, v: PICKUP_V } : pick) as never });
 set({ cats: ['gear', 'potion', 'bogus', 'gear'], gearTier: 9, gearLvMin: 50, gearLvMax: 5 });
 const own = p.lootFilter.pick!;
 ok(own.cats.join() === 'gear,potion', 'unknown and repeated categories are dropped');
@@ -49,11 +49,11 @@ ok(own.gearTier === LOOT_TIER_ANY, 'tier clamped to 1–5');
 ok(own.gearLvMin === 5 && own.gearLvMax === 50, 'min above max is swapped');
 ok(!p.wantsLoot(stone('mystery_box'), false) && !p.wantsLoot(stone(CARD_IDS[0]), false) && !p.wantsLoot(stone('key_bear'), false),
   'unticked categories are left on the ground');
-ok(p.wantsLoot(GOLD, false), 'gold is always picked up');
+ok(!p.wantsLoot(GOLD, false), 'gold unticked: left on the ground too');
 ok(p.wantsLoot(stone('mystery_box'), true), 'something a player threw away is always picked up');
 ok(p.wantsLoot(item({ level: 20 }), false) && !p.wantsLoot(item({ level: 4 }), false) && !p.wantsLoot(item({ level: 51 }), false), 'gear level range');
 set({ cats: [], gearTier: 1, gearLvMin: 1, gearLvMax: LOOT_LV_MAX });
-ok(![item(), POT, stone('enhance')].some((k) => p.wantsLoot(k, false)), 'nothing ticked: only gold');
+ok(![item(), POT, stone('enhance'), GOLD].some((k) => p.wantsLoot(k, false)), 'nothing ticked: nothing picked up');
 set('nope');
 ok(p.lootFilter.pick?.cats.length === 0, 'a client sending junk keeps the old own settings');
 sim.setLootFilter(p, { rarities: [...RARITIES], potions: true });
@@ -71,7 +71,7 @@ sim.setLootFilter(p, { rarities: [...RARITIES], potions: true, pots: { hp: ['m']
 ok(!p.wantsLoot(POT, false) && p.wantsLoot({ ...POT, size: 'm' } as LootKind, false), 'potion sizes still filter');
 
 // ---- /admin defaults
-const tun = checkBalance({ auto: { pickup: { cats: ['gear', 'potion'], gearTier: 3 } } }, true);
+const tun = checkBalance({ auto: { pickup: { cats: ['gear', 'potion'], gearTier: 3, v: PICKUP_V } } }, true);
 ok(!('error' in tun), 'admin pickup defaults are accepted');
 applyBalance(('tuning' in tun && tun.tuning) || {});
 ok(currentBalance().auto.pickup.cats.join() === 'gear,potion' && currentBalance().auto.pickup.gearTier === 3, 'admin defaults applied');

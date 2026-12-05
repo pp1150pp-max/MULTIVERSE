@@ -15,7 +15,7 @@ export type LootKind =
 export function lootCat(kind: LootKind): LootCat | null {
   switch (kind.type) {
     case 'gold':
-      return null;
+      return 'gold';
     case 'item':
       return 'gear';
     case 'potion':
