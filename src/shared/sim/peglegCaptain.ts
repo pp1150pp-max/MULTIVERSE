@@ -30,8 +30,6 @@ const ANCHOR_MIN = 3.5;
 const ANCHOR_HALF = 0.9;
 /** How long the drag takes. */
 const PULL_TIME = 0.35;
-/** The shout's wind-up. */
-const SHOUT_WINDUP = 0.6;
 /** The parrot's flying speed (units a second) and how high it flies, sits on a shoulder or on a head. */
 const PARROT_SPEED = 11;
 const LIFT = { fly: 2.6, shoulder: 3.4, head: 2.1 };
@@ -345,8 +343,9 @@ export class PeglegCaptainBrain {
 
     if (this.shoutCd <= 0) {
       this.shoutCd = mv('captain.shoutCd');
-      this.shoutT = SHOUT_WINDUP;
-      sim.anim(m.id, 'shout', { duration: SHOUT_WINDUP, fallback: 'attack' });
+      // The shout's wind-up.
+      this.shoutT = mv('captain.shoutWindup');
+      sim.anim(m.id, 'shout', { duration: this.shoutT, fallback: 'attack' });
       return true;
     }
     // The broadside waits for the sky and the deck to clear (the parrot's shells and rolling kegs could shut the safe half),

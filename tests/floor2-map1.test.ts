@@ -297,7 +297,7 @@ withMoves({ 'crab.holdCannon': 0 }, () => {
   for (let i = 0; i < N; i++) {
     const { sim, b } = clawFight('hold');
     b.flingCd = 0;
-    run(sim, mv('crab.clawWindup') + 0.2);
+    run(sim, Math.max(mv('crab.holdWindup'), mv('crab.flingWindup')) + 0.2);
     if (b.holdCd > 5) holds++;
   }
   ok(holds > N * 0.35 && holds < N * 0.65, `both ready: hold ${holds}/${N}, fling the rest`);

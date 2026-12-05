@@ -115,7 +115,7 @@ const bossMissing = walkers.flatMap((d) => [
   'rage.at', 'ramp.step', 'ramp.max', 'ramp.skillMax',
   ...(d.frenzy ? ['rage.speed', 'rage.skill'] : ['rage.atkcd', ...(d.enrageRamp ? [] : ['rage.speed'])]),
   ...(d.enrageRamp ? ['ramp.wait'] : []),
-  ...(d.summon ? ['summon.count', ...(d.summon.vanish ? ['summon.at', 'summon.away', 'summon.near'] : [])] : []),
+  ...(d.summon ? ['summon.count', ...(d.summon.vanish ? ['summon.at', 'summon.away', 'summon.near', 'summon.jump', 'summon.fall'] : [])] : []),
   ...(d.brain ? [] : ['slam.trigger', 'slam.cd', 'slam.warn', 'slam.radius', 'slam.mult', 'slam.stun', 'slam.kb', ...(d.frenzy ? [] : ['slam.cdRage'])]),
 ].map((n) => `${d.id}.${n}`)).filter((k) => !(k in code));
 ok(walkers.length === 6 && bossMissing.length === 0, `nothing a walking boss reads is missing (${bossMissing.join() || 'complete'})`);

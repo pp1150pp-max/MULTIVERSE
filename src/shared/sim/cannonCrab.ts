@@ -25,8 +25,6 @@ export type CrabHazard = ShellHazard;
 
 /** Seconds before its first cannon, claws and sidestep of a fight. */
 const FIRST = { cannon: 3, hold: 5, fling: 5, side: 4 };
-/** The cannon's wind-up (tilting the shell up) before the balls are fired. */
-const CANNON_WINDUP = 0.5;
 /** How long a sidestep takes. */
 const SIDE_TIME = 0.35;
 /** Sidesteps on its own (no skill needed) when its target is this close. */
@@ -286,7 +284,7 @@ export class CannonCrabBrain {
       this.claw = holdOk && flingOk ? (Math.random() < 0.5 ? 'hold' : 'fling') : holdOk ? 'hold' : 'fling';
       if (this.claw === 'hold') this.holdCd = mv('crab.holdCd');
       else this.flingCd = mv('crab.flingCd');
-      const windup = mv('crab.clawWindup');
+      const windup = mv(this.claw === 'hold' ? 'crab.holdWindup' : 'crab.flingWindup');
       this.clawT = windup;
       m.face(p.x - m.x, p.z - m.z);
       const dd = d || 1;
@@ -303,10 +301,12 @@ export class CannonCrabBrain {
     }
     if (this.cannonCd <= 0 && d <= CANNON_RANGE) {
       this.cannonCd = mv('crab.cannonCd');
-      this.cannonT = CANNON_WINDUP;
+      // The cannon's wind-up (tilting the shell up) before the balls are fired.
+      const windup = mv('crab.cannonWindup');
+      this.cannonT = windup;
       this.cannonAt = p;
       m.face(p.x - m.x, p.z - m.z);
-      sim.anim(m.id, 'cannon', { duration: CANNON_WINDUP, fallback: 'attack' });
+      sim.anim(m.id, 'cannon', { duration: windup, fallback: 'attack' });
       return true;
     }
     return false;
