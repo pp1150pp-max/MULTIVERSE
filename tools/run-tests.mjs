@@ -133,6 +133,8 @@ const TESTS = [
   'tests/bots-server.test.ts',
   'tests/bots-town.test.ts',
   'tests/bots-town-server.test.ts',
+  'tests/bots-respond.test.ts',
+  'tests/bots-respond-server.test.ts',
   'tests/bot-market.test.ts',
   'tests/bot-market-server.test.ts',
   'tests/walk-hidden-server.test.ts',

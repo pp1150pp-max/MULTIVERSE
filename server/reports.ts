@@ -62,3 +62,12 @@ export class Reports {
     return { ok: true, msg: 'ส่งรายงานแล้ว ขอบคุณที่ช่วยแจ้ง', cooldownMs: REPORT_COOLDOWN_MS, stored: { id, topic } };
   }
 }
+
+/**
+ * The player bots a report's text names (docs/systems/bots.md, plan §5: a report on a bot reaches staff with a "บอท"
+ * tag). Any letter case; only active roster names. Shown only to staff whose role has the `bots` tool.
+ */
+export function botNamesIn(text: string, names: readonly string[]): string[] {
+  const t = text.toLowerCase();
+  return names.filter((n) => t.includes(n.toLowerCase()));
+}

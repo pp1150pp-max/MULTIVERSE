@@ -60,11 +60,16 @@ export interface BotConfig {
    * a minute, the server halves the bots shown in CHs with real players and logs it (0 = never).
    */
   perfMs: number;
+  /** % of bots that "play in a party" for a session: party search shows them in one, inviting one is refused (owner 2026-12-05: 25). */
+  partyPct: number;
+  /** A bot keeps this far (world units) from anyone who blocked it, and walks off when they come nearer (owner 2026-12-05: 6). */
+  blockKeep: number;
 }
 
 export const BOT_RANGES = {
   perChTown: [0, BOT_CH_MAX], perChFarm: [0, BOT_CH_MAX], map: [0, BOT_MAP_MAX], total: [0, BOT_TOTAL_MAX],
   hour: [0, 100], reduceAt: [0, 1000], sessionMin: [5, 600], releaseR: [1, 60], respawnMult: [0.05, 1], cashPct: [0, 100], skinPct: [0, 100], perfMs: [0, 30],
+  partyPct: [0, 100], blockKeep: [0, 30],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The hour graph (plan §4.6): 02–06 quiet, daytime about half, 19–22 full. */
@@ -77,6 +82,7 @@ export const BOT_DEFAULTS: Readonly<BotConfig> = {
   perChTown: 10, perChFarm: 5, maps: {}, total: 60,
   hours: [...BOT_HOURS_DEFAULT], reduceAt: 0, sessionMin: [20, 120],
   releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10, perfMs: 2,
+  partyPct: 25, blockKeep: 6,
 };
 
 /** The maps bots may be in (plan §1 #5): every floor's town and every farm map with channels; never boss rooms. */
@@ -120,11 +126,13 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
   if (!inRange(r.respawnMult, BOT_RANGES.respawnMult, false)) return `ตัวคูณเวลาเกิดต้องอยู่ระหว่าง ${BOT_RANGES.respawnMult[0]}–${BOT_RANGES.respawnMult[1]}`;
   if (!inRange(r.cashPct, BOT_RANGES.cashPct) || !inRange(r.skinPct, BOT_RANGES.skinPct)) return '% ต้องเป็นเลขเต็ม 0–100';
   if (!inRange(r.perfMs, BOT_RANGES.perfMs, false)) return `เกณฑ์ลดบอท (ms ต่อ tick) ต้องอยู่ระหว่าง ${BOT_RANGES.perfMs[0]}–${BOT_RANGES.perfMs[1]}`;
+  if (!inRange(r.partyPct, BOT_RANGES.partyPct)) return '% บอทที่อยู่ในปาร์ตี้ต้องเป็นเลขเต็ม 0–100';
+  if (!inRange(r.blockKeep, BOT_RANGES.blockKeep)) return `ระยะที่บอทหลบคนที่บล็อกต้องเป็นเลขเต็ม ${BOT_RANGES.blockKeep[0]}–${BOT_RANGES.blockKeep[1]}`;
   return {
     on: r.on, market: r.market, perChTown: r.perChTown, perChFarm: r.perChFarm, maps, total: r.total,
     hours: [...(r.hours as number[])], reduceAt: r.reduceAt, sessionMin: [s[0] as number, s[1] as number],
     releaseR: r.releaseR, respawnMult: Math.round(r.respawnMult * 100) / 100, cashPct: r.cashPct, skinPct: r.skinPct,
-    perfMs: Math.round(r.perfMs * 10) / 10,
+    perfMs: Math.round(r.perfMs * 10) / 10, partyPct: r.partyPct, blockKeep: r.blockKeep,
   };
 }
 

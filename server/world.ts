@@ -58,10 +58,10 @@ import { GUEST_MAIL_MSG, Mail } from './mail';
 import type { MailCall } from '../src/shared/mail';
 import { hasAttach, MAIL_MS, describeAttach } from '../src/shared/mail';
 import { TUT_STEPS, TUT_STEP_NAME, type TutorialData, type TutStep } from '../src/shared/tutorial';
-import { Reports } from './reports';
-import { BotDirector } from './bots';
+import { botNamesIn, Reports } from './reports';
+import { BotDirector, type BotOnline } from './bots';
 import { BOTS_SETTING, readBotConfig } from '../src/shared/bots';
-import { REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
+import { cleanReportText, REPORT_TOPIC_LABEL, type ReportCall } from '../src/shared/reports';
 import type { MarketCall } from '../src/shared/sim/market';
 import { CMK_FAST_MSG } from '../src/shared/crystalMarket';
 import { Parties, type PartyChar } from './party';
@@ -86,6 +86,8 @@ import type { NewsView } from '../src/shared/news';
 import { orbItemsRegistered } from '../src/shared/orbItems';
 
 /** How often the world looks for the Thai calendar day turning over. */
+/** Stands in for the Sim and body of a bot off screen (a trade target that is in a CH no real player is in). Never used for anything but comparing. */
+const OFF_SCREEN: unknown = Object.freeze({});
 const DAILY_CHECK_MS = 30_000;
 /** How often Auto time is counted for the daily quests and changed quest windows are sent. */
 const QUEST_TICK_MS = 1000;
@@ -546,6 +548,15 @@ export class GameWorld {
       realOnline: () => this.sessions.size,
       played: (id) => db.botPlayed(id),
       log: (line) => console.log(line),
+      // Like a real logout: a trade request to it is called off in the same words (a party invite just runs out).
+      left: (id, name) => this.trades?.cancelChar(-id, `${name} ออกจากเกม`),
+      keepAway: (id, sim) => {
+        const who = this.friends?.botBlockers(id);
+        if (!who) return [];
+        const out: { x: number; z: number }[] = [];
+        for (const s of this.sessions) if (s.sim === sim && who.has(s.accountId)) out.push({ x: s.player.x, z: s.player.z });
+        return out;
+      },
     }, Date.now, Math.random, db.takeBotsWereOnline());
     this.startTicking();
     setInterval(() => this.saveAll(), AUTOSAVE_MS);
@@ -621,6 +632,12 @@ export class GameWorld {
         for (const s of this.sessions) if (s.accountId === accountId) this.send(s.ws, { t: 'chat', name: '', text });
       },
       changed: (accountId) => this.sendFriends(accountId),
+      botPlaying: (id) => {
+        const b = this.bots.get(id);
+        return b ? { name: b.name, cls: b.classId, lv: b.level, zone: b.zone, ch: b.ch } : null;
+      },
+      // Not seen since the server started: the first town, where a real player who left long ago most likely was too.
+      botLastZone: (id) => this.bots.zoneOf(id) || 'nexus_city',
     });
     setInterval(() => this.friendsTick(), 1000);
     setInterval(() => this.sweepAway(), 1000);
@@ -2058,7 +2075,11 @@ export class GameWorld {
         const to = [...this.sessions].find((o) => o.player.name.toLowerCase() === name);
         // Someone who blocked the inviter reads like one who turned invites off (they aren't told why).
         const refuses = !!to && (to.blockInvites || this.friends.blocks(to.accountId, s.accountId));
-        err = this.parties.invite(this.partyChar(s), to && this.partyChar(to), refuses);
+        // No real player by that name: an online bot takes the invite like someone who never answers (it runs out),
+        // or is refused like a member of another party when it "plays in one" (docs/systems/bots.md).
+        const bot = to ? undefined : this.bots.byName(name);
+        const target = to ? this.partyChar(to) : bot && this.botPartyChar(bot);
+        err = this.parties.invite(this.partyChar(s), target, refuses);
         break;
       }
       case 'partyAnswer': {
@@ -2081,16 +2102,27 @@ export class GameWorld {
         if (typeof m.q !== 'string' || now - s.lastPartySearchAt < PARTY_SEARCH_MS) return;
         s.lastPartySearchAt = now;
         const q = m.q.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, PARTY_SEARCH_MAX).toLowerCase();
-        const list: PartyFound[] = [...this.sessions]
-          .filter((o) => o !== s && !o.guest && o.player.name.toLowerCase().includes(q))
-          .sort((a, b) => a.player.name.localeCompare(b.player.name))
-          .slice(0, PARTY_SEARCH_LIMIT)
-          .map((o) => ({ name: o.player.name, lv: o.player.level, cls: o.player.cls.id, inParty: !!this.parties.of(o.charId) }));
+        // Real players and online bots in one list, sorted together (docs/systems/bots.md).
+        const list: PartyFound[] = [
+          ...[...this.sessions]
+            .filter((o) => o !== s && !o.guest && o.player.name.toLowerCase().includes(q))
+            .map((o) => ({ name: o.player.name, lv: o.player.level, cls: o.player.cls.id, inParty: !!this.parties.of(o.charId) })),
+          ...this.bots.all()
+            .filter((b) => b.name.toLowerCase().includes(q))
+            .map((b) => ({ name: b.name, lv: b.level, cls: b.classId, inParty: b.inParty })),
+        ]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .slice(0, PARTY_SEARCH_LIMIT);
         this.send(s.ws, { t: 'partyFound', req, list });
         return;
       }
     }
     if (err) this.partyLine(s.charId, err);
+  }
+
+  /** An online bot as a party target: its own char id space (negative, never sent anywhere), no account. */
+  private botPartyChar(b: BotOnline): PartyChar {
+    return { charId: -b.id, accountId: -b.id, name: b.name, cls: b.classId, level: b.level, guest: false, otherParty: b.inParty };
   }
 
   // ------------------------------------------------------------ trade (server/trade.ts)
@@ -2117,7 +2149,9 @@ export class GameWorld {
         const to = [...this.sessions].find((o) => o.player.name.toLowerCase() === name);
         // Away (disconnected, Auto farming on) = treated as refusing: nobody is there to answer.
         const refuses = !!to && (to.blockTrades || to.awayAt !== null || this.friends.blocks(to.accountId, s.accountId));
-        err = this.trades.request(me, to && this.tradeActor(to), refuses);
+        // An online bot: asked like someone who never answers (the request runs out), docs/systems/bots.md.
+        const bot = to ? undefined : this.bots.byName(name);
+        err = this.trades.request(me, to ? this.tradeActor(to) : bot && this.botTradeActor(bot), refuses);
         break;
       }
       case 'tradeAnswer':
@@ -2141,6 +2175,15 @@ export class GameWorld {
         break;
     }
     if (err) this.send(s.ws, { t: 'chat', name: '', text: err });
+  }
+
+  /**
+   * An online bot as a trade target. With a body it stands in its CH's Sim; off screen it is in a CH no real player is
+   * in, so its "Sim" is one nobody else has and the asker gets the usual "another map or CH" line.
+   */
+  private botTradeActor(b: BotOnline): TradeActor {
+    const sim = b.sim ?? (OFF_SCREEN as Sim);
+    return { charId: -b.id, accountId: -b.id, name: b.name, guest: false, zone: b.zone, alive: true, player: b.body ?? (OFF_SCREEN as Player), sim };
   }
 
   /** Your party for your snapshot: every member, with live numbers for those online. */
@@ -2216,6 +2259,7 @@ export class GameWorld {
 
   /** About once a second: a level-up or a map change updates the lists of that account's friends. */
   private friendsTick(): void {
+    this.friends.botTick();
     const moved = new Set<number>();
     for (const s of this.sessions) {
       const key = this.friendKeyOf(s);
@@ -2268,16 +2312,27 @@ export class GameWorld {
     const name = to.trim().toLowerCase();
     const o = [...this.sessions].find((x) => x.player.name.toLowerCase() === name);
     const tell = (t: string) => this.send(s.ws, { t: 'chat', name: '', text: t });
+    // An online bot: the sender sees their line as always; nobody answers (docs/systems/bots.md).
+    const bot = o ? undefined : this.bots.byName(name);
+    if (bot) {
+      this.send(s.ws, { t: 'chat', name: s.player.name, text, ch: 'whisper', to: bot.name, links });
+      this.logWhisper(s, bot.name, text);
+      return;
+    }
     if (!o) return tell(`ไม่พบผู้เล่น ${to.trim()} (ต้องออนไลน์อยู่)`);
     if (o === s) return tell('กระซิบหาตัวเองไม่ได้');
     // Neutral on purpose: a blocked player isn't told they are blocked.
     if (this.friends.blocks(o.accountId, s.accountId)) return tell(`ส่งกระซิบถึง ${o.player.name} ไม่ได้`);
     this.send(o.ws, { t: 'chat', name: s.player.name, text, ch: 'whisper', links });
     this.send(s.ws, { t: 'chat', name: s.player.name, text, ch: 'whisper', to: o.player.name, links });
+    this.logWhisper(s, o.player.name, text);
+  }
+
+  private logWhisper(s: Session, toName: string, text: string): void {
     try {
       this.db.logChat({
         accountId: s.accountId, username: s.guest ? 'Guest' : s.username, charName: s.player.name, zone: s.sim.zone.id,
-        text: `[กระซิบ→${o.player.name}] ${text}`,
+        text: `[กระซิบ→${toName}] ${text}`,
       });
     } catch (e) {
       console.error('[world] logging chat failed', e);
@@ -2544,9 +2599,15 @@ export class GameWorld {
     // Only "report a player" ones reach online owners / GMs at once; the rest wait in the admin page.
     if (stored?.topic === 'player') {
       const text = `⚠ ${REPORT_TOPIC_LABEL.player} #${stored.id} จาก ${s.player.name} — ดูที่หน้า /admin แท็บ "รายงาน"`;
+      // Staff with the `bots` tool also see which bot names the text mentions (docs/systems/bots.md).
+      let bots: string[] | null = null;
       for (const o of this.sessions) {
         const role = o.guest ? null : this.db.adminRole(o.accountId);
-        if (role && this.db.roleFeatures(role).includes('reports')) this.send(o.ws, { t: 'chat', name: '', text });
+        if (!role) continue;
+        const tools = this.db.roleFeatures(role);
+        if (!tools.includes('reports')) continue;
+        if (tools.includes('bots')) bots ??= botNamesIn(cleanReportText(m.text), this.db.botRoster().filter((b) => b.status === 'active').map((b) => b.name));
+        this.send(o.ws, { t: 'chat', name: '', text: tools.includes('bots') && bots?.length ? `${text} · บอท: ${bots.join(', ')}` : text });
       }
     }
   }

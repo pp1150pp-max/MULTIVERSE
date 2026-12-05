@@ -51,6 +51,7 @@ function changes(before: BotConfig, after: BotConfig): string {
     on: 'สวิตช์หลัก', market: 'ลงขายในตลาด', perChTown: 'บอทต่อ CH เมือง', perChFarm: 'บอทต่อ CH แมพฟาร์ม', maps: 'บอทต่อแมพ',
     total: 'บอทรวม', hours: 'กราฟเวลาของวัน', reduceAt: 'ลดบอทเมื่อคนจริงถึง', sessionMin: 'เวลาเล่นต่อรอบ', releaseR: 'ระยะ R',
     respawnMult: 'ตัวคูณเวลาเกิดมอน', cashPct: '% ของจากร้านเงินจริง', skinPct: '% สกินพิเศษ', perfMs: 'เกณฑ์ลดบอท (ms/tick)',
+    partyPct: '% บอทที่อยู่ในปาร์ตี้', blockKeep: 'ระยะหลบคนที่บล็อก',
   };
   const show = (v: unknown): string => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : JSON.stringify(v));
   const parts: string[] = [];

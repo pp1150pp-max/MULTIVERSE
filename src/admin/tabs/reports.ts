@@ -38,7 +38,8 @@ export async function renderReports(): Promise<void> {
     }
     return h('div', { class: 'list-item', style: 'flex-direction:column;align-items:stretch' },
       h('div', { class: 'row' },
-        h('b', {}, `#${r.id} ${REPORT_TOPIC_LABEL[r.topic] ?? r.topic}`), st, ban, r.banned ? h('span', { class: 'muted' }, '(ถูกห้ามรายงาน)') : null),
+        h('b', {}, `#${r.id} ${REPORT_TOPIC_LABEL[r.topic] ?? r.topic}`), st, ban, r.banned ? h('span', { class: 'muted' }, '(ถูกห้ามรายงาน)') : null,
+        r.names?.length ? h('span', { class: 'muted' }, ` 🤖 บอท: ${r.names.join(', ')}`) : null),
       h('div', { class: 'muted' },
         `${time(r.at)} · ${r.username} / ${r.charName} Lv ${r.level} · ${zoneName(r.zone)}${r.channel ? ` ห้อง ${r.channel}` : ''} (${r.x}, ${r.z}) · ` +
         `ping ${r.rtt ?? '-'} ms · FPS ${r.fps ?? '-'} · IP ${r.ip}`),

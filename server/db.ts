@@ -720,7 +720,20 @@ export class Db {
         was_online INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
       );
+      -- Players who blocked a bot (PR 4, owner 2026-12-05: saved like real blocks, so one never vanishes on a restart).
+      CREATE TABLE IF NOT EXISTS bot_blocks (
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        bot_id INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, bot_id)
+      );
+      CREATE INDEX IF NOT EXISTS bot_blocks_bot ON bot_blocks(bot_id);
     `);
+    // `alias` = the account id a bot's row in a friends window carries (PR 4, owner 2026-12-05): an id no account has,
+    // below the highest one (a deleted Guest's), so it looks like any account's and new accounts never take it.
+    if (!(this.db.prepare('PRAGMA table_info(bot_roster)').all() as { name: string }[]).some((c) => c.name === 'alias')) {
+      this.db.exec('ALTER TABLE bot_roster ADD COLUMN alias INTEGER');
+    }
     // Bot market (plan §12, server/bot-market.ts): `bot` = 1 on a listing the bots put up (never shown to players);
     // `bot_pull` = when the bots take it down (before its shown 48 h end). The seller is one system account
     // (`is_system`): no login, no character, left out of every account list and count.
@@ -1624,6 +1637,7 @@ export class Db {
       this.marketBotPullAll(now, r.name);
       if (r.last_played === null && !this.marketBotNameUsed(r.name)) {
         this.db.prepare('DELETE FROM bot_roster WHERE id = ?').run(id);
+        this.db.prepare('DELETE FROM bot_blocks WHERE bot_id = ?').run(id);
         return 'deleted';
       }
       this.db.prepare("UPDATE bot_roster SET status = 'retired', retired_at = ?, was_online = 0 WHERE id = ?").run(now, id);
@@ -1633,7 +1647,74 @@ export class Db {
 
   /** Frees the names of bots retired more than BOT_RETIRE_DAYS ago. */
   purgeRetiredBots(now = Date.now()): number {
-    return Number(this.db.prepare("DELETE FROM bot_roster WHERE status = 'retired' AND retired_at < ?").run(now - BOT_RETIRE_DAYS * 86_400_000).changes);
+    return this.transaction(() => {
+      const n = Number(this.db.prepare("DELETE FROM bot_roster WHERE status = 'retired' AND retired_at < ?").run(now - BOT_RETIRE_DAYS * 86_400_000).changes);
+      if (n) this.db.prepare('DELETE FROM bot_blocks WHERE bot_id NOT IN (SELECT id FROM bot_roster)').run();
+      return n;
+    });
+  }
+
+  // ---- what players do to bots (PR 4, docs/systems/bots.md "เมื่อผู้เล่นทำอะไรกับบอท")
+
+  /** An active bot by name, any letter case (a retired one reads like a deleted character: not found). */
+  activeBotByName(name: string): { id: number; name: string } | undefined {
+    return this.db.prepare("SELECT id, name FROM bot_roster WHERE name = ? AND status = 'active'").get(name) as { id: number; name: string } | undefined;
+  }
+
+  /** A bot's name, class and level (retired ones too: a block on one still shows it). */
+  botBasic(id: number): { name: string; classId: ClassId; level: number } | undefined {
+    const r = this.db.prepare('SELECT name, class_id, level FROM bot_roster WHERE id = ?').get(id) as { name: string; class_id: string; level: number } | undefined;
+    return r && { name: r.name, classId: r.class_id as ClassId, level: r.level };
+  }
+
+  /**
+   * The account id this bot's row in a friends window carries (see the `alias` column). Picked once and kept; picked
+   * again only if a real account has since taken that id (possible on a tiny database whose newest accounts were deleted).
+   */
+  botAlias(id: number, rand: () => number = Math.random): number {
+    const r = this.db.prepare('SELECT alias FROM bot_roster WHERE id = ?').get(id) as { alias: number | null } | undefined;
+    if (!r) return -1;
+    if (r.alias !== null && !this.db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(r.alias)) return r.alias;
+    const max = (this.db.prepare('SELECT MAX(id) AS m FROM accounts').get() as { m: number | null }).m ?? 0;
+    const free = (n: number) => !this.db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(n) && !this.db.prepare('SELECT 1 FROM bot_roster WHERE alias = ?').get(n);
+    let alias = -1;
+    // A gap below the newest account (a deleted Guest's id): random tries, then the gaps from the top down.
+    for (let i = 0; i < 64 && alias < 0 && max > 1; i++) {
+      const n = 1 + Math.floor(rand() * (max - 1));
+      if (free(n)) alias = n;
+    }
+    for (let n = max - 1; alias < 0 && n >= 1; n--) if (free(n)) alias = n;
+    // No gap at all (a brand-new database): the next ids up; a real account taking one later gets it back (above).
+    if (alias < 0) {
+      const top = (this.db.prepare('SELECT MAX(alias) AS m FROM bot_roster').get() as { m: number | null }).m ?? 0;
+      alias = Math.max(max, top) + 1;
+    }
+    this.db.prepare('UPDATE bot_roster SET alias = ? WHERE id = ?').run(alias, id);
+    return alias;
+  }
+
+  /** The bot whose alias this is, if no real account has the id. */
+  botByAlias(alias: number): number | undefined {
+    if (this.db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(alias)) return undefined;
+    return (this.db.prepare('SELECT id FROM bot_roster WHERE alias = ?').get(alias) as { id: number } | undefined)?.id;
+  }
+
+  /** The bots this account blocked, with when (oldest first). */
+  botBlocksOf(accountId: number): { botId: number; at: number }[] {
+    return (this.db.prepare('SELECT bot_id AS botId, at FROM bot_blocks WHERE account_id = ? ORDER BY at, bot_id').all(accountId) as { botId: number; at: number }[]);
+  }
+
+  /** Every block on a bot (loaded once at start; Friends keeps them in memory after that). */
+  allBotBlocks(): { accountId: number; botId: number }[] {
+    return this.db.prepare('SELECT account_id AS accountId, bot_id AS botId FROM bot_blocks').all() as { accountId: number; botId: number }[];
+  }
+
+  addBotBlock(accountId: number, botId: number, now = Date.now()): void {
+    this.db.prepare('INSERT OR IGNORE INTO bot_blocks (account_id, bot_id, at) VALUES (?, ?, ?)').run(accountId, botId, now);
+  }
+
+  removeBotBlock(accountId: number, botId: number): boolean {
+    return this.db.prepare('DELETE FROM bot_blocks WHERE account_id = ? AND bot_id = ?').run(accountId, botId).changes > 0;
   }
 
   /** A bot came online (server/bots.ts): from now on removing it on the page only retires it (its name stays reserved). */
@@ -2130,6 +2211,16 @@ export class Db {
   /** Accounts this one asked (oldest first). */
   outgoingRequests(accountId: number): number[] {
     return (this.db.prepare('SELECT to_acc AS id FROM friend_requests WHERE from_acc = ? ORDER BY at, to_acc').all(accountId) as { id: number }[]).map((r) => r.id);
+  }
+
+  /** outgoingRequests with when each went out (to merge requests to bots in, in the same order). */
+  outgoingRequestsAt(accountId: number): { id: number; at: number }[] {
+    return this.db.prepare('SELECT to_acc AS id, at FROM friend_requests WHERE from_acc = ? ORDER BY at, to_acc').all(accountId) as { id: number; at: number }[];
+  }
+
+  /** blockedIds with when each block was made. */
+  blockedIdsAt(accountId: number): { id: number; at: number }[] {
+    return this.db.prepare('SELECT blocked AS id, at FROM blocks WHERE blocker = ? ORDER BY at, blocked').all(accountId) as { id: number; at: number }[];
   }
 
   /** Whether `blocker` blocked `blocked`. */

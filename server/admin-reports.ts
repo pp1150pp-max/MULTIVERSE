@@ -8,6 +8,7 @@ import type { Db } from './db';
 import { HttpError, readJson, send } from './http';
 import { log, requireAdmin } from './admin';
 import { ADMIN_NO_RIGHTS, type AdminFeature } from '../src/shared/admin';
+import { botNamesIn } from './reports';
 import { isReportStatus, isReportTopic, REPORT_ADMIN_PAGE, REPORT_STATUS_LABEL } from '../src/shared/reports';
 
 /** Handles the report routes; returns false for any other path. */
@@ -20,14 +21,22 @@ export async function reportsAdminApi(req: IncomingMessage, res: ServerResponse,
   };
 
   if (method === 'GET' && path === '/api/admin/reports') {
-    need('reports');
+    const a = need('reports');
     const p = new URL(req.url ?? '/', 'http://localhost').searchParams;
     const topic = p.get('topic') ?? '';
     const status = p.get('status') ?? '';
     if (topic && !isReportTopic(topic)) throw new HttpError(400, 'หัวข้อไม่ถูกต้อง');
     if (status && !isReportStatus(status)) throw new HttpError(400, 'สถานะไม่ถูกต้อง');
     const before = Number(p.get('before'));
-    send(res, 200, db.listReports(REPORT_ADMIN_PAGE, Number.isSafeInteger(before) && before > 0 ? before : undefined, topic || undefined, status || undefined));
+    const rows = db.listReports(REPORT_ADMIN_PAGE, Number.isSafeInteger(before) && before > 0 ? before : undefined, topic || undefined, status || undefined);
+    if (a.features.includes('bots')) {
+      const names = db.botRoster().filter((b) => b.status === 'active').map((b) => b.name);
+      for (const r of rows) {
+        const bots = botNamesIn(r.text, names);
+        if (bots.length) r.names = bots;
+      }
+    }
+    send(res, 200, rows);
     return true;
   }
 

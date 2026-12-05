@@ -72,6 +72,8 @@ export async function renderBots(): Promise<void> {
     const cash = num(c.cashPct, BOT_RANGES.cashPct);
     const skin = num(c.skinPct, BOT_RANGES.skinPct);
     const perfMs = num(c.perfMs, BOT_RANGES.perfMs, 0.5);
+    const partyPct = num(c.partyPct, BOT_RANGES.partyPct);
+    const blockKeep = num(c.blockKeep, BOT_RANGES.blockKeep);
 
     const read = (): BotConfig => ({
       on: on.checked, market: market.checked,
@@ -80,6 +82,7 @@ export async function renderBots(): Promise<void> {
       hours: hourIn.map((x) => Number(x.value)), reduceAt: Number(reduceAt.value),
       sessionMin: [Number(sMin.value), Number(sMax.value)], releaseR: Number(releaseR.value), respawnMult: Number(respawn.value),
       cashPct: Number(cash.value), skinPct: Number(skin.value), perfMs: Number(perfMs.value),
+      partyPct: Number(partyPct.value), blockKeep: Number(blockKeep.value),
     });
     const save = h('button', { class: 'primary', onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/config', { config: read() }), 'บันทึกแล้ว') }, 'บันทึกค่าบอท');
     const reset = h('button', { onclick: () => confirm('คืนค่าบอททั้งหมดเป็นค่าในโค้ด? (สวิตช์ทุกตัวกลับเป็นปิด · รายชื่อบอทไม่หาย)') && void run(() => api<AdminBots>('POST', '/admin/bots/reset', {}), 'คืนค่าในโค้ดแล้ว') }, 'คืนค่าในโค้ด');
@@ -89,7 +92,7 @@ export async function renderBots(): Promise<void> {
 
     return h('div', { class: 'card' },
       h('h2', {}, 'บอทผู้เล่น: ตั้งค่า'),
-      h('div', { class: 'muted' }, `ตอนนี้บอทอยู่ได้แค่ในเมือง (แมพฟาร์มมากับ PR ถัดไป) · ค่าที่บันทึกมีผลภายในไม่กี่วินาที · ห้ามเปิดสวิตช์หลักบน server จริงจนกว่า PR ที่ทำให้ชวนตี้/กระซิบ/ขอเป็นเพื่อนบอทได้จะเข้า (แผนข้อ 10)`),
+      h('div', { class: 'muted' }, `ตอนนี้บอทอยู่ได้แค่ในเมือง (แมพฟาร์มมากับ PR ถัดไป) · ค่าที่บันทึกมีผลภายในไม่กี่วินาที · ผู้เล่นชวนตี้ ขอเทรด กระซิบ ขอเป็นเพื่อน และบล็อกบอทได้เหมือนคนจริง (บอทไม่ตอบ)`),
       h('h3', {}, 'สวิตช์'),
       row(on, ` สวิตช์หลัก: เปิดบอท${dflt(d.on)}`),
       row(market, ` บอทลงขายในตลาดฝากขาย${dflt(d.market)}`),
@@ -115,6 +118,10 @@ export async function renderBots(): Promise<void> {
       row('% บอทที่ใส่สกินเปลี่ยนเพศ/สกินพิเศษ ', skin, dflt(d.skinPct)),
       row('ลดบอทที่มีตัวในจอลงครึ่งหนึ่งเมื่อบอทใช้เวลาเฉลี่ยเกิน ', perfMs, ' ms ต่อ tick (0 = ไม่ลดเอง)', dflt(d.perfMs)),
       h('div', { class: 'muted' }, '1 tick มีเวลา 33 ms · เช็กทุก 1 นาที ลดได้ถึง 1/8 แล้วเขียน log · ต่ำกว่า 1/3 ของเกณฑ์นาน 10 นาที = คืนทีละขั้น'),
+      h('h3', {}, 'เมื่อผู้เล่นชวน/ขอเป็นเพื่อน/บล็อกบอท'),
+      row('% บอทที่ "อยู่ในปาร์ตี้" ในรอบเล่นนั้น ', partyPct, dflt(d.partyPct)),
+      h('div', { class: 'muted' }, 'สุ่มตอนบอทเข้าเกมแต่ละรอบ · ค้นหาปาร์ตี้เห็นว่าอยู่ในปาร์ตี้ และชวนแล้วขึ้นข้อความเดียวกับคนที่อยู่ปาร์ตี้อื่น · ที่เหลือ ชวนได้แต่ไม่ตอบ (หมดเวลาเอง)'),
+      row('บอทเว้นระยะจากคนที่บล็อกมัน ', blockKeep, ' หน่วย (0 = ไม่หลบ)', dflt(d.blockKeep)),
       h('div', { style: 'margin-top:8px' }, save, ' ', reset));
   };
 

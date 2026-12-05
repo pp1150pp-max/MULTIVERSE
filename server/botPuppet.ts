@@ -15,6 +15,8 @@ import type { BotRow } from '../src/shared/bots';
 
 type Rand = () => number;
 type Vec2 = { x: number; z: number };
+/** People this bot keeps away from (those who blocked it, docs/systems/bots.md): how far, and where they stand. Null = nobody. */
+export type KeepAway = () => { r: number; from: Vec2[] } | null;
 
 /** A seeded random source (mulberry32): the same bot at the same level always wears the same thing. */
 export function seeded(seed: number): Rand {
@@ -94,8 +96,10 @@ export class Puppet {
   private goal: Vec2 | null = null;
   private waitLeft: number;
   private think = 0;
+  /** Already cut this pause short because someone it keeps away from came near. */
+  private leaving = false;
 
-  constructor(readonly sim: Sim, readonly botId: number, data: CharacterData, at: Vec2, private readonly rand: Rand = Math.random) {
+  constructor(readonly sim: Sim, readonly botId: number, data: CharacterData, at: Vec2, private readonly rand: Rand = Math.random, private readonly keep: KeepAway = () => null) {
     this.body = new Player(sim.newUnitId(), sim, data);
     this.body.zone = sim.zone.id;
     this.body.x = at.x;
@@ -129,9 +133,17 @@ export class Puppet {
     }
     this.waitLeft -= dt;
     this.think -= dt;
-    if (this.waitLeft > 0 || this.think > 0) return;
+    if (this.think > 0) return;
     this.think = THINK_EVERY;
-    this.goal = townSpot(this.sim, b, this.rand);
+    const away = this.keep();
+    // Someone who blocked it came near while it stands: it moves on after a short, natural-looking moment.
+    if (away && !this.leaving && this.waitLeft > 0 && away.from.some((p) => Math.hypot(p.x - b.x, p.z - b.z) < away.r)) {
+      this.leaving = true;
+      this.waitLeft = Math.min(this.waitLeft, 1 + this.rand() * 2);
+    }
+    if (this.waitLeft > 0) return;
+    this.goal = townSpot(this.sim, b, this.rand, away);
+    if (this.goal) this.leaving = false;
   }
 }
 
@@ -167,9 +179,9 @@ const nearGate = (sim: Sim, p: Vec2): boolean => sim.zone.portals.some((g) => Ma
 
 /**
  * Somewhere to walk to next: a few steps from one of the town's places, reachable in a straight line, clear of the
- * gates. Null when nothing fits this time (it stays where it is and tries again shortly).
+ * gates and from anyone in `away`. Null when nothing fits this time (it stays where it is and tries again shortly).
  */
-export function townSpot(sim: Sim, from: Vec2, rand: Rand = Math.random): Vec2 | null {
+export function townSpot(sim: Sim, from: Vec2, rand: Rand = Math.random, away: { r: number; from: Vec2[] } | null = null): Vec2 | null {
   const places = townPlaces(sim);
   for (let i = 0; i < 12; i++) {
     const c = places[Math.floor(rand() * places.length)]!;
@@ -178,6 +190,7 @@ export function townSpot(sim: Sim, from: Vec2, rand: Rand = Math.random): Vec2 |
     const p = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
     if (Math.hypot(p.x - from.x, p.z - from.z) < 2) continue;
     if (sim.terrain.isBlocked(p.x, p.z, RADIUS) || nearGate(sim, p) || !clearLine(sim, from, p)) continue;
+    if (away?.from.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < away.r)) continue;
     return p;
   }
   return null;

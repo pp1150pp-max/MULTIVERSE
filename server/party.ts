@@ -13,6 +13,11 @@ export interface PartyChar {
   cls: ClassId;
   level: number;
   guest: boolean;
+  /**
+   * In a party this registry doesn't hold: a player bot that "plays in a party" this session (docs/systems/bots.md).
+   * Refused with the very words a real member of another party gets, at the same step.
+   */
+  otherParty?: boolean;
 }
 
 export interface PartyMember {
@@ -108,7 +113,7 @@ export class Parties {
     if (to.guest) return 'ชวน Guest เข้าปาร์ตี้ไม่ได้';
     if (p.members.some((m) => m.charId === to.charId)) return `${to.name} อยู่ในปาร์ตี้ของคุณแล้ว`;
     const other = this.byChar.get(to.charId);
-    if (other) return `${to.name} อยู่ในปาร์ตี้อื่นอยู่แล้ว — ต้องออกจากปาร์ตี้เดิมก่อน`;
+    if (other || to.otherParty) return `${to.name} อยู่ในปาร์ตี้อื่นอยู่แล้ว — ต้องออกจากปาร์ตี้เดิมก่อน`;
     if (p.members.length >= PARTY_MAX) return `ปาร์ตี้เต็มแล้ว (สูงสุด ${PARTY_MAX} คน)`;
     if (p.members.some((m) => m.accountId === to.accountId)) return 'ปาร์ตี้มีตัวละครจากบัญชีเดียวกันอยู่แล้ว — บัญชีหนึ่งเข้าได้ 1 ตัว';
     return null;
@@ -129,7 +134,7 @@ export class Parties {
       if (why) return why;
     } else if (to.guest) return 'ชวน Guest เข้าปาร์ตี้ไม่ได้';
     else if (to.accountId === from.accountId) return 'ปาร์ตี้มีตัวละครจากบัญชีเดียวกันอยู่แล้ว — บัญชีหนึ่งเข้าได้ 1 ตัว';
-    else if (this.byChar.has(to.charId)) return `${to.name} อยู่ในปาร์ตี้อื่นอยู่แล้ว — ต้องออกจากปาร์ตี้เดิมก่อน`;
+    else if (this.byChar.has(to.charId) || to.otherParty) return `${to.name} อยู่ในปาร์ตี้อื่นอยู่แล้ว — ต้องออกจากปาร์ตี้เดิมก่อน`;
     if (toBlocks) return `${to.name} ปิดการรับคำชวนปาร์ตี้ไว้`;
     const t = this.now();
     const key = `${from.charId}:${to.charId}`;

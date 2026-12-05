@@ -83,4 +83,6 @@ export interface AdminReportRow {
   ip: string;
   /** This account may no longer send reports. */
   banned: boolean;
+  /** Staff-only: names the text mentions, filled by the server for roles that have the matching tool. */
+  names?: string[];
 }
