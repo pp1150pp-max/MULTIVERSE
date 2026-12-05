@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db';
 import { HttpError, readJson, send } from './http';
 import { log, requireFeature } from './admin';
+import { pullAllBotListings } from './admin-bot-market';
 import { checkCharacterName, isClassId } from '../src/shared/api';
 import { MAX_LEVEL } from '../src/shared/formulas';
 import {
@@ -108,7 +109,9 @@ export async function botsAdminApi(req: IncomingMessage, res: ServerResponse, pa
     const before = botConfig(db);
     save(db, { ...before, on: false, market: mode === 'now' ? false : before.market });
     if (mode === 'now') game?.clear();
-    log(db, a, mode === 'now' ? 'bots-stop-now' : 'bots-stop-drain', 'บอทผู้เล่น', mode === 'now' ? 'ปิดบอททั้งหมดทันที' : 'ทยอยปิดใน 10 นาที');
+    // 'now' also takes every bot listing off the market (plan §12.4).
+    const pulled = mode === 'now' ? pullAllBotListings(db) : 0;
+    log(db, a, mode === 'now' ? 'bots-stop-now' : 'bots-stop-drain', 'บอทผู้เล่น', mode === 'now' ? `ปิดบอททั้งหมดทันที (ถอดประกาศในตลาด ${pulled} รายการ)` : 'ทยอยปิดใน 10 นาที');
     send(res, 200, state(db));
     return true;
   }

@@ -46,16 +46,11 @@ export interface GhostRush { on: Player; left: number; fuse: number; mark: Ghost
 
 /** Seconds before his first fog, bell and warp of a fight. */
 const FIRST = { fog: 8, bell: 5, warp: 3 };
-/** The fog closes in over this long (its warning). */
-const FOG_IN = 0.8;
-/** The bell's wind-up. */
-const BELL_WINDUP = 0.8;
 /** He comes back this far behind his target. */
 const WARP_BEHIND = 1.8;
 /** He only warps to targets at least this far (closer, he just hits). */
 const WARP_MIN = 2.5;
-/** He plants the sword over this long before the rings open; he orders the crew over this long. */
-const SWORD_PLANT = 0.4;
+/** He orders the crew over this long (they are already on their way). */
 const CREW_ORDER = 0.6;
 /** A shade or charging sailor stops this close (past both edges) to blow up. */
 const REACH = 0.6;
@@ -499,9 +494,10 @@ export class GhostCaptainBrain {
     }
     if (this.bellCd <= 0 && mv('ghost.bellOn') >= 1 && this.crewAlive() < Math.round(mv('ghost.bellMax')) && Math.round(mv('ghost.bellCount')) > 0) {
       this.bellCd = mv('ghost.bellCd');
-      this.bellT = BELL_WINDUP;
-      sim.fx('sprite', 'fx_bell_waves', m.x, m.z, 3, BELL_WINDUP + 0.3, m.id);
-      sim.anim(m.id, 'bell', { duration: BELL_WINDUP, fallback: 'attack' });
+      // The bell's wind-up.
+      this.bellT = mv('ghost.bellWindup');
+      sim.fx('sprite', 'fx_bell_waves', m.x, m.z, 3, this.bellT + 0.3, m.id);
+      sim.anim(m.id, 'bell', { duration: this.bellT, fallback: 'attack' });
       return true;
     }
     // A big move's warnings still out: the gap starts once they have landed.
@@ -529,9 +525,11 @@ export class GhostCaptainBrain {
   private castFog(sim: Sim, m: Monster): void {
     const r = arenaRadius(sim.zone);
     const drain = mv('ghost.drainOn') >= 1 ? mv('ghost.drainDist') : 0;
+    // The fog closes in over this long (its warning).
+    const fogIn = mv('ghost.fogIn');
     this.fog = {
-      id: sim.nextHazardId(), k: 'fog', x: m.area.x, z: m.area.z, r: mv('ghost.fogSight'), start: sim.time, hit: sim.time + FOG_IN,
-      end: sim.time + FOG_IN + mv('ghost.fogSec'), dark: mv('ghost.fogDark') / 100, edge: mv('ghost.fogEdge'), dr: drain, bx: m.x, bz: m.z,
+      id: sim.nextHazardId(), k: 'fog', x: m.area.x, z: m.area.z, r: mv('ghost.fogSight'), start: sim.time, hit: sim.time + fogIn,
+      end: sim.time + fogIn + mv('ghost.fogSec'), dark: mv('ghost.fogDark') / 100, edge: mv('ghost.fogEdge'), dr: drain, bx: m.x, bz: m.z,
     };
     this.splitDone = false;
     this.drainAt = 0;
@@ -561,15 +559,17 @@ export class GhostCaptainBrain {
     if (!players.length) return false;
     this.cd.sword = mv('ghost.swordCd');
     const warn = mv('ghost.swordWarn');
+    // He plants the sword over this long before the rings open; the rings warn for both.
+    const plant = mv('ghost.swordPlant');
     const r = mv('ghost.swordRadius');
-    for (const p of players) this.mark(sim, 'sword', p.x, p.z, r, SWORD_PLANT + warn);
-    this.castT = SWORD_PLANT;
-    sim.anim(m.id, 'sword', { duration: SWORD_PLANT + warn, fallback: 'attack' });
+    for (const p of players) this.mark(sim, 'sword', p.x, p.z, r, plant + warn);
+    this.castT = plant;
+    sim.anim(m.id, 'sword', { duration: plant + warn, fallback: 'attack' });
     sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.2, 0.5);
     sim.sfx('ghost_sword', m.x, m.z);
     captainYell(sim, m, 'ghost.sword');
     sim.log('ดาบผีปักลงพื้น! ออกจากวงเขียวใต้เท้าก่อนปิด ไม่งั้นใช้ยาไม่ได้', '#7fe0d0');
-    this.big(sim.time + SWORD_PLANT + warn);
+    this.big(sim.time + plant + warn);
     this.publish(sim);
     return true;
   }

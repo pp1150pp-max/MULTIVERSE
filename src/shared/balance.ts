@@ -183,6 +183,10 @@ export const CODE_BOSS_LOOT_MAX = 12;
 /** VIP bonus in percent (owner 2026-11-23: EXP +10%, drop chances +10%, stacks with the ×2 scrolls). */
 export const CODE_VIP_EXP_PCT = 10;
 export const CODE_VIP_DROP_PCT = 10;
+/** Finished trades a non-VIP account may make per Thai day (owner 2026-11-23: 3; /admin since 2026-12-05). */
+export const CODE_TRADE_DAILY_MAX = 3;
+/** A VIP who ASKS for a trade can trade with a non-VIP at the limit, and that trade doesn't count for the other side (owner 2026-12-05: on). */
+export const CODE_VIP_TRADE_FREE = true;
 /** No damage for a moment after getting up with a phoenix feather in a boss room (owner 2026-11-20: on). */
 export const CODE_REVIVE_GUARD = true;
 /** How long that lasts, in seconds (owner: 5); attacking, a skill, a buff or a dash ends it at once. */
@@ -424,6 +428,10 @@ export interface Balance {
   /** VIP bonus (src/shared/vip.ts): EXP % (rounded down) and drop-chance %. */
   vipExpPct: number;
   vipDropPct: number;
+  /** Trades a non-VIP account may finish per Thai day (src/shared/trade.ts). */
+  tradeDailyMax: number;
+  /** A VIP requester's trade doesn't count against (and isn't blocked by) the other side's daily limit. */
+  vipTradeFree: boolean;
   /** HUD buff chips: total EXP / drop bonus with a per-source hover (CODE_BUFF_TOTAL); off = one chip per running scroll. */
   buffTotal: boolean;
   /** Untouchable (no damage or boss effects, blinking) for a moment after a phoenix-feather revive in a boss room. */
@@ -635,6 +643,8 @@ export interface BalanceTuning {
   bossLootMax?: number;
   vipExpPct?: number;
   vipDropPct?: number;
+  tradeDailyMax?: number;
+  vipTradeFree?: boolean;
   buffTotal?: boolean;
   /** Phoenix-feather revive guard, when not the code's (on). */
   reviveGuard?: boolean;
@@ -734,6 +744,7 @@ export const BALANCE_RANGE = {
   bossLootMax: [1, 30],
   vipExpPct: [0, 100],
   vipDropPct: [0, 100],
+  tradeDailyMax: [1, 100],
   reviveGuardSec: [1, 30],
 } as const satisfies Record<string, readonly [number, number]>;
 
@@ -834,6 +845,8 @@ export function codeBalance(): Balance {
     bossLootMax: CODE_BOSS_LOOT_MAX,
     vipExpPct: CODE_VIP_EXP_PCT,
     vipDropPct: CODE_VIP_DROP_PCT,
+    tradeDailyMax: CODE_TRADE_DAILY_MAX,
+    vipTradeFree: CODE_VIP_TRADE_FREE,
     buffTotal: CODE_BUFF_TOTAL,
     reviveGuard: CODE_REVIVE_GUARD,
     reviveGuardSec: CODE_REVIVE_GUARD_SEC,
@@ -932,6 +945,8 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.bossLootMax !== undefined) b.bossLootMax = t.bossLootMax;
   if (t.vipExpPct !== undefined) b.vipExpPct = t.vipExpPct;
   if (t.vipDropPct !== undefined) b.vipDropPct = t.vipDropPct;
+  if (t.tradeDailyMax !== undefined) b.tradeDailyMax = t.tradeDailyMax;
+  if (t.vipTradeFree !== undefined) b.vipTradeFree = t.vipTradeFree;
   if (t.buffTotal !== undefined) b.buffTotal = t.buffTotal;
   if (t.reviveGuard !== undefined) b.reviveGuard = t.reviveGuard;
   if (t.reviveGuardSec !== undefined) b.reviveGuardSec = t.reviveGuardSec;
@@ -1147,7 +1162,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1255,6 +1270,19 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (x === undefined) return null;
     if (typeof x !== 'boolean') return strict ? 'สวิตช์มอนเดินกลับไม่สนการโจมตีต้องเป็นเปิด/ปิด' : null;
     if (x !== CODE.mobReturnIgnoreHits) out.mobReturnIgnoreHits = x;
+    return null;
+  };
+  const tradeMax = (): string | null => {
+    const n = num(o.tradeDailyMax, ...BALANCE_RANGE.tradeDailyMax, 'จำนวนเทรดต่อวัน');
+    if (typeof n === 'string') return n;
+    if (n !== undefined && Math.round(n) !== CODE.tradeDailyMax) out.tradeDailyMax = Math.round(n);
+    return null;
+  };
+  const vipTradeFree = (): string | null => {
+    const x = o.vipTradeFree;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์ VIP ชวนเทรดไม่นับโควตาอีกฝ่ายต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.vipTradeFree) out.vipTradeFree = x;
     return null;
   };
   const buffTotal = (): string | null => {
@@ -2099,6 +2127,8 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     one('bossLootMax', BALANCE_RANGE.bossLootMax, 'รัศมีสูงสุดของดรอปบอส') ??
     one('vipExpPct', BALANCE_RANGE.vipExpPct, 'โบนัส EXP ของ VIP (%)') ??
     one('vipDropPct', BALANCE_RANGE.vipDropPct, 'โบนัสดรอปของ VIP (%)') ??
+    tradeMax() ??
+    vipTradeFree() ??
     reviveGuard() ??
     one('reviveGuardSec', BALANCE_RANGE.reviveGuardSec, 'อมตะหลังชุบด้วยขนนกฟีนิกซ์ (วินาที)') ??
     auto() ??
@@ -2267,6 +2297,8 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.bossLootMax !== b.bossLootMax) out.push(`รัศมีสูงสุดของดรอปบอส ${a.bossLootMax} → ${b.bossLootMax}`);
   if (a.vipExpPct !== b.vipExpPct) out.push(`โบนัส EXP ของ VIP ${a.vipExpPct}% → ${b.vipExpPct}%`);
   if (a.vipDropPct !== b.vipDropPct) out.push(`โบนัสดรอปของ VIP ${a.vipDropPct}% → ${b.vipDropPct}%`);
+  if (a.tradeDailyMax !== b.tradeDailyMax) out.push(`เทรดต่อวัน (ไม่ใช่ VIP) ${a.tradeDailyMax} → ${b.tradeDailyMax} ครั้ง`);
+  if (a.vipTradeFree !== b.vipTradeFree) out.push(`VIP ชวนเทรดไม่นับโควตาอีกฝ่าย ${a.vipTradeFree ? 'เปิด' : 'ปิด'} → ${b.vipTradeFree ? 'เปิด' : 'ปิด'}`);
   if (a.buffTotal !== b.buffTotal) out.push(`ป้ายบัฟรวม EXP/ดรอป ${a.buffTotal ? 'เปิด' : 'ปิด'} → ${b.buffTotal ? 'เปิด' : 'ปิด'}`);
   if (a.reviveGuard !== b.reviveGuard) out.push(`อมตะหลังชุบด้วยขนนกฟีนิกซ์ ${a.reviveGuard ? 'เปิด' : 'ปิด'} → ${b.reviveGuard ? 'เปิด' : 'ปิด'}`);
   if (a.reviveGuardSec !== b.reviveGuardSec) out.push(`เวลาอมตะหลังชุบ ${a.reviveGuardSec} → ${b.reviveGuardSec} วิ`);

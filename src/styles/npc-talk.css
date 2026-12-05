@@ -353,6 +353,28 @@
 #npc-talk .nh-fit .mkt-cat-ic, #npc-talk .nh-fit .mkt-cat-ic .gi { width: 18px; height: 18px; }
 #npc-talk .cell.nh-on { outline: 2px solid #ffd86a; outline-offset: 1px; }
 
+/* The market's bigger window (owner 2026-12-05, /admin switch npcTalk.marketBig; npcHostPane.ts sets the vars from /admin).
+   The window grows with the screen (never smaller than the shop's 16:9, never past 98% of the screen) but the text keeps
+   the shop's size (font from --nt-w as before), so the extra room is more of the market, not bigger letters. The buy and
+   box tabs have no bag (.nh-nobag): the market takes the whole width. */
+#npc-talk.shop.nt-big {
+  width: clamp(var(--nt-w), min(var(--mk-w, 90vw), var(--mk-mw, 1800px)), 98vw);
+  height: clamp(calc(var(--nt-w) * 9 / 16), min(var(--mk-h, 88vh), var(--mk-mh, 1000px)), 98vh);
+  aspect-ratio: auto;
+}
+#npc-talk.nt-big .nh-big .ns-pnl { top: 7em; bottom: 0.7em; height: auto; }
+#npc-talk.nt-big .nh-big .nh-host { left: 0.7em; right: 31.4em; width: auto; }
+#npc-talk.nt-big .nh-big .nh-bag { left: auto; right: 0.7em; width: 30em; }
+#npc-talk.nt-big .nh-big.nh-nobag .nh-host { right: 0.7em; }
+#npc-talk.nt-big .nh-big.nh-nobag .nh-bag { display: none; }
+/* Wide enough for listings side by side; a listing's stats in columns, so more listings show at once. */
+#npc-talk .nh-big #market .mkt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); column-gap: 18px; align-content: start; }
+#npc-talk .nh-big #market .mkt-row { border-top: 0; border-bottom: 1px solid #3a2f20; }
+#npc-talk .nh-big #market .mkt-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); column-gap: 10px; }
+#npc-talk .nh-big #market .mkt-sellform .mkt-row { border-bottom: 0; }
+/* The broker already speaks in the bubble beside the medallion: its old quote line gives its room to the list. */
+#npc-talk .nh-big #market > .npc-line { display: none; }
+
 /* While shopping in the talk window, tooltips and the HUD's own prompts go above it. */
 body:has(#npc-talk.shop:not(.hidden)) :is(#tooltip, #confirm, #amount) { z-index: 41; }
 /* Touch: tabs and buttons tall enough for a finger. */

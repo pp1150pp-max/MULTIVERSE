@@ -95,6 +95,10 @@ export interface MarketDbRow {
   claimed_at: number | null; notified_at: number | null;
   /** Per-piece listings: gold per unit (price = unit × count left). NULL = a whole lot. */
   unit_price: number | null;
+  /** 1 = listed by the bots (plan §12; never sent to players). */
+  bot: number;
+  /** Bot listings: when the bots take it down. */
+  bot_pull: number | null;
 }
 
 /** A new listing for Db.marketInsert. */
@@ -717,6 +721,17 @@ export class Db {
         created_at INTEGER NOT NULL
       );
     `);
+    // Bot market (plan §12, server/bot-market.ts): `bot` = 1 on a listing the bots put up (never shown to players);
+    // `bot_pull` = when the bots take it down (before its shown 48 h end). The seller is one system account
+    // (`is_system`): no login, no character, left out of every account list and count.
+    {
+      const ml = (this.db.prepare('PRAGMA table_info(market_listings)').all() as { name: string }[]).map((c) => c.name);
+      if (!ml.includes('bot')) this.db.exec('ALTER TABLE market_listings ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');
+      if (!ml.includes('bot_pull')) this.db.exec('ALTER TABLE market_listings ADD COLUMN bot_pull INTEGER');
+      this.db.exec('CREATE INDEX IF NOT EXISTS market_bot ON market_listings(bot, status)');
+      const ac = (this.db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]).map((c) => c.name);
+      if (!ac.includes('is_system')) this.db.exec('ALTER TABLE accounts ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0');
+    }
     // Bots online at each sample, apart from `total` (which stays real players only).
     if (!(this.db.prepare('PRAGMA table_info(online_samples)').all() as { name: string }[]).some((c) => c.name === 'bots')) {
       this.db.exec('ALTER TABLE online_samples ADD COLUMN bots INTEGER NOT NULL DEFAULT 0');
@@ -1301,7 +1316,7 @@ export class Db {
 
   /** A real (non-guest) account by name. */
   findAccount(username: string): AccountRow | undefined {
-    return this.db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ? AND is_guest = 0').get(username) as AccountRow | undefined;
+    return this.db.prepare('SELECT id, username, pass_hash FROM accounts WHERE username = ? AND is_guest = 0 AND is_system = 0').get(username) as AccountRow | undefined;
   }
 
   private usernameTaken(username: string): boolean {
@@ -1342,7 +1357,7 @@ export class Db {
   /** Links Google to a real account. False when either side is already linked. */
   linkGoogle(accountId: number, g: { sub: string; email: string; name: string }): boolean {
     const r = this.db.prepare(`INSERT OR IGNORE INTO account_google (account_id, sub, email, name, linked_at)
-      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ? AND is_guest = 0)`)
+      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ? AND is_guest = 0 AND is_system = 0)`)
       .run(accountId, g.sub, g.email, g.name, Date.now(), accountId);
     return r.changes > 0;
   }
@@ -1358,7 +1373,7 @@ export class Db {
 
   /** Ids of every account that can log in with a password (the admin accounts table's 🔑). */
   passwordAccounts(): Set<number> {
-    return new Set((this.db.prepare("SELECT id FROM accounts WHERE is_guest = 0 AND pass_hash LIKE 'scrypt$%'").all() as { id: number }[]).map((r) => r.id));
+    return new Set((this.db.prepare("SELECT id FROM accounts WHERE is_guest = 0 AND is_system = 0 AND pass_hash LIKE 'scrypt$%'").all() as { id: number }[]).map((r) => r.id));
   }
 
   /** True when the account can log in with a password (Google-only accounts and guests have none). */
@@ -1603,9 +1618,11 @@ export class Db {
    */
   removeBot(id: number, now = Date.now()): 'deleted' | 'retired' | 'gone' {
     return this.transaction(() => {
-      const r = this.db.prepare('SELECT last_played, status FROM bot_roster WHERE id = ?').get(id) as { last_played: number | null; status: string } | undefined;
+      const r = this.db.prepare('SELECT name, last_played, status FROM bot_roster WHERE id = ?').get(id) as { name: string; last_played: number | null; status: string } | undefined;
       if (!r || r.status === 'retired') return 'gone';
-      if (r.last_played === null) {
+      // Its market listings come down first; a name that ever sold there stays reserved (plan §12.3).
+      this.marketBotPullAll(now, r.name);
+      if (r.last_played === null && !this.marketBotNameUsed(r.name)) {
         this.db.prepare('DELETE FROM bot_roster WHERE id = ?').run(id);
         return 'deleted';
       }
@@ -2328,7 +2345,7 @@ export class Db {
     const like = `%${q.replace(/[!%_]/g, (c) => '!' + c)}%`;
     const rows = this.db.prepare(`SELECT a.id, a.username,
         (SELECT json_group_array(c.name) FROM characters c WHERE c.account_id = a.id) AS names
-      FROM accounts a WHERE a.is_guest = 0 AND (a.username LIKE ? ESCAPE '!'
+      FROM accounts a WHERE a.is_guest = 0 AND a.is_system = 0 AND (a.username LIKE ? ESCAPE '!'
         OR EXISTS (SELECT 1 FROM characters c WHERE c.account_id = a.id AND c.name LIKE ? ESCAPE '!'))
       ORDER BY a.username LIMIT ?`).all(like, like, limit) as { id: number; username: string; names: string }[];
     return rows.map((r) => ({ accountId: r.id, username: r.username, characters: JSON.parse(r.names) as string[] }));
@@ -2486,7 +2503,7 @@ export class Db {
   }[] {
     const accs = this.db.prepare(`SELECT a.id, a.username, a.is_guest, a.admin_role, a.created_at, a.last_online, a.ban_until, a.ban_reason,
         json_extract(s.data, '$.size') AS stash_size, json_extract(s.data, '$.gold') AS stash_gold
-      FROM accounts a LEFT JOIN stashes s ON s.account_id = a.id ORDER BY a.id`).all() as {
+      FROM accounts a LEFT JOIN stashes s ON s.account_id = a.id WHERE a.is_system = 0 ORDER BY a.id`).all() as {
       id: number; username: string; is_guest: number; admin_role: string | null; created_at: number; last_online: number | null;
       ban_until: number | null; ban_reason: string | null; stash_size: number | null; stash_gold: number | null;
     }[];
@@ -2629,8 +2646,8 @@ export class Db {
    */
   marketPriceRef(name: string, kind: string, now: number): { lowest: number | null; sold: number | null; soldN: number } {
     const low = this.db.prepare(`SELECT MIN(CAST(price AS REAL) / count) AS u FROM market_listings
-      WHERE name = ? AND kind = ? AND status = 'active' AND expires_at > ?`).get(name, kind, now) as { u: number | null };
-    const sold = this.db.prepare(`SELECT price, count FROM market_listings WHERE name = ? AND kind = ? AND status = 'sold'
+      WHERE name = ? AND kind = ? AND status = 'active' AND expires_at > ? AND bot = 0`).get(name, kind, now) as { u: number | null };
+    const sold = this.db.prepare(`SELECT price, count FROM market_listings WHERE name = ? AND kind = ? AND status = 'sold' AND bot = 0
       ORDER BY sold_at DESC LIMIT 5`).all(name, kind) as unknown as { price: number; count: number }[];
     const avg = sold.length ? sold.reduce((n, r) => n + r.price / Math.max(1, r.count), 0) / sold.length : null;
     return { lowest: low.u === null ? null : Math.ceil(low.u), sold: avg === null ? null : Math.round(avg), soldN: sold.length };
@@ -2641,8 +2658,11 @@ export class Db {
    * expired). False = it wasn't, and nothing changed.
    */
   marketMarkSold(id: number, buyerAccount: number, buyerName: string, now: number, tax: number): boolean {
-    return this.db.prepare(`UPDATE market_listings SET status = 'sold', buyer_account = ?, buyer_name = ?, sold_at = ?, tax = ?
-      WHERE id = ? AND status = 'active' AND expires_at > ?`).run(buyerAccount, buyerName, now, tax, id, now).changes === 1;
+    // A bot listing's gold leaves the game (plan §12.3): its row counts as collected and told at once, so it never
+    // waits in a claim box and the history prune removes it like any other.
+    return this.db.prepare(`UPDATE market_listings SET status = 'sold', buyer_account = ?, buyer_name = ?, sold_at = ?, tax = ?,
+      claimed_at = CASE WHEN bot = 1 THEN ? ELSE claimed_at END, notified_at = CASE WHEN bot = 1 THEN ? ELSE notified_at END
+      WHERE id = ? AND status = 'active' AND expires_at > ?`).run(buyerAccount, buyerName, now, tax, now, now, id, now).changes === 1;
   }
 
   /**
@@ -2672,7 +2692,11 @@ export class Db {
   marketExpire(now: number): MarketDbRow[] {
     return this.transaction(() => {
       const rows = this.db.prepare("SELECT * FROM market_listings WHERE status = 'active' AND expires_at <= ?").all(now) as unknown as MarketDbRow[];
-      if (rows.length) this.db.prepare("UPDATE market_listings SET status = 'expired' WHERE status = 'active' AND expires_at <= ?").run(now);
+      if (rows.length) {
+        this.db.prepare("UPDATE market_listings SET status = 'expired' WHERE status = 'active' AND expires_at <= ?").run(now);
+        // Bot listings (plan §12.3): nothing goes back to anyone, settled at once.
+        this.db.prepare("UPDATE market_listings SET claimed_at = ?, notified_at = ? WHERE bot = 1 AND status = 'expired' AND claimed_at IS NULL").run(now, now);
+      }
       return rows.map((r) => ({ ...r, status: 'expired' }));
     });
   }
@@ -2710,6 +2734,73 @@ export class Db {
   marketSetNotified(ids: readonly number[], now: number): void {
     const upd = this.db.prepare('UPDATE market_listings SET notified_at = ? WHERE id = ?');
     for (const id of ids) upd.run(now, id);
+  }
+
+  // ------------------------------------------------------------ bot market (server/bot-market.ts, plan §12)
+
+  /**
+   * The one system account every bot listing is sold under (made on first use, so it comes back after a wipe). It can't
+   * log in (no scrypt hash, a username registration never allows), has no character, and every account list skips it.
+   */
+  systemAccountId(username: string): number {
+    const r = this.db.prepare('SELECT id FROM accounts WHERE is_system = 1 LIMIT 1').get() as { id: number } | undefined;
+    if (r) return Number(r.id);
+    return Number(this.db.prepare("INSERT INTO accounts (username, pass_hash, created_at, is_system) VALUES (?, '!', ?, 1)")
+      .run(username, Date.now()).lastInsertRowid);
+  }
+
+  /** Adds a bot listing (fee stored as a real one would show; nothing is charged). */
+  marketBotInsert(l: MarketInsert, pullAt: number): number {
+    return this.transaction(() => {
+      const id = this.marketInsert(l);
+      this.db.prepare('UPDATE market_listings SET bot = 1, bot_pull = ? WHERE id = ?').run(pullAt, id);
+      return id;
+    });
+  }
+
+  /** Bot listings up now (with their item kind), oldest first. */
+  marketBotActive(): (MarketDbRow & { base_id: string | null })[] {
+    return this.db.prepare(`SELECT *, json_extract(entry, '$.baseId') AS base_id FROM market_listings
+      WHERE bot = 1 AND status = 'active' ORDER BY id`).all() as unknown as (MarketDbRow & { base_id: string | null })[];
+  }
+
+  /** Takes a bot listing down (looks like an owner's cancel to players; settled at once). False = no longer up. */
+  marketBotPull(id: number, now: number): boolean {
+    return this.db.prepare(`UPDATE market_listings SET status = 'cancelled', claimed_at = ?, notified_at = ?
+      WHERE id = ? AND bot = 1 AND status = 'active'`).run(now, now, id).changes === 1;
+  }
+
+  /** Takes every bot listing down (all of them, or one seller name's); returns how many. */
+  marketBotPullAll(now: number, sellerName?: string): number {
+    const by = sellerName === undefined ? '' : ' AND seller_name = ? COLLATE NOCASE';
+    return Number(this.db.prepare(`UPDATE market_listings SET status = 'cancelled', claimed_at = ?, notified_at = ?
+      WHERE bot = 1 AND status = 'active'${by}`).run(now, now, ...(sellerName === undefined ? [] : [sellerName])).changes);
+  }
+
+  /**
+   * Real players' prices for the same gear (plan §12.2, owner 2026-12-05): same kind (baseId) and grade, plus within
+   * ±`plusNear`. `high` = their highest price up now, `median` = the middle of their last (up to 9) sales. Null = none.
+   */
+  marketRealPrices(baseId: string, rarity: string, plus: number, plusNear: number, now: number): { high: number | null; median: number | null } {
+    const where = `bot = 0 AND json_extract(entry, '$.baseId') = ? AND rarity = ? AND plus BETWEEN ? AND ?`;
+    const args = [baseId, rarity, plus - plusNear, plus + plusNear];
+    const hi = this.db.prepare(`SELECT MAX(price) AS p FROM market_listings WHERE ${where} AND status = 'active' AND expires_at > ?`)
+      .get(...args, now) as { p: number | null };
+    const sold = (this.db.prepare(`SELECT price FROM market_listings WHERE ${where} AND status = 'sold' ORDER BY sold_at DESC LIMIT 9`)
+      .all(...args) as { price: number }[]).map((r) => Number(r.price)).sort((a, b) => a - b);
+    const median = sold.length ? (sold.length % 2 ? sold[(sold.length - 1) / 2] : Math.round((sold[sold.length / 2 - 1] + sold[sold.length / 2]) / 2)) : null;
+    return { high: hi.p === null ? null : Number(hi.p), median };
+  }
+
+  /** Bot listings sold since `from`: when, and what the buyer paid (gold that left the game). */
+  marketBotSales(from: number): { at: number; price: number }[] {
+    return (this.db.prepare("SELECT sold_at, price FROM market_listings WHERE bot = 1 AND status = 'sold' AND sold_at >= ? ORDER BY sold_at")
+      .all(from) as { sold_at: number; price: number }[]).map((r) => ({ at: Number(r.sold_at), price: Number(r.price) }));
+  }
+
+  /** Whether a bot name ever had a listing (its name must then stay reserved when removed, plan §12.3). */
+  marketBotNameUsed(name: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM market_listings WHERE bot = 1 AND seller_name = ? COLLATE NOCASE LIMIT 1').get(name);
   }
 
   // ------------------------------------------------------------ crystal market (server/crystal-market.ts)
@@ -2878,7 +2969,7 @@ export class Db {
     const r = kind === 'chars'
       ? this.db.prepare(`INSERT INTO mail_box (send_id, account_id, char_id) SELECT ?, c.account_id, c.id FROM characters c
           JOIN accounts a ON a.id = c.account_id WHERE a.is_guest = 0`).run(sendId)
-      : this.db.prepare('INSERT INTO mail_box (send_id, account_id, char_id) SELECT ?, id, NULL FROM accounts WHERE is_guest = 0').run(sendId);
+      : this.db.prepare('INSERT INTO mail_box (send_id, account_id, char_id) SELECT ?, id, NULL FROM accounts WHERE is_guest = 0 AND is_system = 0').run(sendId);
     return Number(r.changes);
   }
 
@@ -3065,7 +3156,7 @@ export class Db {
 
   /** Real accounts' sign-up times since `from` (for the sign-ups per day graph). */
   signupTimes(from: number): number[] {
-    return (this.db.prepare('SELECT created_at FROM accounts WHERE is_guest = 0 AND created_at >= ?').all(from) as { created_at: number }[])
+    return (this.db.prepare('SELECT created_at FROM accounts WHERE is_guest = 0 AND is_system = 0 AND created_at >= ?').all(from) as { created_at: number }[])
       .map((r) => r.created_at);
   }
 

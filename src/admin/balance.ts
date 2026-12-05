@@ -629,7 +629,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const auraBox = h('div');
   const drawVip = (): void => {
     vipCard.replaceChildren(
-      h('h2', {}, 'VIP: โบนัส EXP/ดรอป'),
+      h('h2', {}, 'VIP: โบนัส EXP/ดรอป และเทรด'),
       h('div', { class: 'muted' }, 'VIP ซื้อในแคชช็อป ผูกบัญชี · ซ้อนกับใบคูณ ×2 ได้ · เทรดไม่จำกัด · แพ็กวันและราคาตั้งในแท็บ ', h('a', { href: '#cashShop' }, 'แคชช็อป')),
       h('div', { class: 'row bal-line' },
         h('label', { title: `ค่าในโค้ด: ${code.vipExpPct}% (ปัดลง)` }, 'โบนัส EXP %', numBox(() => draft.vipExpPct, (n) => { draft.vipExpPct = n; }, code.vipExpPct, ...BALANCE_RANGE.vipExpPct, 1, updateSummary)),
@@ -639,6 +639,14 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
         h('label', { title: 'ค่าในโค้ด: เปิด' },
           h('input', { type: 'checkbox', checked: draft.buffTotal, onchange: (e: Event) => { draft.buffTotal = (e.target as HTMLInputElement).checked; updateSummary(); } }),
           ' ป้ายบัฟรวมบนจอ: "EXP +x%" / "ดรอป +x%" รวมใบคูณกับ VIP ชี้เมาส์เห็นแยกแหล่งและเวลาที่เหลือ (ปิด = ป้ายใบคูณ ×2 แบบเดิม ไม่โชว์ VIP)'),
+      ),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${code.tradeDailyMax} (นับเฉพาะเทรดที่สำเร็จ ตัดวันเที่ยงคืนไทย)` }, 'เทรดต่อวันต่อบัญชี (ไม่ใช่ VIP)', numBox(() => draft.tradeDailyMax, (n) => { draft.tradeDailyMax = n; }, code.tradeDailyMax, ...BALANCE_RANGE.tradeDailyMax, 1, updateSummary)),
+      ),
+      h('div', { class: 'row bal-line' },
+        h('label', { title: `ค่าในโค้ด: ${code.vipTradeFree ? 'เปิด' : 'ปิด'}` },
+          h('input', { type: 'checkbox', checked: draft.vipTradeFree, onchange: (e: Event) => { draft.vipTradeFree = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+          ' VIP ชวนเทรดไม่นับโควตาอีกฝ่าย: VIP เป็นคนกดขอ = เทรดได้แม้อีกฝ่ายครบโควตาวันนี้ และเทรดนั้นไม่นับโควตาของอีกฝ่าย (ปิด = ทั้งสองฝ่ายต้องมีโควตาเหลือแบบเดิม)'),
       ),
     );
   };
@@ -1935,7 +1943,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
   const drawTalk = (): void => {
     const t = draft.npcTalk;
     const ct = code.npcTalk;
-    const flag = (k: 'on' | 'shopPane' | 'forgePane' | 'stashPane' | 'marketPane' | 'paneFit' | 'cashPane' | 'seekerPane' | 'paneSort' | 'bubbles', label: string): HTMLElement =>
+    const flag = (k: 'on' | 'shopPane' | 'forgePane' | 'stashPane' | 'marketPane' | 'paneFit' | 'marketBig' | 'cashPane' | 'seekerPane' | 'paneSort' | 'bubbles', label: string): HTMLElement =>
       h('label', { title: `ค่าในโค้ด: ${ct[k] ? 'เปิด' : 'ปิด'}`, class: t[k] !== ct[k] ? 'bal-changed' : '' },
         h('input', { type: 'checkbox', checked: t[k], onchange: (e: Event) => { t[k] = (e.target as HTMLInputElement).checked; updateSummary(); drawTalk(); } }),
         ` ${label}`);
@@ -1985,8 +1993,10 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     talkCard.replaceChildren(
       h('h2', {}, 'หน้าต่างคุย NPC'),
       h('div', { class: 'muted' }, 'คลิก NPC = หน้าต่างคุย (ฉากสถานที่ของ NPC รูปครึ่งตัวซ้าย บทพูดล่าง ปุ่มคำตอบมีไอคอน) กดคำตอบแล้วเปิดหน้าต่างของ NPC (ร้าน เมนูช่างตีเหล็ก คลัง แท็บตลาด/กล่องรับของ แคชช็อป เควสกุญแจ) · ปิด = คลิกแล้วเปิดหน้าต่างของ NPC ทันทีแบบเดิม · คำพูดเหนือหัว: เดินเข้าใกล้ NPC แล้วมีคำพูดสั้น ๆ ลอยเหนือหัว · ฝั่งเบราว์เซอร์เท่านั้น มีผลทันที'),
-      h('div', { class: 'row bal-line' }, flag('on', 'ใช้หน้าต่างคุย NPC'), flag('shopPane', 'ร้านพ่อค้าในหน้าต่างคุย (ปิด = หน้าต่างร้านเล็กแบบเดิม)'), flag('forgePane', 'ช่างตีเหล็กในหน้าต่างคุย (ปิด = หน้าต่างช่างตีเหล็กแบบเดิม)'), flag('stashPane', 'คลังในหน้าต่างคุย (ปิด = หน้าต่างคลังแบบเดิม)'), flag('marketPane', 'ตลาดในหน้าต่างคุย (ปิด = หน้าต่างตลาดแบบเดิม)'), flag('paneFit', 'จัดหน้าช่างตีเหล็ก/ตลาดในหน้าต่างคุยให้พอดีแผง ตัวหนังสือเท่าร้านพ่อค้า (ปิด = ย่อหน้าต่างเดิมทั้งก้อน)'), flag('cashPane', 'แคชช็อปในหน้าต่างคุย รวมไอคอนมุมขวาบน (ปิด = หน้าต่างแคชช็อปแบบเดิม)'), flag('seekerPane', 'เควส The Seeker ในหน้าต่างคุย (ปิด = หน้าต่างเควสแบบเดิม)'), flag('paneSort', 'ปุ่มเรียงในแผงกระเป๋าของหน้าต่างคุย (ร้าน ช่างตีเหล็ก คลัง ตลาด)'), flag('bubbles', 'คำพูดเหนือหัว NPC')),
-      h('div', { class: 'row bal-line' }, ...TALK_NUM_KEYS.map(num)),
+      h('div', { class: 'row bal-line' }, flag('on', 'ใช้หน้าต่างคุย NPC'), flag('shopPane', 'ร้านพ่อค้าในหน้าต่างคุย (ปิด = หน้าต่างร้านเล็กแบบเดิม)'), flag('forgePane', 'ช่างตีเหล็กในหน้าต่างคุย (ปิด = หน้าต่างช่างตีเหล็กแบบเดิม)'), flag('stashPane', 'คลังในหน้าต่างคุย (ปิด = หน้าต่างคลังแบบเดิม)'), flag('marketPane', 'ตลาดในหน้าต่างคุย (ปิด = หน้าต่างตลาดแบบเดิม)'), flag('paneFit', 'จัดหน้าช่างตีเหล็ก/ตลาดในหน้าต่างคุยให้พอดีแผง ตัวหนังสือเท่าร้านพ่อค้า (ปิด = ย่อหน้าต่างเดิมทั้งก้อน)'), flag('marketBig', 'ตลาดหน้าต่างใหญ่: หน้าต่างกว้าง/สูงตามจอ แท็บซื้อและกล่องรับของเต็มกว้าง ไม่มีกระเป๋า (ปิด = แบบเดิม)'), flag('cashPane', 'แคชช็อปในหน้าต่างคุย รวมไอคอนมุมขวาบน (ปิด = หน้าต่างแคชช็อปแบบเดิม)'), flag('seekerPane', 'เควส The Seeker ในหน้าต่างคุย (ปิด = หน้าต่างเควสแบบเดิม)'), flag('paneSort', 'ปุ่มเรียงในแผงกระเป๋าของหน้าต่างคุย (ร้าน ช่างตีเหล็ก คลัง ตลาด)'), flag('bubbles', 'คำพูดเหนือหัว NPC')),
+      h('div', { class: 'row bal-line' }, ...TALK_NUM_KEYS.filter((k) => !k.startsWith('market')).map(num)),
+      h('div', { class: 'muted' }, 'ตลาดหน้าต่างใหญ่ (เมื่อเปิดสวิตช์ด้านบน): ขนาดเป็น % ของจอ ไม่เกินค่า px บนจอใหญ่ · ไม่เล็กกว่าหน้าต่างร้านพ่อค้า ไม่เกิน 98% ของจอ · ตัวหนังสือเท่าเดิม ได้พื้นที่เพิ่ม · แท็บลงขายยังมีกระเป๋าขวา'),
+      h('div', { class: 'row bal-line' }, ...TALK_NUM_KEYS.filter((k) => k.startsWith('market')).map(num)),
       h('div', { class: 'muted' }, `บทพูด: บรรทัดละ 1 ประโยค (ไม่เกิน ${TALK_LINES_MAX} บรรทัด บรรทัดละ ${TALK_LINE_LEN} ตัวอักษร) สุ่มทีละบรรทัด · ทักทาย = ในหน้าต่างคุย (ปุ่ม "พูดคุย" สุ่มบรรทัดใหม่) · เหนือหัว = ลอยเหนือหัวเมื่อเดินเข้าใกล้ · NPC ท่าเรือใช้บทของงานเดียวกัน`),
       ...TALK_NPCS.map((id) => h('details', { style: 'margin:4px 0' },
         h('summary', {}, NPC_INFO[id].name),

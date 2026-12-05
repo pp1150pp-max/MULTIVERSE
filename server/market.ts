@@ -286,13 +286,12 @@ export class Market {
       return fail('ซื้อไม่สำเร็จ ลองใหม่อีกครั้ง');
     }
     a.sim.inventoryChanged(p);
+    const reply: MarketReply = { ok: true, msg: `ซื้อ ${entryName(entry)} ราคา ${cost.toLocaleString()} G แล้ว` };
+    // A bot listing (plan §12.3): the gold left the game, its row is already settled; there is no seller to tell.
+    if (r.bot) return { reply };
     // The row that sold (for a part, its own row: the seller is told about those pieces and that gold).
     const sold = this.db.marketGet(soldId) ?? r;
-    return {
-      reply: { ok: true, msg: `ซื้อ ${entryName(entry)} ราคา ${cost.toLocaleString()} G แล้ว` },
-      sold,
-      boxChanged: [r.seller_account],
-    };
+    return { reply, sold, boxChanged: [r.seller_account] };
   }
 
   /** Collects one claim box row, or (id -1) every one that fits. */
@@ -390,11 +389,16 @@ export class Market {
     return this.db.marketBoxCount(accountId);
   }
 
-  /** Ends listings whose time is up; returns them. */
+  /** Ends listings whose time is up; returns the players' ones (bot listings are settled by the Db already). */
   expire(): MarketDbRow[] {
     const ended = this.db.marketExpire(this.now());
     if (ended.length) this.cache.clear();
-    return ended;
+    return ended.filter((r) => !r.bot);
+  }
+
+  /** Something on sale changed outside a player's action (the bot market): searches cached a moment ago are out of date. */
+  clearCache(): void {
+    this.cache.clear();
   }
 }
 

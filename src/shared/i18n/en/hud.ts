@@ -81,6 +81,8 @@ export const EN_HUD: Record<string, string> = {
   '⚠ ไอเทมจะหายไปถาวร กู้คืนไม่ได้ · ถ้าจะขาย ให้ไปหาพ่อค้าที่เมือง': '⚠ The item will be gone for good and cannot be restored · to sell it, visit the merchant in town',
   'ทิ้งถาวร': 'Throw away for good',
   'VIP: เทรดได้ไม่จำกัด': 'VIP: unlimited trades',
+  'เทรดกับ VIP — ไม่นับโควตาวันนี้ (เหลือ {0}/{1} ครั้ง)': 'Trade with a VIP — does not count toward today’s limit ({0}/{1} left)',
+  'เทรดกับ VIP — ไม่นับโควตาวันนี้': 'Trade with a VIP — does not count toward today’s limit',
   'เทรดวันนี้เหลือ {0}/{1} ครั้ง (นับเมื่อเทรดสำเร็จ รีเซ็ตเที่ยงคืน)': 'Trades left today: {0}/{1} (counted when a trade goes through, resets at midnight)',
   'ตีบวก: {0}': 'Enhance: {0}',
   'เทียบกับที่ใส่อยู่': 'Compared with equipped',
