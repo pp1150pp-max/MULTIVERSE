@@ -27,7 +27,11 @@ type Vec2 = { x: number; z: number };
 /** People this bot keeps away from (those who blocked it, docs/systems/bots.md): how far, and where they stand. Null = nobody. */
 export type KeepAway = () => { r: number; from: Vec2[] } | null;
 /** The /admin values a farming bot reads (plan §4.5): how near a real player makes it let go, and its kills' respawn ×. */
-export interface FarmRules { releaseR: number; respawnMult: number; skillSec?: readonly [number, number] }
+export interface FarmRules {
+  releaseR: number; respawnMult: number; skillSec?: readonly [number, number];
+  /** Monsters it hits fight it back for show (Monster.engage); `fightMoves` = with their own moves too (owner 2026-12-06). */
+  fightBack?: boolean; fightMoves?: boolean;
+}
 export const DEFAULT_FARM_RULES: FarmRules = { releaseR: 12, respawnMult: 0.3 };
 /**
  * Cosmetics a bot may wear (plan §4.4, owner 2026-12-06): only cash-shop pieces some real player has bought (nothing
@@ -165,6 +169,8 @@ export class Puppet {
   arrived = false;
   /** Monsters it gave up on (no straight way there), until this Sim time. */
   private readonly skip = new Map<Monster, number>();
+  /** Monsters fighting it back for show (its own and any its skills hit, fightBack): let go once it may no longer hit them. */
+  private readonly foes = new Set<Monster>();
 
   constructor(
     readonly sim: Sim, readonly botId: number, data: CharacterData, at: Vec2, private readonly rand: Rand = Math.random,
@@ -181,6 +187,12 @@ export class Puppet {
       if (this.gone || !huntable(sim, this.body, m, this.rules().releaseR)) return;
       sim.quietHit(this.body, m, mult, this.rules().respawnMult);
       if (!m.alive && this.target === m) this.release();
+      else this.provoke(m);
+    });
+    // Monsters fighting it back (fightBack): their hits only move its HP bar, never below this stint's floor; it never dies.
+    sim.standIns.set(this.body, (_m, dmg) => {
+      const b = this.body;
+      b.hp = Math.min(b.hp, Math.max(Math.round(b.maxHp * this.hpFloor), Math.round(b.hp - dmg)));
     });
     this.skillT = this.nextSkill();
     // A first pause shorter than usual, so a town full of bots is not frozen when someone arrives.
@@ -194,7 +206,10 @@ export class Puppet {
   /** Town / farm / rest (server/bots.ts follows the bot's state). Leaving farming lets go of its monster. */
   set mode(m: PuppetMode) {
     if (m === this.modeNow) return;
-    if (m !== 'farm') this.release();
+    if (m !== 'farm') {
+      this.release();
+      this.calmFoes();
+    }
     if (m === 'farm') this.hpFloor = 0.6 + this.rand() * 0.35;
     if (m === 'rest') {
       this.goal = null;
@@ -207,6 +222,7 @@ export class Puppet {
   /** Walks to `to` (a gate) on a path around things; `arrived` turns true there (at once when there is no way). */
   travel(to: Vec2): void {
     this.release();
+    this.calmFoes();
     const path = findPath(this.sim.terrain, this.body, to);
     this.route = path ?? [];
     this.goal = null;
@@ -221,6 +237,34 @@ export class Puppet {
   remove(): void {
     this.gone = true;
     this.release();
+    this.calmFoes();
+  }
+
+  /** After a hit of its own landed on `m` (switch fightBack): `m` turns on it and fights it back, for show (Monster.engage). */
+  private provoke(m: Monster): void {
+    const r = this.rules();
+    if (!r.fightBack || this.gone || !m.alive || this.modeNow !== 'farm') return;
+    m.engage(this.sim, this.body, !!r.fightMoves);
+    if (m.standIn === this.body) this.foes.add(m);
+  }
+
+  /** Every monster fighting it back lets go (walks home healing, as after any fight). */
+  private calmFoes(): void {
+    for (const m of this.foes) if (m.standIn === this.body) m.leaveStandIn();
+    this.foes.clear();
+  }
+
+  /** 5 times a second: a monster fighting it back that it may no longer hit (a real player near, …) lets go at once. */
+  private checkFoes(R: number): void {
+    for (const m of this.foes) {
+      if (m.standIn !== this.body) {
+        this.foes.delete(m);
+        continue;
+      }
+      if (m.alive && huntable(this.sim, this.body, m, R)) continue;
+      m.leaveStandIn();
+      this.foes.delete(m);
+    }
   }
 
   /** Seconds to its next skill (BotConfig.skillSec; 0–0 = never). */
@@ -236,6 +280,10 @@ export class Puppet {
     if (!m) return;
     claimed(this.sim).delete(m);
     m.holdUntil = 0;
+    if (m.standIn === this.body) {
+      m.leaveStandIn();
+      this.foes.delete(m);
+    }
   }
 
   step(dt: number): void {
@@ -331,8 +379,9 @@ export class Puppet {
         else if (this.atkT <= 0) this.swing(m);
       }
       // The HP bar people see dips now and then while it fights, never below this stint's floor (display only, no damage).
+      // With fightBack the monsters' own hits do that instead (Sim.standIns).
       this.knockT -= dt;
-      if (this.knockT <= 0) {
+      if (this.knockT <= 0 && !this.rules().fightBack) {
         this.knockT = 2.5 + this.rand() * 3.5;
         b.hp = Math.max(Math.round(b.maxHp * this.hpFloor), Math.round(b.hp - b.maxHp * (0.02 + this.rand() * 0.06)));
       }
@@ -361,6 +410,7 @@ export class Puppet {
     const r = this.rules();
     const m = this.target;
     if (m && !huntable(sim, b, m, r.releaseR)) this.release();
+    this.checkFoes(r.releaseR);
     if (this.target) return;
     const next = this.pick(r.releaseR);
     if (next) {
@@ -448,6 +498,7 @@ export class Puppet {
       if (this.target !== m || !huntable(sim, b, m, this.rules().releaseR)) return;
       sim.quietHit(b, m, rankedDmg(sk, 1), this.rules().respawnMult);
       if (!m.alive) this.release();
+      else this.provoke(m);
     };
     if (delay <= 0) land();
     else sim.schedule(delay, land);
@@ -478,7 +529,8 @@ function claimed(sim: Sim): Set<Monster> {
 export function huntable(sim: Sim, body: Player, m: Monster, R: number): boolean {
   if (!m.alive || m.untargetable || m.isBoss || m.summoned || m.hunter || m.def.pattern || m.def.anchored) return false;
   if (m.def.move && SKIP_MOVES.has(m.def.move)) return false;
-  if (m.target || m.damageBy.size > 0 || sim.time - m.hitAt < REAL_HIT_HOLD) return false;
+  // Its own fight for show (Monster.standIn) is fine; anyone else's target, or walking home, is not.
+  if ((m.target && m.target !== body) || m.state === 'return' || m.damageBy.size > 0 || sim.time - m.hitAt < REAL_HIT_HOLD) return false;
   if (outLevelled(body.level, m.level) || inBossArena(sim.zone, m.x, m.z) || sim.inSafe(m) || sim.inSafe(body)) return false;
   for (const p of sim.players) if (Math.hypot(p.x - m.x, p.z - m.z) < R) return false;
   return true;

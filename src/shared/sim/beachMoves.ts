@@ -113,7 +113,7 @@ export function chainStrike(sim: Sim, m: Monster, first: Player | null): void {
     const last: Player = p;
     p = null;
     let best = reach;
-    for (const o of sim.players) {
+    for (const o of sim.preyOf(m)) {
       if (!o.alive || hit.has(o.id) || sim.shielded(o)) continue;
       const d = Math.hypot(o.x - last.x, o.z - last.z);
       if (d <= best) {

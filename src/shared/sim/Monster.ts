@@ -111,6 +111,15 @@ export class Monster extends Unit {
   hitAt = -Infinity;
   /** Until this Sim time it stands where it is after a hit with no reward (Sim.quietHit): no walking home, no healing. */
   holdUntil = 0;
+  /**
+   * A stand-in it fights for show (Sim.standIns, set by engage): it chases and swings at them like at anyone, but every move
+   * only ever reaches them, as a hit on their HP bar alone (Sim.preyOf, Sim.hitPlayer). Null = an ordinary fight.
+   */
+  standIn: Player | null = null;
+  /** With a stand-in: its own moves too (charge, leap, throw, chain, fade, song, dive, wave, curse ring, shell, chain-break). */
+  standInMoves = false;
+  /** A leap that left the ground at a stand-in: it lands on them alone, even if the fight changed while it was in the air. */
+  private leapAt: Player | null = null;
   /** Spawn-spot radius × it was born with (Balance.spawnRadius): it wanders that much wider and its run-home leash grows with it. */
   spread = 1;
   private wanderT = Math.random() * 3;
@@ -443,6 +452,8 @@ export class Monster extends Unit {
   onHit(sim: Sim, attacker: Player): void {
     // A tentacle being hit (from out of its reach too: a gunslinger, a mage) is in a fight: it doesn't heal (sim/maelstromMoves.ts).
     this.idleT = 0;
+    // A real hit ends a fight for show at once: it turns on whoever hit it, like any monster.
+    if (this.standIn && !attacker.adminGod) this.leaveStandIn();
     // Still takes the damage (and heals on the way); only the aggro / pack wake-up is skipped.
     if (this.ignoresHits) return;
     this.aggroT = this.aggroTime;
@@ -455,6 +466,7 @@ export class Monster extends Unit {
       const range = this.own('pack.range');
       for (const m of sim.monsters) {
         if (m !== this && m.alive && !m.ignoresHits && (m.def.packId ?? m.def.id) === (this.def.packId ?? this.def.id) && Math.hypot(m.x - this.x, m.z - this.z) < range) {
+          if (m.standIn && !attacker.adminGod) m.leaveStandIn();
           m.aggroT = m.aggroTime;
           m.state = 'chase';
           if (!m.target?.alive && !attacker.adminGod) m.target = attacker;
@@ -466,10 +478,65 @@ export class Monster extends Unit {
   /** Turn on `p` whoever it was after (the sword's charge). It keeps that target like any other. */
   taunt(p: Player): void {
     if (!this.alive || this.state === 'return' || this.untargetable || p.adminGod) return;
+    if (this.standIn && this.standIn !== p) this.dropShow();
     this.target = p;
     this.swT = 0;
     this.aggroT = this.aggroTime;
     if (this.state !== 'charge' && this.state !== 'leap') this.state = 'chase';
+  }
+
+  /**
+   * Fights `p`, a stand-in (Sim.standIns), for show: turns on them like a taunt (no pack wake-up) and keeps at them while they
+   * keep hitting it. `moves` = its own moves too (and, hit, a hermit crab hides / a ship prisoner breaks its chain at them).
+   * Never over a real fight, while walking home, or over another stand-in's fight.
+   */
+  engage(sim: Sim, p: Player, moves: boolean): boolean {
+    if (!this.alive || this.state === 'return' || this.untargetable || !sim.standIns.has(p)) return false;
+    if (this.standIn !== p && (this.target || this.standIn)) return false;
+    const first = this.standIn !== p;
+    this.standIn = p;
+    this.standInMoves = moves;
+    this.holdUntil = 0;
+    this.target = p;
+    this.aggroT = this.aggroTime;
+    if (this.state !== 'charge' && this.state !== 'leap') this.state = 'chase';
+    if (moves) {
+      if (this.def.move === 'shell') shellOnHit(sim, this);
+      if (this.def.move === 'chainball') chainballOnHit(sim, this, p);
+    }
+    return first;
+  }
+
+  /** Its fight for show is over (the stand-in let go, or a real fight takes over): whatever move is under way stops. */
+  private dropShow(): void {
+    this.standIn = null;
+    this.standInMoves = false;
+    this.windupT = 0;
+    this.comboStep = 0;
+    if (this.state === 'charge') this.state = 'chase';
+    if (this.ghost?.kind) {
+      this.ghost.kind = null;
+      this.fade = this.noHit = false;
+    }
+    if (this.sea?.kind) {
+      this.sea.kind = null;
+      this.fade = this.noHit = false;
+    }
+  }
+
+  /**
+   * Lets go of its stand-in: the move under way stops and, with nobody else on it, it walks home healing (as after any fight).
+   * A leap already in the air still lands, on them alone.
+   */
+  leaveStandIn(): void {
+    if (!this.standIn) return;
+    const was = this.standIn;
+    this.dropShow();
+    this.holdUntil = 0;
+    if (this.target === was) {
+      this.target = null;
+      this.aggroT = 0;
+    }
   }
 
   calm(): void {
@@ -529,6 +596,8 @@ export class Monster extends Unit {
     }
     // Admin mode: whatever picked an admin (a boss move's own pick, a pack call) lets go at once (src/shared/adminMode.ts).
     if (this.target?.adminGod) this.dropTarget();
+    // Its target changed away from a stand-in some other way (dropped, walked home): the fight for show is over.
+    if (this.standIn && this.target !== this.standIn) this.dropShow();
     this.moving = false;
     // A powder-keg prisoner's last run, and the captain's parrot and rolling kegs (his brain moves them): nothing else
     // (sim/coveMoves.ts, peglegCaptain.ts, captainMoves.ts).
@@ -677,6 +746,8 @@ export class Monster extends Unit {
     if ((b === 'aggressive' || b === 'boss' || b === 'charger' || this.forceAggro) && this.state !== 'return') {
       const n = this.nearestPlayer(sim);
       if (n && n.d < this.aggroRange) {
+        // A real player walked into its sight: the fight for show gives way to them.
+        if (this.standIn) this.leaveStandIn();
         this.aggroT = Math.max(this.aggroT, 4);
         if (!this.target) this.target = n.p;
       }
@@ -702,6 +773,8 @@ export class Monster extends Unit {
       if (this.hideT <= 0) shellCounter(sim, this);
       return;
     }
+    // A fight for show with its own moves switched off: its plain hit only.
+    const plain = !!this.standIn && !this.standInMoves;
     // The Forest Bear's own moves (sim/forestBear.ts); when it does none this tick it chases, hits and slams as usual.
     if (this.bear && this.state !== 'return' && this.bear.act(dt, sim, this)) return;
     // The Giant Cannon Crab's own moves (sim/cannonCrab.ts); when it does none this tick it chases and hits as usual.
@@ -710,9 +783,9 @@ export class Monster extends Unit {
     if (this.captain && this.state !== 'return' && this.captain.act(dt, sim, this)) return;
     // The Ghost Captain's (sim/ghostCaptain.ts), and a ghost sailor's fade or a siren's song (sim/graveMoves.ts).
     if (this.ghostCaptain && this.state !== 'return' && this.ghostCaptain.act(dt, sim, this)) return;
-    if ((this.def.move === 'phase' || this.def.move === 'song') && ghostAct(dt, sim, this)) return;
+    if (!plain && (this.def.move === 'phase' || this.def.move === 'song') && ghostAct(dt, sim, this)) return;
     // A shark knight's dive, a ghost pirate king's wave (sim/maelstromMoves.ts).
-    if ((this.def.move === 'dive' || this.def.move === 'wave') && seaAct(dt, sim, this)) return;
+    if (!plain && (this.def.move === 'dive' || this.def.move === 'wave') && seaAct(dt, sim, this)) return;
 
     if (this.windupT > 0) {
       this.windupT -= dt;
@@ -738,7 +811,7 @@ export class Monster extends Unit {
       mz = this.chargeDz;
       spd *= this.own(`${this.chargeKind}.speed`);
       if (!this.chargeHit) {
-        for (const pl of sim.players) {
+        for (const pl of sim.preyOf(this)) {
           if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) < this.radius + pl.radius + 0.3) {
             this.chargeHit = true;
             sim.hitPlayer(this, pl, this.own(`${this.chargeKind}.mult`), { kb: this.own(`${this.chargeKind}.kb`), fromX: this.x, fromZ: this.z });
@@ -800,15 +873,15 @@ export class Monster extends Unit {
           const frenzy = this.enraged ? this.def.frenzy : undefined;
           const leap = this.def.leap;
           const thrown = this.def.thrown;
-          if (b === 'charger' && this.chargeCd <= 0 && d > this.own('charge.min') && d < this.own('charge.max')) {
+          if (!plain && b === 'charger' && this.chargeCd <= 0 && d > this.own('charge.min') && d < this.own('charge.max')) {
             this.startCharge(sim, p.x, p.z, this.own('charge.warn'));
-          } else if (leap && this.leapCd <= 0 && d >= this.own('leap.min') && d <= this.own('leap.max')) {
+          } else if (!plain && leap && this.leapCd <= 0 && d >= this.own('leap.min') && d <= this.own('leap.max')) {
             this.startLeap(sim, p.x, p.z);
           } else if (this.spells && this.spells.cd <= 0 && this.spells.cast(sim, this, p)) {
             const lo = this.own('spell.gapMin');
             const hi = this.own('spell.gapMax');
             this.spells.cd = (lo + Math.random() * (hi - lo)) * (frenzy ? this.own('rage.skill') : 1) * (this.def.skillCd ?? 1);
-          } else if (this.def.move === 'chain' && this.chainCd <= 0 && d <= mv('chain.range')) {
+          } else if (!plain && this.def.move === 'chain' && this.chainCd <= 0 && d <= mv('chain.range')) {
             this.windKind = 'chain';
             this.windupT = mv('chain.warn');
             this.chainCd = mv('chain.cd');
@@ -818,7 +891,7 @@ export class Monster extends Unit {
             this.windupT = this.own('slam.warn') * this.skillMult();
             this.slamCd = (frenzy ? this.own('slam.cd') * this.own('rage.skill') : this.own(this.enraged ? 'slam.cdRage' : 'slam.cd')) * this.fury;
             sim.fx('telegraph', this.x, this.z, this.slamRadius, this.windupT);
-          } else if (thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
+          } else if (!plain && thrown && this.thrownCd <= 0 && d > this.own('thrown.min') && d <= this.own('thrown.range')) {
             this.windKind = 'throw';
             this.windupT = this.own('thrown.warn') * this.skillMult();
             this.thrownCd = this.own('thrown.cd');
@@ -1046,7 +1119,9 @@ export class Monster extends Unit {
     sim.fx('ring', this.x, this.z, radius, '#cfe8f7', 0.35);
     sim.fx('burst', this.x, 0.3, this.z, '#dcecf7', 10, 4);
     sim.sfx('boss_slam', this.x, this.z);
-    for (const pl of sim.players) {
+    const at = this.leapAt;
+    this.leapAt = null;
+    for (const pl of at ? [at] : sim.players) {
       if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
         sim.hitPlayer(this, pl, this.own('leap.mult'), { kb: this.own('leap.kb'), fromX: this.x, fromZ: this.z });
       }
@@ -1100,12 +1175,15 @@ export class Monster extends Unit {
   }
 
   private fire(sim: Sim, shot: ShotDef): void {
+    // At a stand-in: its curse ring is for show (no slow on anyone); with its own moves off, no ring at all.
+    const show = !!this.standIn;
+    const ring = this.def.move === 'curse' && !(show && !this.standInMoves);
     sim.addEnemyShot(this, {
       x: this.x, z: this.z, angle: this.shotAngle,
       speed: shot.speed, range: shot.range * this.mult.range, radius: shot.radius, mult: shot.mult,
       color: shot.color, size: shot.size, art: shot.art,
       // A ghost monkey's skull leaves a curse ring where it lands (sim/graveMoves.ts).
-      ...(this.def.move === 'curse' ? { onEnd: (x: number, z: number) => curseLand(sim, x, z) } : {}),
+      ...(ring ? { onEnd: (x: number, z: number) => curseLand(sim, x, z, show) } : {}),
       // A seahorse soldier's bubble holds whoever it hits (sim/maelstromMoves.ts).
       ...(this.def.move === 'bubble'
         ? { kb: 0, stun: (p: Player) => bubbleStun(sim, p), onHitPlayer: (p: Player, stun: number) => bubbleTrapped(sim, p, stun) }
@@ -1118,6 +1196,7 @@ export class Monster extends Unit {
     if (this.windKind === 'throw') {
       this.fire(sim, this.shotOf('thrown'));
     } else if (this.windKind === 'leap') {
+      this.leapAt = this.standIn;
       this.state = 'leap';
       this.leapT = LEAP_TIME;
       this.leapFromX = this.x;
@@ -1154,7 +1233,7 @@ export class Monster extends Unit {
       sim.shake(0.45, this);
       // A boss with its own slam picture has its own slam sound (client bossSounds.ts).
       if (!this.def.fx?.slam) sim.sfx('boss_slam', this.x, this.z);
-      for (const pl of sim.players) {
+      for (const pl of sim.preyOf(this)) {
         if (pl.alive && Math.hypot(pl.x - this.x, pl.z - this.z) <= radius + pl.radius) {
           sim.hitPlayer(this, pl, this.own('slam.mult'), { stun: this.own('slam.stun'), kb: this.own('slam.kb'), fromX: this.x, fromZ: this.z });
         }

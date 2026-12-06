@@ -612,6 +612,22 @@ export class Sim {
    */
   readonly hitHooks = new WeakMap<Player, (m: Monster, mult: number) => void>();
 
+  /**
+   * Units outside `players` that monsters may fight for show (Monster.engage): a monster's hit on one only calls this with the
+   * damage it would have done (the hook moves their HP bar); nothing else happens to them, and that monster's moves reach
+   * nobody else meanwhile (preyOf).
+   */
+  readonly standIns = new WeakMap<Player, (m: Monster, dmg: number) => void>();
+  /** Curse rings left by a fight for show: drawn like any, slow nobody (graveMoves.ts). */
+  readonly showHazards = new Set<number>();
+
+  /** Whom a monster's moves can reach: everyone, or its stand-in alone while it fights one for show. */
+  preyOf(m: Monster): readonly Player[] {
+    const s = m.standIn;
+    if (!s) return this.players;
+    return s.alive ? [s] : [];
+  }
+
   hitMonster(p: Player, m: Monster, mult: number, opts: HitOpts = {}): void {
     const hook = this.hitHooks.get(p);
     if (hook) return hook(m, mult);
@@ -770,6 +786,19 @@ export class Sim {
 
   hitPlayer(m: Monster, p: Player, mult: number, opts: HitOpts): void {
     if (!p.alive || this.shielded(p)) return;
+    const show = this.standIns.get(p);
+    if (show) {
+      // A stand-in (Monster.engage): the hit as everyone sees it, and its HP bar; no stun, knockback, reflect or death.
+      const weak = this.time < m.weakUntil ? 1 - m.weak : 1;
+      const dmg = Math.max(0, Math.round(mitigate(m.atk * weak * mult * (0.9 + Math.random() * 0.2), p.stats.def) + p.maxHp * (opts.maxHpShare ?? 0)));
+      show(m, dmg);
+      this.events.push({ t: 'flash', id: p.id });
+      this.anim(p.id, 'hit');
+      if (dmg > 0) this.dmgText(p, `-${dmg}`, 'hurt', p.id);
+      return;
+    }
+    // A monster fighting a stand-in for show never reaches a real player.
+    if (m.standIn) return;
     if (p.invulnT > 0 || p.guardT > 0) {
       if (!this.perfectDodge(m, p)) this.text(p.x, p.topY, p.z, 'MISS', 'info', 0.6);
       return;
@@ -835,7 +864,7 @@ export class Sim {
    * still take it first, and it stops potions and the return scroll like any hit.
    */
   hurtPlayer(m: Monster, p: Player, amount: number): void {
-    if (!p.alive || this.shielded(p) || p.invulnT > 0) return;
+    if (!p.alive || this.shielded(p) || p.invulnT > 0 || this.standIns.has(p) || m.standIn) return;
     let dmg = Math.max(0, Math.round(amount * (1 - p.cardFx.dmgReduce / 100)));
     if (p.shield > 0 && this.time < p.shieldUntil) {
       const soak = Math.min(p.shield, dmg);

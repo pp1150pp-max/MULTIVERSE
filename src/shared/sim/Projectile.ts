@@ -59,12 +59,15 @@ export class EnemyShot {
   private readonly dx: number;
   private readonly dz: number;
   private traveled = 0;
+  /** Shot at a stand-in its owner fought for show (Monster.standIn): it can only ever hit them, whatever the owner does next. */
+  private readonly only: Player | null;
 
   constructor(readonly id: number, private readonly sim: Sim, private readonly owner: Monster, readonly o: ProjOpts) {
     this.x = o.x;
     this.z = o.z;
     this.dx = Math.cos(o.angle);
     this.dz = Math.sin(o.angle);
+    this.only = owner.standIn;
   }
 
   update(dt: number): void {
@@ -74,11 +77,12 @@ export class EnemyShot {
     this.x += this.dx * step;
     this.z += this.dz * step;
     this.traveled += step;
-    for (const p of sim.players) {
+    const only = this.only;
+    for (const p of only ? (only.alive ? [only] : []) : sim.players) {
       if (p.alive && Math.hypot(p.x - this.x, p.z - this.z) < this.o.radius + p.radius) {
-        const stun = this.o.stun?.(p) ?? 0;
+        const stun = only ? 0 : this.o.stun?.(p) ?? 0;
         sim.hitPlayer(this.owner, p, this.o.mult, { kb: this.o.kb ?? 2, fromX: this.x - this.dx, fromZ: this.z - this.dz, ...(stun ? { stun } : {}) });
-        if (p.alive) this.o.onHitPlayer?.(p, stun);
+        if (p.alive && !only) this.o.onHitPlayer?.(p, stun);
         sim.fx('burst', this.x, 0.85, this.z, this.o.color, 7, 3);
         this.dead = true;
         this.o.onEnd?.(this.x, this.z);
