@@ -72,7 +72,7 @@ export class GameAudio {
 
     const fight = this.bossFight(b);
     if (fight) {
-      const boss = fight.isBoss ? fight : b.monsters.find((m) => m.isBoss && m.alive);
+      const boss = fight.isBoss ? fight : b.monsters.find((m) => m.shownAsBoss && m.alive);
       if (boss) {
         this.bossTrack = BOSS_MUSIC[boss.def.id] ?? 'boss';
         // Faster when it rages; the Heart speeds up with its phases (below half, below 30%).
@@ -222,7 +222,7 @@ export class GameAudio {
     const me = b.me;
     // Leapers only ever come with a boss, so its music keeps playing while that boss is off the map.
     return b.monsters.find((m) =>
-      (m.isBoss || m.def.leap) && m.alive &&
+      (m.shownAsBoss || m.def.leap) && m.alive &&
       Math.hypot(m.x - me.x, m.z - me.z) <= BOSS_MUSIC_RADIUS &&
       (m.state === 'chase' || m.state === 'charge' || (m.state !== 'return' && m.hp < m.maxHp)));
   }

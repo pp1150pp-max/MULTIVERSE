@@ -1116,7 +1116,8 @@ export class OnlineBackend implements Backend {
       m.lift = ms.y;
       m.fade = ms.inv === 1;
       m.freed = ms.fr === 1;
-      m.noHit = m.fade;
+      // The Ghost Captain's look-alikes can never be hit (aim and Auto pass over them like the server does).
+      m.noHit = m.fade || m.def.move === 'double';
       m.debuffs = ms.db ?? 0;
       m.elemShown = ms.el ?? 0;
       m.debuffSkill = ms.ds ?? '';

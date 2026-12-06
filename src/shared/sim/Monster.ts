@@ -31,7 +31,7 @@ const WAVE_RING_ON_SIDE = 0.4;
 const WAVE_RING_STEP = Math.PI * 5 / 12;
 
 /** Special moves that never doze (Monster.dozable): the parrot rides its captain, a keg runs, a tentacle never walks. */
-const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle', 'shade']);
+const NO_DOZE_MOVES: ReadonlySet<string> = new Set(['parrot', 'barrel', 'keg', 'tentacle', 'shade', 'double']);
 /** Boss max HP added for each player past the first who hits it: 1 player x1, 2 x1.5, 3 x2… */
 export const BOSS_HP_PER_PLAYER = 0.5;
 /** A vanishing boss's jump off the map and its fall back, in seconds, and how high it goes. */
@@ -203,6 +203,11 @@ export class Monster extends Unit {
   ghost: GhostMove | null = null;
   /** Faded out (a ghost sailor, the Ghost Captain's warp): drawn see-through and can't be hit (noHit too). Sent as `inv`. */
   fade = false;
+  /**
+   * Off the field for a while (the Ghost Captain while players pick among his look-alikes, sim/ghostCaptain.ts): left out of
+   * every snapshot, can't be hit (noHit too), pushes nobody. Server only.
+   */
+  veiled = false;
   /** A shark knight's dive, a ghost pirate king's wave, a tentacle's slam (sim/maelstromMoves.ts). */
   sea: SeaMove | null = null;
   /** The Kraken's moves (def.brain). Made on first use, so only the server has them. */
@@ -397,6 +402,8 @@ export class Monster extends Unit {
   private sideSign = 0;
 
   get isBoss(): boolean { return this.def.behavior === 'boss'; }
+  /** Drawn as a boss (plate, HP bar, music): bosses, and the Ghost Captain's look-alikes that stand in for him (sim/ghostCaptain.ts). */
+  get shownAsBoss(): boolean { return this.isBoss || this.def.move === 'double'; }
 
   /** Seconds of updates skipped while dozing (Sim.updateMonsters), handed over on its next update. */
   dozeDt = 0;
@@ -607,8 +614,8 @@ export class Monster extends Unit {
       return;
     }
     if (this.def.move === 'parrot' || this.def.move === 'barrel') return;
-    // The Ghost Captain's shades and a sailor he sent charging (his brain walks them, sim/ghostCaptain.ts).
-    if (this.def.move === 'shade' || this.ghostRush) {
+    // The Ghost Captain's shades, his look-alikes and a sailor or siren he sent charging (his brain moves them, sim/ghostCaptain.ts).
+    if (this.def.move === 'shade' || this.def.move === 'double' || this.ghostRush) {
       this.tickStatus(dt, sim.terrain);
       return;
     }

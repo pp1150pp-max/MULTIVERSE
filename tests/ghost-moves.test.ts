@@ -1,6 +1,7 @@
 // The Ghost Captain's five new moves and darker fog (owner 2026-12-02, src/shared/sim/ghostCaptain.ts): shades in the fog,
 // the soul drain, the ghost sword's curse rings (no potions), the crew blowing up, the cannon curse when he is low, their gap,
-// switches and /admin numbers. On real Sims, no server.
+// switches and /admin numbers. On real Sims, no server. These are his moves with hide-and-seek and sirens switched off (the
+// timed fog, shades, sailors); those two are in tests/ghost-hide.test.ts.
 import { finish, ok } from './check';
 import { BOSS_ROOMS, arenaRadius } from '../src/shared/data/zones';
 import { applyBalance, checkBalance, mergeBalance } from '../src/shared/balance';
@@ -20,7 +21,7 @@ const TICK = 1 / 30;
 const ROOM = BOSS_ROOMS.ghost_ship_graveyard;
 const C = ROOM.boss!;
 const HP = 1e9;
-const MOVES = ['fog', 'bell', 'warp', 'shade', 'drain', 'sword', 'crew', 'cannon'] as const;
+const MOVES = ['fog', 'bell', 'warp', 'shade', 'drain', 'sword', 'crew', 'cannon', 'hide', 'siren'] as const;
 type Move = (typeof MOVES)[number];
 
 function set(moves: Record<string, number>): void {
@@ -90,7 +91,7 @@ const R = arenaRadius(ROOM);
   const { sim, p } = room();
   const f = untilFog(sim, place(p, C.x + 4, C.z));
   ok(!!f && Math.abs(f.dark! - 0.7) < 1e-9 && f.edge === 3, 'the fog carries its darkness and soft edge from /admin');
-  ok(f!.dr === 0, 'drain off: no drain line');
+  ok(!f!.dr, 'drain off: no drain line');
   only(['fog']);
   const g = untilFog(room().sim);
   ok(!!g && g.dark! >= 0.95, `code's fog is near black (${g?.dark})`);
@@ -254,7 +255,7 @@ const R = arenaRadius(ROOM);
 
 // ---- all together: never two big warnings at once
 {
-  applyBalance({});
+  set({ 'ghost.hideOn': 0, 'ghost.sirenOn': 0 });
   const { sim, cap, p } = room(5);
   const q = tough(sim, cap.x - 5, cap.z);
   const seen = new Set<string>();
@@ -332,7 +333,7 @@ const R = arenaRadius(ROOM);
 {
   applyBalance({});
   const titles = moveSections(MONSTERS.ghost_captain).map((s) => s.title);
-  ok(['หมอกผี', 'เงาแยกร่าง', 'หมอกดูดวิญญาณ', 'ดาบผีสิงร่าง', 'กะลาสีผีระเบิดตัว', 'คำสาปปืนใหญ่'].every((t) => titles.includes(t)), `a block for each on his panel (${titles.join(', ')})`);
+  ok(['หมอกผี', 'หมอกซ่อนหา', 'เงาแยกร่าง', 'หมอกดูดวิญญาณ', 'ดาบผีสิงร่าง', 'ลูกน้องพุ่งระเบิด', 'คำสาปปืนใหญ่'].every((t) => titles.includes(t)), `a block for each on his panel (${titles.join(', ')})`);
   ok(moveSections(MONSTERS.ghost_shade).some((s) => s.keys.includes('ghost.shadeHp')), 'the shade\'s panel shows its numbers');
   const moves = ['walk', 'slash', 'bell', 'vanish'];
   ok(['sword', 'order', 'cannon'].every((n) => !!moveSteps('ghost_captain', moves, n, 1)?.length), 'each move has pictures on his sheet');

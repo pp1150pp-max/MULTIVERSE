@@ -15,6 +15,14 @@
 //  - cannon: under a share of his HP he enrages, once: the dead ship's guns shell the arena in volleys of green fire (a ring
 //            under every player and more across the arena, each a while ahead), and all his moves come round faster, the fog
 //            most of all.
+// Hide-and-seek (owner 2026-12-06, switch ghost.hideOn; off = the timed fog and shades above):
+//  - his fog stays until someone finds him. He is taken off the field (Monster.veiled: not in any snapshot) and look-alikes
+//    (`ghost_double`) stand round the arena, one of them on his real spot, every one exactly alike and none can be hit;
+//    each has a ring on the ground. A look-alike's ring warns and blows up on whoever is in it, and that one is gone;
+//    the right ring lifts the fog for everyone and he is back there, fighting. Meanwhile he stands (no hits, no warp), his
+//    other moves still come but nothing of theirs starts from where he really is, and the drain takes everyone in the arena.
+// His bell calls ghost sirens instead of sailors (switch ghost.sirenOn): their song pulls players to them (graveMoves.ts),
+// and the crew order sends them charging.
 // After a big move (warp, sword, crew, cannon) he waits a moment before the next, so their warnings never pile up; of the
 // ready ones the one that has waited longest goes first. Every move has its own switch and numbers in
 // src/shared/moveTuning.ts (/admin, card "กัปตันผีเรือคนตาย"). Damage is times his ATK, so keys make it hit harder too.
@@ -36,9 +44,10 @@ export interface FogHazard extends HazardBase { k: 'fog'; r: number; end: number
 /**
  * His other warnings on the ground, drawn over the fog: `sword` = a curse ring under a player; `ball` = a ghost cannonball
  * falling from (`fromX`, `fromZ`); `rush` = the ring round a charging sailor (it follows them, no time on it yet); `blast` =
- * a shade or a sailor about to blow up. Each lands at `hit` and stays drawn until `end`.
+ * a shade, a sailor or a look-alike about to blow up; `pick` = the ring round one of his look-alikes in his hide-and-seek fog
+ * (all alike, it stays until someone steps in). Each lands at `hit` and stays drawn until `end`.
  */
-export interface GhostMarkHazard extends HazardBase { k: 'gmark'; kind: 'sword' | 'ball' | 'rush' | 'blast'; r: number; end: number; fromX?: number; fromZ?: number }
+export interface GhostMarkHazard extends HazardBase { k: 'gmark'; kind: 'sword' | 'ball' | 'rush' | 'blast' | 'pick'; r: number; end: number; fromX?: number; fromZ?: number }
 export type GhostHazard = FogHazard | GhostMarkHazard;
 
 /** A ghost sailor charging at a player to blow up (Monster.ghostRush): his brain moves it, Monster does nothing else. */
@@ -60,9 +69,13 @@ const AFTER = 0.4;
 const EDGE = 2;
 /** Shades split off this far from him. */
 const SHADE_OUT = 2.5;
+/** The hide-and-seek fog has no end of its own: this far ahead stands for "until someone finds him". */
+const HOLD = 1e6;
 
 type Move = 'warp' | 'sword' | 'crew' | 'cannon';
 interface Shade { s: Monster; on: Player | null; fuse: number; mark: GhostMarkHazard | null }
+/** One of the look-alikes in his hide-and-seek fog: its ring, whether it is his real spot, its blast countdown once stepped in. */
+interface Double { s: Monster; ring: GhostMarkHazard; real: boolean; fuse: number }
 
 export class GhostCaptainBrain {
   private fogCd = FIRST.fog;
@@ -85,6 +98,9 @@ export class GhostCaptainBrain {
   /** Shades of this fog, and whether this fog has split them yet / when it next drains. */
   private shades: Shade[] = [];
   private splitDone = false;
+  /** The hide-and-seek fog: his look-alikes (his real spot among them, in no particular order) and when their rings open. */
+  private doubles: Double[] = [];
+  private pickAt = 0;
   private drainAt = 0;
   /** Enraged under his cannon share (once a fight). */
   private raging = false;
@@ -112,6 +128,11 @@ export class GhostCaptainBrain {
     return this.shades.length;
   }
 
+  /** His look-alikes standing now (his real spot among them), for tests; `real` = the one he is hiding as. */
+  get lookAlikes(): { s: Monster; real: boolean }[] {
+    return this.doubles.map((d) => ({ s: d.s, real: d.real }));
+  }
+
   private publish(sim: Sim): void {
     sim.hazards = [...(this.fog ? [this.fog] : []), ...this.marks];
   }
@@ -123,6 +144,7 @@ export class GhostCaptainBrain {
     this.marks = [];
     this.landed.clear();
     this.clearShades(sim);
+    this.endSeek(sim, m);
     this.stopRushes();
     if (had) this.publish(sim);
     this.unhide(m);
@@ -136,12 +158,13 @@ export class GhostCaptainBrain {
   }
 
   /** He is dead: the fog lifts and the crew he called and his shades fade away with him. */
-  remove(sim: Sim): void {
+  remove(sim: Sim, m?: Monster): void {
     this.fog = null;
     this.marks = [];
     this.landed.clear();
     this.publish(sim);
     this.clearShades(sim);
+    this.endSeek(sim, m ?? null);
     for (const c of this.crew) {
       c.ghostRush = null;
       if (!c.alive) continue;
@@ -190,9 +213,11 @@ export class GhostCaptainBrain {
       changed = true;
     }
     if (this.fog) {
-      this.fog.bx = m.x;
-      this.fog.bz = m.z;
-      changed = this.tickFog(dt, sim, m) || changed;
+      if (this.fog.dr) {
+        this.fog.bx = m.x;
+        this.fog.bz = m.z;
+      }
+      changed = (this.doubles.length ? this.tickSeek(dt, sim, m) : this.tickFog(dt, sim, m)) || changed;
     }
     changed = this.tickMarks(sim, m) || changed;
     changed = this.tickRushes(dt, sim, m) || changed;
@@ -201,7 +226,7 @@ export class GhostCaptainBrain {
       this.raging = true;
       this.cd.cannon = 0;
       sim.sfx('ghost_rage', m.x, m.z);
-      sim.shake(0.4, m);
+      sim.shake(0.4, m.veiled ? m.area : m);
       sim.banner('คำสาปปืนใหญ่เรือผี!', 'ปืนใหญ่ผียิงทั่วลาน ดูวงเขียวแล้วหลบ!', m.x, m.z);
       captainYell(sim, m, 'ghost.cannon');
     }
@@ -228,6 +253,153 @@ export class GhostCaptainBrain {
       }
     }
     return changed;
+  }
+
+  /**
+   * Hide-and-seek: he leaves the field (Monster.veiled, parked in the arena's middle) and his look-alikes stand round the
+   * arena, his real spot one of them at random. They are made in one go in order round the ring, so neither their ids nor
+   * their rings' ids say which is him.
+   */
+  private startSeek(sim: Sim, m: Monster, from: number): void {
+    const n = Math.max(1, Math.round(mv('ghost.decoys'))) + 1;
+    const real = Math.floor(Math.random() * n);
+    // Out at the arena's edge (owner 2026-12-06: they stood too close together), never past the middle.
+    const out = Math.max(1, arenaRadius(sim.zone) - mv('ghost.pickEdge'));
+    const r = mv('ghost.pickRadius');
+    const a0 = Math.random() * Math.PI * 2;
+    sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.6, 0.6);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * Math.PI * 2;
+      const s = sim.spawnSummon('ghost_double', m.area.x + Math.cos(a) * out, m.area.z + Math.sin(a) * out, m.level);
+      if (!s) continue;
+      sim.terrain.resolve(s);
+      s.noHit = true;
+      s.face(m.area.x - s.x, m.area.z - s.z);
+      this.copyLook(s, m);
+      sim.fx('sprite', 'fx_spirit_puff', s.x, s.z, 2.6, 0.6);
+      const ring = this.mark(sim, 'pick', s.x, s.z, r, 0);
+      ring.end = sim.time + HOLD;
+      this.doubles.push({ s, ring, real: i === real, fuse: -1 });
+    }
+    // None could be made (no room): no hiding this time.
+    if (!this.doubles.some((d) => d.real)) {
+      this.endSeek(sim, m);
+      return;
+    }
+    this.pickAt = from + mv('ghost.pickDelay');
+    // Off the field: in the middle of the arena, out of every snapshot, nothing of his own going on.
+    this.unhide(m);
+    this.slashT = 0;
+    this.warpOn = null;
+    m.windupT = 0;
+    m.x = m.area.x;
+    m.z = m.area.z;
+    m.moving = false;
+    m.veiled = true;
+    m.noHit = true;
+  }
+
+  /** What a look-alike shows, kept the same as his every tick (HP, its bar's top, rage, how it stands). */
+  private copyLook(s: Monster, m: Monster): void {
+    if (s.maxHp !== m.maxHp) {
+      s.hpOverride = m.maxHp;
+      s.retune();
+    }
+    s.hp = m.hp;
+    s.enraged = m.enraged;
+    s.state = 'chase';
+    s.moving = false;
+  }
+
+  /** The look-alikes go (found, fight over, he died): he is back, and every ring with them. */
+  private endSeek(sim: Sim, m: Monster | null): void {
+    for (const d of this.doubles) {
+      this.drop(d.ring);
+      if (d.s.alive) this.take(d.s);
+    }
+    this.doubles = [];
+    if (m?.veiled) {
+      m.veiled = false;
+      m.noHit = false;
+    }
+  }
+
+  /** Hide-and-seek in progress: look-alikes kept like him, rings stepped into, look-alikes blowing up, the drain. */
+  private tickSeek(dt: number, sim: Sim, m: Monster): boolean {
+    let changed = false;
+    // His spot gone somehow (never by a hit): the fog lifts as if found.
+    const real = this.doubles.find((d) => d.real);
+    if (!real?.s.alive) {
+      this.endSeek(sim, m);
+      this.fog = null;
+      return true;
+    }
+    const players = this.inArena(sim, m);
+    for (const d of [...this.doubles]) {
+      this.copyLook(d.s, m);
+      if (d.fuse < 0) continue;
+      d.fuse -= dt;
+      if (d.fuse > 0) continue;
+      this.blast(sim, m, d.s.x, d.s.z, d.ring.r, mv('ghost.decoyMult'));
+      this.drop(d.ring);
+      this.take(d.s);
+      this.doubles.splice(this.doubles.indexOf(d), 1);
+      changed = true;
+    }
+    if (sim.time >= this.pickAt) {
+      for (const d of this.doubles) {
+        if (d.fuse >= 0 || !players.some((p) => Math.hypot(p.x - d.s.x, p.z - d.s.z) <= d.ring.r)) continue;
+        if (d.real) {
+          this.found(sim, m, d);
+          return true;
+        }
+        // A look-alike: its ring turns to a blast warning, then it blows up on whoever is in it and is gone.
+        d.fuse = mv('ghost.decoyWarn');
+        d.ring.kind = 'blast';
+        d.ring.start = sim.time;
+        d.ring.hit = sim.time + d.fuse;
+        d.ring.end = d.ring.hit + AFTER;
+        sim.text(d.s.x, d.s.topY + 0.4, d.s.z, 'ตัวปลอม!', 'crit', 0.9);
+        sim.fx('sprite', 'fx_spirit_puff', d.s.x, d.s.z, 2.4, 0.5);
+        sim.sfx('ghost_fuse', d.s.x, d.s.z);
+        changed = true;
+      }
+    }
+    // The soul drain: everyone in the arena, bit by bit, until he is found.
+    const fog = this.fog!;
+    if (mv('ghost.drainOn') >= 1 && sim.time >= this.drainAt && sim.time >= fog.hit + mv('ghost.drainGrace')) {
+      this.drainAt = sim.time + mv('ghost.drainEvery');
+      for (const p of players) {
+        sim.fx('burst', p.x, 1.2, p.z, '#7fe0d0', 6, 2);
+        sim.text(p.x, p.topY + 0.6, p.z, 'วิญญาณถูกดูด!', 'info', 0.7, p.id);
+        sim.sfx('ghost_drain', p.x, p.z, p.id);
+        sim.hitPlayer(m, p, mv('ghost.drainAllMult'), {});
+      }
+    }
+    return changed;
+  }
+
+  /** Someone stepped into his real ring: the fog lifts for everyone, the rest are gone and he fights on from there. */
+  private found(sim: Sim, m: Monster, d: Double): void {
+    const at = d.s;
+    const x = at.x;
+    const z = at.z;
+    const fx = at.faceX;
+    const fz = at.faceZ;
+    this.endSeek(sim, m);
+    m.x = x;
+    m.z = z;
+    m.face(fx, fz);
+    m.resetRamp();
+    this.fog = null;
+    // His fog and warp start counting again from here, so neither comes straight back.
+    this.fogCd = mv('ghost.fogCd');
+    this.cd.warp = Math.max(this.cd.warp, mv('ghost.warpCd'));
+    sim.fx('sprite', 'fx_spirit_puff', x, z, 3, 0.6);
+    sim.fx('ring', x, z, d.ring.r, '#7fe0d0', 0.4);
+    sim.sfx('ghost_split', x, z);
+    sim.text(x, m.topY + 0.6, z, 'เจอตัวจริง!', 'crit', 1.1);
+    sim.log('เจอกัปตันตัวจริงแล้ว! หมอกผีจางหาย', '#8ae8e0');
   }
 
   /** His shades split off round him, each walking at a player (round the players in turn). */
@@ -485,36 +657,51 @@ export class GhostCaptainBrain {
       return true;
     }
     const p = m.target;
-    if (!p || m.state !== 'chase' || m.windupT > 0) return false;
+    // Hidden among his look-alikes: he stands (no hits, no warp, no walking), his other moves still come.
+    const hiding = m.veiled;
+    if (hiding) {
+      m.resetRamp();
+      m.moving = false;
+      m.windupT = 0;
+    }
+    if (!p || m.state !== 'chase' || m.windupT > 0) return hiding;
 
     if (this.fogCd <= 0 && !this.fog && mv('ghost.fogOn') >= 1) {
       this.fogCd = mv('ghost.fogCd');
       this.castFog(sim, m);
-      return false;
+      return m.veiled;
     }
     if (this.bellCd <= 0 && mv('ghost.bellOn') >= 1 && this.crewAlive() < Math.round(mv('ghost.bellMax')) && Math.round(mv('ghost.bellCount')) > 0) {
       this.bellCd = mv('ghost.bellCd');
       // The bell's wind-up.
       this.bellT = mv('ghost.bellWindup');
-      sim.fx('sprite', 'fx_bell_waves', m.x, m.z, 3, this.bellT + 0.3, m.id);
-      sim.anim(m.id, 'bell', { duration: this.bellT, fallback: 'attack' });
+      // Hidden, his bell rings from nowhere in particular (no waves on him, no swing).
+      if (!hiding) {
+        sim.fx('sprite', 'fx_bell_waves', m.x, m.z, 3, this.bellT + 0.3, m.id);
+        sim.anim(m.id, 'bell', { duration: this.bellT, fallback: 'attack' });
+      }
       return true;
     }
     // A big move's warnings still out: the gap starts once they have landed.
-    if (sim.time < this.bigUntil) return false;
+    if (sim.time < this.bigUntil) return hiding;
     if (this.bigUntil > 0) {
       this.freeAt = this.bigUntil + mv('ghost.moveGap');
       this.bigUntil = 0;
     }
-    if (sim.time < this.freeAt) return false;
+    if (sim.time < this.freeAt) return hiding;
     const next: { cd: number; go: () => boolean }[] = [];
     const ready = (k: Move, on: string) => this.cd[k] <= 0 && mv(on) >= 1;
-    if (ready('warp', 'ghost.warpOn')) next.push({ cd: this.cd.warp, go: () => this.tryWarp(sim, m, p) });
+    if (!hiding && ready('warp', 'ghost.warpOn')) next.push({ cd: this.cd.warp, go: () => this.tryWarp(sim, m, p) });
     if (ready('sword', 'ghost.swordOn')) next.push({ cd: this.cd.sword, go: () => this.trySword(sim, m) });
     if (ready('crew', 'ghost.crewOn')) next.push({ cd: this.cd.crew, go: () => this.tryCrew(sim, m) });
     if (this.raging && ready('cannon', 'ghost.cannonOn')) next.push({ cd: this.cd.cannon, go: () => this.tryCannon(sim, m) });
     // The one that has waited longest first; one that can't be used now lets the next have it.
-    return next.sort((x, y) => x.cd - y.cd).some((c) => c.go());
+    return next.sort((x, y) => x.cd - y.cd).some((c) => c.go()) || hiding;
+  }
+
+  /** His own swing for a move; none while he is hidden among his look-alikes (nothing at all goes out on him then). */
+  private anim(sim: Sim, m: Monster, name: string, duration: number): void {
+    if (!m.veiled) sim.anim(m.id, name, { duration, fallback: 'attack' });
   }
 
   /** A big move is out until `until` (its last warning lands); the gap is counted from then. */
@@ -524,20 +711,30 @@ export class GhostCaptainBrain {
 
   private castFog(sim: Sim, m: Monster): void {
     const r = arenaRadius(sim.zone);
-    const drain = mv('ghost.drainOn') >= 1 ? mv('ghost.drainDist') : 0;
+    const hide = mv('ghost.hideOn') >= 1;
+    const drainOn = mv('ghost.drainOn') >= 1;
+    // Hide-and-seek: the drain takes the whole arena, so there is no line round him (it would show where he is).
+    const drain = drainOn && !hide ? mv('ghost.drainDist') : 0;
     // The fog closes in over this long (its warning).
     const fogIn = mv('ghost.fogIn');
     this.fog = {
       id: sim.nextHazardId(), k: 'fog', x: m.area.x, z: m.area.z, r: mv('ghost.fogSight'), start: sim.time, hit: sim.time + fogIn,
-      end: sim.time + fogIn + mv('ghost.fogSec'), dark: mv('ghost.fogDark') / 100, edge: mv('ghost.fogEdge'), dr: drain, bx: m.x, bz: m.z,
+      end: sim.time + fogIn + (hide ? HOLD : mv('ghost.fogSec')), dark: mv('ghost.fogDark') / 100, edge: mv('ghost.fogEdge'),
+      ...(drain ? { dr: drain, bx: m.x, bz: m.z } : {}),
     };
     this.splitDone = false;
     this.drainAt = 0;
-    this.publish(sim);
     sim.fx('sprite', 'fx_mist', m.x, m.z, Math.max(4, r * 0.6), 1.2);
     sim.sfx('ghost_fog', m.x, m.z);
     sim.text(m.x, m.topY + 0.6, m.z, 'หมอกผีปกคลุม!', 'crit', 1.1);
-    sim.log(drain ? 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว อยู่ในวงเขียวรอบกัปตัน ห่างเกินจะโดนดูดวิญญาณ' : 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว', '#8ae8e0');
+    if (hide) this.startSeek(sim, m, this.fog.hit);
+    // No look-alikes could be made: the timed fog after all.
+    if (hide && !this.doubles.length) this.fog.end = this.fog.hit + mv('ghost.fogSec');
+    this.publish(sim);
+    if (this.doubles.length) {
+      sim.log(drainOn ? 'หมอกผีปกคลุมลาน! กัปตันซ่อนตัวปนกับตัวปลอม เดินเข้าวงของตัวจริง (ผิดตัวระเบิด) ระหว่างหมอกทุกคนโดนดูดวิญญาณ'
+        : 'หมอกผีปกคลุมลาน! กัปตันซ่อนตัวปนกับตัวปลอม เดินเข้าวงของตัวจริง (ผิดตัวระเบิด)', '#8ae8e0');
+    } else sim.log(drain ? 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว อยู่ในวงเขียวรอบกัปตัน ห่างเกินจะโดนดูดวิญญาณ' : 'หมอกผีปกคลุมลาน มองเห็นแค่รอบตัว', '#8ae8e0');
   }
 
   private tryWarp(sim: Sim, m: Monster, p: Player): boolean {
@@ -564,8 +761,8 @@ export class GhostCaptainBrain {
     const r = mv('ghost.swordRadius');
     for (const p of players) this.mark(sim, 'sword', p.x, p.z, r, plant + warn);
     this.castT = plant;
-    sim.anim(m.id, 'sword', { duration: plant + warn, fallback: 'attack' });
-    sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.2, 0.5);
+    this.anim(sim, m, 'sword', plant + warn);
+    if (!m.veiled) sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.2, 0.5);
     sim.sfx('ghost_sword', m.x, m.z);
     captainYell(sim, m, 'ghost.sword');
     sim.log('ดาบผีปักลงพื้น! ออกจากวงเขียวใต้เท้าก่อนปิด ไม่งั้นใช้ยาไม่ได้', '#7fe0d0');
@@ -577,7 +774,8 @@ export class GhostCaptainBrain {
   /** Orders sailors his bell called to charge a player each and blow up on them. */
   private tryCrew(sim: Sim, m: Monster): boolean {
     this.crewAlive();
-    const free = this.crew.filter((c) => !c.ghostRush);
+    // A siren in the middle of her song finishes it first.
+    const free = this.crew.filter((c) => !c.ghostRush && c.ghost?.kind !== 'sing');
     const players = this.inArena(sim, m);
     if (!free.length || !players.length) return false;
     this.cd.crew = mv('ghost.crewCd');
@@ -597,7 +795,7 @@ export class GhostCaptainBrain {
       sim.fx('burst', c.x, 1, c.z, '#5affc0', 8, 3);
     }
     this.castT = CREW_ORDER;
-    sim.anim(m.id, 'order', { duration: CREW_ORDER, fallback: 'attack' });
+    this.anim(sim, m, 'order', CREW_ORDER);
     sim.sfx('ghost_order', m.x, m.z);
     captainYell(sim, m, 'ghost.crew');
     this.big(sim.time + CREW_ORDER);
@@ -628,7 +826,7 @@ export class GhostCaptainBrain {
       this.mark(sim, 'ball', cx + Math.cos(a) * d, cz + Math.sin(a) * d, r, warn + (i % 3) * 0.15, from());
     }
     this.castT = 0.5;
-    sim.anim(m.id, 'cannon', { duration: 0.5, fallback: 'attack' });
+    this.anim(sim, m, 'cannon', 0.5);
     sim.sfx('ghost_cannon', m.x, m.z);
     captainYell(sim, m, 'ghost.cannon');
     this.big(sim.time + warn + 0.3);
@@ -641,15 +839,22 @@ export class GhostCaptainBrain {
     return this.crew.length;
   }
 
-  /** The bell: ghost sailors rise around him, never more alive at once than the card says. */
+  /**
+   * The bell: ghost sirens (or, switched off, ghost sailors) rise around him, never more alive at once than the card says.
+   * Hidden among his look-alikes, they rise anywhere in the arena, never round him.
+   */
   private ringBell(sim: Sim, m: Monster): void {
     sim.sfx('boss_slam', m.x, m.z);
     sim.text(m.x, m.topY + 0.6, m.z, 'ระฆังเรือผีดังกังวาน!', 'crit', 1.1);
     const room = Math.max(0, Math.round(mv('ghost.bellMax')) - this.crewAlive());
     const n = Math.min(room, Math.round(mv('ghost.bellCount')));
+    const kind = mv('ghost.sirenOn') >= 1 ? 'ghost_siren' : 'ghost_sailor';
+    const ring = arenaRadius(sim.zone) * 0.8;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const s = sim.spawnSummon('ghost_sailor', m.x + Math.cos(a) * 3, m.z + Math.sin(a) * 3);
+      const d = m.veiled ? Math.sqrt(Math.random()) * ring : 3;
+      const o = m.veiled ? m.area : m;
+      const s = sim.spawnSummon(kind, o.x + Math.cos(a) * d, o.z + Math.sin(a) * d);
       if (!s) continue;
       sim.terrain.resolve(s);
       sim.fx('sprite', 'fx_spirit_puff', s.x, s.z, 1.6, 0.5);

@@ -132,7 +132,7 @@ export class FullMap {
 
     // Live markers.
     for (const m of g.monsters) {
-      if (!m.alive || m.isBoss) continue;
+      if (!m.alive || m.shownAsBoss) continue;
       if (m.isHostile) icon('fight', m.x, m.z, 15);
       else dot(m.x, m.z, 2.8, '#f2a640');
     }

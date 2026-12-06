@@ -569,7 +569,8 @@ function fogView(h: FogHazard): View {
 
 /**
  * The Ghost Captain's other warnings (sim/ghostCaptain.ts), all drawn over his fog: a curse ring under a player (his sword), a
- * green fireball lobbed onto its ring (his cannon), the ring round a charging sailor, and a shade's or sailor's blast ring.
+ * green fireball lobbed onto its ring (his cannon), the ring round a charging sailor, a shade's or sailor's blast ring, and the
+ * rings round his look-alikes in his hide-and-seek fog (a look-alike's turns into a blast ring once stepped in).
  */
 function gmarkView(h0: GhostMarkHazard): View {
   let h = h0;
@@ -609,6 +610,12 @@ function gmarkView(h0: GhostMarkHazard): View {
         // A charging sailor: its blast ring pulses round it as it comes; nothing fills yet.
         fill.visible = false;
         rimMat.opacity = 0.55 + 0.35 * Math.sin(t * 9);
+      } else if (h.kind === 'pick') {
+        // A ring round one of his look-alikes in his hide-and-seek fog: all alike, a slow glow until someone steps in.
+        fill.visible = true;
+        fill.scale.setScalar(h.r);
+        fillMat.opacity = 0.16 + 0.08 * Math.sin(t * 2.5);
+        rimMat.opacity = 0.7 + 0.2 * Math.sin(t * 2.5);
       } else {
         fill.visible = true;
         fill.scale.setScalar(h.r * (landed ? 1 : Math.max(0.01, k)));
