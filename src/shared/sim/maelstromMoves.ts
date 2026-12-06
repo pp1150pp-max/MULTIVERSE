@@ -31,9 +31,9 @@ const segDist = (px: number, pz: number, x: number, z: number, angle: number, le
   return Math.hypot(px - (x + dx * t), pz - (z + dz * t));
 };
 
-/** Everyone standing on the line from (x, z) along `angle`, `len` long and `width` wide (safe areas left out). */
-export function playersOnLine(sim: Sim, x: number, z: number, angle: number, len: number, width: number): Player[] {
-  return sim.players.filter((p) => p.alive && !sim.shielded(p) && segDist(p.x, p.z, x, z, angle, len) <= width / 2 + p.radius);
+/** Everyone `m` can reach (Sim.preyOf) standing on the line from (x, z) along `angle`, `len` long and `width` wide (safe areas left out). */
+export function playersOnLine(sim: Sim, m: Monster, x: number, z: number, angle: number, len: number, width: number): Player[] {
+  return sim.preyOf(m).filter((p) => p.alive && !sim.shielded(p) && segDist(p.x, p.z, x, z, angle, len) <= width / 2 + p.radius);
 }
 
 const state = (m: Monster): SeaMove => (m.sea ??= { cd: 1.5 + Math.random() * 2, t: 0, kind: null, angle: 0, x: 0, z: 0 });
@@ -111,7 +111,7 @@ export function seaAct(dt: number, sim: Sim, m: Monster): boolean {
     const r = mv('dive.radius');
     sim.fx('sprite', 'fx_slam_splash', m.x, m.z, r + 0.4, 0.5);
     sim.anim(m.id, 'attack', { duration: 0.35 });
-    for (const q of sim.players) {
+    for (const q of sim.preyOf(m)) {
       if (q.alive && !sim.shielded(q) && Math.hypot(q.x - m.x, q.z - m.z) <= r + q.radius) sim.hitPlayer(m, q, mv('dive.mult'), { kb: 4, fromX: m.x, fromZ: m.z });
     }
     m.resetAttack(0.8);
@@ -124,7 +124,7 @@ export function seaAct(dt: number, sim: Sim, m: Monster): boolean {
     const len = mv('wave.len');
     sim.fx('sprite', 'fx_sword_wave', m.x + Math.cos(g.angle) * len * 0.5, m.z + Math.sin(g.angle) * len * 0.5, 1.6, 0.45);
     sim.fx('slash', m.x, m.z, g.angle, 0.5, len, '#7fe0d0');
-    for (const q of playersOnLine(sim, m.x, m.z, g.angle, len, mv('wave.width'))) {
+    for (const q of playersOnLine(sim, m, m.x, m.z, g.angle, len, mv('wave.width'))) {
       sim.hitPlayer(m, q, mv('wave.mult'), { kb: 3, fromX: m.x, fromZ: m.z });
     }
     m.resetAttack(0.8);
@@ -194,7 +194,7 @@ export function tentacleTick(dt: number, sim: Sim, m: Monster): void {
     g.kind = null;
     sim.fx('sprite', 'fx_slam_splash', m.x + Math.cos(g.angle) * n.len * 0.75, m.z + Math.sin(g.angle) * n.len * 0.75, 1.3, 0.45);
     sim.shake(0.15, m);
-    for (const q of playersOnLine(sim, m.x, m.z, g.angle, n.len, n.width)) {
+    for (const q of playersOnLine(sim, m, m.x, m.z, g.angle, n.len, n.width)) {
       sim.hitPlayer(m, q, n.mult, { kb: 3, fromX: m.x, fromZ: m.z });
     }
     return;

@@ -54,6 +54,7 @@ function changes(before: BotConfig, after: BotConfig): string {
     partyPct: '% บอทที่อยู่ในปาร์ตี้', blockKeep: 'ระยะหลบคนที่บล็อก',
     farmMin: 'เวลาอยู่แมพฟาร์ม (นาที)', restSec: 'เวลาพัก (วิ)', restEvery: 'ฟาร์มก่อนพัก (นาที)',
     drainMin: 'เวลาทยอยปิด (นาที)', levelDay: 'เลเวลขึ้นต่อวัน', levelSlow: 'เลเวลที่เริ่มขึ้นช้า', skillSec: 'ใช้สกิลทุก (วิ)',
+    fightBack: 'มอนสู้กลับบอท', fightMoves: 'มอนใช้ท่าพิเศษกับบอท',
   };
   const show = (v: unknown): string => (typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด') : JSON.stringify(v));
   const parts: string[] = [];
