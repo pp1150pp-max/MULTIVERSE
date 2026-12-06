@@ -263,7 +263,8 @@ export class GhostCaptainBrain {
   private startSeek(sim: Sim, m: Monster, from: number): void {
     const n = Math.max(1, Math.round(mv('ghost.decoys'))) + 1;
     const real = Math.floor(Math.random() * n);
-    const out = arenaRadius(sim.zone) * mv('ghost.pickSpread');
+    // Out at the arena's edge (owner 2026-12-06: they stood too close together), never past the middle.
+    const out = Math.max(1, arenaRadius(sim.zone) - mv('ghost.pickEdge'));
     const r = mv('ghost.pickRadius');
     const a0 = Math.random() * Math.PI * 2;
     sim.fx('sprite', 'fx_spirit_puff', m.x, m.z, 2.6, 0.6);

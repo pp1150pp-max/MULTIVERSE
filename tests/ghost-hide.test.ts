@@ -3,7 +3,7 @@
 // no pick = no end, none can be hit, the arena-wide drain, his other moves while hidden, sirens pulling players, the switches.
 // On real Sims, no server; the snapshot entries through server/monsterSnap.ts (what world.ts sends).
 import { finish, ok } from './check';
-import { BOSS_ROOMS } from '../src/shared/data/zones';
+import { BOSS_ROOMS, arenaRadius } from '../src/shared/data/zones';
 import { applyBalance, checkBalance, mergeBalance } from '../src/shared/balance';
 import { moveSections } from '../src/shared/mobCatalog';
 import { MONSTERS } from '../src/shared/data/monsters';
@@ -78,7 +78,7 @@ function untilSeek(sim: Sim, brain: () => GhostCaptainBrain, each?: () => void):
   for (let n = 0; n < 15 / TICK && !brain()?.lookAlikes.length; n++) run(sim, TICK, each);
   run(sim, mv('ghost.fogIn') + mv('ghost.pickDelay') + 0.1, each);
 }
-/** Where a player stands to be in no ring: the arena's middle (the rings are out at pickSpread). */
+/** Where a player stands to be in no ring: the arena's middle (the rings are out at the arena's edge). */
 const middle = (p: Player) => place(p, C.x, C.z);
 
 // ---- his fog: he leaves the field and his look-alikes stand round the arena
@@ -195,12 +195,15 @@ const middle = (p: Player) => place(p, C.x, C.z);
   });
   const real = brain().lookAlikes.find((d) => d.real)!.s;
   const at = { x: real.x, z: real.z };
-  run(sim, 0.2, () => {
-    middle(p)();
-    place(q, at.x + 0.5, at.z)();
-  });
+  // Tick by tick, so he is looked at the moment he is found (after that he fights and gets shoved about).
+  for (let i = 0; i < 8 && fogOf(sim); i++)
+    run(sim, 0.025, () => {
+      middle(p)();
+      place(q, at.x + 0.5, at.z)();
+    });
   ok(!fogOf(sim) && !cap.veiled && !cap.untargetable, 'found: the fog lifts at once, he is back and can be hit');
-  ok(Math.hypot(cap.x - at.x, cap.z - at.z) < 1.5, 'where his ring was');
+  ok(Math.hypot(cap.x - at.x, cap.z - at.z) < 1.5, 'where his ring was (the player standing on him shoves him a little)');
+  ok(Math.hypot(at.x - C.x, at.z - C.z) > arenaRadius(sim.zone) - mv('ghost.pickEdge') - 1, 'out at the arena edge');
   ok(doubles(sim).length === 0 && !marks(sim, 'pick').length && !marks(sim, 'blast').length, 'the other look-alikes and every ring go');
   ok(sim.monsters.filter(monsterShown).includes(cap), 'his entry is sent again');
   const hp0 = cap.hp;
