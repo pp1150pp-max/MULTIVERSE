@@ -158,13 +158,13 @@ export class GhostCaptainBrain {
   }
 
   /** He is dead: the fog lifts and the crew he called and his shades fade away with him. */
-  remove(sim: Sim): void {
+  remove(sim: Sim, m?: Monster): void {
     this.fog = null;
     this.marks = [];
     this.landed.clear();
     this.publish(sim);
     this.clearShades(sim);
-    this.endSeek(sim, null);
+    this.endSeek(sim, m ?? null);
     for (const c of this.crew) {
       c.ghostRush = null;
       if (!c.alive) continue;

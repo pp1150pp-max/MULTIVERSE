@@ -1004,7 +1004,7 @@ export class Sim {
     m.spells?.reset(this, m);
     m.crab?.reset(this, m);
     m.captain?.remove(this, m);
-    m.ghostCaptain?.remove(this);
+    m.ghostCaptain?.remove(this, m);
     m.kraken?.remove(this);
     // A gull shot down with stolen gold: it goes back (sim/beachMoves.ts).
     stealReturn(this, m);

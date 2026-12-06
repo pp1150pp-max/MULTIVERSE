@@ -229,13 +229,36 @@ const middle = (p: Player) => place(p, C.x, C.z);
   ok(!fogOf(sim) && doubles(sim).length === 0 && !marks(sim).length && !cap.veiled, 'room empty: fog, look-alikes and rings go, he is back');
 }
 {
+  // His target goes down while a partner is still up: all stays, and the partner can still find him.
+  only(['fog', 'hide']);
+  const { sim, cap, p, brain } = room();
+  const q = tough(sim, C.x, C.z);
+  const hold = () => {
+    middle(p)();
+    middle(q)();
+  };
+  untilSeek(sim, brain, hold);
+  ok(cap.target === p, 'p is his target');
+  p.alive = false;
+  p.hp = 0;
+  let lifted = false;
+  run(sim, 3, () => {
+    middle(q)();
+    if (!fogOf(sim) || !cap.veiled) lifted = true;
+  });
+  ok(!lifted && brain().lookAlikes.length === mv('ghost.decoys') + 1, 'his target down, a partner up: fog and look-alikes stay');
+  const real = brain().lookAlikes.find((d) => d.real)!.s;
+  run(sim, 0.2, place(q, real.x + 0.5, real.z));
+  ok(!fogOf(sim) && !cap.veiled, 'the partner finds him: the fog lifts');
+}
+{
   // His death takes them too (hard to reach while hidden, but whatever ends him).
   only(['fog', 'hide']);
   const { sim, p, brain } = room();
   untilSeek(sim, brain, middle(p));
-  brain().remove(sim);
+  brain().remove(sim, sim.monsters.find((m) => m.isBoss)!);
   run(sim, 1.2);
-  ok(!fogOf(sim) && doubles(sim).length === 0 && !marks(sim).length, 'he dies: fog, look-alikes and rings go');
+  ok(!fogOf(sim) && doubles(sim).length === 0 && !marks(sim).length && !sim.monsters.find((m) => m.isBoss)!.veiled, 'he dies: fog, look-alikes and rings go, his death is seen');
 }
 
 // ---- his bell calls ghost sirens: they pull players to them, a dash breaks it, killing one stops it
