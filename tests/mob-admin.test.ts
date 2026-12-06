@@ -84,7 +84,7 @@ ok(code['snow_sprite.shot.speed'] === 8 && code['snow_sprite.shot.range'] === 11
 ok(!('volcano_heart.hit.warn' in code) && !('parrot.hit.warn' in code) && !('kraken_tentacle.hit.warn' in code) && !('green_slime.charge.cd' in code), 'a monster only has what it can do');
 // Whatever the sim may ask a monster for is there (it would read undefined otherwise).
 const missing = all.flatMap((d) => [
-  ...(d.anchored || d.pattern || d.move === 'parrot' || d.move === 'barrel' || d.move === 'shade' ? [] : ['hit.warn']),
+  ...(d.anchored || d.pattern || d.move === 'parrot' || d.move === 'barrel' || d.move === 'shade' || d.move === 'double' ? [] : ['hit.warn']),
   ...(d.behavior === 'charger' ? ['charge.cd', 'charge.warn', 'charge.min', 'charge.max', 'charge.len', 'charge.speed', 'charge.mult', 'charge.kb'] : []),
   ...(d.behavior === 'skittish' ? ['flee.chance', 'flee.sec', 'flee.speed'] : []),
   ...(d.pack ? ['pack.range'] : []),

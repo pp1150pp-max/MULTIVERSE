@@ -197,7 +197,7 @@ function fmtWait(sec: number): string {
 
 /** Takes no part in pushing apart: the captain's flying parrot, his rolling kegs, and him swinging overhead on his rope. */
 const offDeck = (m: Monster): boolean =>
-  m.def.move === 'parrot' || m.def.move === 'barrel' || (m.def.brain === 'pegleg_captain' && m.lift > 0);
+  m.def.move === 'parrot' || m.def.move === 'barrel' || m.def.move === 'double' || m.veiled || (m.def.brain === 'pegleg_captain' && m.lift > 0);
 
 export class Sim {
   readonly terrain: Terrain;

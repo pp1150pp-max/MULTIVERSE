@@ -32,7 +32,7 @@ export type CoveMove = 'chainball' | 'combo' | 'spread' | 'keg' | 'parrot' | 'ba
  * players in the circle are made to walk to it (a dash breaks it) · split = breaks into small ones when killed · shade = a
  * shade the Ghost Captain splits off in his fog (sim/ghostCaptain.ts walks it).
  */
-export type GraveMove = 'curse' | 'phase' | 'song' | 'split' | 'shade';
+export type GraveMove = 'curse' | 'phase' | 'song' | 'split' | 'shade' | 'double';
 
 /**
  * The Kraken Maelstrom's monster moves (sim/maelstromMoves.ts, plan 5.4): dive = sinks out of reach (only its fin shows), slides
@@ -451,6 +451,15 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hp: 1, atk: 0, def: 0, speed: 3, exp: 0, gold: [0, 0],
     aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 4.4, radius: 1.1,
     behavior: 'passive', move: 'shade', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
+  },
+  // One of the Ghost Captain's look-alikes in his hide-and-seek fog (sim/ghostCaptain.ts, owner 2026-12-06): while players pick, he
+  // is off the field and these stand in his place, the real spot among them. Every one is exactly alike (his names, his level, his
+  // HP copied every tick, drawn as him with a boss plate); none can be hit, none moves. No rewards.
+  ghost_double: {
+    id: 'ghost_double', name: 'Ghost Captain of the Dead Ship', nameTh: 'กัปตันผีเรือคนตาย (Boss)', levels: [70, 70],
+    hp: 1, atk: 0, def: 0, speed: 0, exp: 0, gold: [0, 0],
+    aggroRange: 0, attackRange: 0, attackCooldown: 99, height: 4.4, radius: 1.3,
+    behavior: 'passive', move: 'double', summonOnly: true, ignoreTough: true, itemChance: 0, potionChance: 0,
   },
   // Its id is fixed by the Lv70 gate (BOSS_GATES); its picture is the cut sheet ghost_captain (walk, slash, bell, vanish).
   ghost_captain: {

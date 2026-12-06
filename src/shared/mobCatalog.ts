@@ -6,7 +6,7 @@ import { bossCardKey, MOVE_GROUPS, MOVE_PARAMS } from './moveTuning';
 
 /** Helpers that only a boss or a move brings in, so no map's spawn list says where they live. */
 const HELPER_HOME: Record<string, string> = {
-  yeti_minion: 'frost_reach', parrot: 'smugglers_cove', powder_barrel: 'smugglers_cove', barnacle_small: 'ghost_ship_graveyard', ghost_shade: 'ghost_ship_graveyard', kraken_arm: 'kraken_maelstrom',
+  yeti_minion: 'frost_reach', parrot: 'smugglers_cove', powder_barrel: 'smugglers_cove', barnacle_small: 'ghost_ship_graveyard', ghost_shade: 'ghost_ship_graveyard', ghost_double: 'ghost_ship_graveyard', kraken_arm: 'kraken_maelstrom',
 };
 
 export type MobKind = 'mob' | 'boss' | 'minion';
@@ -50,6 +50,7 @@ export function moveSections(def: MonsterDef): MoveSection[] {
   const shared = def.id === 'parrot' ? keysOf('captain').filter((k) => k.startsWith('captain.parrot'))
     : def.id === 'powder_barrel' ? keysOf('captain').filter((k) => k.startsWith('captain.barrel'))
     : def.id === 'ghost_shade' ? keysOf('ghost').filter((k) => k.startsWith('ghost.shade'))
+    : def.id === 'ghost_double' ? keysOf('ghost').filter((k) => /^ghost\.(hideOn|decoy|pick)/.test(k))
     : def.id === 'kraken_arm' ? keysOf('kraken').filter((k) => k.startsWith('kraken.arm'))
     : card ? keysOf(card)
     : def.move ? keysOf(def.move) : [];

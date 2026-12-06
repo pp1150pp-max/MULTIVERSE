@@ -1055,7 +1055,7 @@ export class Hud {
     auto.classList.toggle('active', this.g.autoPlay);
     auto.textContent = this.g.autoPlay ? 'AUTO: ON (F)' : 'AUTO: OFF (F)';
 
-    const boss = this.g.monsters.find((m) => m.isBoss && m.alive && (m.isHostile || Math.hypot(m.x - p.x, m.z - p.z) < 16));
+    const boss = this.g.monsters.find((m) => m.shownAsBoss && m.alive && (m.isHostile || m.def.move === 'double' || Math.hypot(m.x - p.x, m.z - p.z) < 16));
     const bb = $('boss-bar');
     bb.classList.toggle('hidden', !boss);
     if (boss) {
@@ -1174,7 +1174,7 @@ export class Hud {
     let boss: { x: number; z: number } | null = null;
     for (const m of g.monsters) {
       if (!m.alive) continue;
-      if (m.isBoss) boss = m;
+      if (m.shownAsBoss) boss = m;
       else if (m.isHostile) icon('fight', m.x, m.z, 12);
       else dot(m.x, m.z, 2.4, '#f2a640');
     }

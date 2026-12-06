@@ -3,10 +3,10 @@
 // loot and EXP; clients only move their own character, and the server checks those moves are possible.
 import { DmgMeter } from '../src/shared/sim/dmgMeter';
 import { meterAllowed } from '../src/shared/dmgMeterTuning';
-import { markCode } from '../src/shared/sim/elements';
+import { monsterShown, monsterSnap } from './monsterSnap';
 import type { AutoTally } from '../src/shared/sim/autoTally';
 import { suctionSpeed } from '../src/shared/sim/kraken';
-import { buffMask, debuffMask, runningSkillBuffs } from '../src/shared/sim/debuffs';
+import { buffMask, runningSkillBuffs } from '../src/shared/sim/debuffs';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { cfEdge, clientIp } from './clientIp';
@@ -3307,15 +3307,9 @@ export class GameWorld {
         ...withLook<PlayerLook>(s.seenP, nextP, o.id, playerLook(o, looks)),
         ...(s.botTool && bodySet.has(o) ? { sn: 'BOT' } : {}),
       })),
-      monsters: sim.monsters.filter(near).map((m): MonsterSnap => ({
-        id: m.id,
-        x: r2(m.x), z: r2(m.z), fx: r2(m.faceX), fz: r2(m.faceZ), mv: m.moving,
-        alive: m.alive, deadT: r2(m.deadT), hp: Math.round(m.hp),
-        st: m.state, wind: m.windupT > 0, enr: m.enraged, y: r2(m.lift),
-        ...(m.fade ? { inv: 1 as const } : {}),
-        ...(m.freed ? { fr: 1 as const } : {}),
-        ...debuffField(m, sim.time, s.player.id),
-        ...(markCode(m, sim.time) ? { el: markCode(m, sim.time) } : {}),
+      // The Ghost Captain while players pick among his look-alikes: not sent at all (server/monsterSnap.ts).
+      monsters: sim.monsters.filter((m) => near(m) && monsterShown(m)).map((m): MonsterSnap => ({
+        ...monsterSnap(m, sim.time, s.player.id),
         ...withLook<MonsterLook>(s.seenM, nextM, m.id, monsterLook(m, looks)),
       })),
       projectiles: sim.projectiles.filter((pr) => near(pr) && !('by' in pr && hid.has(pr.by))).map((pr) => ({
@@ -4074,11 +4068,6 @@ const STATIC_ME: readonly StaticMeKey[] = ['potSel', 'lootFilter', 'autoSettings
 type PlayerLook = Pick<PlayerSnap, 'name' | 'cls' | 'lv' | 'maxHp' | 'aura' | 'orbs' | 'cos' | 'mnt' | 'toad' | 'psv' | 'wpn' | 'arm'>;
 type MonsterLook = Pick<MonsterSnap, 'def' | 'lv' | 'mhp'>;
 
-/** A monster's debuffs for the snapshot, as this viewer sees them (nothing when it has none). */
-function debuffField(m: Monster, now: number, viewer: number): { db?: number; ds?: string } {
-  const db = debuffMask(m, now, viewer);
-  return db ? (m.debuffSkill ? { db, ds: m.debuffSkill } : { db }) : {};
-}
 /** A player's running skill buffs for the snapshot (nothing when none). */
 function buffField(p: Player, now: number): { bf?: number; bs?: string } {
   const bf = p.alive ? buffMask(p, now) : 0;

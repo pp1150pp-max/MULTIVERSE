@@ -232,18 +232,20 @@ function room(px = 5): { sim: Sim; cap: Monster; p: Player } {
   ok(MONSTERS.ghost_captain.brain === 'ghost_captain' && MONSTERS.ghost_captain.levels[0] === 70, 'the ghost captain is the Lv70 boss with his own moves');
 }
 {
-  // The bell: ghost sailors rise, never more alive than the card says.
+  // The bell: ghost sirens rise (owner 2026-12-06; sailors with ghost.sirenOn off, tests/ghost-moves.test.ts), never more alive
+  // than the card says.
   const { sim, cap } = room(5);
   let crew = 0;
   for (let i = 0; i < 1200; i++) {
     run(sim, 0.05);
     cap.hp = cap.maxHp;
-    crew = Math.max(crew, sim.monsters.filter((m) => m.alive && m.summoned && m.def.id === 'ghost_sailor').length);
+    crew = Math.max(crew, sim.monsters.filter((m) => m.alive && m.summoned && m.def.id === 'ghost_siren').length);
   }
-  ok(crew > 0 && crew <= mv('ghost.bellMax'), `his bell calls ghost sailors (${crew}, at most ${mv('ghost.bellMax')})`);
+  ok(crew > 0 && crew <= mv('ghost.bellMax'), `his bell calls ghost sirens (${crew}, at most ${mv('ghost.bellMax')})`);
 }
 {
-  // The fog: a 'fog' hazard over the arena with the card's sight, then it lifts.
+  // The fog: a 'fog' hazard over the arena with the card's sight. It stays until someone finds him among his look-alikes
+  // (owner 2026-12-06, tests/ghost-hide.test.ts); the timed fog is ghost.hideOn off (tests/ghost-moves.test.ts).
   const { sim, cap } = room(5);
   let fog = false;
   for (let i = 0; i < 600 && !fog; i++) {
@@ -253,7 +255,7 @@ function room(px = 5): { sim: Sim; cap: Monster; p: Player } {
   const h = sim.hazards.find((x) => x.k === 'fog');
   ok(fog && h?.k === 'fog' && h.r === mv('ghost.fogSight'), `ghost fog: each player sees ${mv('ghost.fogSight')} around them`);
   run(sim, mv('ghost.fogSec') + 1.5);
-  ok(!sim.hazards.some((x) => x.k === 'fog') && cap.ghostCaptain!.fogging === false, 'and it lifts');
+  ok(sim.hazards.some((x) => x.k === 'fog') && cap.ghostCaptain!.lookAlikes.length > 0, 'and stays past its old time while nobody finds him');
 }
 {
   // The warp: gone (can't be hit), back behind the target, a slash around him.
