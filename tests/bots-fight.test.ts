@@ -17,8 +17,8 @@ import type { SimEvent } from '../src/shared/sim/types';
 
 const FOREST = ZONES['emerald_forest']!;
 const DT = 1 / 30;
-/** Kinds a bot never hunts (botPuppet SKIP_MOVES): they are never engaged. */
-const SKIP = new Set(['keg', 'parrot', 'barrel', 'split', 'steal', 'tentacle', 'shade']);
+/** Kinds a bot never hunts (botPuppet SKIP_MOVES): they are never engaged. 'double' = the Ghost Captain's look-alikes. */
+const SKIP = new Set(['keg', 'parrot', 'barrel', 'split', 'steal', 'tentacle', 'shade', 'double']);
 
 /** An empty forest Sim: no monsters, no spawners (only what a test puts in). */
 function emptySim(): Sim {

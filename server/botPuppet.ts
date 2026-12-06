@@ -508,7 +508,7 @@ export class Puppet {
 /** How far a farming bot looks for its next monster. */
 const HUNT_SEARCH = 28;
 /** Kinds a bot never hunts: ones that do something when they die or carry gold off (keg, parrot, barrel, split, gull) and tentacles. */
-const SKIP_MOVES: ReadonlySet<string> = new Set(['keg', 'parrot', 'barrel', 'split', 'steal', 'tentacle']);
+const SKIP_MOVES: ReadonlySet<string> = new Set(['keg', 'parrot', 'barrel', 'split', 'steal', 'tentacle', 'shade', 'double']);
 /** A monster a real player hit this recently is theirs (plan §4.5: 10 s). */
 const REAL_HIT_HOLD = 10;
 
