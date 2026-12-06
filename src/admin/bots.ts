@@ -86,6 +86,8 @@ export async function renderBots(): Promise<void> {
     const lvSlow = num(c.levelSlow, BOT_RANGES.levelSlow);
     const skMin = num(c.skillSec[0], BOT_RANGES.skillSec);
     const skMax = num(c.skillSec[1], BOT_RANGES.skillSec);
+    const fightBack = check(c.fightBack);
+    const fightMoves = check(c.fightMoves);
 
     const read = (): BotConfig => ({
       on: on.checked, market: market.checked,
@@ -98,6 +100,7 @@ export async function renderBots(): Promise<void> {
       farmMin: [Number(fMin.value), Number(fMax.value)], restSec: [Number(rMin.value), Number(rMax.value)], restEvery: [Number(eMin.value), Number(eMax.value)],
       drainMin: Number(drainMin.value), levelDay: [Number(lvMin.value), Number(lvMax.value)], levelSlow: Number(lvSlow.value),
       skillSec: [Number(skMin.value), Number(skMax.value)],
+      fightBack: fightBack.checked, fightMoves: fightMoves.checked,
     });
     const save = h('button', { class: 'primary', onclick: () => void run(() => api<AdminBots>('POST', '/admin/bots/config', { config: read() }), 'บันทึกแล้ว') }, 'บันทึกค่าบอท');
     const reset = h('button', { onclick: () => confirm('คืนค่าบอททั้งหมดเป็นค่าในโค้ด? (สวิตช์ทุกตัวกลับเป็นปิด · รายชื่อบอทไม่หาย)') && void run(() => api<AdminBots>('POST', '/admin/bots/reset', {}), 'คืนค่าในโค้ดแล้ว') }, 'คืนค่าในโค้ด');
@@ -136,6 +139,9 @@ export async function renderBots(): Promise<void> {
       row('ระยะ R ที่บอทปล่อยมอนเมื่อคนจริงเข้าใกล้ ', releaseR, ' หน่วย', dflt(d.releaseR)),
       row('เวลาเกิดของมอนที่บอทฆ่า × ', respawn, dflt(d.respawnMult)),
       h('div', { class: 'muted' }, 'บอทตีเฉพาะมอนธรรมดาที่ไม่มีคนจริงในระยะ R ไม่ได้ไล่คนจริง และไม่โดนคนจริงตีใน 10 วิ · มอนที่บอทฆ่าไม่ดรอปของ ไม่ให้ EXP ไม่นับเควส'),
+      row(fightBack, ` มอนสู้กลับบอท: มอนที่บอทตี (รวมที่โดนสกิล) เดินไล่และตีบอท${dflt(d.fightBack)}`),
+      row(fightMoves, ` มอนใช้ท่าพิเศษกับบอทด้วย (พุ่งชน กระโดด ขว้าง ไฟฟ้าโซ่ ล่องหน เพลงไซเรน ดำดิน คลื่นดาบ วงคำสาป หดกระดอง หลุดโซ่)${dflt(d.fightMoves)}`),
+      h('div', { class: 'muted' }, 'เป็นแค่ภาพ: ท่ามอนที่เล็งบอทไม่มีผลกับคนจริงที่ยืนในวง (ไม่มีดาเมจ สถานะ ผลัก ดึง) · เลือดบอทลดตามที่โดนจริงแต่ไม่ต่ำกว่าพื้นของรอบฟาร์ม (60–95%) ไม่ตาย · คนจริงเข้าระยะ R / ตีมอน / มอนเห็นคนจริง = มอนเลิกสนบอททันที · ปิด "สู้กลับ" = มอนยืนนิ่งแล้วเดินกลับบ้านแบบเดิม ปิด "ท่าพิเศษ" = ตีธรรมดาอย่างเดียว (ฟัน ยิง ลูกซอง คอมโบ)'),
       row('อยู่แมพฟาร์มแมพหนึ่ง ', fMin, ' ถึง ', fMax, ' นาที แล้วย้ายแมพหรือกลับเมือง', dflt(`${d.farmMin[0]}–${d.farmMin[1]}`)),
       row('พักในแมพฟาร์มครั้งละ ', rMin, ' ถึง ', rMax, ' วินาที', dflt(`${d.restSec[0]}–${d.restSec[1]}`)),
       row('ฟาร์ม ', eMin, ' ถึง ', eMax, ' นาที แล้วพัก 1 ครั้ง', dflt(`${d.restEvery[0]}–${d.restEvery[1]}`)),

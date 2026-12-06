@@ -23,11 +23,12 @@ const PHASE_REACH = 1.8;
 
 // ---- curse
 
-/** The skull landed (on a player or at the end of its flight): a curse ring there. */
-export function curseLand(sim: Sim, x: number, z: number): void {
+/** The skull landed (on a player or at the end of its flight): a curse ring there. `show` = thrown in a fight for show: it slows nobody. */
+export function curseLand(sim: Sim, x: number, z: number, show = false): void {
   const r = mv('curse.radius');
   const h: CurseHazard = { id: sim.nextHazardId(), k: 'curse', x, z, r, start: sim.time, hit: sim.time, end: sim.time + mv('curse.sec') };
   sim.hazards = [...sim.hazards, h];
+  if (show) sim.showHazards.add(h.id);
   sim.fx('sprite', 'fx_ghost_skull', x, z, 0.9, 0.35);
 }
 
@@ -38,8 +39,10 @@ export function tickCurses(sim: Sim): void {
     if (h.k !== 'curse') continue;
     if (sim.time >= h.end) {
       gone = true;
+      sim.showHazards.delete(h.id);
       continue;
     }
+    if (sim.showHazards.has(h.id)) continue;
     for (const p of sim.players) {
       if (!p.alive || sim.shielded(p) || Math.hypot(p.x - h.x, p.z - h.z) > h.r + p.radius) continue;
       p.slowAmt = Math.max(p.slowT > 0 ? p.slowAmt : 0, mv('curse.slow'));
@@ -145,10 +148,11 @@ function endFade(sim: Sim, m: Monster): void {
 function sing(sim: Sim, m: Monster): void {
   const r = mv('song.radius');
   sim.fx('ring', m.x, m.z, r, '#8ae8e0', 0.5);
-  for (const p of sim.players) {
+  for (const p of sim.preyOf(m)) {
     if (!p.alive || sim.shielded(p) || Math.hypot(p.x - m.x, p.z - m.z) > r + p.radius) continue;
     if (mv('song.mult') > 0) sim.hitPlayer(m, p, mv('song.mult'), {});
-    if (!p.alive) continue;
+    // A stand-in (fight for show) is never charmed.
+    if (!p.alive || sim.standIns.has(p)) continue;
     p.charmBy = m;
     p.charmT = mv('song.sec');
     sim.fx('sprite', 'fx_siren_pull', p.x, p.z, 1.4, mv('song.sec'), p.id);

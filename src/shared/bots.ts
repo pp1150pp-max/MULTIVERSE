@@ -80,6 +80,13 @@ export interface BotConfig {
   levelSlow: number;
   /** While farming, a bot uses one of its class's Q/E/R skills every [shortest, longest] seconds (looks only; 0–0 = never). */
   skillSec: [number, number];
+  /**
+   * Monsters a bot hits chase it and swing back (owner 2026-12-06, docs/systems/bots.md): for show only, its HP bar drops with
+   * their hits down to its floor, and nobody else is ever touched. Off = they stand still, then walk home (as before).
+   */
+  fightBack: boolean;
+  /** With fightBack: their own moves too (charge, leap, throw, chain shock, fade, song, dive, wave, curse ring, shell, chain-break). */
+  fightMoves: boolean;
 }
 
 export const BOT_RANGES = {
@@ -101,6 +108,7 @@ export const BOT_DEFAULTS: Readonly<BotConfig> = {
   releaseR: 12, respawnMult: 0.3, cashPct: 10, skinPct: 10, perfMs: 2,
   partyPct: 25, blockKeep: 6, farmMin: [10, 40], restSec: [20, 120], restEvery: [3, 8],
   drainMin: 10, levelDay: [0, 2], levelSlow: 40, skillSec: [10, 30],
+  fightBack: false, fightMoves: false,
 };
 
 /** The maps bots may be in (plan §1 #5): every floor's town and every farm map with channels; never boss rooms. */
@@ -155,6 +163,7 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
   if (!pair(r.levelDay, 'levelDay')) return `เลเวลที่ขึ้นต่อวันต้องเป็นเลขเต็ม ${BOT_RANGES.levelDay[0]}–${BOT_RANGES.levelDay[1]} และค่าแรกไม่เกินค่าหลัง`;
   if (!inRange(r.levelSlow, BOT_RANGES.levelSlow)) return `เลเวลที่เริ่มขึ้นช้าต้องเป็นเลขเต็ม ${BOT_RANGES.levelSlow[0]}–${BOT_RANGES.levelSlow[1]}`;
   if (!pair(r.skillSec, 'skillSec')) return `ช่วงใช้สกิลต้องเป็นวินาที ${BOT_RANGES.skillSec[0]}–${BOT_RANGES.skillSec[1]} และค่าแรกไม่เกินค่าหลัง`;
+  if (typeof r.fightBack !== 'boolean' || typeof r.fightMoves !== 'boolean') return 'ค่าสวิตช์มอนสู้กลับไม่ถูกต้อง';
   return {
     on: r.on, market: r.market, perChTown: r.perChTown, perChFarm: r.perChFarm, maps, total: r.total,
     hours: [...(r.hours as number[])], reduceAt: r.reduceAt, sessionMin: [s[0] as number, s[1] as number],
@@ -162,6 +171,7 @@ export function cleanBotConfig(raw: unknown): BotConfig | string {
     perfMs: Math.round(r.perfMs * 10) / 10, partyPct: r.partyPct, blockKeep: r.blockKeep,
     farmMin: [...r.farmMin], restSec: [...r.restSec], restEvery: [...r.restEvery],
     drainMin: r.drainMin, levelDay: [...r.levelDay], levelSlow: r.levelSlow, skillSec: [...r.skillSec],
+    fightBack: r.fightBack, fightMoves: r.fightMoves,
   };
 }
 
