@@ -1,14 +1,17 @@
-// /admin → หน้าตา → แก้กระดูก (docs/systems/rig-editor.md): the papercraft sword knight's bones dragged on screen instead of
-// typed into rig.json. A 2D canvas draws the pieces with the game's own maths (solveView / partCenter / samplePose), so
-// what is seen here is what the game draws. Saves a draft / publishes / goes back through server/admin-rigs.ts, which
-// checks everything again. Two modes: "กระดูก" moves the bones (views), "ท่าทาง" edits the keys of rig.json's
-// animations on a timeline (dope sheet / value graph); only animations that differ from the file are saved.
-import { h, api, tab, view, can } from '../core';
-import { imgUrl } from '../../client/img';
-import { rigPartPath, RIG_DIR } from '../../client/rig/rigLook';
-import { RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_NAME, RIG_WEAPONS, type RigArmor, type RigWeapon } from '../../shared/rigLookTuning';
-import { angleDelta, parseRig, partCenter, partOf, sampleKeys, samplePose, solveView, type BonePose, type Ease, type MoveKey, type Pose, type RigAnim, type RigBoneDef, type RigViewDef, type RigViewName, type RotKey, type Vec } from '../../shared/rig/rigMath';
-import { checkRigAnims, checkRigViews, rigFileText, rigParts, sameAnim, withViews, RIG_DUR_MAX, RIG_DUR_MIN, RIG_FRAC_MAX, RIG_FRAC_MIN, RIG_KEY_ROT_MAX, RIG_MOVE_MAX, type RigViews } from '../../shared/rig/rigEdit';
+// The rig editor (docs/systems/rig-editor.md, docs/plans/RIG_EDITOR_PLAN.md): a program on the owner's own computer
+// (`npm run rig-editor`, tools/rig-editor.config.ts), moved out of /admin on 2026-12-08. The papercraft rig's bones are
+// dragged on screen instead of typed into rig.json. A 2D canvas draws the pieces with the game's own maths (solveView /
+// partCenter / samplePose), so what is seen here is what the game draws. 💾 writes rig.json straight into the repo
+// through the local file API (the game gets it by a PR). Two modes: "กระดูก" moves the bones (views), "ท่าทาง" edits
+// the keys of rig.json's animations on a timeline (dope sheet / value graph), with two-bone IK (src/shared/rig/rigIk.ts)
+// written as plain angle keys so the game still plays FK.
+import { h } from './dom';
+import { imgUrl } from '../client/img';
+import { rigPartPath, RIG_DIR } from '../client/rig/rigLook';
+import { RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_NAME, RIG_WEAPONS, type RigArmor, type RigWeapon } from '../shared/rigLookTuning';
+import { angleDelta, parseRig, partCenter, partOf, sampleKeys, samplePose, solveView, type BonePose, type Ease, type MoveKey, type Pose, type RigAnim, type RigBoneDef, type RigDef, type RigViewDef, type RigViewName, type RotKey, type Vec } from '../shared/rig/rigMath';
+import { checkRigAnims, checkRigViews, rigFileText, rigParts, sameAnim, withViews, RIG_DUR_MAX, RIG_DUR_MIN, RIG_FRAC_MAX, RIG_FRAC_MIN, RIG_KEY_ROT_MAX, RIG_MOVE_MAX, type RigViews } from '../shared/rig/rigEdit';
+import { solveTwoBone } from '../shared/rig/rigIk';
 
 const RAD = Math.PI / 180;
 const UNDO_MAX = 200;
@@ -62,30 +65,23 @@ const CSS = `
 .rige .rtools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
 `;
 
-interface DraftRes { views: RigViews; anims?: Record<string, RigAnim>; source: 'draft' | 'published' | 'bundled'; baseRev: number; publishedRev: number | null; draft: { author: string; note: string; updatedAt: number; broken: boolean } | null }
-interface RevRow { rev: number; author: string; note: string; updatedAt: number }
-
 /** One picture, with its pixels kept for clicking only on the painted part. */
 interface Pic { img: HTMLImageElement; ok: boolean; alpha?: Uint8ClampedArray }
 
-/** Stops the open editor (renderer loop and listeners); setTab calls it whenever another tab opens. */
-let stopEditor: (() => void) | null = null;
-export function stopRigEditor(): void {
-  stopEditor?.();
-  stopEditor = null;
+/** Where the editor reads and writes its files (the local file API of tools/rig-editor.config.ts). */
+export interface RigFiles {
+  /** The rig.json text as it is on disk now. */
+  load(): Promise<string>;
+  /** Writes the rig.json text to disk. */
+  save(text: string): Promise<void>;
 }
 
-export async function renderRigEdit(): Promise<void> {
-  const box = h('div', {}, 'กำลังโหลด…');
-  view.append(box);
-  try {
-    const stop = await mountRigEditor(box);
-    if (tab !== 'rigEdit' || !box.isConnected) stop();
-    else stopEditor = stop;
-  } catch (e) {
-    box.textContent = `โหลดไม่สำเร็จ: ${(e as Error).message}`;
-  }
-}
+/** How the bone names are shown on the picture. */
+type Labels = 'off' | 'sel' | 'all';
+const LABEL_NAME: Record<Labels, string> = { off: 'ไม่แสดง', sel: 'เฉพาะที่เลือก', all: 'ทุกกระดูก' };
+/** The bone overlay's colours (orange bones with joint rings, as in the owner's reference reel). */
+const BONE_COL = 'rgba(255,150,40,.9)';
+const BONE_SEL = '#ffd257';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
@@ -160,21 +156,16 @@ const keyTimes = (a: RigAnim): number[] => {
   return [...ts].sort((x, y) => x - y);
 };
 
-async function mountRigEditor(root: HTMLElement): Promise<() => void> {
+export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promise<() => void> {
   if (!document.getElementById('rige-css')) document.head.append(h('style', { id: 'rige-css' }, CSS));
-  const fileRes = await fetch(`assets/sprites/${RIG_DIR}/rig.json`, { cache: 'no-store' });
-  if (!fileRes.ok) throw new Error(`rig.json: ${fileRes.status}`);
-  const base = parseRig(await fileRes.json());
+  /** rig.json as it is on disk (after the last save): what ● and "ซ้อนโครงจากไฟล์" compare with. */
+  let base: RigDef = parseRig(JSON.parse(await files.load()));
   const parts = [...rigParts(base)].sort();
-  const mayRollback = can('rigRollback');
 
   // ------------------------------------------------------------------ state
   let views: RigViews = clone(base.views);
-  /** Every animation as being edited (the file's, with the stored overrides on top). */
+  /** Every animation as being edited. */
   let anims: Record<string, RigAnim> = clone(base.anims);
-  let source: DraftRes['source'] = 'bundled';
-  let baseRev = 0;
-  let publishedRev: number | null = null;
   const snap = () => JSON.stringify({ views, anims });
   let savedText = snap();
   const undo: string[] = [];
@@ -184,6 +175,9 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     anim: '', playing: false, u: 0, speed: 1,
     zoom: 1.4, camX: 0, camY: 180,
     bones: true, frames: false, ghost: false, keepPic: true,
+    labels: 'sel' as Labels,
+    /** Animation mode: dragging a hand / foot bends the limb (two-bone IK) instead of turning that one bone. */
+    ik: true,
     /** 'bones' = move the bones (views), 'anim' = keys of an animation (timeline). */
     mode: 'bones' as 'bones' | 'anim',
     /** The timeline row being worked on: a bone id, or ROOT_TRACK (the body's move). */
@@ -198,8 +192,6 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
   let clip: { pose: Pose; move: Vec; root: boolean } | null = null;
   const curAnim = (): RigAnim | undefined => (st.anim ? anims[st.anim] : undefined);
   const editedAnims = () => Object.keys(anims).filter((n) => base.anims[n] && !sameAnim(anims[n], base.anims[n]));
-  /** The animations to send: only those that differ from the file. */
-  const animOverrides = () => Object.fromEntries(editedAnims().map((n) => [n, anims[n]]));
   const cur = () => views[st.view];
   const boneOf = (id: string) => cur().bones.find((b) => b.id === id);
   const dirty = () => snap() !== savedText;
@@ -316,8 +308,7 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     msgEl.textContent = text;
   };
   const refreshStatus = () => {
-    const from = source === 'draft' ? `ร่าง (เริ่มจาก ${baseRev ? `rev ${baseRev}` : 'ไฟล์ในเกม'})` : source === 'published' ? `ฉบับเผยแพร่ rev ${baseRev}` : 'ไฟล์ที่มากับเกม (rig.json)';
-    statusEl.textContent = `กำลังแก้: ${from} · ในเกมตอนนี้: ${publishedRev ? `rev ${publishedRev}` : 'ไฟล์ในเกม'}${dirty() ? ' · ● มีการแก้ที่ยังไม่บันทึก' : ''}`;
+    statusEl.textContent = `กำลังแก้: public/assets/sprites/${RIG_DIR}/rig.json${dirty() ? ' · ● มีการแก้ที่ยังไม่บันทึกลงไฟล์' : ' · ตรงกับไฟล์'}`;
     statusEl.classList.toggle('dirty', dirty());
     undoBtn.disabled = !undo.length;
     redoBtn.disabled = !redo.length;
@@ -331,11 +322,13 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
   const check = (label: string, get: () => boolean, set: (v: boolean) => void) =>
     h('label', { class: 'rr' }, h('input', { type: 'checkbox', checked: get(), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), label);
 
+  const labelSel = sel(['off', 'sel', 'all'] as Labels[], (v) => LABEL_NAME[v], () => st.labels, (v) => { st.labels = v; });
+  const ikBox = h('input', { type: 'checkbox', checked: st.ik, onchange: (e: Event) => { st.ik = (e.target as HTMLInputElement).checked; } });
   const helpEl = h('div', { class: 'note' });
   const animHead = h('h2');
   const HELP = {
     bones: 'คลิกชิ้นบนภาพหรือในรายการเพื่อเลือก · ลากชิ้น = ย้ายจุดต่อบนชิ้นแม่ (ชิ้นขยับตาม) · ลากวงกลมเหลือง = ย้ายจุดหมุน ภาพอยู่ที่เดิม (กด Alt ค้าง = ภาพเลื่อนตามจุดหมุน) · ลากจุดฟ้าปลายก้าน = หมุนท่าพัก (Shift = ทีละ 15°) · ล้อเมาส์ = ซูม · ลากที่ว่าง/คลิกขวาลาก = เลื่อนมุมมอง · Ctrl+Z / Ctrl+Y',
-    anim: 'เลื่อนเวลาบนไทม์ไลน์ แล้วลากชิ้นบนภาพ = หมุนกระดูกนั้น (ใส่/แก้คีย์ที่เวลานั้นเอง Shift = ทีละ 15°) · ลากสะโพก = เลื่อนตัวทั้งตัว · ไทม์ไลน์: คลิกคีย์ = เลือก ลากคีย์ = เลื่อนเวลา ดับเบิลคลิกแถว = ใส่คีย์ Delete = ลบ · Ctrl+C / Ctrl+V = คัดลอก/วางท่าทั้งตัว · Ctrl+Z / Ctrl+Y',
+    anim: 'เลื่อนเวลาบนไทม์ไลน์ แล้วลากชิ้นบนภาพ = หมุนกระดูกนั้น (ใส่/แก้คีย์ที่เวลานั้นเอง Shift = ทีละ 15°) · เปิด IK: ลากมือ/เท้า/ปลายโซ่ = งอแขนขาให้ถึงจุดที่ลาก (เขียนเป็นคีย์มุมของ 2 กระดูกเหนือมัน) กด Ctrl ค้าง = หมุนชิ้นเดียวแบบเดิม · ลากสะโพก = เลื่อนตัวทั้งตัว · ไทม์ไลน์: คลิกคีย์ = เลือก ลากคีย์ = เลื่อนเวลา ดับเบิลคลิกแถว = ใส่คีย์ Delete = ลบ · Ctrl+C / Ctrl+V = คัดลอก/วางท่าทั้งตัว · Ctrl+Z / Ctrl+Y',
   };
   const boneList = h('select', { class: 'bones', size: 9, onchange: (e: Event) => { st.bone = (e.target as HTMLSelectElement).value; st.track = st.bone; refreshPanel(); } });
   /** Switches between moving the bones and editing an animation's keys. */
@@ -640,65 +633,52 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     refreshStatus();
   };
 
-  // ---- loading / saving
-  const load = async () => {
-    const r = await api<DraftRes>('GET', '/admin/rigs/sword/draft');
-    views = clone(r.views);
-    anims = { ...clone(base.anims), ...clone(r.anims ?? {}) };
-    selKeys = [];
-    source = r.source;
-    baseRev = r.baseRev;
-    publishedRev = r.publishedRev;
-    savedText = snap();
-    undo.length = 0;
-    redo.length = 0;
-    if (r.draft?.broken) say('ร่างที่บันทึกไว้ใช้กับ rig.json ปัจจุบันไม่ได้ (กระดูกในไฟล์เปลี่ยน) จึงเปิดฉบับเผยแพร่/ไฟล์แทน', true);
-    refreshPanel();
-    void loadRevs();
-  };
+  // ---- loading / saving (rig.json on disk, through the local file API)
+  /** The rig with the edits, as rig.json would hold it. Bones must stay the file's set (adding bones comes later, plan E2). */
   const localCheck = (): string | null => {
     const r = checkRigViews(views, base);
     if ('error' in r) return r.error;
-    const ra = checkRigAnims(animOverrides(), base);
+    const ra = checkRigAnims(anims, base);
     return 'error' in ra ? ra.error : null;
   };
-  const saveDraft = async (): Promise<boolean> => {
+  const fileText = () => rigFileText(withViews(base, views, anims));
+  const saveFile = async (): Promise<boolean> => {
     const err = localCheck();
     if (err) {
       say(`บันทึกไม่ได้: ${err}`, true);
       return false;
     }
     try {
-      await api('PUT', '/admin/rigs/sword/draft', { views, anims: animOverrides(), baseRev });
+      const text = fileText();
+      await files.save(text);
+      base = parseRig(JSON.parse(text));
       savedText = snap();
-      source = 'draft';
-      say('บันทึกร่างแล้ว (ยังไม่อยู่ในเกม จนกว่าจะกดเผยแพร่)');
-      refreshStatus();
+      say(`บันทึกลง public/assets/sprites/${RIG_DIR}/rig.json แล้ว (เข้าเกมเมื่อ commit + PR) · ท่าที่เคยเผยแพร่จาก /admin ใน DB ยังทับไฟล์ในเกมจริง`);
+      refreshPanel();
       return true;
     } catch (e) {
       say(`บันทึกไม่สำเร็จ: ${(e as Error).message}`, true);
       return false;
     }
   };
-  const publish = async () => {
-    if (!confirm('เผยแพร่กระดูกและท่าทางชุดนี้ให้ทุกคนที่เปิดนักดาบกระดาษ? (เห็นตอนเข้าเกมครั้งถัดไป)')) return;
-    if ((dirty() || source !== 'draft') && !(await saveDraft())) return;
+  /** Reads rig.json from disk again (throws away what is not saved; can be undone). */
+  const reloadFile = async () => {
+    if (dirty() && !confirm('โหลด rig.json จากไฟล์ใหม่? ที่แก้แต่ยังไม่บันทึกจะถูกแทน (กดย้อนได้)')) return;
     try {
-      const r = await api<{ rev: number }>('POST', '/admin/rigs/sword/publish', {});
-      await load();
-      say(`เผยแพร่แล้ว rev ${r.rev}`);
+      const fresh = parseRig(JSON.parse(await files.load()));
+      const r = checkRigViews(fresh.views, base);
+      if ('error' in r) throw new Error(`กระดูกในไฟล์ไม่ตรงกับที่เปิดอยู่ (${r.error}) รีเฟรชหน้าแทน`);
+      edit(() => {
+        views = clone(fresh.views);
+        anims = clone(fresh.anims);
+        selKeys = [];
+      });
+      base = fresh;
+      savedText = snap();
+      refreshPanel();
+      say('โหลดจากไฟล์แล้ว');
     } catch (e) {
-      say(`เผยแพร่ไม่สำเร็จ: ${(e as Error).message}`, true);
-    }
-  };
-  const dropDraft = async () => {
-    if (!confirm('ทิ้งร่างและการแก้ทั้งหมดที่ยังไม่เผยแพร่? กลับไปเริ่มจากฉบับที่อยู่ในเกม')) return;
-    try {
-      await api('DELETE', '/admin/rigs/sword/draft');
-      await load();
-      say('ทิ้งร่างแล้ว');
-    } catch (e) {
-      say(`ทิ้งร่างไม่สำเร็จ: ${(e as Error).message}`, true);
+      say(`โหลดไม่ได้: ${(e as Error).message}`, true);
     }
   };
   const exportJson = () => {
@@ -707,10 +687,10 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
       say(`ส่งออกไม่ได้: ${err}`, true);
       return;
     }
-    const a = h('a', { href: URL.createObjectURL(new Blob([rigFileText(withViews(base, views, anims))], { type: 'application/json' })), download: 'rig.json' });
+    const a = h('a', { href: URL.createObjectURL(new Blob([fileText()], { type: 'application/json' })), download: 'rig.json' });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say(`ส่งออกแล้ว: วางทับ public/assets/sprites/${RIG_DIR}/rig.json ใน repo (กระดูก + ท่าทางตามที่แก้)`);
+    say('ส่งออกสำเนา rig.json แล้ว (ไฟล์ใน repo ยังไม่เปลี่ยน จนกด 💾 บันทึก)');
   };
   const fileIn = h('input', {
     type: 'file', accept: '.json,application/json', style: 'display:none',
@@ -728,63 +708,12 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
         if ('error' in ra) throw new Error(ra.error);
         replaceAll(r.views, ra.anims);
         refreshPanel();
-        say(`นำเข้าแล้ว (กระดูก${x.anims ? ' + ท่าทาง' : ' ท่าทางเป็นของไฟล์ในเกม'}) กดบันทึกร่างเพื่อเก็บ`);
+        say(`นำเข้าแล้ว (กระดูก${x.anims ? ' + ท่าทาง' : ' ท่าทางเป็นของไฟล์'}) กด 💾 บันทึกเพื่อเขียนลงไฟล์`);
       } catch (e) {
         say(`นำเข้าไม่ได้: ${(e as Error).message}`, true);
       }
     },
   });
-  const loadBundled = () => {
-    replaceAll(base.views);
-    refreshPanel();
-    say('โหลดกระดูกและท่าทางจากไฟล์ที่มากับเกมแล้ว (ยังไม่บันทึก กดย้อนได้)');
-  };
-
-  // ---- revisions
-  const revBox = h('div', { class: 'revs' }, h('div', { class: 'note' }, 'ยังไม่เคยเผยแพร่'));
-  const loadRevs = async () => {
-    try {
-      const r = await api<{ revisions: RevRow[] }>('GET', '/admin/rigs/sword/revisions');
-      if (!r.revisions.length) {
-        revBox.replaceChildren(h('div', { class: 'note' }, 'ยังไม่เคยเผยแพร่ (เกมใช้ไฟล์ rig.json)'));
-        return;
-      }
-      revBox.replaceChildren(...r.revisions.map((x) => h('div', {},
-        h('b', {}, `rev ${x.rev}`), x.rev === publishedRev ? ' (ในเกม)' : '',
-        h('span', { class: 'note' }, `${x.author} · ${new Date(x.updatedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${x.note ? ` · ${x.note}` : ''}`),
-        h('button', { onclick: () => void openRev(x.rev) }, 'โหลดมาแก้'),
-        mayRollback && x.rev !== publishedRev ? h('button', { class: 'warn', onclick: () => void rollback(x.rev) }, 'ย้อนไปใช้') : null,
-      )));
-    } catch (e) {
-      revBox.replaceChildren(h('div', { class: 'err' }, (e as Error).message));
-    }
-  };
-  const openRev = async (rev: number) => {
-    try {
-      const r = await api<{ views: RigViews | null; anims?: Record<string, RigAnim> }>('GET', `/admin/rigs/sword/revisions/${rev}`);
-      if (!r.views) throw new Error('revision นี้ใช้กับ rig.json ปัจจุบันไม่ได้แล้ว');
-      replaceAll(r.views, r.anims);
-      refreshPanel();
-      say(`โหลด rev ${rev} มาแก้แล้ว (ยังไม่บันทึก)`);
-    } catch (e) {
-      say((e as Error).message, true);
-    }
-  };
-  const rollback = async (rev: number) => {
-    if (!confirm(`ย้อนเกมไปใช้กระดูกและท่าทาง rev ${rev}? (เผยแพร่เป็น revision ใหม่ทันที)`)) return;
-    try {
-      const r = await api<{ rev: number }>('POST', '/admin/rigs/sword/rollback', { rev });
-      if (!dirty()) await load();
-      else {
-        publishedRev = r.rev;
-        void loadRevs();
-        refreshStatus();
-      }
-      say(`ย้อนแล้ว: เกมใช้ rev ${rev} (เป็น rev ${r.rev})`);
-    } catch (e) {
-      say(`ย้อนไม่สำเร็จ: ${(e as Error).message}`, true);
-    }
-  };
 
   side.append(
     h('h1', {}, 'แก้กระดูกและท่าทาง · นักดาบกระดาษ'),
@@ -793,9 +722,8 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     statusEl,
     h('div', { class: 'rr' }, undoBtn, redoBtn),
     h('div', { class: 'rr' },
-      h('button', { class: 'main', onclick: () => void saveDraft() }, '💾 บันทึกร่าง'),
-      h('button', { class: 'main', onclick: () => void publish() }, '🚀 เผยแพร่'),
-      h('button', { class: 'warn', onclick: () => void dropDraft() }, 'ทิ้งร่าง')),
+      h('button', { class: 'main', title: 'Ctrl+S', onclick: () => void saveFile() }, '💾 บันทึกลงไฟล์'),
+      h('button', { onclick: () => void reloadFile() }, '⟳ โหลดจากไฟล์')),
     msgEl,
     h('h2', {}, 'มุมและชุด'),
     h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'มุม'), sel(['front', 'back'] as RigViewName[], (v) => VIEW_NAME[v], () => st.view, (v) => { st.view = v; refreshPanel(); })),
@@ -809,18 +737,15 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     boneList,
     fieldsBox,
     h('h2', {}, 'การแสดงผล'),
-    check('แสดงเส้นกระดูกและข้อต่อ', () => st.bones, (v) => { st.bones = v; }),
+    check('แสดงเส้นกระดูกและข้อต่อ (H)', () => st.bones, (v) => { st.bones = v; }),
+    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ชื่อกระดูก (L)'), labelSel),
     check('แสดงกรอบชิ้นภาพ', () => st.frames, (v) => { st.frames = v; }),
-    check('ซ้อนโครงจากไฟล์ในเกมแบบจาง (เทียบของเดิม)', () => st.ghost, (v) => { st.ghost = v; }),
-    h('h2', {}, 'ไฟล์'),
+    check('ซ้อนโครงจากไฟล์แบบจาง (เทียบกับที่บันทึกล่าสุด)', () => st.ghost, (v) => { st.ghost = v; }),
+    h('h2', {}, 'ไฟล์อื่น'),
     h('div', { class: 'rr' },
-      h('button', { onclick: exportJson }, '⬇ ส่งออก rig.json'),
-      h('button', { onclick: () => fileIn.click() }, '⬆ นำเข้า JSON'),
-      h('button', { onclick: loadBundled }, 'โหลดไฟล์ที่มากับเกม'), fileIn),
-    h('div', { class: 'note' }, 'ส่งออก = ไฟล์ rig.json ทั้งไฟล์ (กระดูก + ท่าทางตามที่แก้) ไว้ใส่ repo · โหลดไฟล์ = คืนทั้งกระดูกและทุกท่าเป็นของไฟล์'),
-    h('h2', {}, 'ฉบับที่เผยแพร่ (เก็บ 20 ฉบับล่าสุด)'),
-    revBox,
-    ...(mayRollback ? [] : [h('div', { class: 'note' }, 'ย้อนฉบับเก่าได้เฉพาะ owner (สิทธิ์ "ย้อนกระดูกกลับ revision เก่า")')]),
+      h('button', { onclick: exportJson }, '⬇ ส่งออกสำเนา'),
+      h('button', { onclick: () => fileIn.click() }, '⬆ นำเข้า JSON'), fileIn),
+    h('div', { class: 'note' }, '💾 เขียนทับ rig.json ใน repo ตรง ๆ แล้วเอาเข้าเกมด้วย commit + PR · ท่าที่เคยเผยแพร่จากแท็บ /admin เดิมยังเก็บใน DB และทับไฟล์ในเกมจริง'),
   );
   syncAnim();
 
@@ -936,16 +861,19 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     ctx.fillStyle = '#2b3a2a';
     ctx.fillRect(0, 0, cw, ch);
     // ground line and the origin
-    const [, gy] = toScreen(0, 0);
-    const [ox] = toScreen(0, 0);
-    ctx.strokeStyle = 'rgba(255,255,255,.25)';
-    ctx.lineWidth = 1;
+    const [ox, gy] = toScreen(0, 0);
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.fillRect(0, gy, cw, ch - gy);
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, gy);
     ctx.lineTo(cw, gy);
-    ctx.moveTo(ox, gy - 8);
-    ctx.lineTo(ox, gy + 8);
     ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath();
+    ctx.arc(ox, gy, 3, 0, Math.PI * 2);
+    ctx.fill();
 
     // The file's bones (and, while editing an animation, the file's version of it) faintly behind, to compare.
     if (st.ghost) {
@@ -965,24 +893,52 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     lastSolved = drawView(v, st.view, 1);
 
     if (st.bones) {
-      ctx.lineWidth = 2;
+      // Bones as orange tapered segments from the parent's joint to this joint, joints as rings (like the reference reel).
       for (const b of v.bones) {
         const bp = lastSolved.get(b.id);
         const pp = b.parent ? lastSolved.get(b.parent) : undefined;
+        if (!bp || !pp) continue;
+        const [x, y] = toScreen(bp.x, bp.y);
+        const [px, py] = toScreen(pp.x, pp.y);
+        const len = Math.hypot(x - px, y - py);
+        if (len < 1) continue;
+        const nx = -(y - py) / len;
+        const ny = (x - px) / len;
+        const w = Math.min(5, Math.max(2, len * 0.12));
+        ctx.fillStyle = b.id === st.bone ? BONE_SEL : BONE_COL;
+        ctx.beginPath();
+        ctx.moveTo(px + nx * w, py + ny * w);
+        ctx.lineTo(x, y);
+        ctx.lineTo(px - nx * w, py - ny * w);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.lineWidth = 2;
+      for (const b of v.bones) {
+        const bp = lastSolved.get(b.id);
         if (!bp) continue;
         const [x, y] = toScreen(bp.x, bp.y);
-        if (pp) {
-          const [px, py] = toScreen(pp.x, pp.y);
-          ctx.strokeStyle = b.id === st.bone ? '#ffd257' : 'rgba(120,200,255,.75)';
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(x, y);
-          ctx.stroke();
-        }
-        ctx.fillStyle = b.id === st.bone ? '#ffd257' : 'rgba(120,200,255,.9)';
+        ctx.strokeStyle = b.id === st.bone ? BONE_SEL : BONE_COL;
+        ctx.fillStyle = 'rgba(20,16,10,.55)';
         ctx.beginPath();
-        ctx.arc(x, y, b.id === st.bone ? 3 : 2.5, 0, Math.PI * 2);
+        ctx.arc(x, y, b.id === st.bone ? 5 : 4, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+      }
+    }
+    if (st.labels !== 'off') {
+      ctx.font = '11px ui-monospace, Consolas, monospace';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,.75)';
+      for (const b of v.bones) {
+        if (st.labels === 'sel' && b.id !== st.bone) continue;
+        const bp = lastSolved.get(b.id);
+        if (!bp) continue;
+        const [x, y] = toScreen(bp.x, bp.y);
+        ctx.fillStyle = b.id === st.bone ? BONE_SEL : '#f4eee0';
+        ctx.strokeText(b.id, x + 7, y - 7);
+        ctx.fillText(b.id, x + 7, y - 7);
       }
     }
     const b = boneOf(st.bone);
@@ -1018,7 +974,13 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     | { kind: 'pivot' | 'body' | 'rot'; before: string; b: RigBoneDef; bp: BonePose; size: { w: number; h: number }; parent?: { b: RigBoneDef; bp: BonePose; size: { w: number; h: number } }; start: Vec; pivot0: Vec; at0?: Vec; root0: Vec; rot0: number }
     /** Animation mode: turning a bone sets its key at the current time; dragging the root bone sets the body's move key. */
     | { kind: 'krot'; before: string; a: RigAnim; bone: string; bp: BonePose; last: number; acc: number; r0: number }
-    | { kind: 'kmove'; before: string; a: RigAnim; start: Vec; m0: Vec };
+    | { kind: 'kmove'; before: string; a: RigAnim; start: Vec; m0: Vec }
+    /**
+     * Animation mode, IK on: bones A and B turn so the point grabbed reaches the mouse. `keep` = the dragged bone E is
+     * below the chain and keeps its angle on screen (a hand / foot), `grab` then is the mouse's offset from E's joint;
+     * otherwise E is B itself and `grab` is the grabbed point on E's picture (E's own frame, rig px).
+     */
+    | { kind: 'ik'; before: string; a: RigAnim; A: string; B: string; E: string; keep: boolean; grab: Vec };
   let drag: Drag | null = null;
   const local = (e: PointerEvent | WheelEvent): Vec => {
     const r = canvas.getBoundingClientRect();
@@ -1054,6 +1016,64 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
       parent: pb && pbp ? { b: pb, bp: pbp, size: sizes(partOf(pb) ?? '') ?? { w: 0, h: 0 } } : undefined,
       pivot0: [...b.pivot] as Vec, at0: b.at ? ([...b.at] as Vec) : undefined, root0: [...cur().root] as Vec, rot0: b.rot ?? 0,
     };
+  };
+  /**
+   * The two bones IK turns when bone `id` is dragged:
+   * - a hand / foot (its grandparent is not the root, and nothing hangs two levels below it): the two bones above it
+   *   (upper arm + forearm, thigh + shin), the dragged bone keeping its angle on screen;
+   * - else a last piece under a bone that is not the root (the paper knight's shin with its foot): its parent and itself.
+   * Anything else turns on its own (no IK).
+   */
+  const ikChain = (id: string): { A: string; B: string; keep: boolean } | undefined => {
+    const bones = cur().bones;
+    const e = boneOf(id);
+    const p = e?.parent ? boneOf(e.parent) : undefined;
+    if (!e || !p?.parent) return undefined;
+    const g = boneOf(p.parent);
+    const kids = bones.filter((c) => c.parent === id);
+    const grandKids = kids.some((c) => bones.some((x) => x.parent === c.id));
+    if (g?.parent && !grandKids) return { A: g.id, B: p.id, keep: true };
+    if (!kids.length) return { A: p.id, B: e.id, keep: false };
+    return undefined;
+  };
+  const startIk = (a: RigAnim, id: string, at: Vec): Drag | null => {
+    const c = ikChain(id);
+    const pe = lastSolved.get(id);
+    if (!c || !pe) return null;
+    st.playing = false;
+    syncAnim();
+    st.track = id;
+    const dx = at[0] - pe.x;
+    const dy = at[1] - pe.y;
+    const cs = Math.cos(-pe.rot * RAD);
+    const sn = Math.sin(-pe.rot * RAD);
+    const grab: Vec = c.keep ? [dx, dy] : [dx * cs - dy * sn, dx * sn + dy * cs];
+    return { kind: 'ik', before: snap(), a, A: c.A, B: c.B, E: id, keep: c.keep, grab };
+  };
+  /** One IK step toward the mouse at rig point (x, y): keys of A and B (and E when it keeps its angle) at now. */
+  const ikTo = (d: Extract<Drag, { kind: 'ik' }>, x: number, y: number) => {
+    const s = solve(cur(), st.view);
+    const pa = s.get(d.A);
+    const pb = s.get(d.B);
+    const pe = s.get(d.E);
+    if (!pa || !pb || !pe) return;
+    let end: Vec;
+    let target: Vec;
+    if (d.keep) {
+      end = [pe.x, pe.y];
+      target = [x - d.grab[0], y - d.grab[1]];
+    } else {
+      const cs = Math.cos(pe.rot * RAD);
+      const sn = Math.sin(pe.rot * RAD);
+      end = [pe.x + d.grab[0] * cs - d.grab[1] * sn, pe.y + d.grab[0] * sn + d.grab[1] * cs];
+      target = [x, y];
+    }
+    const r = solveTwoBone([pa.x, pa.y], [pb.x, pb.y], end, target);
+    if (!r) return;
+    const u = st.u;
+    putRot(d.a, d.A, u, rotAt(d.a, d.A, u) + r.a);
+    putRot(d.a, d.B, u, rotAt(d.a, d.B, u) + r.b);
+    if (d.keep) putRot(d.a, d.E, u, rotAt(d.a, d.E, u) - r.a - r.b);
   };
   canvas.addEventListener('pointerdown', (e) => {
     const [sx, sy] = local(e);
@@ -1092,7 +1112,7 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
           st.bone = hit;
           refreshPanel();
         }
-        drag = startKey(boneOf(hit)!);
+        drag = (st.ik && !e.ctrlKey && startIk(a, hit, at)) || startKey(boneOf(hit)!);
         refreshPanel();
         if (drag) return;
       }
@@ -1146,6 +1166,11 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
       syncFields();
       return;
     }
+    if (drag.kind === 'ik') {
+      ikTo(drag, x, y);
+      syncFields();
+      return;
+    }
     const d = drag;
     const v = cur();
     const b = d.b;
@@ -1185,7 +1210,7 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     syncFields();
   });
   const endDrag = () => {
-    const wasKey = drag && (drag.kind === 'krot' || drag.kind === 'kmove');
+    const wasKey = drag && (drag.kind === 'krot' || drag.kind === 'kmove' || drag.kind === 'ik');
     if (drag && drag.kind !== 'pan') pushUndo(drag.before);
     drag = null;
     if (wasKey) refreshPanel();
@@ -1209,9 +1234,24 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
       e.preventDefault();
       return;
     }
+    if (!(e.ctrlKey || e.metaKey || e.altKey)) {
+      const key = e.key.toLowerCase();
+      if (key === 'h') st.bones = !st.bones;
+      else if (key === 'l') {
+        st.labels = st.labels === 'off' ? 'sel' : st.labels === 'sel' ? 'all' : 'off';
+        labelSel.value = st.labels;
+      } else if (key === 'i') {
+        st.ik = !st.ik;
+        ikBox.checked = st.ik;
+      } else if (key === ' ' && st.anim) togglePlay();
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey)) return;
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey) doUndo();
+    if (k === 's') void saveFile();
+    else if (k === 'z' && !e.shiftKey) doUndo();
     else if (k === 'y' || (k === 'z' && e.shiftKey)) doRedo();
     else if (anim && k === 'c' && !window.getSelection()?.toString()) copyPose();
     else if (anim && k === 'v' && clip) pastePose();
@@ -1269,6 +1309,7 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
     rangeBtn('จบวน ⟧', 'ตั้งจุดจบช่วงวนเล่นที่เวลานี้', () => { st.range = [st.range?.[0] ?? 0, Math.max(st.u, st.range?.[0] ?? 0)]; }),
     rangeBtn('✕ ช่วง', 'เล่นทั้งท่า', () => { st.range = null; }),
     h('span', { class: 'sep' }),
+    h('label', { class: 'rr', title: 'ลากมือ/เท้า = งอแขนขา (IK) · Ctrl ค้าง = หมุนชิ้นเดียว' }, ikBox, 'IK ลากมือ/เท้า (I)'),
     check('ภาพซ้อนก่อน/หลัง', () => st.onion, (v) => { st.onion = v; }),
     check('เส้นกราฟค่า', () => st.graph, (v) => { st.graph = v; }),
   );
@@ -1564,12 +1605,7 @@ async function mountRigEditor(root: HTMLElement): Promise<() => void> {
   };
   requestAnimationFrame(frame);
 
-  try {
-    await load();
-  } catch (e) {
-    say(`โหลดร่าง/ฉบับเผยแพร่ไม่สำเร็จ (แสดงไฟล์ในเกม): ${(e as Error).message}`, true);
-    refreshPanel();
-  }
+  refreshPanel();
 
   return () => {
     stopped = true;
