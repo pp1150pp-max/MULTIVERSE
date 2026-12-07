@@ -27,22 +27,26 @@ const BONE_NAME: Record<string, string> = {
 const boneLabel = (id: string) => (BONE_NAME[id] ? `${BONE_NAME[id]} (${id})` : id);
 
 const CSS = `
-.rige { display: grid; grid-template-columns: 340px 1fr; gap: 0; height: min(88vh, 900px); background: #10131a; color: #e8e4d8;
-  font: 13px/1.4 system-ui, sans-serif; border: 1px solid #3a4152; border-radius: 6px; overflow: hidden; }
-.rige .rside { overflow: auto; padding: 10px; border-right: 1px solid #3a4152; box-sizing: border-box; }
-.rige .rmain { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.rige .rstage { position: relative; overflow: hidden; background: #2b3a2a; touch-action: none; flex: 1; min-height: 160px; }
+.rige { display: flex; flex-direction: column; height: 100vh; background: #10131a; color: #e8e4d8; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+.rige .rtop { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; padding: 5px 8px; border-bottom: 1px solid #3a4152; background: #1a1f2b; }
+.rige .rstatline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 2px 8px; border-bottom: 1px solid #262c3a; min-height: 20px; }
+.rige .rmid { flex: 1; display: grid; grid-template-columns: 230px minmax(0, 1fr) 300px; min-height: 0; }
+.rige .rleft, .rige .rright { overflow: auto; padding: 8px; box-sizing: border-box; }
+.rige .rleft { border-right: 1px solid #3a4152; }
+.rige .rright { border-left: 1px solid #3a4152; }
+.rige .rstage { position: relative; overflow: hidden; background: #2b3a2a; touch-action: none; min-height: 160px; }
+.rige .rstage canvas { display: block; width: 100%; height: 100%; cursor: default; }
 .rige .rtl { border-top: 1px solid #3a4152; background: #151a24; }
 .rige .rtlbar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 4px 6px; border-bottom: 1px solid #262c3a; }
-.rige .rtlbar .sep { width: 1px; height: 18px; background: #3a4152; margin: 0 3px; }
+.rige .sep { width: 1px; height: 18px; background: #3a4152; margin: 0 3px; }
+.rige .rtlscroll { height: 190px; overflow: auto; }
 .rige .rtl canvas { display: block; width: 100%; touch-action: none; }
 .rige .rtlbar select { width: auto; }
 .rige .rtlbar label.rr { margin: 0 4px; }
-.rige .modes button.on { background: #6a5a28; border-color: #f2d58a; }
+.rige button.on { background: #6a5a28; border-color: #f2d58a; }
 .rige .kbox { border: 1px solid #3a4152; border-radius: 4px; padding: 4px 6px; margin: 4px 0; background: #161b26; }
-.rige .rstage canvas { display: block; width: 100%; height: 100%; cursor: default; }
-.rige h1 { font-size: 15px; margin: 0 0 4px; }
-.rige h2 { font-size: 12px; margin: 12px 0 4px; color: #f2d58a; }
+.rige h1 { font-size: 14px; margin: 0 8px 0 0; }
+.rige h2 { font-size: 12px; margin: 10px 0 4px; color: #f2d58a; }
 .rige .rr { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
 .rige .rr > .lbl { min-width: 92px; color: #cfd6e6; }
 .rige select, .rige input[type=number], .rige input[type=text] { background: #1d2230; color: inherit; border: 1px solid #3a4152; border-radius: 3px; padding: 2px 4px; font: inherit; }
@@ -51,18 +55,28 @@ const CSS = `
 .rige select, .rige input { font-size: 13px; }
 .rige label.rr { cursor: pointer; }
 .rige button:disabled { opacity: .45; cursor: default; }
-.rige button.main { background: #4a5a80; border-color: #8fa8e0; }
 .rige button.warn { background: #5a3530; border-color: #a0605a; }
 .rige .note { color: #9aa3b8; font-size: 11px; }
-.rige .rstatus { font-size: 12px; padding: 4px 6px; background: #1a1f2b; border-radius: 4px; margin: 6px 0; }
-.rige .rstatus.dirty { background: #3d3420; }
+.rige .rstatus { font-size: 12px; color: #cfd6e6; }
+.rige .rstatus.dirty { color: #f2d58a; }
 .rige .err { color: #ff9a8a; font-size: 12px; white-space: pre-wrap; }
 .rige .ok { color: #9be39b; font-size: 12px; }
-.rige .bones { width: 100%; }
-.rige .revs { max-height: 180px; overflow: auto; border: 1px solid #3a4152; border-radius: 4px; }
-.rige .revs div { padding: 3px 5px; border-bottom: 1px solid #262c3a; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.rige .tree div.node, .rige .layers div.node { display: flex; align-items: center; gap: 4px; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+.rige .tree div.node.on, .rige .layers div.node.on { background: #6a5a28; }
+.rige .tree .nm, .rige .layers .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.rige .tree .tw { width: 14px; display: inline-block; text-align: center; color: #9aa3b8; }
+.rige .tree button, .rige .layers button { background: none; border: 0; padding: 0 2px; opacity: .85; }
+.rige .tree button.off { opacity: .3; }
+.rige .layers div.node.over { outline: 1px dashed #f2d58a; }
+.rige .menu { position: relative; }
+.rige .menu > .pop { position: absolute; left: 0; top: calc(100% + 2px); z-index: 30; background: #1d2230; border: 1px solid #4a5570; border-radius: 4px; padding: 6px; min-width: 230px; display: none; }
+.rige .menu.open > .pop { display: block; }
+.rige .menu .pop > button { display: block; width: 100%; text-align: left; margin: 2px 0; }
 .rige .rhud { position: absolute; left: 8px; bottom: 8px; font-size: 11px; color: #e8e4d8; background: rgba(0,0,0,.5); padding: 3px 6px; border-radius: 3px; pointer-events: none; }
-.rige .rtools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
+.rige .rkeys { position: absolute; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; }
+.rige .rkeys.open { display: flex; }
+.rige .rkeys > div { background: #1d2230; border: 1px solid #4a5570; border-radius: 6px; padding: 14px 18px; max-height: 90vh; overflow: auto; max-width: 560px; }
+.rige .rkeys td { padding: 2px 10px 2px 0; vertical-align: top; }
 `;
 
 /** One picture, with its pixels kept for clicking only on the painted part. */
@@ -178,6 +192,10 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     labels: 'sel' as Labels,
     /** Animation mode: dragging a hand / foot bends the limb (two-bone IK) instead of turning that one bone. */
     ik: true,
+    /** What a drag on a piece does: bones mode 'move' = joint, 'rotate' = rest angle; animation mode 'rotate' = turn the bone, 'move' = move the body. */
+    tool: 'move' as 'pan' | 'rotate' | 'move',
+    /** Playback starts again at the end (else stops there). */
+    loop: true,
     /** 'bones' = move the bones (views), 'anim' = keys of an animation (timeline). */
     mode: 'bones' as 'bones' | 'anim',
     /** The timeline row being worked on: a bone id, or ROOT_TRACK (the body's move). */
@@ -186,6 +204,10 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     /** Play only this part of the animation, again and again (fractions); null = all of it. */
     range: null as [number, number] | null,
   };
+  /** Editor-only: pieces hidden / locked in this window (never written to the file). */
+  const hidden = new Set<string>();
+  const locked = new Set<string>();
+  const collapsed = new Set<string>();
   /** Keys picked on the timeline (objects inside `anims`; cleared whenever `anims` is replaced). */
   let selKeys: { track: string; k: AnyKey }[] = [];
   /** A whole pose copied at one time, to paste at another time or into another animation. */
@@ -241,21 +263,22 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   // ------------------------------------------------------------------ layout
   root.replaceChildren();
   root.classList.add('rige');
-  const side = h('div', { class: 'rside' });
+  const topBar = h('div', { class: 'rtop' });
+  const statLine = h('div', { class: 'rstatline' });
+  const left = h('div', { class: 'rleft' });
+  const right = h('div', { class: 'rright' });
   const stage = h('div', { class: 'rstage' });
   const canvas = h('canvas');
   const hud = h('div', { class: 'rhud' });
-  const tools = h('div', { class: 'rtools' },
-    h('button', { title: 'ซูมเข้า', onclick: () => zoomBy(1.25) }, '＋'),
-    h('button', { title: 'ซูมออก', onclick: () => zoomBy(0.8) }, '－'),
-    h('button', { title: 'จัดให้เห็นทั้งตัว', onclick: () => fit() }, '⤢'),
-  );
-  stage.append(canvas, hud, tools);
+  stage.append(canvas, hud);
   const tlBar = h('div', { class: 'rtlbar' });
   const tlCanvas = h('canvas');
-  const tl = h('div', { class: 'rtl', style: 'display:none' }, tlBar, tlCanvas);
-  const main = h('div', { class: 'rmain' }, stage, tl);
-  root.append(side, main);
+  const tlNote = h('div', { class: 'note', style: 'padding:8px' }, 'เลือกท่าด้านบนเพื่อดูคีย์ · กด "ทำท่า" เพื่อแก้');
+  const tlScroll = h('div', { class: 'rtlscroll' }, tlNote, tlCanvas);
+  const tl = h('div', { class: 'rtl' }, tlBar, tlScroll);
+  const keysWin = h('div', { class: 'rkeys', onclick: (e: Event) => { if (e.target === keysWin) keysWin.classList.remove('open'); } });
+  root.append(topBar, statLine, h('div', { class: 'rmid' }, left, stage, right), tl, keysWin);
+  root.style.position = 'relative';
   const ctx = canvas.getContext('2d')!;
 
   // ------------------------------------------------------------------ undo
@@ -323,14 +346,73 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     h('label', { class: 'rr' }, h('input', { type: 'checkbox', checked: get(), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), label);
 
   const labelSel = sel(['off', 'sel', 'all'] as Labels[], (v) => LABEL_NAME[v], () => st.labels, (v) => { st.labels = v; });
-  const ikBox = h('input', { type: 'checkbox', checked: st.ik, onchange: (e: Event) => { st.ik = (e.target as HTMLInputElement).checked; } });
   const helpEl = h('div', { class: 'note' });
-  const animHead = h('h2');
+  const propHead = h('h2');
+  const toolBtns: ['pan' | 'rotate' | 'move', HTMLElement][] = ([
+    ['pan', '✋', 'เลื่อนมุมมอง (V) · คลิกขวาลากก็ได้'],
+    ['rotate', '↻', 'หมุนกระดูก (R)'],
+    ['move', '✥', 'ย้าย (M): จัดโครง = ย้ายจุดต่อ · ทำท่า = เลื่อนตัวทั้งตัว'],
+  ] as const).map(([t, icon, title]) => [t, h('button', { title, onclick: () => setTool(t) }, icon)]);
+  const setTool = (t: 'pan' | 'rotate' | 'move') => {
+    st.tool = t;
+    for (const [x, btn] of toolBtns) btn.classList.toggle('on', st.tool === x);
+  };
   const HELP = {
     bones: 'คลิกชิ้นบนภาพหรือในรายการเพื่อเลือก · ลากชิ้น = ย้ายจุดต่อบนชิ้นแม่ (ชิ้นขยับตาม) · ลากวงกลมเหลือง = ย้ายจุดหมุน ภาพอยู่ที่เดิม (กด Alt ค้าง = ภาพเลื่อนตามจุดหมุน) · ลากจุดฟ้าปลายก้าน = หมุนท่าพัก (Shift = ทีละ 15°) · ล้อเมาส์ = ซูม · ลากที่ว่าง/คลิกขวาลาก = เลื่อนมุมมอง · Ctrl+Z / Ctrl+Y',
     anim: 'เลื่อนเวลาบนไทม์ไลน์ แล้วลากชิ้นบนภาพ = หมุนกระดูกนั้น (ใส่/แก้คีย์ที่เวลานั้นเอง Shift = ทีละ 15°) · เปิด IK: ลากมือ/เท้า/ปลายโซ่ = งอแขนขาให้ถึงจุดที่ลาก (เขียนเป็นคีย์มุมของ 2 กระดูกเหนือมัน) กด Ctrl ค้าง = หมุนชิ้นเดียวแบบเดิม · ลากสะโพก = เลื่อนตัวทั้งตัว · ไทม์ไลน์: คลิกคีย์ = เลือก ลากคีย์ = เลื่อนเวลา ดับเบิลคลิกแถว = ใส่คีย์ Delete = ลบ · Ctrl+C / Ctrl+V = คัดลอก/วางท่าทั้งตัว · Ctrl+Z / Ctrl+Y',
   };
-  const boneList = h('select', { class: 'bones', size: 9, onchange: (e: Event) => { st.bone = (e.target as HTMLSelectElement).value; st.track = st.bone; refreshPanel(); } });
+  const treeBox = h('div', { class: 'tree' });
+  const layersBox = h('div', { class: 'layers' });
+  const pickBone = (id: string) => { st.bone = id; if (st.track !== ROOT_TRACK) st.track = id; refreshPanel(); };
+  const flag = (set: Set<string>, id: string, on: string, off: string, title: string) =>
+    h('button', {
+      title, class: set.has(id) ? '' : 'off',
+      onclick: (e: Event) => { e.stopPropagation(); if (set.has(id)) set.delete(id); else set.add(id); refreshTree(); },
+    }, set.has(id) ? on : off);
+  /** The bone hierarchy (parent → children), collapsible, with hide / lock per piece. */
+  const refreshTree = () => {
+    const bones = cur().bones;
+    const rows: HTMLElement[] = [];
+    const walk = (b: RigBoneDef, depth: number) => {
+      const kids = bones.filter((c) => c.parent === b.id);
+      rows.push(h('div', {
+        class: `node${b.id === st.bone ? ' on' : ''}`, style: `padding-left:${4 + depth * 12}px`, title: boneLabel(b.id),
+        onclick: () => pickBone(b.id),
+      },
+      h('span', { class: 'tw', title: kids.length ? 'ย่อ/ขยาย' : '', onclick: (e: Event) => { if (!kids.length) return; e.stopPropagation(); if (collapsed.has(b.id)) collapsed.delete(b.id); else collapsed.add(b.id); refreshTree(); } }, kids.length ? (collapsed.has(b.id) ? '▸' : '▾') : '·'),
+      h('span', { class: 'nm', style: hidden.has(b.id) ? 'opacity:.4' : '' }, BONE_NAME[b.id] ?? b.id),
+      // The eye shows what is hidden: lit when hidden.
+      flag(hidden, b.id, '🚫', '👁', 'ซ่อน/แสดงชิ้นนี้ (เฉพาะในหน้านี้)'),
+      flag(locked, b.id, '🔒', '🔓', 'ล็อกไม่ให้ลากโดน (เฉพาะในหน้านี้)')));
+      if (!collapsed.has(b.id)) for (const k of kids) walk(k, depth + 1);
+    };
+    for (const b of bones) if (!b.parent) walk(b, 0);
+    treeBox.replaceChildren(...rows);
+  };
+  /** Draw order, front at the top; drag a row to move that piece (bone mode). */
+  const refreshLayers = () => {
+    const order = [...cur().order].reverse();
+    const canDrag = st.mode === 'bones';
+    layersBox.replaceChildren(...order.map((id) => {
+      const row = h('div', { class: `node${id === st.bone ? ' on' : ''}`, draggable: canDrag, title: canDrag ? 'ลากขึ้น = มาข้างหน้า · ลากลง = ไปข้างหลัง' : 'เรียงลำดับได้ในโหมดจัดโครง', onclick: () => pickBone(id) },
+        h('span', { class: 'tw' }, canDrag ? '≡' : '·'), h('span', { class: 'nm' }, BONE_NAME[id] ?? id));
+      row.addEventListener('dragstart', (e) => { (e as DragEvent).dataTransfer?.setData('text/plain', id); });
+      row.addEventListener('dragover', (e) => { if (canDrag) { e.preventDefault(); row.classList.add('over'); } });
+      row.addEventListener('dragleave', () => row.classList.remove('over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const from = (e as DragEvent).dataTransfer?.getData('text/plain');
+        if (!canDrag || !from || from === id || !cur().order.includes(from)) return;
+        edit(() => {
+          const o = [...cur().order].reverse().filter((x) => x !== from);
+          o.splice(o.indexOf(id), 0, from);
+          cur().order = o.reverse();
+        });
+        refreshPanel();
+      });
+      return row;
+    }));
+  };
   /** Switches between moving the bones and editing an animation's keys. */
   const setMode = (m: 'bones' | 'anim') => {
     st.mode = m;
@@ -340,14 +422,14 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
       st.anim = 'idle' in base.anims ? 'idle' : Object.keys(base.anims)[0];
       setU(0);
     }
-    tl.style.display = m === 'anim' ? '' : 'none';
+    st.tool = m === 'anim' ? 'rotate' : 'move';
     tlResize();
     syncAnim();
     refreshPanel();
   };
   const modeBtns: ['bones' | 'anim', HTMLElement][] = [
-    ['bones', h('button', { title: 'ย้ายจุดหมุน จุดต่อ มุมท่าพัก ชิ้นภาพ ลำดับวาด', onclick: () => setMode('bones') }, '🦴 แก้กระดูก')],
-    ['anim', h('button', { title: 'แก้คีย์ของท่าทางบนไทม์ไลน์', onclick: () => setMode('anim') }, '🎞 แก้ท่าทาง')],
+    ['bones', h('button', { title: 'จัดโครง: ย้ายจุดหมุน จุดต่อ มุมท่าพัก ชิ้นภาพ ลำดับวาด', onclick: () => setMode('bones') }, '🦴 จัดโครง')],
+    ['anim', h('button', { title: 'ทำท่า: ใส่และแก้คีย์บนไทม์ไลน์', onclick: () => setMode('anim') }, '🎞 ทำท่า')],
   ];
   const fieldsBox = h('div');
   const animSel = h('select', {
@@ -370,32 +452,29 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
       ...Object.keys(base.anims).map((n) => h('option', { value: n, selected: st.anim === n }, `${ed.has(n) ? '● ' : ''}${ANIM_NAME[n] ?? n} (${n})`)));
   };
   const togglePlay = () => {
+    if (st.anim && !st.playing && st.u >= 1) st.u = 0;
     if (st.anim) st.playing = !st.playing;
     syncAnim();
   };
-  const playBtn = h('button', { onclick: togglePlay });
-  const tlPlay = h('button', { title: 'เล่น/หยุด', onclick: togglePlay });
+  const tlPlay = h('button', { title: 'เล่น/หยุด (Space)', onclick: togglePlay });
+  const loopBtn = h('button', { class: 'on', title: 'เล่นวนซ้ำ (ปิด = จบแล้วหยุด) · มีผลเฉพาะตอนดูในหน้านี้', onclick: () => { st.loop = !st.loop; loopBtn.classList.toggle('on', st.loop); } }, '🔁');
   const setU = (u: number) => {
     st.u = clamp(u, 0, 1);
     timeIn.value = String(st.u);
   };
   const timeIn = h('input', { type: 'range', min: '0', max: '1', step: '0.001', value: '0', style: 'flex:1', oninput: (e: Event) => { st.u = Number((e.target as HTMLInputElement).value); st.playing = false; syncAnim(); syncFields(); } });
-  const speedIn = h('input', {
-    type: 'range', min: '0.1', max: '1.5', step: '0.05', value: '1', style: 'flex:1',
-    oninput: (e: Event) => { setSpeed(Number((e.target as HTMLInputElement).value)); },
-  });
   const speedSel = h('select', { title: 'ความเร็วตอนเล่น', onchange: (e: Event) => setSpeed(Number((e.target as HTMLSelectElement).value)) },
     ...[0.1, 0.25, 0.5, 1].map((v) => h('option', { value: String(v), selected: v === 1 }, `×${v}`)));
   const setSpeed = (v: number) => {
     st.speed = v;
-    speedIn.value = String(v);
     speedSel.value = [0.1, 0.25, 0.5, 1].includes(v) ? String(v) : '';
   };
   const syncAnim = () => {
-    playBtn.textContent = st.playing ? '⏸ หยุด' : '▶ เล่น';
     tlPlay.textContent = st.playing ? '⏸' : '▶';
-    playBtn.disabled = !st.anim;
+    tlPlay.disabled = !st.anim;
     timeIn.disabled = !st.anim;
+    tlNote.style.display = st.anim ? 'none' : '';
+    tlCanvas.style.display = st.anim ? '' : 'none';
   };
 
   /** Numeric fields of the selected bone, kept so a drag can update them without rebuilding the panel. */
@@ -422,6 +501,28 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   const syncFields = () => {
     for (const f of fieldSync) f();
     refreshStatus();
+  };
+
+  /** A slider for one angle; one drag = one undo step. */
+  const angleSlider = (get: () => number, set: (v: number) => void) => {
+    const input = h('input', { type: 'range', min: '-180', max: '180', step: '1', style: 'flex:1', title: 'หมุนกระดูก' });
+    let before: string | null = null;
+    input.addEventListener('input', () => {
+      before ??= snap();
+      st.playing = false;
+      syncAnim();
+      set(Number(input.value));
+      syncFields();
+    });
+    input.addEventListener('change', () => {
+      if (before !== null) pushUndo(before);
+      before = null;
+      refreshPanel();
+    });
+    const show = () => { if (before === null) input.value = String(Math.round(wrapDeg(get()))); };
+    fieldSync.push(show);
+    show();
+    return h('div', { class: 'rr' }, input);
   };
 
   const moveOrder = (d: -1 | 1) => edit(() => {
@@ -524,6 +625,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
           num('y', 1, () => moveAt(a, st.u)[1], (n) => { putMove(a, st.u, moveAt(a, st.u)[0], n); }, 1))
         : h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'มุมบนท่าพัก (°)'),
           num('', 1, () => rotAt(a, b.id, st.u), (n) => { putRot(a, b.id, st.u, n); }, 1)),
+      isMove ? null : angleSlider(() => rotAt(a, b.id, st.u), (v) => { putRot(a, b.id, st.u, v); }),
       h('div', { class: 'rr' },
         h('button', {
           title: 'ใส่คีย์ที่เวลานี้ด้วยค่าตอนนี้ (ท่าไม่กระโดด)',
@@ -585,13 +687,15 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     const v = cur();
     if (!boneOf(st.bone)) st.bone = v.bones[0].id;
     if (st.track !== ROOT_TRACK) st.track = st.bone;
-    boneList.replaceChildren(...v.bones.map((b) => h('option', { value: b.id, selected: b.id === st.bone }, boneLabel(b.id))));
     const b = boneOf(st.bone)!;
+    refreshTree();
+    refreshLayers();
+    for (const [t, btn] of toolBtns) btn.classList.toggle('on', st.tool === t);
+    propHead.textContent = `คุณสมบัติ · ${boneLabel(b.id)}`;
     fieldSync = [];
     fillAnimSel();
     for (const [m, btn] of modeBtns) btn.classList.toggle('on', st.mode === m);
     helpEl.textContent = HELP[st.mode];
-    animHead.textContent = st.mode === 'anim' ? 'ท่าที่กำลังแก้' : 'ดูท่าทับโครงที่แก้';
     const a = st.mode === 'anim' ? curAnim() : undefined;
     if (a) {
       fieldsBox.replaceChildren(...animFields(a, b).filter((x): x is HTMLElement => !!x));
@@ -625,6 +729,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
           num('y', 1, () => cur().root[1], (n) => { cur().root[1] = round(Math.max(-1000, Math.min(1000, n)), 1); }, 1)),
       h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'มุมท่าพัก (°)'),
         num('', 1, () => b.rot ?? 0, (n) => { const r = round(wrapDeg(n), 1); if (r) b.rot = r; else delete b.rot; }, 1)),
+      angleSlider(() => b.rot ?? 0, (n) => { if (n) b.rot = n; else delete b.rot; }),
       h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ลำดับวาด'),
         orderIdx < 0 ? 'ไม่วาด' : `${orderIdx + 1} / ${v.order.length}`,
         h('button', { title: 'ไปข้างหลัง (วาดก่อน)', disabled: orderIdx <= 0, onclick: () => { moveOrder(-1); refreshPanel(); } }, '▼ ไปหลัง'),
@@ -715,38 +820,73 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     },
   });
 
-  side.append(
-    h('h1', {}, 'แก้กระดูกและท่าทาง · นักดาบกระดาษ'),
-    h('div', { class: 'rr modes' }, ...modeBtns.map(([, b]) => b)),
-    helpEl,
-    statusEl,
-    h('div', { class: 'rr' }, undoBtn, redoBtn),
-    h('div', { class: 'rr' },
-      h('button', { class: 'main', title: 'Ctrl+S', onclick: () => void saveFile() }, '💾 บันทึกลงไฟล์'),
-      h('button', { onclick: () => void reloadFile() }, '⟳ โหลดจากไฟล์')),
-    msgEl,
-    h('h2', {}, 'มุมและชุด'),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'มุม'), sel(['front', 'back'] as RigViewName[], (v) => VIEW_NAME[v], () => st.view, (v) => { st.view = v; refreshPanel(); })),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'เกราะ'), sel(RIG_ARMORS, (v) => RIG_ARMOR_NAME[v], () => st.armor, (v) => { st.armor = v; })),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ดาบ'), sel(RIG_WEAPONS, (v) => RIG_WEAPON_NAME[v], () => st.weapon, (v) => { st.weapon = v; })),
-    animHead,
-    h('div', { class: 'rr' }, animSel, playBtn),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'เวลาในท่า'), timeIn),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ความเร็ว'), speedIn),
-    h('h2', {}, 'กระดูก'),
-    boneList,
-    fieldsBox,
-    h('h2', {}, 'การแสดงผล'),
-    check('แสดงเส้นกระดูกและข้อต่อ (H)', () => st.bones, (v) => { st.bones = v; }),
-    h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ชื่อกระดูก (L)'), labelSel),
-    check('แสดงกรอบชิ้นภาพ', () => st.frames, (v) => { st.frames = v; }),
-    check('ซ้อนโครงจากไฟล์แบบจาง (เทียบกับที่บันทึกล่าสุด)', () => st.ghost, (v) => { st.ghost = v; }),
-    h('h2', {}, 'ไฟล์อื่น'),
-    h('div', { class: 'rr' },
-      h('button', { onclick: exportJson }, '⬇ ส่งออกสำเนา'),
-      h('button', { onclick: () => fileIn.click() }, '⬆ นำเข้า JSON'), fileIn),
-    h('div', { class: 'note' }, '💾 เขียนทับ rig.json ใน repo ตรง ๆ แล้วเอาเข้าเกมด้วย commit + PR · ท่าที่เคยเผยแพร่จากแท็บ /admin เดิมยังเก็บใน DB และทับไฟล์ในเกมจริง'),
+  /** A drop-down menu in the top bar. Buttons inside close it; selects and checkboxes keep it open. */
+  const menus: HTMLElement[] = [];
+  const menu = (label: string, title: string, ...items: (HTMLElement | null)[]) => {
+    const pop = h('div', { class: 'pop', onclick: (e: Event) => { if ((e.target as HTMLElement).tagName === 'BUTTON') box.classList.remove('open'); } }, ...items);
+    const box = h('div', { class: 'menu' },
+      h('button', { title, onclick: () => { const open = !box.classList.contains('open'); for (const m of menus) m.classList.remove('open'); box.classList.toggle('open', open); } }, `${label} ▾`),
+      pop);
+    menus.push(box);
+    return box;
+  };
+  const closeMenus = (e: PointerEvent) => { if (!menus.some((m) => m.contains(e.target as Node))) for (const m of menus) m.classList.remove('open'); };
+  window.addEventListener('pointerdown', closeMenus);
+  const item = (label: string, title: string, fn: () => void) => h('button', { title, onclick: fn }, label);
+  const sepEl = () => h('span', { class: 'sep' });
+  const bonesBtn = h('button', { class: 'on', title: 'เส้นกระดูกและข้อต่อ (H)', onclick: () => setBones(!st.bones) }, '🦴');
+  const bonesCheck = h('input', { type: 'checkbox', checked: true, onchange: (e: Event) => setBones((e.target as HTMLInputElement).checked) });
+  const setBones = (v: boolean) => { st.bones = v; bonesBtn.classList.toggle('on', v); bonesCheck.checked = v; };
+  const labelBtn = h('button', { title: 'ชื่อกระดูก (L): ไม่แสดง → เฉพาะที่เลือก → ทุกกระดูก', onclick: () => cycleLabels() }, 'Aa');
+  const cycleLabels = () => { st.labels = st.labels === 'off' ? 'sel' : st.labels === 'sel' ? 'all' : 'off'; labelSel.value = st.labels; };
+  const ikBtn = h('button', { class: 'on', title: 'IK (I): ลากมือ/เท้า = งอแขนขา · Ctrl ค้าง = หมุนชิ้นเดียว', onclick: () => setIk(!st.ik) }, 'IK');
+  const setIk = (v: boolean) => { st.ik = v; ikBtn.classList.toggle('on', v); };
+
+  topBar.append(
+    h('h1', {}, 'ตัวแก้กระดูก'),
+    menu('ไฟล์', 'บันทึก โหลด นำเข้า ส่งออก',
+      item('💾 บันทึกลงไฟล์ (Ctrl+S)', 'เขียนทับ rig.json ใน repo', () => void saveFile()),
+      item('⟳ โหลดจากไฟล์', 'อ่าน rig.json จากเครื่องใหม่', () => void reloadFile()),
+      item('⬇ ส่งออกสำเนา', 'ดาวน์โหลด rig.json (ไม่แตะไฟล์ใน repo)', exportJson),
+      item('⬆ นำเข้า JSON', 'โหลดจากไฟล์ที่เลือก', () => fileIn.click()),
+      h('div', { class: 'note' }, '💾 เขียนทับ rig.json ใน repo แล้วเข้าเกมด้วย commit + PR · ท่าที่เคยเผยแพร่จากแท็บ /admin เดิมยังเก็บใน DB และทับไฟล์ในเกมจริง')),
+    menu('แก้ไข', 'ย้อน ทำซ้ำ คัดลอกท่า',
+      item('↶ ย้อน (Ctrl+Z)', 'ย้อนการแก้ล่าสุด', doUndo),
+      item('↷ ทำซ้ำ (Ctrl+Y)', 'ทำซ้ำ', doRedo),
+      item('⧉ คัดลอกท่าตอนนี้ (Ctrl+C)', 'คัดลอกมุมทุกกระดูก ณ เวลานี้', copyPose),
+      item('📋 วางท่าที่เวลานี้ (Ctrl+V)', 'วางท่าที่คัดลอกไว้', pastePose)),
+    menu('มุมมอง', 'มุม ชุด อาวุธ การแสดงผล',
+      h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'มุม'), sel(['front', 'back'] as RigViewName[], (v) => VIEW_NAME[v], () => st.view, (v) => { st.view = v; refreshPanel(); })),
+      h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'เกราะ'), sel(RIG_ARMORS, (v) => RIG_ARMOR_NAME[v], () => st.armor, (v) => { st.armor = v; })),
+      h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ดาบ'), sel(RIG_WEAPONS, (v) => RIG_WEAPON_NAME[v], () => st.weapon, (v) => { st.weapon = v; })),
+      h('label', { class: 'rr' }, bonesCheck, 'เส้นกระดูกและข้อต่อ (H)'),
+      h('div', { class: 'rr' }, h('span', { class: 'lbl' }, 'ชื่อกระดูก (L)'), labelSel),
+      check('กรอบชิ้นภาพ', () => st.frames, (v) => { st.frames = v; }),
+      check('ซ้อนโครงจากไฟล์แบบจาง', () => st.ghost, (v) => { st.ghost = v; })),
+    sepEl(),
+    h('button', { title: 'บันทึกลงไฟล์ (Ctrl+S)', onclick: () => void saveFile() }, '💾'),
+    undoBtn, redoBtn,
+    sepEl(), ...modeBtns.map(([, b]) => b),
+    sepEl(), ...toolBtns.map(([, b]) => b), ikBtn,
+    sepEl(), bonesBtn, labelBtn,
+    h('button', { title: 'ซูมเข้า', onclick: () => zoomBy(1.25) }, '＋'),
+    h('button', { title: 'ซูมออก', onclick: () => zoomBy(0.8) }, '－'),
+    h('button', { title: 'จัดให้เห็นทั้งตัว (F)', onclick: () => fit() }, '⤢'),
+    h('button', { title: 'ปุ่มลัดทั้งหมด (?)', onclick: () => keysWin.classList.toggle('open') }, '?'),
+    fileIn,
   );
+  statLine.append(statusEl, msgEl);
+  left.append(h('h2', {}, 'โครงกระดูก'), treeBox, h('h2', {}, 'ลำดับชั้นภาพ (บนสุด = หน้าสุด)'), layersBox);
+  right.append(propHead, fieldsBox, h('h2', {}, 'วิธีใช้โหมดนี้'), helpEl);
+  keysWin.append(h('div', {},
+    h('h2', {}, 'ปุ่มลัด'),
+    h('table', {}, ...([
+      ['Ctrl+S', 'บันทึกลงไฟล์'], ['Ctrl+Z / Ctrl+Y', 'ย้อน / ทำซ้ำ'], ['Ctrl+C / Ctrl+V', 'คัดลอก / วางท่าทั้งตัว (โหมดทำท่า)'],
+      ['Delete', 'ลบคีย์ที่เลือก'], ['Space', 'เล่น / หยุด'], ['V / R / M', 'เลื่อนมุมมอง / หมุน / ย้าย'],
+      ['I', 'เปิด/ปิด IK'], ['H', 'เส้นกระดูก'], ['L', 'ชื่อกระดูก'], ['F', 'เห็นทั้งตัว'], ['?', 'หน้าต่างนี้'], ['Esc', 'ปิดหน้าต่าง/เมนู'],
+      ['ล้อเมาส์', 'ซูม'], ['คลิกขวาลาก', 'เลื่อนมุมมอง'], ['Shift', 'หมุนทีละ 15°'],
+    ] as const).map(([k, d]) => h('tr', {}, h('td', {}, h('b', {}, k)), h('td', {}, d)))),
+    h('button', { onclick: () => keysWin.classList.remove('open') }, 'ปิด')));
   syncAnim();
 
   // ------------------------------------------------------------------ drawing
@@ -813,7 +953,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
       const b = v.bones.find((x) => x.id === id);
       const part = b && partOf(b);
       const bp = solved.get(id);
-      if (!b || !part || !bp) continue;
+      if (!b || !part || !bp || hidden.has(id)) continue;
       const p = picOf(vn, part);
       const size = sizes(part);
       if (!p || !size) continue;
@@ -993,7 +1133,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
       const b = v.bones.find((z) => z.id === v.order[i]);
       const part = b && partOf(b);
       const bp = b && lastSolved.get(b.id);
-      if (!b || !part || !bp) continue;
+      if (!b || !part || !bp || hidden.has(b.id) || locked.has(b.id)) continue;
       const p = picOf(st.view, part);
       if (!p) continue;
       const size = { w: p.img.naturalWidth, h: p.img.naturalHeight };
@@ -1039,7 +1179,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   const startIk = (a: RigAnim, id: string, at: Vec): Drag | null => {
     const c = ikChain(id);
     const pe = lastSolved.get(id);
-    if (!c || !pe) return null;
+    if (!c || !pe || locked.has(c.A) || locked.has(c.B)) return null;
     st.playing = false;
     syncAnim();
     st.track = id;
@@ -1079,11 +1219,11 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     const [sx, sy] = local(e);
     const at = toRig(sx, sy);
     canvas.setPointerCapture(e.pointerId);
-    if (e.button !== 0) {
+    if (e.button !== 0 || st.tool === 'pan') {
       drag = { kind: 'pan', sx, sy, camX: st.camX, camY: st.camY };
       return;
     }
-    const b = boneOf(st.bone);
+    const b = locked.has(st.bone) ? undefined : boneOf(st.bone);
     const bp = b && lastSolved.get(b.id);
     const a = st.mode === 'anim' ? curAnim() : undefined;
     if (a) {
@@ -1112,7 +1252,8 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
           st.bone = hit;
           refreshPanel();
         }
-        drag = (st.ik && !e.ctrlKey && startIk(a, hit, at)) || startKey(boneOf(hit)!);
+        // The move tool drags the whole body by any piece; the rotate tool bends / turns.
+        drag = st.tool === 'move' ? startKey(rootBone()) : (st.ik && !e.ctrlKey && startIk(a, hit, at)) || startKey(boneOf(hit)!);
         refreshPanel();
         if (drag) return;
       }
@@ -1138,7 +1279,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
         st.track = hit;
         refreshPanel();
       }
-      drag = startEdit('body', boneOf(hit)!, at);
+      drag = startEdit(st.tool === 'rotate' ? 'rot' : 'body', boneOf(hit)!, at);
       return;
     }
     drag = { kind: 'pan', sx, sy, camX: st.camX, camY: st.camY };
@@ -1236,14 +1377,16 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     }
     if (!(e.ctrlKey || e.metaKey || e.altKey)) {
       const key = e.key.toLowerCase();
-      if (key === 'h') st.bones = !st.bones;
-      else if (key === 'l') {
-        st.labels = st.labels === 'off' ? 'sel' : st.labels === 'sel' ? 'all' : 'off';
-        labelSel.value = st.labels;
-      } else if (key === 'i') {
-        st.ik = !st.ik;
-        ikBox.checked = st.ik;
-      } else if (key === ' ' && st.anim) togglePlay();
+      if (key === 'h') setBones(!st.bones);
+      else if (key === 'l') cycleLabels();
+      else if (key === 'i') setIk(!st.ik);
+      else if (key === 'f') fit();
+      else if (key === 'v') setTool('pan');
+      else if (key === 'r') setTool('rotate');
+      else if (key === 'm') setTool('move');
+      else if (key === '?' || (key === '/' && e.shiftKey)) keysWin.classList.toggle('open');
+      else if (key === 'escape') { keysWin.classList.remove('open'); for (const m of menus) m.classList.remove('open'); }
+      else if (key === ' ' && st.anim) togglePlay();
       else return;
       e.preventDefault();
       return;
@@ -1274,14 +1417,15 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   let th = 1;
   const tlTracks = () => [ROOT_TRACK, ...cur().bones.map((b) => b.id)];
   function tlResize(): void {
-    tw = Math.max(1, tl.clientWidth);
+    tw = Math.max(1, tlScroll.clientWidth);
     th = RULER_H + tlTracks().length * ROW_H + 4;
     tlCanvas.width = Math.round(tw * dpr);
     tlCanvas.height = Math.round(th * dpr);
     tlCanvas.style.height = `${th}px`;
+    tlScroll.style.height = `${Math.min(th, 190)}px`;
   }
   const tlRo = new ResizeObserver(tlResize);
-  tlRo.observe(tl);
+  tlRo.observe(tlScroll);
   const xw = () => Math.max(10, tw - LABEL_W - 24);
   const tlX = (u: number) => LABEL_W + 12 + u * xw();
   const tlU = (x: number) => clamp((x - LABEL_W - 12) / xw(), 0, 1);
@@ -1299,9 +1443,13 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   const timeLabel = h('span', { class: 'note', style: 'min-width:150px' });
   const rangeBtn = (label: string, title: string, fn: () => void) => h('button', { title, onclick: fn }, label);
   tlBar.append(
-    tlPlay,
+    h('span', {}, 'ท่า'), animSel,
+    h('span', { class: 'sep' }),
     h('button', { title: 'ไปคีย์ก่อนหน้า', onclick: () => jumpKey(-1) }, '⏮'),
+    tlPlay,
     h('button', { title: 'ไปคีย์ถัดไป', onclick: () => jumpKey(1) }, '⏭'),
+    loopBtn,
+    timeIn,
     timeLabel,
     speedSel,
     h('span', { class: 'sep' }),
@@ -1309,7 +1457,6 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     rangeBtn('จบวน ⟧', 'ตั้งจุดจบช่วงวนเล่นที่เวลานี้', () => { st.range = [st.range?.[0] ?? 0, Math.max(st.u, st.range?.[0] ?? 0)]; }),
     rangeBtn('✕ ช่วง', 'เล่นทั้งท่า', () => { st.range = null; }),
     h('span', { class: 'sep' }),
-    h('label', { class: 'rr', title: 'ลากมือ/เท้า = งอแขนขา (IK) · Ctrl ค้าง = หมุนชิ้นเดียว' }, ikBox, 'IK ลากมือ/เท้า (I)'),
     check('ภาพซ้อนก่อน/หลัง', () => st.onion, (v) => { st.onion = v; }),
     check('เส้นกราฟค่า', () => st.graph, (v) => { st.graph = v; }),
   );
@@ -1459,7 +1606,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     if (!a || e.button !== 0) return;
     const [x, y] = tlLocal(e);
     tlCanvas.setPointerCapture(e.pointerId);
-    if (y < RULER_H || (x < LABEL_W && st.graph)) {
+    if (st.mode !== 'anim' || y < RULER_H || (x < LABEL_W && st.graph)) {
       tlDrag = { kind: 'scrub' };
       scrubTo(x);
       return;
@@ -1565,7 +1712,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
   tlCanvas.addEventListener('pointercancel', tlEnd);
   tlCanvas.addEventListener('dblclick', (e) => {
     const a = curAnim();
-    if (!a) return;
+    if (!a || st.mode !== 'anim') return;
     const [x, y] = tlLocal(e);
     if (x < LABEL_W || y < RULER_H) return;
     const t = st.graph ? st.track : tlTracks()[Math.floor((y - RULER_H) / ROW_H)];
@@ -1596,12 +1743,15 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
       st.u += (dt * st.speed) / a.duration;
       if (st.range) {
         if (st.u >= st.range[1] || st.u < st.range[0]) st.u = st.range[0];
-      } else if (st.u >= 1) st.u = a.loop ? st.u % 1 : 0;
+      } else if (st.u >= 1) {
+        if (st.loop) st.u = a.loop ? st.u % 1 : 0;
+        else { st.u = 1; st.playing = false; syncAnim(); }
+      }
       timeIn.value = String(st.u);
       if (st.mode === 'anim') for (const f of fieldSync) f();
     }
     draw();
-    if (st.mode === 'anim') drawTimeline();
+    drawTimeline();
   };
   requestAnimationFrame(frame);
 
@@ -1612,6 +1762,7 @@ export async function mountRigEditor(root: HTMLElement, files: RigFiles): Promis
     ro.disconnect();
     tlRo.disconnect();
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pointerdown', closeMenus);
     window.removeEventListener('beforeunload', onLeave);
   };
 }
