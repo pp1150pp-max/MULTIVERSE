@@ -208,8 +208,10 @@ class Wizard {
       `<div class="ccw-acc${this.open === k ? ' open' : ''}"><h2 data-acc="${k}">${sec[k][0]}<small>${sec[k][1] ? '· ' + sec[k][1] : ''}</small><span class="arr">▾</span></h2><div class="body">${this.open === k ? sec[k][2] : ''}</div></div>`).join('');
     this.q('.ccw-badge2').textContent = `${this.o.mode === 'dress' && this.o.name ? this.o.name + ' · ' : ''}ผม: ${name(HAIRS, L.hair)} · ตา: ${name(EYES, L.eyes)} · ปาก: ${name(MOUTHS, L.mouth)}`;
     // page 3
-    this.q('.ccw-classes').innerHTML = CLASS_IDS.map((c) => `<div class="ccw-ccard${this.cls === c ? ' on' : ''}" data-c="${c}"><span class="pic"></span><div><b>${CLASS_TH[c]}</b><span>${CLASS_NOTE[c]}</span></div></div>`).join('');
-    this.root.querySelectorAll<HTMLElement>('.ccw-ccard .pic').forEach((el, i) => el.append(facePortrait(CLASS_IDS[i], 64)));
+    this.q('.ccw-classes').innerHTML = CLASS_IDS.map((c) => `<div class="ccw-ccard${this.cls === c ? ' on' : ''}" data-c="${c}"><span class="pic"></span><div><b>${CLASS_TH[c]}</b><span>${CLASS_NOTE[c]}</span></div><i class="tick">✔</i></div>`).join('');
+    this.q('.ccw-chips').innerHTML = [['เพศ', L.g === 'm' ? 'ชาย' : 'หญิง'], ['ผิว', name(TONES.map(([k, n]) => [k, n] as const), L.tone)], ['ทรงผม', name(HAIRS, L.hair)], ['สีผม', HAIR_COLORS[L.hc][1], HAIR_COLORS[L.hc][0]], ['ตา', name(EYES, L.eyes)], ['สีตา', EYE_COLORS[L.ec][1], EYE_COLORS[L.ec][0]], ['ปาก', name(MOUTHS, L.mouth)]]
+      .map(([k, v, c]) => `<span class="ccw-chip">${c ? `<i style="background:${c}"></i>` : ''}<small>${k}</small>${v}</span>`).join('');
+    this.root.querySelectorAll<HTMLElement>('.ccw-ccard .pic').forEach((el, i) => el.append(facePortrait(CLASS_IDS[i], 88)));
     const nm = this.q<HTMLInputElement>('.ccw-name').value.trim();
     this.q('.ccw-count').textContent = `${nm.length} / 16`;
     this.q('.ccw-badge3').textContent = `${nm || 'ยังไม่ตั้งชื่อ'} · ${L.g === 'm' ? 'ชาย' : 'หญิง'} · ${CLASS_TH[this.cls]}`;
@@ -357,10 +359,11 @@ const HTML = `
     <div class="ccw-stage ccw-journey"><div class="ccw-badge ccw-badge3"></div><canvas class="ccw-hero"></canvas><div class="ccw-note"></div>
       <div class="ccw-ctrl"><button class="ccw-btn" data-act="flip">⇄ หัน</button><button class="ccw-btn ccw-pose" data-act="pose"></button></div></div>
     <div class="ccw-card ccw-side">
-      <h2>เลือกอาชีพ</h2><div class="ccw-classes"></div>
-      <h2>ชื่อตัวละคร</h2>
-      <div class="ccw-namebox"><input class="ccw-name" maxlength="16" placeholder="ตั้งชื่อตัวละคร…" translate="no"><button class="ccw-btn" data-act="rand">🎲</button></div>
-      <div class="ccw-count"></div>
+      <div class="ccw-sec"><h2><span class="ccw-ico">⚔</span>เลือกอาชีพ</h2><div class="ccw-classes"></div></div>
+      <div class="ccw-sec"><h2><span class="ccw-ico">✎</span>ชื่อตัวละคร</h2>
+        <div class="ccw-namebox"><input class="ccw-name" maxlength="16" placeholder="ตั้งชื่อตัวละคร…" translate="no"><button class="ccw-btn" data-act="rand" title="สุ่มชื่อ">🎲</button></div>
+        <div class="ccw-count"></div></div>
+      <div class="ccw-sec ccw-sum"><h2><span class="ccw-ico">★</span>หน้าตาที่เลือก</h2><div class="ccw-chips"></div></div>
     </div>
   </section>
   <div class="ccw-card ccw-nav">
@@ -415,17 +418,28 @@ const CSS = `
 .ccw-tile { aspect-ratio: 1; border: 2px solid #3b2212; border-radius: 10px; background: #fde3c0; cursor: pointer; overflow: hidden; position: relative; }
 .ccw-tile img { width: 100%; height: 100%; object-fit: contain; padding: 4px 4px 16px; box-sizing: border-box; display: block; }
 .ccw-tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; background: #f6ead0ee; font-size: 11px; text-align: center; font-weight: 700; }
-.ccw-tile.on, .ccw-ccard.on { background: #ffe3a3; box-shadow: 0 0 0 4px #f2a93b; }
+.ccw-tile.on { background: #ffe3a3; box-shadow: 0 0 0 4px #f2a93b; }
+.ccw-ccard.on { background: #ffe3a3; box-shadow: 0 0 0 4px #f2a93b, 0 3px 0 #0005; }
 .ccw-sw { display: flex; flex-wrap: wrap; gap: 7px; margin: 2px 0 10px; }
 .ccw-hc { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #3b2212; cursor: pointer; } .ccw-hc.on { box-shadow: 0 0 0 3px #f2a93b; }
 .ccw-skt { width: 72px; cursor: pointer; text-align: center; border: 2px solid #3b2212; border-radius: 10px; background: #fde3c0; padding: 4px 2px 2px; }
 .ccw-skt.on { background: #ffe3a3; box-shadow: 0 0 0 3px #f2a93b; }
 .ccw-skt i { display: block; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #3b2212; margin: 10px auto; } .ccw-skt b { display: block; font-size: 11px; }
-.ccw-side { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.ccw-classes { display: grid; gap: 10px; }
-.ccw-ccard { border: 3px solid #3b2212; border-radius: 14px; background: #ecdcb8; cursor: pointer; display: grid; grid-template-columns: 72px 1fr; align-items: center; overflow: hidden; }
-.ccw-ccard .pic { display: grid; place-items: center; background: #26223a; height: 72px; }
-.ccw-ccard div { padding: 8px 10px; } .ccw-ccard b { font-size: 17px; display: block; } .ccw-ccard span { font-size: 12px; color: #8a7254; }
+.ccw-side { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 16px; }
+.ccw-sec h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 2px dashed #c9b384; font-size: 19px; }
+.ccw-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #f2a93b; border: 2px solid #3b2212; font-size: 14px; color: #3b1d05; }
+.ccw-classes { display: grid; gap: 12px; }
+.ccw-ccard { position: relative; border: 3px solid #3b2212; border-radius: 16px; background: #ecdcb8; cursor: pointer; display: grid; grid-template-columns: 96px 1fr; align-items: center; overflow: hidden; box-shadow: 0 3px 0 #0005; transition: transform .12s; }
+.ccw-ccard:hover { transform: translateY(-2px); }
+.ccw-ccard .pic { display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #4a3f78, #26223a); height: 96px; border-right: 3px solid #3b2212; }
+.ccw-ccard .pic img { width: 88px; height: 88px; }
+.ccw-ccard div { padding: 10px 14px; } .ccw-ccard b { font-size: 21px; display: block; margin-bottom: 2px; } .ccw-ccard div span { font-size: 13px; color: #6b5538; line-height: 1.35; display: block; }
+.ccw-ccard .tick { position: absolute; top: 8px; right: 10px; width: 26px; height: 26px; border-radius: 50%; background: #f2a93b; border: 2px solid #3b2212; display: none; place-items: center; font-style: normal; font-size: 14px; font-weight: 800; color: #3b1d05; }
+.ccw-ccard.on .tick { display: grid; }
+.ccw-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.ccw-chip { display: inline-flex; align-items: center; gap: 6px; background: #fffaf0; border: 2px solid #3b2212; border-radius: 999px; padding: 3px 12px 3px 8px; font-size: 13px; font-weight: 700; }
+.ccw-chip small { font-weight: 400; color: #8a7254; font-size: 11px; } .ccw-chip i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #3b2212; }
+.ccw-sum { margin-top: auto; padding-top: 4px; }
 .ccw-namebox { display: flex; gap: 8px; } .ccw .ccw-namebox input { flex: 1; font: inherit; font-size: 16px; padding: 10px 12px; border: 3px solid #3b2212; border-radius: 12px; background: #fffaf0 !important; color: #3b2212 !important; -webkit-text-fill-color: #3b2212; text-shadow: none; box-shadow: none; }
 .ccw .ccw-namebox input::placeholder { color: #8a7254 !important; -webkit-text-fill-color: #8a7254; opacity: 1; }
 .ccw-count { font-size: 12px; color: #8a7254; text-align: right; }
