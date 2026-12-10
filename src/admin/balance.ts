@@ -48,6 +48,7 @@ import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPi
 import { takeMobPart } from '../shared/mobPart';
 import { CHAT_FADE_FLAG_NAME, CHAT_FADE_NUM_NAME, CHAT_FADE_RANGE } from '../shared/chatFadeTuning';
 import { MODULAR_FLAG_NAME, MODULAR_NUM_NAME, MODULAR_RANGE } from '../shared/modularCharTuning';
+import { CAMERA_FLAG_NAME, CAMERA_NUM_NAME, CAMERA_RANGE } from '../shared/cameraTuning';
 import { DMG_METER_FLAG_NAME, DMG_METER_NUM_NAME, DMG_METER_RANGE } from '../shared/dmgMeterTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
 import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
@@ -1419,6 +1420,29 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- in-game camera zoom (src/shared/cameraTuning.ts, docs/systems/world-and-ui.md)
+  const cameraCard = h('div', { class: 'card' });
+  const drawCamera = (): void => {
+    const cf = draft.camera;
+    const cc = code.camera;
+    const flag = (k: keyof typeof CAMERA_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cc[k] ? 'เปิด' : 'ปิด'}`, class: cf[k] !== cc[k] ? 'bal-changed' : '' },
+        h('input', { type: 'checkbox', checked: cf[k], onchange: (e: Event) => { cf[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${CAMERA_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof CAMERA_RANGE) =>
+      h('label', {}, `${CAMERA_NUM_NAME[k]} `, numBox(() => cf[k], (n) => { cf[k] = n; }, cc[k], CAMERA_RANGE[k][0], CAMERA_RANGE[k][1], 0.1, () => updateSummary()),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cc[k]}`));
+    cameraCard.replaceChildren(
+      h('h2', {}, 'กล้องในเกม'),
+      h('div', { class: 'muted' },
+        'ซูมมาตรฐานของกล้อง (ค่าในโค้ด 12.2 = ภาพเมืองกลางที่เจ้าของส่งมา 2026-12-10 ตัวละครสูงราว 140 px บนจอสูง 913 px) ภาพพอดีเท่ากันทุกขนาดจอ เพราะคิดตามความสูงหน้าต่าง · ' +
+        'ผู้เล่นยังหมุนล้อเมาส์/ถ่างหุบสองนิ้วซูมได้ 10–28 เหมือนเดิม · ซูมออกไกลกว่ามาตรฐาน = หยุดหมุนล้อ (จอสัมผัส: ยกนิ้ว) ครบวินาทีที่ตั้ง แล้วกล้องค่อย ๆ เลื่อนกลับมาตรฐาน · ' +
+        'ซูมเข้าใกล้กว่ามาตรฐาน = ค้างไว้ · ปิดสวิตช์ = ซูมค้างตามที่ผู้เล่นตั้งแบบเดิม · มีผลทันที (ผู้เล่นที่ยังไม่ได้ซูมเปลี่ยนเป็นค่ามาตรฐานใหม่เอง)'),
+      h('div', { class: 'row bal-line' }, flag('snapBack')),
+      h('div', { class: 'row bal-line' }, num('view'), num('delaySec'), num('returnRate')),
+    );
+  };
+
   // ---------------------------------------------------------- Power (src/shared/powerTuning.ts, docs/systems/power.md)
   const powerCard = h('div', { class: 'card' });
   const drawPower = (): void => {
@@ -2131,6 +2155,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawMeter();
     drawChatFade();
     drawModular();
+    drawCamera();
     drawPower();
     drawTut();
     questCard.draw();
@@ -2196,7 +2221,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, mainRerollCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
-    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, modularCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
+    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, modularCard, cameraCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
   ];
   const ALL = 'ทั้งหมด';

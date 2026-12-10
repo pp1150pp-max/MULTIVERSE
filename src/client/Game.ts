@@ -21,6 +21,7 @@ import type { Vec2 } from '../shared/types';
 import type { ZoneDef } from '../shared/data/zones';
 import { NPC_IDS, NPC_TALK_RANGE, npcLook, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
+import { CAMERA_MAX_VIEW, CAMERA_MIN_VIEW, codeCamera } from '../shared/cameraTuning';
 import type { Player } from '../shared/sim/Player';
 import type { Monster } from '../shared/sim/Monster';
 import type { Loot } from '../shared/sim/Loot';
@@ -91,8 +92,6 @@ const AIM_FULL_DRAG = 90;
 const AUTO_LOCK_RANGE = 10;
 /** Touch: things are this much easier to hit with a finger than with the mouse (owner 2026-11-11). */
 const TAP_SCALE = 1.5;
-const MIN_VIEW = 10;
-const MAX_VIEW = 28;
 
 export type { Intent };
 
@@ -195,7 +194,14 @@ export class Game {
   aimGuide!: AimGuide;
   touch!: TouchControls;
 
-  private viewSize = 17;
+  /** Camera zoom: world units shown top to bottom; starts at the standard (currentBalance().camera.view). */
+  private viewSize = codeCamera().view;
+  /** Seconds since the player last zoomed (wheel or pinch), for the glide back to the standard. */
+  private zoomIdle = 0;
+  /** The player has zoomed at least once; until then the view follows /admin's standard as it loads or changes. */
+  private zoomTouched = false;
+  /** True while two fingers pinch: the camera holds its zoom until they lift. */
+  zoomHeld = false;
   private readonly camTarget = new THREE.Vector3();
   /** Seconds left of a hit's freeze (fxLayer.ts): effects and animation clocks stop, positions keep moving. */
   private hitstopT = 0;
@@ -858,7 +864,30 @@ export class Game {
   }
 
   set zoom(v: number) {
-    this.viewSize = Math.max(MIN_VIEW, Math.min(MAX_VIEW, v));
+    this.viewSize = Math.max(CAMERA_MIN_VIEW, Math.min(CAMERA_MAX_VIEW, v));
+    this.zoomIdle = 0;
+    this.zoomTouched = true;
+    this.updateProjection();
+  }
+
+  /**
+   * Zoomed out past the standard and left alone for /admin's seconds: glide back to the standard (owner 2026-12-10,
+   * cameraTuning.ts). Zoomed in closer stays. Before the player ever zooms, the view just follows the standard.
+   */
+  private easeZoomBack(dt: number): void {
+    const cam = currentBalance().camera;
+    if (!this.zoomTouched) {
+      if (this.viewSize !== cam.view) {
+        this.viewSize = cam.view;
+        this.updateProjection();
+      }
+      return;
+    }
+    if (!cam.snapBack || this.zoomHeld || this.viewSize <= cam.view) return;
+    this.zoomIdle += dt;
+    if (this.zoomIdle < cam.delaySec) return;
+    const next = cam.view + (this.viewSize - cam.view) * Math.exp(-cam.returnRate * dt);
+    this.viewSize = next - cam.view < 0.01 ? cam.view : next;
     this.updateProjection();
   }
 
@@ -1047,6 +1076,7 @@ export class Game {
     }
     if (i.pressed('Enter')) this.hud.openChat();
     if (i.wheel) this.zoom = this.viewSize + i.wheel * 1.2;
+    else this.easeZoomBack(dt);
 
     const p = this.player;
     let intent = IDLE_INTENT;
