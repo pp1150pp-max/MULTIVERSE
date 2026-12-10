@@ -17,20 +17,17 @@
 @media (min-aspect-ratio: 1 / 1) {
   html.aio-ui #hud:not(:has(#shop:not(.hidden), #stash:not(.hidden), #market:not(.hidden), #forge:not(.hidden))) #inventory:not(.fashion) {
     /* ---- the variables to tweak ---- */
-    /* the window's width; the tags on the right add about 17% to it, the side panel is 288px */
-    --aio-w: min(1100px, calc((100vw - 26px - var(--aio-side, 288px)) / 1.18), calc((100vh - 24px) * 1.405));
+    /* the window's width: at most 820px, 60% of the screen's width, and what fits the height (the picture is 1.405 times wider than tall) */
+    --aio-w: min(820px, calc(100vw * 0.6), calc((100vh - 30px) * 1.405));
     --aio-ink: #4a2f17;
     --aio-slot-edge: #d3bd88;
     --inv-w: var(--aio-w);
-    top: 12px;
-    gap: 10px;
-
-    &.side-collapsed { --aio-side: 0px; }
+    /* the backpack itself sits exactly in the middle of the screen; the stats panel hangs to its left, the tags to its right */
+    left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%);
 
     /* ---- the window = the painted shell ---- */
     & .inv-window {
       width: var(--aio-w); aspect-ratio: 1291 / 919; container-type: inline-size; overflow: visible; background: none;
-      margin: 0 calc(var(--aio-w) * 0.17) 0 0;
       filter: drop-shadow(0 1.2cqw 1.6cqw rgba(0, 0, 0, 0.5));
     }
     & .aio-deco { display: block; position: absolute; inset: 0; pointer-events: none; }
@@ -139,8 +136,8 @@
     & .aio-stamp.f1 { background-image: url(/assets/sprites/paper/ui/allinone/stamp_floor1.png); }
     & .aio-stamp.f2 { background-image: url(/assets/sprites/paper/ui/allinone/stamp_floor2.png); }
 
-    /* the left stats panel (character stats, loot filter) in the same paper, text dark */
-    & .inv-side { --ink: #4a2f17; --ink-dim: #7a5a38; --gold-hi: #8a5a10; --panel-edge: #c9a875;
+    /* the left stats panel (character stats, loot filter) in the same paper, text dark, beside the window (never moves it) */
+    & .inv-side { position: absolute; right: calc(100% + 14px); top: 50%; transform: translateY(-50%); width: min(280px, calc((100vw - var(--aio-w)) / 2 - 18px)); max-height: calc(100vh - 24px); --ink: #4a2f17; --ink-dim: #7a5a38; --gold-hi: #8a5a10; --panel-edge: #c9a875;
       background: #f4e3b5; color: var(--aio-ink); border: 0.5em solid #b87a46; outline: 1px dashed #f1e4b8; outline-offset: -0.4em; border-radius: 14px; }
     & .inv-side-title { border-bottom-color: #d3bd88; }
   }
