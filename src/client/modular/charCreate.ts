@@ -426,7 +426,8 @@ const CSS = `
 .ccw-ccard { border: 3px solid #3b2212; border-radius: 14px; background: #ecdcb8; cursor: pointer; display: grid; grid-template-columns: 72px 1fr; align-items: center; overflow: hidden; }
 .ccw-ccard .pic { display: grid; place-items: center; background: #26223a; height: 72px; }
 .ccw-ccard div { padding: 8px 10px; } .ccw-ccard b { font-size: 17px; display: block; } .ccw-ccard span { font-size: 12px; color: #8a7254; }
-.ccw-namebox { display: flex; gap: 8px; } .ccw-namebox input { flex: 1; font: inherit; font-size: 16px; padding: 10px 12px; border: 3px solid #3b2212; border-radius: 12px; background: #fffaf0; }
+.ccw-namebox { display: flex; gap: 8px; } .ccw .ccw-namebox input { flex: 1; font: inherit; font-size: 16px; padding: 10px 12px; border: 3px solid #3b2212; border-radius: 12px; background: #fffaf0 !important; color: #3b2212 !important; -webkit-text-fill-color: #3b2212; text-shadow: none; box-shadow: none; }
+.ccw .ccw-namebox input::placeholder { color: #8a7254 !important; -webkit-text-fill-color: #8a7254; opacity: 1; }
 .ccw-count { font-size: 12px; color: #8a7254; text-align: right; }
 @media (max-width: 900px) { .ccw-two { grid-template-columns: 1fr; } .ccw-halves { min-height: 360px; } .ccw-half canvas { height: 300px; } .ccw-stage { min-height: 340px; } .ccw-look, .ccw-hero { height: 320px; } .ccw-opts { max-height: none; } }
 `;
