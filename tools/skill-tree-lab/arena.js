@@ -1028,7 +1028,17 @@ function doDash() {
   p.dashCd = P('_pl', 'dashCd') * (C().dashCdMult?.() ?? 1);
   if (pd) { say('Perfect Dodge!', '#9fe3ff'); C().perfectDodge?.(); }
 }
-function doBasic() { withSkill('R', doBasic0); }
+function doBasic() {
+  const r = arModRel(), p = S.pl;
+  if (!r) return withSkill('R', doBasic0);
+  // modular hero: the swing starts now, the hit and its effect come on the frame the weapon lets go (owner 2026-12-10)
+  p.lastSwing = S.t; p.basicCd = r.delay + 1e-3;
+  later(r.delay, () => {
+    if (p.dead) return;
+    withSkill('R', doBasic0);
+    p.lastBasic = p.lastSwing = S.t - r.delay; p.basicCd = Math.max(0, p.basicCd - r.delay);
+  });
+}
 function doBasic0() {
   const p = S.pl, b = C().basic;
   if (S.t - p.lastBasic > 1.5) p.combo = 0;
@@ -1053,8 +1063,9 @@ function doBasic0() {
 function mageBolt(third, pct) {
   const p = S.pl, R = P('R', 'range');
   const e = ray(p.face, R, .9)[0] || nearest(cone(R, C().basic.half));
-  const c = Math.cos(p.face), s = Math.sin(p.face), from = { x: p.x + c * .55, y: p.y + s * .55 };
-  const end = e ? { x: e.x, y: e.y } : { x: p.x + c * R, y: p.y + s * R };
+  const c = Math.cos(p.face), s = Math.sin(p.face), hand = arHandPt(), ly = hand ? arLiftY(hand.lift) : 0;
+  const from = hand ? { x: hand.x, y: p.y - ly } : { x: p.x + c * .55, y: p.y + s * .55 };
+  const end = e ? { x: e.x, y: e.y - ly } : { x: p.x + c * R, y: p.y + s * R - ly };
   // build-up 0.1 s at the hand, then the bolt eases in (slow start, then fast), leaving rings on the way
   const L = Math.hypot(end.x - from.x, end.y - from.y), T = Math.max(.12, Math.min(.45, L / 16)), BU = .1;
   const col = third ? '#f3cf7a' : '#a98bff', ang = Math.atan2(end.y - from.y, end.x - from.x);
@@ -1074,13 +1085,23 @@ function useSkill(id, opts = {}) {
   if (S.cd[id] > 0) return say('ยังไม่พร้อม', '#aaa');
   if (S.gcd > 0) return;
   const bl = C().blocked?.(id); if (typeof bl === 'string') return say(bl, '#ffb36a');
+  const r = arModRel();
+  if (r) {   // modular hero: swing now, cast on the release frame
+    p.lastSwing = S.t; S.gcd = r.delay + .05;
+    later(r.delay, () => { if (!p.dead && !(S.cd[id] > 0)) castSkill(id, r.delay); });
+    return;
+  }
+  castSkill(id, 0);
+}
+function castSkill(id, late) {
+  const p = S.pl, def = C().sk[id];
   (S.echoed ||= {})[id] = false;   // one tier-3 blast per cast
-  p.lastSwing = S.t;
+  p.lastSwing = S.t - late;
   const before = (S.castAt ||= {})[id]; S.castAt[id] = S.t;
   const why = withSkill(id, () => def.use(id));
   if (why !== undefined && why !== '') { S.castAt[id] = before; return say(why, '#ffb36a'); }
   const free = C().beforeCast?.(id) === 'free';
-  S.cd[id] = free ? 0 : P(id, 'cd') * (C().cdMult?.(id) ?? 1); S.gcd = .2;
+  S.cd[id] = free ? 0 : P(id, 'cd') * (C().cdMult?.(id) ?? 1); S.gcd = Math.max(0, .2 - late);
   if (/^(L8|M6|X8)$/.test(id)) arUlt(id);
   withSkill(id, () => arGrow(p.x, p.y, 1.4, true));
   S.fx.push({ k: 'num', x: p.x, y: p.y - 1.3, txt: nm(id) + (skTier(id) > 1 ? ' ' + '★'.repeat(skTier(id)) : '') + (free ? ' (ไม่มีคูลดาวน์)' : ''), col: '#f3cf7a', size: 13, ttl: .8, life: .8 });
@@ -1099,10 +1120,11 @@ function fxArc(range, half, col) {
   const kind = skKind(S.curSkill), dir = Math.random() < .5 ? 1 : -1, p = S.pl, name = kind === 'claw' ? 'claw' : 'slash';
   const book = gdHas(name) && gdHas('smash');
   arGrow(p.x, p.y, range);
-  S.fx.push({ k: 'arc', kind, x: p.x, y: p.y, a: p.face, r: range, half, col, dir, book, ttl: .3, life: .3 });
+  const hand = arHandPt(), py = p.y - (hand ? arLiftY(hand.lift) : 0);   // modular hero: the slash at the blade's height
+  S.fx.push({ k: 'arc', kind, x: p.x, y: py, a: p.face, r: range, half, col, dir, book, ttl: .3, life: .3 });
   if (book) {
-    arBook(name, p.x, p.y, range, col, { arc: 1, ang: p.face, flip: dir < 0 });
-    if (kind === 'cross' || kind === 'execute') arBook(name, p.x, p.y, range * .92, col, { arc: 1, ang: p.face, flip: dir > 0, delay: .07 });
+    arBook(name, p.x, py, range, col, { arc: 1, ang: p.face, flip: dir < 0 });
+    if (kind === 'cross' || kind === 'execute') arBook(name, p.x, py, range * .92, col, { arc: 1, ang: p.face, flip: dir > 0, delay: .07 });
     if (kind === 'smash') { arBook('smash', p.x + Math.cos(p.face) * range * .7, p.y + Math.sin(p.face) * range * .7, range * .65, col); arShake(.12); }
     return;
   }
@@ -1133,6 +1155,8 @@ function fxRing(r, col, at = S.pl) {
   delay ? later(delay, boom) : boom();
 }
 function fxLine(a, b, col, w) {
+  const hand = a === S.pl || (a.x === S.pl.x && a.y === S.pl.y) ? arHandPt() : null;
+  if (hand) a = hand;
   const kind = skKind(S.curSkill), L = Math.hypot(b.x - a.x, b.y - a.y);
   // the mage's charge colour (and anything striking down from the sky in the storm) is lightning
   const bolt = D.cls === 'mage' && col === rcol('charge');
@@ -1140,7 +1164,7 @@ function fxLine(a, b, col, w) {
   const proj = !bolt && (AR_PROJ[kind] || (sky && !bolt)) && w < 9;
   const spd = kind === 'fireball' || sky ? 22 : kind === 'orb' ? 14 : kind === 'bomb' ? 16 : 45;
   const T = proj ? Math.max(.05, Math.min(kind === 'bomb' ? .4 : .3, L / spd)) : 0, life = proj ? T + .32 : bolt ? .3 : .32;
-  S.fx.push({ k: 'line', kind: sky && !AR_PROJ[kind] ? 'fireball' : kind, x1: a.x, y1: a.y, x2: b.x, y2: b.y, col, w, bolt, T, born: S.t, ttl: life, life });
+  S.fx.push({ k: 'line', kind: sky && !AR_PROJ[kind] ? 'fireball' : kind, x1: a.x, y1: a.y, x2: b.x, y2: b.y, col, w, bolt, T, born: S.t, ttl: life, life, lift: hand ? hand.lift : 0 });
   const hot = kind === 'fireball' || sky, sheet = bolt || kind === 'orb' ? 'zap' : hot ? 'fireball' : kind === 'needles' ? 'icehit' : 'hit';
   const to = { x: b.x, y: b.y }, book = gdHas(sheet);
   arGrow(to.x, to.y, .8);
@@ -1311,6 +1335,27 @@ const arModOn = () => D.arena.modular !== false && typeof modHero === 'function'
 function arModLook() { const l = modCleanLook(D.arena.look); if (JSON.stringify(l) !== JSON.stringify(D.arena.look)) D.arena.look = l; return D.arena.look; }
 const arModPct = () => { const v = +D.arena.modPct; return v >= 30 && v <= 200 ? v : 100; };
 const arModK = dir => AR_MOD_UNIT * (AR_MOD_CLASS_K[dir] ?? 1) * arModPct() / 100;
+// the attack animation plays over the arena's swing time
+const AR_SWING = .35;
+// Where and when the weapon lets go, per class: the attack frame (of 16) and that point in its cell (baked px, headroom
+// included), read off the attack sheets (gun: muzzle flash, mage: bolt leaving the staff, sword: the slash). Changeable in the panel.
+const AR_MOD_REL = { sword: { f: 8, x: 115, y: 220 }, mage: { f: 9, x: 135, y: 196 }, gunslinger: { f: 7, x: 127, y: 183 } };
+function arModRelOf(dir) {
+  const d = AR_MOD_REL[dir], o = D.arena.modRel?.[dir], ok = v => Number.isFinite(v);
+  return o && ok(o.f) && ok(o.x) && ok(o.y) ? { f: Math.max(0, Math.min(15, Math.round(o.f))), x: o.x, y: o.y } : { ...d };
+}
+// null with the old sprite (or while the modular one loads), else { delay s, fwd units along screen x, lift units up, side ±1 }
+function arModRel() {
+  if (!S?.pl || !arModOn()) return null;
+  const dir = AR_HERO[D.cls], h = modHero(dir, arModLook()); if (!h) return null;
+  const r = arModRelOf(dir), [fx, fy] = h.cls.feet.attack, u = arModK(dir), c = Math.cos(S.pl.face);
+  return { delay: r.f / h.cls.frames.attack * AR_SWING, fwd: (fx - r.x) * u, lift: (fy + MOD_TOP - r.y) * u,
+    side: Math.abs(c) > .05 ? (c > 0 ? 1 : -1) : S.pl.modFlip ? 1 : -1 };
+}
+// ground point under the weapon + how high it is (units), or null
+function arHandPt() { const r = arModRel(); return r ? { x: S.pl.x + r.side * r.fwd, y: S.pl.y, lift: r.lift } : null; }
+// an upright height as a ground-y offset (the floor is squashed by the camera)
+const arLiftY = lift => lift / (arDrawView?.k || 1);
 // how far above its ground spot a body reaches, in units
 const arHead = e => e.r * (e.kind === 'dummy' ? 2.3 : 2.5);
 // ---- particles (looks only) ----
@@ -1684,7 +1729,7 @@ function arDrawScene(cv, cx, dpr, cls, w, h, sc, X, Y) {
     if (p.inv > 0) g.glow(p.x, p.y, p.r * 2.6, '#9fe3ff', .5);
     const moved = Math.hypot(p.x - (p.seenX ?? p.x), p.y - (p.seenY ?? p.y)) > .002; p.seenX = p.x; p.seenY = p.y;
     if (moved) p.movedT = S.t;
-    const swing = S.t - Math.max(p.lastBasic, p.lastSwing ?? -9), anim = swing < .35 ? 'attack' : S.t - (p.movedT ?? -9) < .12 ? 'run' : 'idle';
+    const swing = S.t - Math.max(p.lastBasic, p.lastSwing ?? -9), anim = swing < AR_SWING ? 'attack' : S.t - (p.movedT ?? -9) < .12 ? 'run' : 'idle';
     const dir = AR_HERO[D.cls], img = arImg(`player/${dir}/${anim}`) || arImg(`player/${dir}/idle`);
     arImg(`player/${dir}/run`); arImg(`player/${dir}/attack`);
     const face = arFacing(Math.cos(p.face), Math.sin(p.face)), feetY = Y(p.y + p.r * .6);
@@ -1693,7 +1738,7 @@ function arDrawScene(cv, cx, dpr, cls, w, h, sc, X, Y) {
     arUpr(X(p.x), feetY, () => {
       if (mh) {
         const act = anim === 'run' ? 'walk' : anim, n = mh.cls.frames[act];
-        const i = act === 'attack' ? Math.min(n - 1, Math.floor(swing / .35 * n)) : Math.floor(S.t * (act === 'walk' ? 16 : 5)) % n;
+        const i = act === 'attack' ? Math.min(n - 1, Math.floor(swing / AR_SWING * n)) : Math.floor(S.t * (act === 'walk' ? 16 : 5)) % n;
         modDrawHero(cx, mh, act, i, X(p.x), feetY, arModK(dir) * sc, !!p.modFlip);
       } else if (img) arSprite(cx, img, anim === 'attack' ? Math.min(7, Math.floor(swing / .35 * 8)) : Math.floor(S.t * (anim === 'run' ? 16 : 8)) % 8, face, X(p.x), feetY, 4.2 * sc, .05);
       else cx.beginPath(), cx.arc(X(p.x), feetY - p.r * sc, p.r * sc, 0, Math.PI * 2), cx.fillStyle = '#e9d8a6', cx.fill();
@@ -1942,7 +1987,7 @@ function arDrawScene(cv, cx, dpr, cls, w, h, sc, X, Y) {
         for (let i = 0; i < n; i++) { const aa = i / n * Math.PI * 2 + f.x; diamond(f.x + Math.cos(aa) * f.r * .75, f.y + Math.sin(aa) * f.r * .75, .22 * up + .02, `rgba(200,235,255,${(.8 * ar).toFixed(3)})`); }
       }
     } else if (f.k === 'line') {
-      const A2 = { x: f.x1, y: f.y1 }, B = { x: f.x2, y: f.y2 }, L = Math.hypot(B.x - A2.x, B.y - A2.y) || 1, dx = (B.x - A2.x) / L, dy = (B.y - A2.y) / L;
+      const ly = arLiftY(f.lift || 0), A2 = { x: f.x1, y: f.y1 - ly }, B = { x: f.x2, y: f.y2 - ly }, L = Math.hypot(B.x - A2.x, B.y - A2.y) || 1, dx = (B.x - A2.x) / L, dy = (B.y - A2.y) / L;
       if (f.T) {                          // flying: shot / fireball / needle / orb / grenade / falling rocket
         const kk = el / f.T, lob = f.kind === 'bomb' ? Math.min(2.5, L * .35) : 0;
         const at = q => ({ x: A2.x + (B.x - A2.x) * q, y: A2.y + (B.y - A2.y) * q - Math.sin(q * Math.PI) * lob });
@@ -2132,6 +2177,22 @@ function arPanel() {
   $('#arPSel').onchange = e => { arSelP = e.target.value; arParamFields(); };
   arParamFields(); arPanelT = 0;
 }
+// the release-point picker: the chosen attack frame with a cross where the weapon lets go
+function arRelDraw() {
+  const cv = $('#arRelCv'); if (!cv) return;
+  const dir = AR_HERO[D.cls], h = arModOn() ? modHero(dir, arModLook()) : null, r = arModRelOf(dir);
+  $('#arRelF').textContent = `เฟรม ${r.f + 1} / 16`;
+  if (!h) { cv.style.display = 'none'; $('#arRelTxt').textContent = 'รอภาพตัวละครแยกชิ้น'; return; }
+  const [cw, ch] = h.cls.cell.attack, H = ch + MOD_TOP, k = Math.min(250 / cw, 1), x = cv.getContext('2d');
+  cv.style.display = 'block'; cv.width = Math.round(cw * k); cv.height = Math.round(H * k); cv.dataset.k = k;
+  x.drawImage(h.sheets.attack, (r.f % MOD_COLS) * cw, Math.floor(r.f / MOD_COLS) * H, cw, H, 0, 0, cv.width, cv.height);
+  const [fx, fy] = h.cls.feet.attack;
+  x.fillStyle = '#6cc46a'; x.beginPath(); x.arc(fx * k, (fy + MOD_TOP) * k, 3, 0, 7); x.fill();
+  x.strokeStyle = '#ff4a4a'; x.lineWidth = 2; x.beginPath();
+  x.moveTo(r.x * k - 8, r.y * k); x.lineTo(r.x * k + 8, r.y * k); x.moveTo(r.x * k, r.y * k - 8); x.lineTo(r.x * k, r.y * k + 8); x.stroke();
+  const u = arModK(dir);
+  $('#arRelTxt').innerHTML = `ออกหลังกด <b>${(r.f / h.cls.frames.attack * AR_SWING).toFixed(2)}</b> วิ · ยื่นหน้า <b>${((fx - r.x) * u).toFixed(2)}</b> หน่วย · สูง <b>${((fy + MOD_TOP - r.y) * u).toFixed(2)}</b> หน่วย (จุดเขียว = เท้า)`;
+}
 // the look panel of the modular hero (lists from modular.js = charLook.ts)
 let arModPoll = 0;
 function arModPanel() {
@@ -2154,6 +2215,12 @@ function arModPanel() {
       <span>ขนาด</span><span class="modSize"><input type="range" id="arModPct" min="30" max="200" step="1" value="${arModPct()}"><b id="arModPctV">${arModPct()}%</b></span>
     </div>
     <div class="row" style="margin-top:6px;${on ? '' : 'opacity:.45;pointer-events:none'}"><button class="btn" id="arModRnd">🎲 สุ่มหน้าตา</button><button class="btn" id="arModDef">↺ ค่าเริ่มต้น</button></div>
+    <div class="modRel" style="${on ? '' : 'opacity:.45;pointer-events:none'}">
+      <div style="font-size:12px;margin:8px 0 4px">🎯 จุดปล่อยท่า (${esc(CLASSES.find(c => c.id === D.cls).name)}) — คลิกบนภาพเพื่อย้ายจุด</div>
+      <div class="row" style="align-items:center;font-size:12px"><button class="btn" id="arRelPrev">◀</button><span id="arRelF" style="text-align:center"></span><button class="btn" id="arRelNext">▶</button><button class="btn" id="arRelDef">↺ ค่าที่วัดไว้</button></div>
+      <canvas id="arRelCv" width="10" height="10" style="display:block;margin:6px auto 0;background:#1a231e;border:1px solid #3a4f44;border-radius:4px;cursor:crosshair"></canvas>
+      <div class="help" id="arRelTxt"></div>
+    </div>
     <div class="help" style="margin-top:4px">ขนาด 100% = สูงเท่าภาพอาชีพเดิมในลาน (วัดจากเท้าถึงยอดหัว) · ในลานผมไม่พลิ้ว ไม่กะพริบตา (ในเกมมีเฉพาะตัวเอง)</div>`;
   const set = patch => { D.arena.look = Object.assign({}, l, patch); save(); arModPanel(); };
   $('#arModOn').onchange = e => { D.arena.modular = e.target.checked; save(); arModPanel(); };
@@ -2167,14 +2234,23 @@ function arModPanel() {
   });
   $('#arModPct').oninput = e => { D.arena.modPct = +e.target.value; $('#arModPctV').textContent = arModPct() + '%'; };
   $('#arModPct').onchange = () => save();
+  const relSet = patch => { const all = D.arena.modRel ||= {}; all[dir] = Object.assign(arModRelOf(dir), patch); save(); arRelDraw(); };
+  $('#arRelPrev').onclick = () => relSet({ f: Math.max(0, arModRelOf(dir).f - 1) });
+  $('#arRelNext').onclick = () => relSet({ f: Math.min(15, arModRelOf(dir).f + 1) });
+  $('#arRelDef').onclick = () => { if (D.arena.modRel) delete D.arena.modRel[dir]; save(); arRelDraw(); };
+  $('#arRelCv').onclick = e => {
+    const cv = e.currentTarget, b = cv.getBoundingClientRect(), k = +cv.dataset.k; if (!k) return;
+    relSet({ x: Math.round((e.clientX - b.left) / k), y: Math.round((e.clientY - b.top) / k) });
+  };
   $('#arModRnd').onclick = () => { D.arena.look = modRandomLook(); save(); arModPanel(); };
   $('#arModDef').onclick = () => { D.arena.look = modDefaultLook(l.g); delete D.arena.modPct; save(); arModPanel(); };
+  arRelDraw();
   // keep the status line current while the pictures load
   clearTimeout(arModPoll);
   const tick = () => {
     const st = $('#arModSt'); if (!st || !arModOn()) return;
     modHero(AR_HERO[D.cls], arModLook());
-    const t = modHeroStatus(AR_HERO[D.cls], arModLook()); st.textContent = t;
+    const t = modHeroStatus(AR_HERO[D.cls], arModLook()); st.textContent = t; arRelDraw();
     if (t.startsWith('กำลัง')) arModPoll = setTimeout(tick, 250);
   };
   if (on) tick();
