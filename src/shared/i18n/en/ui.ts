@@ -285,5 +285,4 @@ export const EN_UI: Record<string, string> = {
   'เควสหลัก': 'Main quests',
   'เควสรอง': 'Side quests',
   'เควสรายวัน': 'Daily quests',
-  'เควส · {0}': 'Quest · {0}',
 };
