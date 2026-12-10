@@ -358,6 +358,8 @@ export class Game {
         this.camTarget.dot(ax.set(0, 1, 0).applyQuaternion(this.camera.quaternion)),
       );
       this.postFx.draw(this.renderer, this.zone, dt, this.postGround, this.viewSize);
+      // Clouds hang in the world, so they need where the camera looks (cloudEdge.ts).
+      this.cloudEdge.update(this.viewSize, currentBalance().camera, dt, this.postGround);
     }
     if (this.frames < 3) {
       this.frames++;
@@ -1081,7 +1083,6 @@ export class Game {
     if (i.pressed('Enter')) this.hud.openChat();
     if (i.wheel) this.zoom = this.viewSize + i.wheel * 1.2;
     else this.easeZoomBack(dt);
-    this.cloudEdge.update(this.viewSize, currentBalance().camera, dt);
 
     const p = this.player;
     let intent = IDLE_INTENT;

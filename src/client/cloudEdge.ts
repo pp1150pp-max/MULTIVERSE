@@ -1,22 +1,35 @@
 // Clouds when the camera is zoomed out (owner 2026-12-10): zoomed all the way out it feels like looking down from
-// high up, with separate clumps of cloud (some thin, some thick) drifting past on the wind, mostly around the screen
-// edge; zooming back in thins them until they are gone at the standard zoom. Drawn by code on a canvas: a few cloud
-// pictures made once, then moved every frame (only while any cloud shows). Above the game picture, below the name
-// tags / damage numbers (#float-layer) and the HUD. Values in /admin → "กล้องในเกม" (cameraTuning.ts).
+// high up, with separate clumps of cloud (some thin, some thick) drifting slowly on the wind. They hang in the world,
+// not on the screen: walking leaves them where they are and brings new ones into view. They show around the screen
+// edge (the middle, where the character is, stays clear); zooming back in thins them until they are gone at the
+// standard zoom. Drawn by code on a canvas: a few cloud pictures made once, then placed every frame (only while any
+// cloud shows). Above the game picture, below the name tags / damage numbers (#float-layer) and the HUD. Values in
+// /admin → "กล้องในเกม" (cameraTuning.ts).
 
 import type { CameraConfig } from '../shared/cameraTuning';
 import { CAMERA_MAX_VIEW } from '../shared/cameraTuning';
 
 /** Cloud pictures made once (different shapes and thickness). */
 const KINDS = 7;
-/** Clouds drifting over the screen at once. */
-const COUNT = 22;
-/** Wind (screen widths a second, before each cloud's own speed); a little downward, like the camera's slant. */
-const WIND_X = 0.018;
-const WIND_Y = 0.006;
-/** Clouds live in this box around the screen (screen sizes), wrapping when they drift out. */
-const LO = -0.35;
-const HI = 1.35;
+/** Clouds on the field. */
+const COUNT = 30;
+/**
+ * The clouds sit on a field this big (world units, along the screen's right and up), repeated around the camera, so
+ * walking always finds more; bigger than the widest view so the same cloud is never on screen twice.
+ */
+const FIELD_W = 110;
+const FIELD_H = 80;
+/** Wind (world units a second, before each cloud's own speed): slow, a little downward on screen. */
+const WIND_X = 0.45;
+const WIND_Y = -0.15;
+/** Clouds are higher than the ground, so they slide a little faster than it as the camera moves. */
+const PARALLAX = 1.15;
+/** A cloud's width (world units). */
+const SIZE_MIN = 9;
+const SIZE_MAX = 20;
+
+/** `v` folded into [-half, half) (the repeated field). */
+const wrap = (v: number, size: number): number => v - Math.floor(v / size + 0.5) * size;
 
 /** A small fixed random (same clouds every time). */
 function rng(seed: number): () => number {
@@ -78,15 +91,16 @@ export class CloudEdge {
     const r = rng(11);
     for (let k = 0; k < KINDS; k++) this.kinds.push(makeCloud(r, 0.35 + (k / (KINDS - 1)) * 0.65));
     for (let i = 0; i < COUNT; i++) {
-      this.clouds.push({ x: LO + r() * (HI - LO), y: LO + r() * (HI - LO), kind: Math.floor(r() * KINDS), size: 0.22 + r() * 0.26, speed: 0.7 + r() * 0.6 });
+      this.clouds.push({ x: r() * FIELD_W, y: r() * FIELD_H, kind: Math.floor(r() * KINDS), size: SIZE_MIN + r() * (SIZE_MAX - SIZE_MIN), speed: 0.7 + r() * 0.6 });
     }
   }
 
   /**
    * Called every frame. Thickness from the zoom: none at the standard view (or closer), /admin's most at the furthest
-   * zoom out. Clouds show around the edge; zoomed further out they also reach further in.
+   * zoom out. Clouds show around the edge; zoomed further out they also reach further in. `ground`: where the camera
+   * looks, in world units along the screen's right (x) and up (y).
    */
-  update(view: number, cam: CameraConfig, dt: number): void {
+  update(view: number, cam: CameraConfig, dt: number, ground: { x: number; y: number }): void {
     const span = CAMERA_MAX_VIEW - cam.view;
     const t = !cam.cloudOn || span <= 0 ? 0 : Math.max(0, Math.min(1, (view - cam.view) / span));
     const alpha = t * t * (3 - 2 * t) * (cam.cloudPct / 100);
@@ -111,20 +125,23 @@ export class CloudEdge {
     ctx.clearRect(0, 0, w, h);
     // The clear middle shrinks as the camera goes further out.
     const clear = 0.66 - t * 0.26;
+    const ppu = h / view; // pixels per world unit
     for (const c of this.clouds) {
-      c.x += WIND_X * c.speed * dt;
-      c.y += WIND_Y * c.speed * dt;
-      if (c.x > HI) c.x -= HI - LO;
-      if (c.y > HI) c.y -= HI - LO;
+      c.x = (c.x + WIND_X * c.speed * dt) % FIELD_W;
+      c.y = (c.y + WIND_Y * c.speed * dt + FIELD_H) % FIELD_H;
       const pic = this.kinds[c.kind];
-      const cw = c.size * Math.max(w, h * 1.4);
+      const cw = c.size * ppu;
       const ch = cw * (pic.height / pic.width);
+      // The cloud's place from the camera (the nearest copy of the repeated field).
+      const sx = w / 2 + wrap(c.x - ground.x * PARALLAX, FIELD_W) * ppu;
+      const sy = h / 2 - wrap(c.y - ground.y * PARALLAX, FIELD_H) * ppu;
+      if (sx + cw / 2 < 0 || sx - cw / 2 > w || sy + ch / 2 < 0 || sy - ch / 2 > h) continue;
       // How far the cloud's middle is from the screen's middle (0 middle, 1 at the edge, as an ellipse).
-      const d = Math.hypot((c.x - 0.5) * 2, (c.y - 0.5) * 2);
+      const d = Math.hypot((sx / w - 0.5) * 2, (sy / h - 0.5) * 2);
       const edge = Math.max(0, Math.min(1, (d - clear) / 0.45));
       if (edge <= 0) continue;
       ctx.globalAlpha = alpha * edge;
-      ctx.drawImage(pic, c.x * w - cw / 2, c.y * h - ch / 2, cw, ch);
+      ctx.drawImage(pic, sx - cw / 2, sy - ch / 2, cw, ch);
     }
     ctx.globalAlpha = 1;
   }
