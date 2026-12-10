@@ -7,12 +7,12 @@
 // /admin → "กล้องในเกม" (cameraTuning.ts).
 
 import type { CameraConfig } from '../shared/cameraTuning';
-import { CAMERA_MAX_VIEW } from '../shared/cameraTuning';
+import { CAMERA_MAX_VIEW, CLOUD_MAX } from '../shared/cameraTuning';
 
 /** Cloud pictures made once (different shapes and thickness). */
 const KINDS = 7;
-/** Clouds on the field. */
-const COUNT = 30;
+/** Clouds made for the field (/admin picks how many show, `cloudCount`). */
+const COUNT = CLOUD_MAX;
 /**
  * The clouds sit on a field this big (world units, along the screen's right and up), repeated around the camera, so
  * walking always finds more; bigger than the widest view so the same cloud is never on screen twice.
@@ -103,8 +103,10 @@ export class CloudEdge {
   update(view: number, cam: CameraConfig, dt: number, ground: { x: number; y: number }): void {
     const span = CAMERA_MAX_VIEW - cam.view;
     const t = !cam.cloudOn || span <= 0 ? 0 : Math.max(0, Math.min(1, (view - cam.view) / span));
-    const alpha = t * t * (3 - 2 * t) * (cam.cloudPct / 100);
-    if (alpha < 0.005) {
+    const ease = t * t * (3 - 2 * t);
+    const alpha = ease * (cam.cloudPct / 100);
+    const haze = ease * (cam.hazePct / 100);
+    if (alpha < 0.005 && haze < 0.003) {
       if (this.shown) {
         this.shown = false;
         this.cv.style.visibility = 'hidden';
@@ -126,7 +128,17 @@ export class CloudEdge {
     // The clear middle shrinks as the camera goes further out.
     const clear = 0.66 - t * 0.26;
     const ppu = h / view; // pixels per world unit
-    for (const c of this.clouds) {
+    // A faint white haze first, a little thicker towards the edge (owner 2026-12-10).
+    if (haze >= 0.003) {
+      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.15, w / 2, h / 2, Math.hypot(w, h) / 2);
+      g.addColorStop(0, `rgba(255,253,248,${Math.min(1, haze * 0.6)})`);
+      g.addColorStop(1, `rgba(255,253,248,${Math.min(1, haze)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    const count = Math.min(this.clouds.length, Math.round(cam.cloudCount));
+    for (let i = 0; i < count; i++) {
+      const c = this.clouds[i];
       c.x = (c.x + WIND_X * c.speed * dt) % FIELD_W;
       c.y = (c.y + WIND_Y * c.speed * dt + FIELD_H) % FIELD_H;
       const pic = this.kinds[c.kind];

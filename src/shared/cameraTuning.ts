@@ -16,6 +16,10 @@ export interface CameraConfig {
   cloudOn: boolean;
   /** How thick the clouds get at the furthest zoom (% opacity). */
   cloudPct: number;
+  /** How many clouds on the field (more = thicker sky; 4× the first try, owner 2026-12-10). */
+  cloudCount: number;
+  /** A faint white haze over the whole screen, thickest at the furthest zoom (% opacity). */
+  hazePct: number;
 }
 
 /** What is saved: only what differs from the code. */
@@ -24,18 +28,24 @@ export type CameraTuning = Partial<CameraConfig>;
 /** The closest and furthest zoom the wheel / pinch can reach (world units top to bottom). */
 export const CAMERA_MIN_VIEW = 10;
 export const CAMERA_MAX_VIEW = 28;
+/** The most clouds /admin may ask for. */
+export const CLOUD_MAX = 300;
 
 export const CAMERA_RANGE = {
   view: [CAMERA_MIN_VIEW, CAMERA_MAX_VIEW],
   delaySec: [0, 10],
   returnRate: [1, 30],
   cloudPct: [0, 100],
+  cloudCount: [0, CLOUD_MAX],
+  hazePct: [0, 100],
 } as const satisfies Record<string, readonly [number, number]>;
 export const CAMERA_NUM_NAME: Record<keyof typeof CAMERA_RANGE, string> = {
   view: `ซูมมาตรฐาน (หน่วยโลกที่เห็นบนลงล่าง น้อย = ใกล้ ${CAMERA_MIN_VIEW}–${CAMERA_MAX_VIEW} เดิม 17)`,
   delaySec: 'รอก่อนเลื่อนกลับ (วิ หลังหมุนล้อ/ยกนิ้วครั้งสุดท้าย)',
   returnRate: 'ความเร็วเลื่อนกลับ (มาก = เร็ว 4 ≈ เกือบถึงใน 0.6 วิ)',
   cloudPct: 'เมฆขอบจอหนาสุดตอนซูมออกสุด (%)',
+  cloudCount: `จำนวนก้อนเมฆ (0–${CLOUD_MAX})`,
+  hazePct: 'ฟิลเตอร์ขาวจาง ๆ ทั้งจอ หนาสุดตอนซูมออกสุด (%)',
 };
 export const CAMERA_FLAG_NAME = {
   snapBack: 'ซูมออกไกลกว่ามาตรฐานแล้วกล้องเลื่อนกลับเอง (ปิด = ค้างที่ผู้เล่นซูมไว้แบบเดิม)',
@@ -47,7 +57,7 @@ const NUMS = Object.keys(CAMERA_RANGE) as (keyof typeof CAMERA_RANGE)[];
 
 /** The code's own numbers (a fresh copy): the Nexus City shot (character ~140 px on a 913 px high window), back after 1 s. */
 export function codeCamera(): CameraConfig {
-  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 4, cloudOn: true, cloudPct: 80 };
+  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 4, cloudOn: true, cloudPct: 80, cloudCount: 120, hazePct: 18 };
 }
 const CODE = codeCamera();
 
