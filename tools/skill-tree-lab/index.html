@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ห้องทดลองผังสกิล — MULTIVERSE</title>
+<style>
+  :root {
+    --bg: #0c120f; --panel: #141d18; --line: #2a3a31; --text: #e4e9e2; --dim: #8a978e;
+    --gold: #d9a441; --gold2: #f3cf7a; --off: #4b544e; --red: #d65b4a; --green: #6cc46a;
+    --cell: 76px; --node: 54px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI", Tahoma, sans-serif; }
+  body { display: flex; flex-direction: column; user-select: none; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex-wrap: wrap;
+    background: linear-gradient(#17352a, #0f2019); border-bottom: 2px solid #1f5a43; }
+  header h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: .5px; }
+  .tabs { display: flex; gap: 2px; }
+  .tabs button, .seg button { background: #1b2620; color: var(--dim); border: 1px solid var(--line); padding: 5px 12px; cursor: pointer; }
+  .tabs button.on, .seg button.on { background: #2d4a3b; color: var(--text); border-color: #4c7a62; }
+  .seg { display: flex; border-radius: 6px; overflow: hidden; }
+  .btn { background: #22302a; color: var(--text); border: 1px solid #3a4f44; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
+  .btn:hover { background: #2d3f36; }
+  .btn.danger { border-color: #6b3a33; }
+  .spacer { flex: 1; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #wrap { flex: 1; overflow: auto; position: relative;
+    background: radial-gradient(ellipse at 50% 40%, #1d3a2b 0%, #0d1611 70%); }
+  #board { position: relative; }
+  #board.design { background-image:
+      linear-gradient(to right, rgba(255,255,255,.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: var(--cell) var(--cell); }
+  #edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  #edges .hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; fill: none; }
+  #combo { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  #combo path { fill: none; stroke-width: 2; stroke-linecap: round; }
+  #combo .all { opacity: .3; }
+  #combo .hl { stroke-width: 2.6; stroke-dasharray: 7 5; animation: flow .6s linear infinite; filter: drop-shadow(0 0 3px rgba(0,0,0,.9)); }
+  @keyframes flow { to { stroke-dashoffset: -12; } }
+  #edges .ln { fill: none; stroke-linejoin: round; }
+  .node { position: absolute; width: var(--node); height: var(--node); display: grid; place-items: center;
+    font-size: 26px; cursor: pointer; border: 3px solid var(--off); background: #1a221d;
+    box-shadow: 0 2px 6px rgba(0,0,0,.6); transition: filter .1s, border-color .1s; }
+  .node.circle { border-radius: 50%; }
+  .node.square { border-radius: 6px; }
+  .node .ico { filter: grayscale(1) brightness(.55); pointer-events: none; }
+  .node img.pic { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 3px; }
+  .node.circle img.pic { border-radius: 50%; }
+  .pickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 220px; overflow: auto;
+    background: #0e1511; border: 1px solid var(--line); border-radius: 4px; padding: 4px; margin-top: 4px; }
+  .pickgrid img { width: 100%; aspect-ratio: 1; border-radius: 4px; cursor: pointer; border: 2px solid transparent; }
+  .pickhd { grid-column: 1 / -1; font-size: 11px; color: var(--dim); margin: 4px 0 0; }
+  .pickgrid img:hover { border-color: #7fd3ff; }
+  .pickgrid img.on { border-color: var(--gold2); }
+  .curpic { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .curpic img, .curpic span.big { width: 56px; height: 56px; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 30px; object-fit: cover; }
+  .node .tags { position: absolute; right: -9px; top: 2px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+  .node .tags i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); background: #111; box-shadow: 0 0 2px #000; }
+  .node .tags i.g { background: var(--c); }
+  #board.hover .node:not(.hot):not(.combo) { opacity: .28; }
+  #board.hover #edges { opacity: .35; }
+  .node.combo { box-shadow: 0 0 0 3px #7fd3ff, 0 0 14px rgba(127,211,255,.7); }
+  .rchip { display: inline-block; border: 1px solid var(--c); color: var(--c); border-radius: 10px; padding: 0 7px; margin: 2px 3px 0 0; font-size: 12px; white-space: nowrap; }
+  .tagrow { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+  .tagrow label { display: inline-flex; align-items: center; gap: 3px; margin: 0; color: var(--text); }
+  .resrow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+  .resrow input[type=text] { flex: 1; } .resrow input.emo { flex: 0 0 38px; text-align: center; }
+  .resrow input[type=color] { width: 30px; height: 28px; padding: 0; border: none; background: none; }
+  footer .rchip { font-size: 12px; }
+  img.mini { width: 20px; height: 20px; border-radius: 3px; vertical-align: middle; margin: 1px 0; }
+  #tip .tpic { float: left; width: 48px; height: 48px; margin: 0 8px 4px 0; border-radius: 5px; font-size: 32px; line-height: 48px; text-align: center; }
+  .node.avail { border-color: #9a8a5a; }
+  .node.avail .ico { filter: grayscale(.35) brightness(.85); }
+  .node.has { border-color: var(--gold); }
+  .node.has .ico { filter: none; }
+  .node.full { border-color: var(--gold2); box-shadow: 0 0 10px rgba(243,207,122,.55), 0 2px 6px rgba(0,0,0,.6); }
+  .node .rk { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 1;
+    background: #2b2b2b; border: 1px solid #555; color: #ccc; padding: 2px 5px; border-radius: 3px; white-space: nowrap; pointer-events: none; }
+  .node.has .rk { color: var(--gold2); border-color: var(--gold); }
+  .node .nm { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); font-size: 11px;
+    color: var(--dim); white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .design .node .ico { filter: none; }
+  .design .node { border-color: #6f6a55; }
+  .node.sel { outline: 2px dashed #7fd3ff; outline-offset: 4px; }
+  .node.shake { animation: shake .25s; }
+  @keyframes shake { 25% { transform: translateX(-4px);} 75% { transform: translateX(4px);} }
+  aside { width: 300px; background: var(--panel); border-left: 1px solid var(--line); padding: 12px; overflow: auto; user-select: text; }
+  aside h2 { font-size: 15px; margin: 0 0 8px; }
+  aside h3 { font-size: 13px; margin: 14px 0 6px; color: var(--dim); font-weight: 600; }
+  aside label { display: block; margin: 7px 0 2px; color: var(--dim); font-size: 12px; }
+  aside input[type=text], aside input[type=number], aside textarea, aside select {
+    width: 100%; background: #0e1511; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 7px; font: inherit; }
+  aside textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { background: #1e2a24; border: 1px solid var(--line); border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; }
+  .chip button { background: none; border: none; color: var(--red); cursor: pointer; padding: 0 4px; }
+  .help { color: var(--dim); font-size: 12px; line-height: 1.6; }
+  .help b { color: var(--text); }
+  footer { display: flex; gap: 18px; padding: 6px 12px; background: #0a0f0c; border-top: 1px solid var(--line); font-size: 13px; }
+  footer b { color: var(--gold2); }
+  #tip { position: fixed; pointer-events: none; z-index: 10; max-width: 280px; background: rgba(10,14,12,.96);
+    border: 1px solid #4c6a58; border-radius: 6px; padding: 8px 10px; font-size: 13px; display: none; }
+  #tip .t { font-weight: 700; color: var(--gold2); }
+  #tip .req { margin-top: 4px; font-size: 12px; }
+  #tip .bad { color: var(--red); } #tip .ok { color: var(--green); }
+  #toast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); background: #3a1f1b; border: 1px solid var(--red);
+    padding: 7px 14px; border-radius: 6px; display: none; z-index: 11; }
+  #toast.info { background: #1b2f24; border-color: var(--green); }
+  /* ---------- ✨ play-mode effects (lab only; --lc = the node's line colour, --t = global clock so loops don't restart on re-render) ---------- */
+  main { position: relative; }
+  #fxCv { position: absolute; pointer-events: none; z-index: 5; }
+  #board.fx .node.avail::before { content: ''; position: absolute; inset: -7px; border-radius: inherit; pointer-events: none;
+    border: 2px solid var(--lc); box-shadow: 0 0 12px var(--lc), inset 0 0 8px var(--lc);
+    animation: fxBreathe 1.8s ease-in-out infinite; animation-delay: var(--t); }
+  #board.fx .node.square.avail::before { border-radius: 10px; }
+  @keyframes fxBreathe { 0%, 100% { opacity: .12; transform: scale(.95); } 50% { opacity: .9; transform: scale(1.05); } }
+  #board.fx .node.has { border-color: var(--lc); box-shadow: 0 0 12px color-mix(in srgb, var(--lc) 60%, transparent), 0 2px 6px rgba(0,0,0,.6); }
+  #board.fx .node.full { border-color: var(--gold2); animation: fxFull 2.4s ease-in-out infinite; animation-delay: var(--t); }
+  @keyframes fxFull {
+    0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--lc) 70%, transparent), 0 0 0 1px var(--gold2), 0 2px 6px rgba(0,0,0,.6); }
+    50% { box-shadow: 0 0 24px var(--lc), 0 0 6px 2px var(--gold2), 0 2px 6px rgba(0,0,0,.6); } }
+  .node .shine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+  .node .shine::after { content: ''; position: absolute; top: -30%; bottom: -30%; width: 45%; left: -70%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-18deg);
+    animation: fxSweep 3.6s ease-in-out infinite; animation-delay: var(--d); }
+  @keyframes fxSweep { 0% { left: -70%; } 35%, 100% { left: 140%; } }
+  .node.pop { animation: fxPop .45s cubic-bezier(.3, 1.6, .5, 1) !important; }
+  @keyframes fxPop { 0% { transform: scale(1); } 35% { transform: scale(1.3); } 100% { transform: scale(1); } }
+  .node .ring { position: absolute; inset: -4px; border-radius: inherit; border: 3px solid var(--lc); pointer-events: none;
+    box-shadow: 0 0 14px var(--lc); animation: fxRing .65s ease-out forwards; }
+  @keyframes fxRing { from { transform: scale(1); opacity: 1; } to { transform: scale(2.3); opacity: 0; } }
+  .node.unlock { animation: fxUnlock .7s ease-out; animation-delay: var(--ud, 0s); }
+  @keyframes fxUnlock { 0% { filter: none; transform: scale(1); }
+    30% { filter: brightness(2.2) drop-shadow(0 0 10px var(--lc)); transform: scale(1.18); } 100% { filter: none; transform: scale(1); } }
+  #edges .flowln { fill: none; stroke-linecap: round; stroke-width: 3; stroke-dasharray: 3 27; animation: fxFlow 1.1s linear infinite; animation-delay: var(--t); }
+  @keyframes fxFlow { to { stroke-dashoffset: -30; } }
+  /* arena */
+  #arena { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #0b110e; }
+  #vfxlib { flex: 1; min-width: 0; overflow: auto; background: #0b110e; padding: 12px 16px; color: #d6e2da; }
+  #vfxlib .vlHead { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 12px; font-size: 13px; }
+  #vfxlib .vlHead b { font-size: 16px; } #vfxlib .vlHead span { color: #9fb3a8; } #vfxlib a { color: #8fd0ff; }
+  #vfxlib #vlWarn { color: #ffb36a; }
+  #vfxlib .vlGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 12px; }
+  #vfxlib .vlCard { background: #141d19; border: 1px solid #26332d; border-radius: 8px; padding: 10px; }
+  #vfxlib .vlCard h3 { margin: 0 0 6px; font-size: 15px; color: #f3cf7a; }
+  #vfxlib .vlCard canvas { display: block; border-radius: 6px; max-width: 100%; }
+  #vfxlib .vlCard p { margin: 8px 0 4px; font-size: 13px; line-height: 1.5; }
+  #vfxlib .vlUse { font-size: 12px; color: #8aa096; }
+  #vfxlib .vlIdea { font-size: 12.5px; margin-top: 4px; color: #cfe7d6; } #vfxlib .vlIdea ul { margin: 2px 0 0; padding-left: 18px; }
+  #arCv { flex: 1; min-height: 0; width: 100%; display: block; cursor: crosshair; outline: none; }
+  #arBar { display: flex; gap: 6px; justify-content: center; align-items: center; padding: 8px; min-height: 66px;
+    background: #0a0f0c; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .arSlot { position: relative; width: 50px; height: 50px; border: 2px solid #8a7a4a; border-radius: 6px; background: #1a221d;
+    cursor: pointer; display: grid; place-items: center; font-size: 24px; overflow: hidden; }
+  .arSlot img { width: 100%; height: 100%; display: block; }
+  .arSlot .k { position: absolute; left: 3px; top: 1px; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; z-index: 2; }
+  .arSlot .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--p, 0%), transparent 0); }
+  .arSlot .cdn { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
+  .arSlot.no { filter: grayscale(.85) brightness(.6); }
+  .arMeter .mrow { position: relative; font-size: 12px; padding: 2px 5px; margin: 2px 0; background: #0e1511; border-radius: 3px; }
+  .arMeter .mrow i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(217,164,65,.25); border-radius: 3px; }
+  .arMeter .mrow span { position: relative; }
+  .arLog div { font-size: 12px; border-left: 3px solid var(--c); padding-left: 6px; margin: 3px 0; }
+  aside label.ck { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌟 ห้องทดลองผังสกิล</h1>
+  <div class="tabs" id="tabs"></div>
+  <div class="seg" id="modes">
+    <button data-m="design">✏️ ออกแบบ</button>
+    <button data-m="play">🎮 ลองอัป</button>
+    <button data-m="arena">⚔️ ลานจำลอง</button>
+    <button data-m="vfx">🎬 คลัง VFX</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="btn" id="bUndo" title="Ctrl+Z">↶ ย้อน</button>
+  <button class="btn" id="bExport">⬇ ส่งออก JSON</button>
+  <button class="btn" id="bImport">⬆ นำเข้า JSON</button>
+  <input type="file" id="fImport" accept=".json,application/json" hidden>
+  <button class="btn" id="bCombo" title="เส้นคอมโบระหว่างสกิล"></button>
+  <button class="btn" id="bFx" title="เอฟเฟกต์ตอนลองอัป"></button>
+  <button class="btn" id="bSample">📋 โหลดผังตัวอย่าง</button>
+  <button class="btn danger" id="bClearTree">ล้างผังอาชีพนี้</button>
+</header>
+<main>
+  <div id="wrap"><div id="board"><svg id="edges"></svg><svg id="combo"></svg><div id="nodes"></div></div></div>
+  <canvas id="fxCv"></canvas>
+  <div id="arena" style="display:none"><canvas id="arCv" tabindex="0"></canvas><div id="arBar"></div></div>
+  <div id="vfxlib" style="display:none"></div>
+  <aside id="panel"></aside>
+</main>
+<footer id="foot"></footer>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script src="../godot-vfx/out/sheets.js"></script>
+<script src="arena.js?v=20"></script>
+<script src="vfxlib.js?v=3"></script>
+<script>
+'use strict';
+const KEY = 'skillTreeLab.v1';
+const COLS = 31, ROWS = 20;
+const CELL = 76, NODE = 54;
+const CLASSES = [
+  { id: 'sword', name: 'นักดาบ' },
+  { id: 'mage', name: 'เมจ' },
+  { id: 'gun', name: 'มือปืน' },
+];
+
+// ---------- data ----------
+// ---------- sample trees (made-up skills, numbers are examples only) ----------
+// One root at the bottom, three lines (สาย) side by side, one capstone on top reachable
+// from any line ultimate. Every line is laid out in its own themed shape (slash, spiral,
+// fortress, flame ...). Slot numbers keep the same role in every shape:
+//   side line (8): 1 first skill (makes) · 2 passive 5 ranks · 3 skill · 4 side passive that
+//                  also opens the centre line · 5 skill · 6 passive 3 ranks · 7 big spender · 8 ultimate
+//   centre line (6): 1 skill · 2 skill · 3 passive 5 · 4 skill (side passives lead here) · 5 passive 3 · 6 ultimate
+const SLOT = {
+  side: { 1: ['square', 1], 2: ['circle', 5], 3: ['square', 1], 4: ['circle', 3], 5: ['square', 1], 6: ['circle', 3], 7: ['square', 1], 8: ['square', 1] },
+  mid: { 1: ['square', 1], 2: ['square', 1], 3: ['circle', 5], 4: ['square', 1], 5: ['circle', 3], 6: ['square', 1] },
+};
+const ROOT_POS = { gx: 15, gy: 18 }, CAP_POS = { gx: 15, gy: 1 };
+const LANE_X = [1, 11, 21], LANE_Y = 3;   // each line gets a 9 × 14 box; shapes use local x 0–8, y 0–13
+// pos: slot -> [x, y] inside the box · links: prerequisites ('R' = root) · the highest slot is the ultimate.
+// Left-line shapes put slot 4 on the right edge, right-line shapes on the left edge (next to the centre line).
+const SHAPES = {
+  // sword
+  slash: { name: 'รอยฟันเฉียง', pos: { 1: [8, 12], 3: [6, 10], 5: [4, 8], 7: [2, 6], 8: [0, 4], 2: [8, 8], 4: [8, 10], 6: [2, 10] },
+    links: [['R', 1], [1, 3], [3, 5], [5, 7], [7, 8], [1, 4], [3, 2], [5, 6], [6, 7]] },
+  spiral: { name: 'เกลียวพายุ', pos: { 1: [4, 12], 2: [8, 10], 3: [6, 4], 4: [1, 5], 5: [2, 9], 6: [4, 7] },
+    links: [['R', 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]] },
+  fort: { name: 'ป้อมปราการ', pos: { 1: [4, 12], 2: [8, 12], 3: [0, 12], 4: [0, 8], 5: [8, 8], 6: [8, 4], 7: [0, 4], 8: [4, 8] },
+    links: [['R', 1], [1, 2], [1, 3], [3, 4], [4, 7], [2, 5], [5, 6], [6, 7], [7, 8]] },
+  // mage
+  flame: { name: 'เปลวไฟ', pos: { 1: [4, 12], 2: [0, 12], 4: [8, 12], 3: [2, 9], 5: [6, 9], 6: [3, 6], 7: [5, 6], 8: [4, 3] },
+    links: [['R', 1], [1, 2], [1, 4], [1, 3], [2, 3], [1, 5], [3, 6], [5, 7], [6, 8], [7, 8]] },
+  bolt: { name: 'สายฟ้าฟาด', pos: { 1: [5, 13], 2: [1, 10], 3: [7, 8], 4: [2, 5], 5: [7, 3], 6: [3, 0] },
+    links: [['R', 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]] },
+  snowflake: { name: 'เกล็ดหิมะ', pos: { 1: [4, 12], 3: [4, 8], 2: [8, 10], 4: [0, 10], 5: [0, 6], 6: [8, 6], 7: [4, 4], 8: [4, 1] },
+    links: [['R', 1], [1, 3], [3, 2], [3, 4], [3, 5], [3, 6], [5, 7], [6, 7], [7, 8]] },
+  // gunslinger
+  crosshair: { name: 'เป้าเล็ง', pos: { 1: [4, 12], 3: [4, 10], 2: [0, 7], 6: [2, 7], 5: [6, 7], 4: [8, 7], 7: [4, 7], 8: [4, 3] },
+    links: [['R', 1], [1, 3], [3, 5], [3, 6], [5, 4], [6, 2], [5, 7], [6, 7], [7, 8]] },
+  belt: { name: 'สายกระสุน', pos: { 1: [4, 13], 2: [4, 11], 3: [4, 9], 4: [4, 7], 5: [4, 5], 6: [4, 2] },
+    links: [['R', 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]] },
+  minefield: { name: 'ทุ่งกับระเบิด', pos: { 1: [4, 12], 3: [2, 10], 2: [6, 10], 4: [0, 8], 5: [4, 8], 6: [8, 8], 7: [4, 6], 8: [4, 3] },
+    links: [['R', 1], [1, 2], [1, 3], [3, 4], [3, 5], [2, 5], [2, 6], [5, 7], [6, 7], [7, 8]] },
+};
+const CLASS_SHAPES = { sword: ['slash', 'spiral', 'fort'], mage: ['flame', 'bolt', 'snowflake'], gun: ['crosshair', 'belt', 'minefield'] };
+// how lines are routed inside each line: 'straight' (diagonals keep the shape readable) or 'elbow'
+const SAMPLE_ROUTE = { wound: 'straight', mom: 'straight', armor: 'elbow', heat: 'straight', charge: 'straight', chill: 'straight', mark: 'elbow', barrel: 'elbow', device: 'straight' };
+// Combo design: every line has one thing you BUILD UP (armour, wounds, heat ...).
+// Early skills make it, middle passives let you hold more of it, later skills SPEND it,
+// the line ultimate spends everything at once. Later skills scale with the rank of the
+// passive before them, so walking the line matters. Side passives turn one line's
+// resource into another line's, which is how lines combo with each other.
+// Numbers in the text are examples only.
+// res:   [key, name, colour, emoji, what it is, tree-line style (LINE_STYLES)]
+// skill: [name, drawn icon (ART motif), emoji, makes[], uses[], description]
+const SAMPLES = {
+  sword: {
+    res: [
+      ['wound', 'บาดแผล', '#e0503c', '🩸', 'ติดบนศัตรู สูงสุด 5 ชั้น ชั้นละ 3% ATK ต่อวิ หาย 6 วิ', 'drip'],
+      ['mom', 'โมเมนตัม', '#4cc3e8', '💨', 'ติดตัวเรา สูงสุด 10 ชั้น ชั้นละความเร็วโจมตี +2% ไม่ตี 3 วิ ลดทีละชั้น', 'wave'],
+      ['armor', 'เกราะเหล็ก', '#d9a441', '🛡️', 'โล่ซับดาเมจบนตัวเรา สูงสุด 30% HP ไม่ได้เพิ่ม 4 วิ ลด 5% ต่อวิ', 'double'],
+    ],
+    root: ['เพลงดาบพื้นฐาน', 'sword', '⚔️', [], [], 'ตีธรรมดา +4% ต่อแรงก์ · ตีครั้งที่ 3 ของคอมโบได้ของสะสมของทุกสายที่อัปสกิลแรกไว้ 1 ชั้น'],
+    cap: ['จิตดาบสามสาย', 'crown', '👑', ['wound', 'mom', 'armor'], [], 'ใช้ของสะสมของสายไหนหมด ได้ของอีก 2 สายคนละ 2 ชั้นทันที — สลับสายวนเป็นคอมโบไม่รู้จบ'],
+    lines: [
+      ['สายคมดาบ', [
+        ['ฟันเฉือน', 'slash', '🗡️', ['wound'], [], 'ฟัน 2 ครั้ง ครั้งละติดบาดแผล 1 ชั้น'],
+        ['คมเลือด', 'dagger', '🔪', [], ['wound'], 'บาดแผลสูงสุด +1 ชั้นต่อแรงก์ (5 → 10)'],
+        ['ฟันกากบาท', 'cross', '✖️', [], ['wound'], 'ดาเมจ +10% ต่อชั้นบาดแผลบนเป้า (+2% ต่อแรงก์คมเลือด) ไม่ลบชั้น'],
+        ['กระหายเลือด', 'drop', '🩸', ['mom'], ['wound'], 'ตีศัตรูที่มีบาดแผล ดูดเลือด 1% ต่อแรงก์ และได้โมเมนตัม 1 · ทางเข้าสายวายุ'],
+        ['กรีดลึก', 'claw', '💥', ['wound'], [], 'ฟันกวาดกว้างข้างหน้า ทุกตัวที่โดนติดบาดแผล 3 ชั้น และบาดแผลไม่หมดเวลา 4 วิ'],
+        ['แผลซ้ำ', 'drops', '🌸', [], ['wound'], 'ดาเมจต่อวิของบาดแผล +20% ต่อแรงก์'],
+        ['ประหารแผล', 'skull', '💀', [], ['wound'], 'ลบบาดแผลทุกชั้นบนเป้า ดาเมจทันที = ดาเมจต่อวิที่ยังเหลือ ×2 (เป้า HP ต่ำกว่า 30% ×3) · ตัวรอบเป้าที่มีบาดแผลโดนประหารด้วย'],
+        ['พันแผลพิฆาต', 'swords', '⚡', ['wound'], ['wound'], 'อัลติ: ฟันรัวรอบตัว 10 ครั้ง ติดบาดแผลเต็มทุกตัว แล้วประหารแผลทุกตัวพร้อมกัน'],
+      ]],
+      ['สายวายุ', [
+        ['ก้าววายุ', 'chevrons', '💨', ['mom'], [], 'พุ่งฟันทุกตัวที่ผ่าน ได้โมเมนตัม 1 ต่อศัตรูที่โดน'],
+        ['ฟันหมุน', 'spiral', '🌀', ['armor'], ['mom'], 'ใช้โมเมนตัมทั้งหมด หมุนนานขึ้น 0.3 วิต่อชั้น · ได้เกราะ 1% HP ต่อศัตรูที่โดน'],
+        ['ฝีเท้าลม', 'leaf', '🍃', [], ['mom'], 'โมเมนตัมสูงสุด +2 ต่อแรงก์ และลดช้าลง'],
+        ['พายุดาบ', 'tornado', '🌪️', [], ['mom'], 'ใช้ได้เมื่อโมเมนตัม 5 ขึ้นไป: วงดาบหมุนตามตัว ดาเมจ +8% ต่อชั้น ไม่ลบชั้น'],
+        ['จังหวะลม', 'wind', '🎐', ['mom'], [], 'Perfect Dodge = โมเมนตัมเต็มทันที · คูลดาวน์แดช −5% ต่อแรงก์'],
+        ['พายุใบมีด', 'bladering', '🌬️', [], ['mom'], 'อัลติ: ใช้โมเมนตัมทั้งหมด วาร์ปฟันศัตรู 1 ครั้งต่อชั้น ทุกครั้งโดนตัวรอบเป้า 60% ครั้งสุดท้าย ×3'],
+      ]],
+      ['สายปราการ', [
+        ['ยกโล่', 'shield', '🛡️', ['armor'], [], 'ได้เกราะ 10% HP ทันที กันดาเมจ 30% 2 วิ'],
+        ['กายเหล็ก', 'chain', '⛓️', [], ['armor'], 'เกราะสูงสุด +5% HP ต่อแรงก์ และลดช้าลง'],
+        ['กระแทกโล่', 'hammer', '🔨', ['wound'], ['armor'], 'กระแทกทุกตัวข้างหน้า ดาเมจ = ATK + เกราะที่มี × (50% + 10% ต่อแรงก์กายเหล็ก) ไม่ลบเกราะ มึน 1 วิ ติดบาดแผล 1'],
+        ['ใจเหล็ก', 'heart', '❤️', ['mom'], ['armor'], 'เกราะแตกหมดเมื่อไร ได้โมเมนตัม 3 · HP สูงสุด +4% ต่อแรงก์ · ทางเข้าสายวายุ'],
+        ['ท้าทาย', 'fan', '📣', ['armor'], [], 'เรียกศัตรูรอบตัวมาตี ได้เกราะ 2% HP ต่อศัตรูที่โดน'],
+        ['หนามเหล็ก', 'thorns', '✨', [], ['armor'], 'ขณะมีเกราะ สะท้อนดาเมจ 5% ต่อแรงก์'],
+        ['ทุบโล่', 'burst', '🏰', [], ['armor'], 'ใช้เกราะทั้งหมด ทุบพื้นวงกว้าง ดาเมจ = เกราะที่ใช้ ×3'],
+        ['ป้อมอมตะ', 'castle', '🌟', ['armor'], ['armor'], 'อัลติ: 6 วิ เกราะไม่ลด ดาเมจที่โดน 50% กลายเป็นเกราะ จบแล้วระเบิดเกราะทั้งหมด ×4'],
+      ]],
+    ],
+  },
+  mage: {
+    res: [
+      ['heat', 'ความร้อน', '#ff7a2a', '🔥', 'ติดบนศัตรู สูงสุด 10 ชั้น ชั้นละเผา 1% ATK ต่อวิ', 'glow'],
+      ['charge', 'ประจุ', '#f3d34a', '⚡', 'ติดตัวเรา สูงสุด 5 ประจุ ได้จากสกิลไฟ/น้ำแข็ง', 'zigzag'],
+      ['chill', 'หนาว', '#7ab8ff', '❄️', 'ติดบนศัตรู ชั้นละช้า 6% ครบ 5 ชั้น = แข็ง 2 วิ (ศัตรูแข็งโดนไฟ/สายฟ้า = แตก ×2)', 'dots'],
+    ],
+    root: ['ลูกพลังเวท', 'star', '🔮', [], [], 'ตีธรรมดา +4% ต่อแรงก์ · ตีครั้งที่ 3 ติดธาตุตามสกิลล่าสุดที่ร่าย'],
+    cap: ['ปราชญ์มิติ', 'scroll', '📜', [], ['heat', 'charge', 'chill'], 'ปฏิกิริยา ร้อน+หนาว (ไอน้ำ) และ หนาว+ประจุ (ช็อตแข็ง) แรงขึ้น 50% · ไอน้ำคืนประจุ 1'],
+    lines: [
+      ['สายเพลิง', [
+        ['ลูกไฟ', 'flame', '🔥', ['heat'], [], 'ลูกไฟระเบิดเมื่อโดน ติดความร้อน 2'],
+        ['เชื้อเพลิง', 'flames', '🌡️', [], ['heat'], 'ความร้อนสูงสุด +2 ต่อแรงก์ · ชั้นละเผาแรงขึ้น'],
+        ['กำแพงไฟ', 'wall', '🧱', ['heat'], [], 'กำแพงไฟ ศัตรูในกำแพงได้ความร้อน 1 ต่อวิ'],
+        ['ประกายมานา', 'crystal', '💠', ['charge'], ['heat'], 'ศัตรูความร้อน 5 ขึ้นไปตาย = ได้ประจุ 1 + MP คืน 2% ต่อแรงก์ · ทางเข้าสายสายฟ้า'],
+        ['ระเบิดเพลิง', 'burst', '💥', [], ['heat', 'chill'], 'ใช้ความร้อนทุกชั้นของศัตรูในวง 30% ATK ต่อชั้น (+10% ต่อแรงก์เชื้อเพลิง) · ศัตรูที่หนาว = ไอน้ำ ×1.5'],
+        ['ไฟลาม', 'fan', '🕯️', ['heat'], ['heat'], 'ศัตรูที่ถูกระเบิดความร้อน ส่งความร้อนครึ่งหนึ่งให้ตัวรอบข้าง ระยะ +15% ต่อแรงก์'],
+        ['ฝนดาวตก', 'meteor', '☄️', ['heat'], ['heat'], 'ดาวตก 5 ลูก ลูกละความร้อน 2 · เป้าที่ร้อนเต็มระเบิดทันที'],
+        ['สุริยะคราส', 'sun', '🌞', [], ['heat'], 'อัลติ: 8 วิ ความร้อนบนศัตรูไม่หาย และระเบิดเองทุกวิ 50%'],
+      ]],
+      ['สายสายฟ้า', [
+        ['สายฟ้าฟาด', 'bolt', '⚡', [], ['charge'], 'ฟาดแล้วเด้ง 3 ตัว ใช้ประจุ: เด้งเพิ่ม 1 ต่อประจุ'],
+        ['ลูกบอลสายฟ้า', 'orb', '🌩️', ['charge'], [], 'ลูกบอลช้า ๆ ช็อตตามทาง ได้ประจุ 1 ต่อ 3 ตัวที่โดน'],
+        ['ประจุสะสม', 'battery', '🔋', ['charge'], [], 'ร่ายสกิลไฟ/น้ำแข็ง มีโอกาส 20% ต่อแรงก์ได้ประจุ 1'],
+        ['พายุสายฟ้า', 'storm', '⛈️', [], ['charge', 'chill'], 'เมฆฟาดในวง ฟาดเพิ่ม 2 ครั้งต่อประจุที่ใช้ · ฟาดศัตรูแข็ง = แตก'],
+        ['ไฟฟ้าเด้ง', 'chain', '🔗', [], ['charge'], 'ทุกประจุที่ใช้ คืน MP 1% และดาเมจสายฟ้า +4% ต่อแรงก์'],
+        ['เทพอัสนี', 'crown', '⚜️', ['charge'], ['charge'], 'อัลติ: ประจุเต็ม 8 วิ ไม่ลด ทุกสกิลไฟ/น้ำแข็งแถมสายฟ้าฟาด'],
+      ]],
+      ['สายน้ำแข็ง', [
+        ['เข็มน้ำแข็ง', 'spikes', '❄️', ['chill'], [], 'ยิง 3 เข็มติดตามเป้าคนละตัว แต่ละเข็มพุ่งต่อได้อีก 2 ตัว หนาว 1'],
+        ['ความหนาวลึก', 'snowflake', '🥶', [], ['chill'], 'แข็งนานขึ้น 0.2 วิต่อแรงก์ · หนาวลดช้าลง'],
+        ['กรงน้ำแข็ง', 'cage', '🧊', ['chill'], [], 'หนาว 3 ชั้นทันทีทุกตัวในวง'],
+        ['สมาธิเย็น', 'eye', '🧘', ['charge'], ['chill'], 'ศัตรูแข็งตัว = ได้ประจุ 1 · คูลดาวน์ −2% ต่อแรงก์ · ทางเข้าสายสายฟ้า'],
+        ['แตกกระจาย', 'crystal', '💎', ['chill'], ['chill'], 'ทุบศัตรูที่แข็ง ดาเมจ 300% (+10% ต่อแรงก์ความหนาวลึก) สะเก็ดโดนตัวรอบข้าง 80% + หนาว 2 · ตัวแข็งรอบข้างแตกตาม 60%'],
+        ['เกราะน้ำแข็ง', 'shield', '🔰', [], ['chill'], 'ศัตรูที่หนาวตีเรา ดาเมจลด 4% ต่อแรงก์'],
+        ['พายุหิมะ', 'tornado', '🌨️', ['chill'], ['chill'], 'พายุรอบตัว 5 วิ หนาว 1 ต่อวิ ศัตรูแข็งในพายุแตกเอง'],
+        ['ยุคน้ำแข็ง', 'mountain', '🏔️', [], ['chill', 'heat'], 'อัลติ: แช่แข็งทั้งจอ 3 วิ แล้วแตกพร้อมกัน ตัวที่มีความร้อนด้วย = ไอน้ำระเบิด ×2'],
+      ]],
+    ],
+  },
+  gun: {
+    res: [
+      ['mark', 'เป้าล็อก', '#ff5a6a', '🎯', 'ติดบนศัตรู สูงสุด 5 ชั้น', 'beam'],
+      ['barrel', 'ความร้อนลำกล้อง', '#ffc85a', '🌡️', 'ติดตัวเรา 0–100 ทุก 5 = ความเร็วโจมตี +1% ถึง 100 = ร้อนเกิน ใช้สกิลยิงรัวไม่ได้ 2 วิ', 'dash'],
+      ['device', 'ของที่วาง', '#7affe0', '🔧', 'กับระเบิด/ป้อมปืนที่วางบนพื้น', 'fuse'],
+    ],
+    root: ['ยิงพื้นฐาน', 'bullet', '🔫', [], [], 'ตีธรรมดา +4% ต่อแรงก์ · ยิงนัดที่ 3 ได้ของสะสมของทุกสายที่อัปสกิลแรกไว้'],
+    cap: ['ตำนานมือปืน', 'star', '🤠', [], ['mark', 'barrel', 'device'], 'ใช้สกิลที่ใช้ของสะสมคนละสายติดกัน 3 ครั้ง (ล็อก → ร้อน → ระเบิด) สกิลถัดไปไม่มีคูลดาวน์'],
+    lines: [
+      ['สายเล็งแม่น', [
+        ['ยิงเจาะ', 'pierce', '🎯', ['mark'], [], 'กระสุนทะลุ 2 ตัว ติดเป้าล็อก 1'],
+        ['สายตาเหยี่ยว', 'eye', '🦅', [], ['mark'], 'คริใส่เป้าที่ล็อก +1% ต่อชั้นต่อแรงก์'],
+        ['ล็อกเป้า', 'lock', '🔒', ['mark'], [], 'เป้าล็อกเต็ม 5 ชั้นทันทีบนตัวที่เล็ง'],
+        ['จุดอ่อน', 'clover', '🍀', ['barrel'], ['mark'], 'ยิงคริใส่เป้าที่ล็อก ลำกล้อง +5 · ดาเมจคริ +4% ต่อแรงก์ · ทางเข้าสายยิงเร็ว'],
+        ['ยิงหัว', 'crosshair', '💢', [], ['mark'], 'ยิงเป้าเดียว 250% ใช้เป้าล็อกทุกชั้น +50% ต่อชั้น (+5% ต่อแรงก์สายตาเหยี่ยว) 3 ชั้นขึ้นไปคริแน่นอน'],
+        ['ล่าต่อ', 'skull', '☠️', ['mark'], ['mark'], 'ยิงหัวฆ่าได้ เป้าล็อกที่ใช้ย้ายไปตัวใกล้สุด 50% (+15% ต่อแรงก์)'],
+        ['ซุ่มยิง', 'target', '🔭', ['mark'], ['mark'], 'เล็งได้ถึง 1.5 วิ ทุก 0.3 วิติดเป้าล็อก 1 แล้วยิงเป้าเดียว 400% +60% ต่อชั้น'],
+        ['กระสุนนัดเดียว', 'burst', '💫', [], ['mark'], 'อัลติ: ยิงพาดทั้งจอ 450% ใช้เป้าล็อกทุกตัวที่โดน ดาเมจคูณตามชั้นรวม'],
+      ]],
+      ['สายยิงเร็ว', [
+        ['ยิงรัว', 'bullets', '🔁', ['barrel'], [], 'ยิงรัว 6 นัด ทะลุ 2 ตัว ลำกล้อง +15'],
+        ['ยิงพัด', 'fan', '🪭', [], ['barrel'], 'ยิงกระจายเป็นพัด กระสุน +1 ทุกความร้อน 20'],
+        ['มือไว', 'chevrons', '✋', [], ['barrel'], 'ความเร็วจากความร้อนลำกล้องเพิ่มขึ้น 20% ต่อแรงก์'],
+        ['พายุกระสุน', 'rain', '🌧️', ['barrel'], ['barrel'], 'ยิงรอบตัว 3 วิ ลำกล้อง +10 ต่อวิ ความร้อน 60 ขึ้นไปกระสุนติดไฟ'],
+        ['ระบายร้อน', 'cycle', '🔄', [], ['barrel'], 'ร้อนเกินไม่ล็อกสกิล แต่ปล่อยคลื่นร้อน ดาเมจ 50% (+25% ต่อแรงก์) แล้วลำกล้องเหลือ 0'],
+        ['ห่ากระสุน', 'tornado', '🌪️', [], ['barrel'], 'อัลติ: 6 วิ ลำกล้องค้าง 100 ไม่ร้อนเกิน ยิงไม่หยุดทีละ 3 ตัว จบแล้วระเบิดรอบตัว'],
+      ]],
+      ['สายอาวุธพิเศษ', [
+        ['กับระเบิด', 'mine', '⚠️', ['device'], [], 'วางกับระเบิด 3 อัน'],
+        ['ดินปืนเข้ม', 'dynamite', '🧨', [], ['device', 'barrel'], 'ของที่วางระเบิดแรง +6% ต่อแรงก์ · ลำกล้องร้อน 50 ขึ้นไป ระเบิดติดไฟ'],
+        ['ระเบิดมือ', 'bomb', '💣', [], ['device'], 'ขว้างระเบิด โดนของที่วางไว้ = จุดระเบิดของนั้นต่อเป็นลูกโซ่'],
+        ['ช่างกล', 'gear', '🔧', ['barrel'], ['device'], 'ของที่วางระเบิดแต่ละชิ้น ลำกล้อง +5 · อยู่นานขึ้น 10% ต่อแรงก์ · ทางเข้าสายยิงเร็ว'],
+        ['ป้อมปืน', 'turret', '🗼', ['device'], ['mark'], 'วางป้อมยิงเอง 8 วิ ยิงศัตรูที่มีเป้าล็อกก่อน กระสุนแตกโดนตัวรอบเป้า'],
+        ['สะเก็ด', 'spark', '🎆', ['device'], ['device'], 'ของที่ระเบิดแตกเป็นกับระเบิดเล็ก 1 อันต่อแรงก์'],
+        ['จุดชนวน', 'flame', '🔥', [], ['device'], 'จุดระเบิดทุกชิ้นที่วางพร้อมกัน ดาเมจ +20% ต่อชิ้น (+5% ต่อแรงก์ดินปืนเข้ม)'],
+        ['ยิงถล่ม', 'rocket', '🚀', ['device'], ['device'], 'อัลติ: จรวดตกใส่ทุกของที่วาง ระเบิดใหญ่ แล้ววางกับระเบิดใหม่ตรงนั้น'],
+      ]],
+    ],
+  },
+};
+// SAMPLE_VER goes up whenever the sample set changes, so the page can offer the new one once
+const SAMPLE_VER = 3; // 3 = every line in its own shape
+
+// ---------- skill icon images (the game's own 128px icons) ----------
+// path is relative to this file: tools/skill-tree-lab/ -> public/assets/sprites/icons/
+const ICON_DIR = '../../public/assets/sprites/icons/';
+const GAME_ICONS = ['bolt','charge','cp_hitrun','cp_slash','cp_warp','dash','earthquake','fireball','frostnova','gs_aimedshot','gs_bulletstorm','gs_cluster','gs_counter','gs_deadeye','gs_doubletap','gs_drone','gs_explosive','gs_finisher','gs_hawkeye','gs_hotrounds','gs_incendiary','gs_lockon','gs_mine','gs_overdrive','gs_piercerounds','gs_quickreload','gs_railgun','gs_ricochet','gs_rocketrain','gs_seeker','gs_shockrounds','gs_smoke','gs_sniperfocus','gs_specialammo','gs_splitshot','gs_stackfire','gs_triggerfinger','gs_turret','gs_weakspot','headshot','meteor','mg_arcanelance','mg_arcanepower','mg_chainlightning','mg_chargedblast','mg_crystalrain','mg_crystalspikes','mg_cursedash','mg_decayfield','mg_decayring','mg_elementmastery','mg_empowerfield','mg_firerain','mg_flameground','mg_flamewave','mg_forcewave','mg_frailcurse','mg_gravitywell','mg_hexseed','mg_icecage','mg_manaburst','mg_manashield','mg_manasource','mg_manawell','mg_poisonmist','mg_sealveil','mg_searingmark','mg_starfall','mg_thunderstorm','mg_timewarp','mg_volatileorb','pierce','rapidfire','shot','slash','sw_anchor','sw_armorbash','sw_backstep','sw_bladedance','sw_bladering','sw_cataclysm','sw_crush','sw_duelist','sw_execute','sw_flurry','sw_guard','sw_heavyslash','sw_hunt','sw_ironhide','sw_judgement','sw_lightfeet','sw_overdrive','sw_shadowstep','sw_shadowswap','sw_shockwave','sw_spindodge','sw_sunder','sw_swordwave','sw_taunt','sw_thorns','sw_thousandcuts','sw_triple','sw_unbreakable','sw_unleash','sw_warcry','whirlwind'];
+const iconUrl = key => ICON_DIR + 'skill_' + key + '.png';
+
+// ---------- code-drawn skill icons (placeholders until real art exists) ----------
+// A node may carry art = { m: motif, k: resource key for the colour, u: ultimate glow }.
+// Background = colour of that resource, white motif on top, a small gem in the corner
+// when the skill also makes/uses another line's resource (a cross-line combo).
+const ART_INK = '#f4efe2', ART_LINE = '#1a1410';
+const artStar = (cx, cy, n, R, r, rot = -90) => {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = (rot + i * 180 / n) * Math.PI / 180, rr = i % 2 ? r : R;
+    pts.push((cx + Math.cos(a) * rr).toFixed(1) + ',' + (cy + Math.sin(a) * rr).toFixed(1));
+  }
+  return `<polygon points="${pts.join(' ')}"/>`;
+};
+const aF = s => `<g class="f">${s}</g>`;                                   // light shape, dark outline
+const aS = d => `<path class="o" d="${d}"/><path class="s" d="${d}"/>`;    // light stroke, dark outline
+const aRing = (cx, cy, r) => `<circle class="o" cx="${cx}" cy="${cy}" r="${r}"/><circle class="s" cx="${cx}" cy="${cy}" r="${r}"/>`;
+const aAt = (s, x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${s}</g>`;
+const aRot = (s, deg, k = 1) => `<g transform="translate(32 32) rotate(${deg}) scale(${k}) translate(-32 -32)">${s}</g>`;
+const ART = {};
+ART.sword = aF('<path d="M32 5L38 12V40H26V12Z"/><rect x="17" y="40" width="30" height="6" rx="2"/><rect x="29" y="46" width="6" height="9"/><circle cx="32" cy="57" r="4"/>');
+ART.dagger = aRot(ART.sword, 45, .95);
+ART.swords = aRot(ART.sword, 35, .88) + aRot(ART.sword, -35, .88);
+ART.slash = aS('M10 42Q26 28 44 10') + aS('M16 52Q34 38 52 20') + aS('M24 58Q40 48 56 32');
+ART.cross = aS('M14 14L50 50') + aS('M50 14L14 50');
+ART.drop = aF('<path d="M32 7C40 21 49 30 49 40A17 17 0 0 1 15 40C15 30 24 21 32 7Z"/>');
+ART.drops = aAt(ART.drop, 3, 14, .62) + aAt(ART.drop, 25, 2, .62);
+ART.claw = aS('M16 10L26 54') + aS('M29 8L39 52') + aS('M42 10L52 50');
+ART.skull = aF('<path d="M32 9C46 9 53 19 53 30C53 38 48 42 45 44V53H19V44C16 42 11 38 11 30C11 19 18 9 32 9Z"/>')
+  + '<circle class="d" cx="24" cy="30" r="5"/><circle class="d" cx="40" cy="30" r="5"/><path class="d" d="M29 41L32 35L35 41Z"/>';
+ART.chevrons = aS('M10 16L22 32L10 48') + aS('M26 16L38 32L26 48') + aS('M42 16L54 32L42 48');
+ART.spiral = aS('M34 30A4 4 0 1 0 30 34A9 9 0 0 0 41 25A15 15 0 0 0 20 15A22 22 0 0 0 12 48');
+ART.leaf = aF('<path d="M10 54C10 26 30 10 54 10C54 34 38 54 10 54Z"/>') + '<path class="dl" d="M13 51L44 20"/>';
+ART.tornado = aS('M8 12H56') + aS('M14 23H50') + aS('M20 34H44') + aS('M25 45H39') + aS('M30 55H34');
+ART.wind = aS('M8 22H38A7 7 0 1 0 31 15') + aS('M8 34H46A7 7 0 1 1 39 41') + aS('M8 46H28');
+ART.bladering = aF(artStar(32, 32, 8, 29, 19)) + '<circle class="d" cx="32" cy="32" r="13"/>' + aF('<circle cx="32" cy="32" r="6"/>');
+ART.shield = aF('<path d="M32 6L52 13V30C52 44 42 53 32 58C22 53 12 44 12 30V13Z"/>') + '<path class="dl" d="M32 12V52"/>';
+ART.chain = aRot('<rect class="o" x="6" y="24" width="28" height="16" rx="8"/><rect class="s" x="6" y="24" width="28" height="16" rx="8"/>'
+  + '<rect class="o" x="30" y="24" width="28" height="16" rx="8"/><rect class="s" x="30" y="24" width="28" height="16" rx="8"/>', -40);
+ART.hammer = aF('<rect x="12" y="10" width="40" height="17" rx="3"/><rect x="28" y="27" width="8" height="30" rx="2"/>');
+ART.heart = aF('<path d="M32 54C10 40 7 26 13 18C19 10 30 11 32 20C34 11 45 10 51 18C57 26 54 40 32 54Z"/>');
+ART.fan = aS('M32 56L10 22') + aS('M32 56L20 11') + aS('M32 56L32 7') + aS('M32 56L44 11') + aS('M32 56L54 22');
+ART.thorns = aF(artStar(32, 32, 12, 29, 17)) + '<circle class="d" cx="32" cy="32" r="9"/>';
+ART.burst = aF(artStar(32, 32, 10, 30, 13));
+ART.castle = aF('<path d="M10 57V22H17V14H24V22H29V14H35V22H40V14H47V22H54V57Z"/>') + '<path class="d" d="M26 57V45A6 6 0 0 1 38 45V57Z"/>';
+ART.crown = aF('<path d="M8 47L12 17L24 31L32 11L40 31L52 17L56 47Z"/><rect x="8" y="48" width="48" height="8" rx="2"/>');
+ART.orb = aF('<circle cx="32" cy="32" r="17"/>') + aRot('<ellipse class="o" cx="32" cy="32" rx="27" ry="9"/><ellipse class="s" cx="32" cy="32" rx="27" ry="9"/>', -25)
+  + `<circle cx="26" cy="26" r="4" fill="#fff"/>`;
+ART.scroll = aF('<rect x="14" y="12" width="36" height="40" rx="2"/><rect x="9" y="8" width="46" height="8" rx="4"/><rect x="9" y="48" width="46" height="8" rx="4"/>')
+  + '<path class="dl" d="M20 24H44M20 31H44M20 38H38"/>';
+ART.flame = aF('<path d="M32 5C36 18 49 24 49 39A17 17 0 0 1 15 39C15 30 21 26 23 17C27 24 29 26 31 26C29 18 29 11 32 5Z"/>');
+ART.flames = aAt(ART.flame, 2, 16, .62) + aAt(ART.flame, 24, 2, .62);
+ART.wall = aF('<rect x="8" y="30" width="48" height="26"/>') + '<path class="dl" d="M8 43H56M20 30V43M40 30V43M30 43V56M14 43V56M48 43V56"/>'
+  + aAt(ART.flame, 4, -2, .5) + aAt(ART.flame, 20, -6, .5) + aAt(ART.flame, 36, -2, .5);
+ART.crystal = aF('<path d="M32 6L50 24L32 58L14 24Z"/>') + '<path class="dl" d="M14 24H50M32 6L26 24L32 58L38 24Z"/>';
+ART.meteor = aS('M8 8L28 28') + aS('M20 5L36 21') + aS('M5 20L21 36') + aF('<circle cx="40" cy="40" r="15"/>');
+ART.sun = aF('<circle cx="32" cy="32" r="13"/>') + [...Array(8)].map((_, i) => {
+  const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+  return aS(`M${(32 + c * 19).toFixed(1)} ${(32 + s * 19).toFixed(1)}L${(32 + c * 28).toFixed(1)} ${(32 + s * 28).toFixed(1)}`);
+}).join('');
+ART.bolt = aF('<path d="M37 4L14 36H30L24 60L50 26H34Z"/>');
+ART.battery = aF('<rect x="18" y="14" width="28" height="44" rx="4"/><rect x="26" y="8" width="12" height="7" rx="2"/>') + '<path class="d" d="M35 20L25 37H32L28 51L40 32H33Z"/>';
+ART.storm = aF('<path d="M14 36A10 10 0 0 1 16 16A14 14 0 0 1 42 12A11 11 0 0 1 50 36Z"/>') + aF('<path d="M34 32L23 48H31L27 61L43 42H35Z"/>');
+ART.spikes = aF('<path d="M12 57L18 12L24 57Z"/><path d="M26 57L32 5L38 57Z"/><path d="M40 57L46 12L52 57Z"/>');
+ART.snowflake = aS('M32 5V59') + aS('M8.6 18.5L55.4 45.5') + aS('M8.6 45.5L55.4 18.5') + aS('M25 10L32 17L39 10') + aS('M25 54L32 47L39 54');
+ART.cage = aS('M15 15V54M26 12V56M38 12V56M49 15V54') + aS('M10 15Q32 2 54 15') + aS('M10 55H54');
+ART.eye = aF('<path d="M4 32C14 15 50 15 60 32C50 49 14 49 4 32Z"/>') + '<circle class="d" cx="32" cy="32" r="10"/><circle cx="35" cy="29" r="3" fill="#fff"/>';
+ART.mountain = aF('<path d="M4 56L24 16L34 31L42 21L60 56Z"/>') + '<path fill="#fff" d="M24 16L30 28L26 26L21 29L19.5 26Z"/>';
+ART.star = aF(artStar(32, 33, 5, 28, 12));
+ART.bullet = aF('<path d="M24 58V28C24 16 32 6 32 6C32 6 40 16 40 28V58Z"/>') + '<path class="dl" d="M24 46H40"/>';
+ART.bullets = aAt(ART.bullet, -2, 14, .7) + aAt(ART.bullet, 9.6, 4, .7) + aAt(ART.bullet, 21, 14, .7);
+ART.pierce = aRing(28, 32, 14) + aS('M4 32H52') + aF('<path d="M61 32L48 23V41Z"/>');
+ART.lock = aS('M22 30V20A10 10 0 0 1 42 20V30') + aF('<rect x="14" y="28" width="36" height="28" rx="4"/>') + '<circle class="d" cx="32" cy="40" r="4"/><rect class="d" x="30" y="40" width="4" height="9"/>';
+ART.clover = aF('<circle cx="32" cy="18" r="11"/><circle cx="46" cy="32" r="11"/><circle cx="32" cy="46" r="11"/><circle cx="18" cy="32" r="11"/>') + '<circle class="d" cx="32" cy="32" r="4"/>';
+ART.crosshair = aRing(32, 32, 18) + aS('M32 4V18M32 46V60M4 32H18M46 32H60') + aF('<circle cx="32" cy="32" r="3.5"/>');
+ART.target = aRing(32, 32, 25) + aRing(32, 32, 15) + aF('<circle cx="32" cy="32" r="6"/>');
+ART.rain = aS('M16 8L10 22M32 6L26 20M48 8L42 22M22 28L16 42M38 26L32 40M54 28L48 42M28 46L22 60M44 46L38 60');
+ART.cycle = aS('M47 24A17 17 0 0 0 16 26') + aS('M17 40A17 17 0 0 0 48 38') + aF('<path d="M51 13V29H36Z"/><path d="M13 51V35H28Z"/>');
+ART.mine = aF('<path d="M32 6L60 56H4Z"/>') + '<rect class="d" x="29" y="22" width="6" height="20" rx="2"/><circle class="d" cx="32" cy="48" r="3.5"/>';
+ART.dynamite = aF('<rect x="12" y="24" width="12" height="34" rx="3"/><rect x="26" y="24" width="12" height="34" rx="3"/><rect x="40" y="24" width="12" height="34" rx="3"/>')
+  + aS('M32 24Q32 12 44 10') + aF(artStar(48, 9, 5, 8, 3));
+ART.bomb = aF('<circle cx="29" cy="38" r="19"/>') + aS('M41 23Q45 12 53 12') + aF(artStar(55, 10, 6, 8, 3)) + `<circle cx="22" cy="31" r="4" fill="#fff"/>`;
+ART.gear = aF(artStar(32, 32, 9, 29, 22, -90)) + '<circle class="d" cx="32" cy="32" r="8"/>';
+ART.turret = aF('<rect x="10" y="44" width="44" height="12" rx="2"/><path d="M16 44A16 16 0 0 1 48 44Z"/>') + aRot(aF('<rect x="30" y="20" width="30" height="8" rx="2"/>'), -20);
+ART.spark = aF(artStar(32, 32, 4, 29, 8)) + aF(artStar(32, 32, 4, 16, 5, -45));
+ART.rocket = aRot(aF('<path d="M32 4C40 12 42 24 40 42H24C22 24 24 12 32 4Z"/><path d="M24 33L13 46H24Z"/><path d="M40 33L51 46H40Z"/>')
+  + '<circle class="d" cx="32" cy="22" r="5"/>' + aAt(ART.flame, 24, 42, .25), 45);
+const ART_NAMES = Object.keys(ART);
+
+const artCache = new Map();
+function hexMix(hex, to, t) {
+  const h = (hex || '#888888').replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
+  const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v, i) => Math.round(v + ((to >> (16 - i * 8) & 255) - v) * t));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function artSvg(m, color, accent, ult) {
+  const key = [m, color, accent, ult].join('|');
+  if (artCache.has(key)) return artCache.get(key);
+  const light = hexMix(color, 0xffffff, .15), dark = hexMix(color, 0x000000, .78);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>
+.f{fill:${ART_INK};stroke:${ART_LINE};stroke-width:2.2;stroke-linejoin:round}
+.s{fill:none;stroke:${ART_INK};stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.o{fill:none;stroke:${ART_LINE};stroke-width:8.5;stroke-linecap:round;stroke-linejoin:round}
+.d{fill:${ART_LINE}}.dl{fill:none;stroke:${ART_LINE};stroke-width:2.2;stroke-linecap:round}</style>
+<defs><radialGradient id="g" cx="50%" cy="38%" r="72%"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient></defs>
+<rect width="64" height="64" fill="url(#g)"/>
+${ult ? `<g fill="#ffe08a" opacity=".45">${artStar(32, 32, 16, 46, 22)}</g>` : ''}
+<g transform="translate(32 32) scale(.82) translate(-32 -32)">${ART[m] || ART.star}</g>
+${accent ? `<circle cx="54" cy="10" r="6.5" fill="${accent}" stroke="${ART_LINE}" stroke-width="2"/>` : ''}
+</svg>`;
+  const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  artCache.set(key, url);
+  return url;
+}
+// colours come from the tree's resources live, so renaming/recolouring a resource repaints its icons
+function artUrl(n) {
+  const a = n.art; if (!a || !a.m) return '';
+  const tags = [...n.uses, ...n.gives];
+  const mainK = a.k || tags[0];
+  const main = resOf(mainK), other = resOf(tags.find(k => k !== mainK));
+  return artSvg(a.m, main ? main.color : '#9a8a5a', other ? other.color : '', !!a.u);
+}
+const picUrl = n => n.img || artUrl(n);
+
+function sampleTree(cls) {
+  const s = SAMPLES[cls], nodes = [], edges = [];
+  const res = s.res.map(([k, name, color, icon, desc, line]) => ({ k, name, color, icon, desc, line, route: SAMPLE_ROUTE[k] || 'elbow' }));
+  // art.k = the line's resource (icon colour); root/cap use a neutral colour ('none')
+  const mk = (id, gx, gy, shape, max, [name, m, icon, gives, uses, desc], tag, k, u) =>
+    nodes.push({ id, gx, gy, name, icon, img: '', art: { m, k, u },
+      gives: [...gives], uses: [...uses], shape, max, desc: tag ? `[${tag}] ${desc}` : desc });
+  mk('R', ROOT_POS.gx, ROOT_POS.gy, 'square', 3, s.root, '', 'none', false);
+  mk('CAP', CAP_POS.gx, CAP_POS.gy, 'square', 1, s.cap, '', 'none', true);
+  ['L', 'M', 'X'].forEach((pre, i) => {
+    const [lineName, skills] = s.lines[i], shape = SHAPES[CLASS_SHAPES[cls][i]];
+    const slots = SLOT[i === 1 ? 'mid' : 'side'], last = Object.keys(slots).length;
+    for (const [k, [kind, max]] of Object.entries(slots)) {
+      const [x, y] = shape.pos[k];
+      mk(pre + k, LANE_X[i] + x, LANE_Y + y, kind, max, skills[k - 1], `${lineName} · ${shape.name}`, s.res[i][0], +k === last);
+    }
+    for (const [a, b] of shape.links) edges.push([a === 'R' ? 'R' : pre + a, pre + b]);
+    edges.push([pre + last, 'CAP']);
+  });
+  edges.push(['L4', 'M4'], ['X4', 'M4']); // side passives also open the centre line
+  return { points: 30, res, nodes, edges, alloc: {} };
+}
+function defaultData() {
+  const trees = {};
+  for (const c of CLASSES) trees[c.id] = sampleTree(c.id);
+  return { cls: 'sword', mode: 'design', sampleVer: SAMPLE_VER, trees };
+}
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.trees) return d; } catch {}
+  return null;
+}
+let D = load() || defaultData();
+for (const c of CLASSES) if (!D.trees[c.id]) D.trees[c.id] = sampleTree(c.id);
+// older saves: fill fields added later
+for (const c of CLASSES) {
+  const t = D.trees[c.id];
+  t.res ||= [];
+  // resources saved before line styles existed: take the sample's style for the same key
+  for (const r of t.res) r.line ||= (SAMPLES[c.id].res.find(x => x[0] === r.k) || [])[5] || 'solid';
+  for (const r of t.res) r.route ||= SAMPLE_ROUTE[r.k] || 'elbow';
+  for (const n of t.nodes) { n.img ??= ''; n.gives ||= []; n.uses ||= []; }
+}
+// combo samples loaded before drawn icons existed still borrow a game icon: swap to the drawn one
+// (only where the node still matches its sample by name; anything the owner picked otherwise stays)
+for (const c of CLASSES) {
+  const fresh = new Map(sampleTree(c.id).nodes.map(n => [n.name, n]));
+  for (const n of D.trees[c.id].nodes) {
+    const f = fresh.get(n.name);
+    if (f && !n.art && n.img.startsWith(ICON_DIR) && D.sampleVer >= 2) { n.art = f.art; n.img = ''; }
+  }
+}
+// 2026-12-09 farming pass: skills that hit one target now hit groups (the sniper line hits harder instead).
+// Saved trees keep the owner's own text; only a description still equal to the old sample text is swapped.
+const DESC_UPDATES = {
+  'กรีดลึก': ['ฟันเดียวติดบาดแผล 3 ชั้น และบาดแผลบนเป้าไม่หมดเวลา 4 วิ', 'ฟันกวาดกว้างข้างหน้า ทุกตัวที่โดนติดบาดแผล 3 ชั้น และบาดแผลไม่หมดเวลา 4 วิ'],
+  'ประหารแผล': ['ลบบาดแผลทุกชั้นบนเป้า ดาเมจทันที = ดาเมจต่อวิที่ยังเหลือ ×2 (เป้า HP ต่ำกว่า 30% ×3)', 'ลบบาดแผลทุกชั้นบนเป้า ดาเมจทันที = ดาเมจต่อวิที่ยังเหลือ ×2 (เป้า HP ต่ำกว่า 30% ×3) · ตัวรอบเป้าที่มีบาดแผลโดนประหารด้วย'],
+  'พายุใบมีด': ['อัลติ: ใช้โมเมนตัมทั้งหมด วาร์ปฟันศัตรู 1 ครั้งต่อชั้น ครั้งสุดท้าย ×3', 'อัลติ: ใช้โมเมนตัมทั้งหมด วาร์ปฟันศัตรู 1 ครั้งต่อชั้น ทุกครั้งโดนตัวรอบเป้า 60% ครั้งสุดท้าย ×3'],
+  'กระแทกโล่': ['ดาเมจ = ATK + เกราะที่มี × (50% + 10% ต่อแรงก์กายเหล็ก) ไม่ลบเกราะ มึน 1 วิ ติดบาดแผล 1', 'กระแทกทุกตัวข้างหน้า ดาเมจ = ATK + เกราะที่มี × (50% + 10% ต่อแรงก์กายเหล็ก) ไม่ลบเกราะ มึน 1 วิ ติดบาดแผล 1'],
+  'เข็มน้ำแข็ง': [['ยิง 3 เข็ม เข็มละหนาว 1', 'ยิง 3 เข็ม แต่ละเข็มทะลุ 2 ตัว หนาว 1'], 'ยิง 3 เข็มติดตามเป้าคนละตัว แต่ละเข็มพุ่งต่อได้อีก 2 ตัว หนาว 1'],
+  'แตกกระจาย': ['ทุบศัตรูที่แข็ง ดาเมจ 300% (+10% ต่อแรงก์ความหนาวลึก) สะเก็ดติดหนาว 2 ให้ตัวรอบข้าง', 'ทุบศัตรูที่แข็ง ดาเมจ 300% (+10% ต่อแรงก์ความหนาวลึก) สะเก็ดโดนตัวรอบข้าง 80% + หนาว 2 · ตัวแข็งรอบข้างแตกตาม 60%'],
+  'ยิงหัว': ['ใช้เป้าล็อกทุกชั้น ดาเมจ +40% ต่อชั้น (+5% ต่อแรงก์สายตาเหยี่ยว) 3 ชั้นขึ้นไปคริแน่นอน', 'ยิงเป้าเดียว 250% ใช้เป้าล็อกทุกชั้น +50% ต่อชั้น (+5% ต่อแรงก์สายตาเหยี่ยว) 3 ชั้นขึ้นไปคริแน่นอน'],
+  'ซุ่มยิง': ['เล็งได้ถึง 1.5 วิ ทุก 0.3 วิติดเป้าล็อก 1 แล้วยิงใช้ทั้งหมด', 'เล็งได้ถึง 1.5 วิ ทุก 0.3 วิติดเป้าล็อก 1 แล้วยิงเป้าเดียว 400% +60% ต่อชั้น'],
+  'กระสุนนัดเดียว': ['อัลติ: ยิงพาดทั้งจอ ใช้เป้าล็อกทุกตัวที่โดน ดาเมจคูณตามชั้นรวม', 'อัลติ: ยิงพาดทั้งจอ 450% ใช้เป้าล็อกทุกตัวที่โดน ดาเมจคูณตามชั้นรวม'],
+  'ยิงรัว': ['ยิงรัว 6 นัด ลำกล้อง +15', 'ยิงรัว 6 นัด ทะลุ 2 ตัว ลำกล้อง +15'],
+  'ห่ากระสุน': ['อัลติ: 6 วิ ลำกล้องค้าง 100 ไม่ร้อนเกิน ยิงไม่หยุด จบแล้วระเบิดรอบตัว', 'อัลติ: 6 วิ ลำกล้องค้าง 100 ไม่ร้อนเกิน ยิงไม่หยุดทีละ 3 ตัว จบแล้วระเบิดรอบตัว'],
+  'ป้อมปืน': ['วางป้อมยิงเอง 8 วิ ยิงศัตรูที่มีเป้าล็อกก่อน', 'วางป้อมยิงเอง 8 วิ ยิงศัตรูที่มีเป้าล็อกก่อน กระสุนแตกโดนตัวรอบเป้า'],
+};
+for (const c of CLASSES) for (const n of D.trees[c.id].nodes) {
+  const u = DESC_UPDATES[n.name]; if (!u || !n.desc) continue;
+  for (const old of [].concat(u[0]))   // u[0] = one earlier sample text, or several
+    if (n.desc === old || n.desc.endsWith('] ' + old)) { n.desc = n.desc.slice(0, n.desc.length - old.length) + u[1]; break; }
+}
+// storage can be blocked (some embedded/private browsers): keep working, just without auto-save
+let saveWarned = false;
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(D)); }
+  catch { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('เบราว์เซอร์นี้เซฟอัตโนมัติไม่ได้ — กด "ส่งออก JSON" เก็บงานไว้', true)); } }
+};
+const T = () => D.trees[D.cls];
+
+let undoStack = [];
+function snapshot() { undoStack.push(JSON.stringify(D.trees[D.cls])); if (undoStack.length > 80) undoStack.shift(); }
+function undo() {
+  const s = undoStack.pop(); if (!s) return toast('ไม่มีอะไรให้ย้อน', true);
+  D.trees[D.cls] = JSON.parse(s); sel = null; selEdge = null; save(); render();
+}
+
+// ---------- graph helpers ----------
+const byId = id => T().nodes.find(n => n.id === id);
+const prereqs = id => T().edges.filter(e => e[1] === id).map(e => e[0]);
+const children = id => T().edges.filter(e => e[0] === id).map(e => e[1]);
+const rank = id => T().alloc[id] || 0;
+const spent = () => Object.values(T().alloc).reduce((a, b) => a + b, 0);
+function isAvail(id, alloc = T().alloc) {
+  const p = prereqs(id);
+  return p.length === 0 || p.some(x => (alloc[x] || 0) > 0);
+}
+function reaches(from, to) { // is there a path from -> to
+  const seen = new Set([from]), q = [from];
+  while (q.length) { const x = q.shift(); if (x === to) return true;
+    for (const c of children(x)) if (!seen.has(c)) { seen.add(c); q.push(c); } }
+  return false;
+}
+// every allocated node must be reachable from a root through allocated nodes
+function orphansIf(alloc) {
+  const has = id => (alloc[id] || 0) > 0;
+  const ok = new Set(), q = [];
+  for (const n of T().nodes) if (has(n.id) && prereqs(n.id).length === 0) { ok.add(n.id); q.push(n.id); }
+  while (q.length) { const x = q.shift();
+    for (const c of children(x)) if (has(c) && !ok.has(c)) { ok.add(c); q.push(c); } }
+  return T().nodes.filter(n => has(n.id) && !ok.has(n.id));
+}
+const newId = () => 'n' + Math.random().toString(36).slice(2, 8);
+const nodeAt = (gx, gy, except) => T().nodes.find(n => n.gx === gx && n.gy === gy && n.id !== except);
+
+// ---------- dom ----------
+const $ = s => document.querySelector(s);
+const board = $('#board'), nodesEl = $('#nodes'), svg = $('#edges'), panel = $('#panel'), tip = $('#tip');
+board.style.width = COLS * CELL + 'px'; board.style.height = ROWS * CELL + 'px';
+for (const s of [svg, $('#combo')]) { s.setAttribute('width', COLS * CELL); s.setAttribute('height', ROWS * CELL); }
+let sel = null, selEdge = null;
+const center = n => ({ x: n.gx * CELL + CELL / 2, y: n.gy * CELL + CELL / 2 });
+
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = bad ? '' : 'info'; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2200);
+}
+
+function renderTabs() {
+  $('#tabs').innerHTML = CLASSES.map(c => `<button data-c="${c.id}" class="${c.id === D.cls ? 'on' : ''}">${c.name}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { D.cls = b.dataset.c; sel = selEdge = null; undoStack = []; save(); render(); });
+  $('#modes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === D.mode));
+}
+
+// ---------- tree lines: each line (สาย) draws its own style, picked per resource ----------
+const LINE_STYLES = {
+  solid: 'เส้นทึบ', wave: 'คลื่นลม', zigzag: 'สายฟ้าหยัก', drip: 'หยดเลือด', double: 'เหล็กสองชั้น',
+  dots: 'เกล็ดน้ำแข็ง', glow: 'เปลวเรือง', beam: 'ลำแสงเล็ง', dash: 'ประรัว', fuse: 'ชนวน',
+};
+// which resource a line into node b belongs to: the line the node sits in, else its first tag
+const laneRes = b => resOf(b.art?.k) || resOf(b.uses[0]) || resOf(b.gives[0]);
+
+function edgeColor(a, b) {
+  const r = laneRes(b), base = r ? r.color : '#b59a5c';
+  if (D.mode === 'design') return hexMix(base, 0x000000, .15);
+  if (rank(a.id) > 0 && rank(b.id) > 0) return base;           // walked
+  if (rank(a.id) > 0) return hexMix(base, 0x1a221d, .45);       // next step open
+  return '#4a514c';                                             // locked
+}
+
+// orthogonal (right-angle) line like the reference tree: leave the node straight,
+// turn halfway between the two nodes, then enter the target straight. Returns the corner points.
+function elbowPts(p, q, turn) { // turn: 'v' = go up/down first, 'h' = sideways first, else by distance
+  const h = NODE / 2 + 4, e = h + 3; // gap at start / end (end leaves room for the arrow)
+  const hv = h + 12, ev = e + 12;     // above/below a node sit the rank badge and the name: keep clear
+  const dx = q.x - p.x, dy = q.y - p.y, sx = Math.sign(dx), sy = Math.sign(dy);
+  if (Math.abs(dx) < 1) return [[p.x, p.y + sy * hv], [q.x, q.y - sy * ev]];
+  if (Math.abs(dy) < 1) return [[p.x + sx * h, p.y], [q.x - sx * e, q.y]];
+  if (turn === 'v' || (turn !== 'h' && Math.abs(dy) >= Math.abs(dx))) {
+    const my = (p.y + q.y) / 2;
+    return [[p.x, p.y + sy * hv], [p.x, my], [q.x, my], [q.x, q.y - sy * ev]];
+  }
+  const mx = (p.x + q.x) / 2;
+  return [[p.x + sx * h, p.y], [mx, p.y], [mx, q.y], [q.x - sx * e, q.y]];
+}
+// straight line between two nodes, trimmed at the node edges (more room above/below for badge + name)
+function straightPts(p, q) {
+  const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  const r = NODE / 2 + 4 + 12 * Math.abs(uy);
+  return [[p.x + ux * r, p.y + uy * r], [q.x - ux * (r + 3), q.y - uy * (r + 3)]];
+}
+// lines inside a line follow its resource's route; lines from the root / into the capstone stay elbowed
+function edgePts(A, B) {
+  // straight only inside one line; lines between lines and to/from root/cap stay elbowed
+  const straight = laneRes(B)?.route === 'straight' && A.art?.k !== 'none' && A.art?.k === B.art?.k;
+  // from the root go up first (never along a line's bottom row); between two lines leave sideways
+  // (never up through the nodes above, which sit in the same column)
+  const cross = A.art?.k !== 'none' && B.art?.k !== 'none' && A.art?.k !== B.art?.k;
+  return straight ? straightPts(center(A), center(B)) : elbowPts(center(A), center(B), A.id === 'R' ? 'v' : cross ? 'h' : '');
+}
+const ptsPath = pts => 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L');
+// wobble each segment sideways (sine = wind, sharp teeth = lightning); fades to 0 at the corners
+function wobblePts(pts, kind) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], len = Math.hypot(x1 - x0, y1 - y0);
+    if (len < 4) { out.push(pts[i]); continue; }
+    const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+    const step = kind === 'wave' ? 3 : 7, amp = kind === 'wave' ? 3.5 : 4.5, wl = 16;
+    const n = Math.max(2, Math.round(len / step));
+    for (let j = 1; j <= n; j++) {
+      const t = j / n, fade = Math.sin(Math.PI * t), d = t * len;
+      const off = kind === 'wave' ? Math.sin(d / wl * Math.PI * 2) * amp * fade : (j % 2 ? 1 : -1) * amp * fade;
+      out.push([x0 + (x1 - x0) * t + nx * off, y0 + (y1 - y0) * t + ny * off]);
+    }
+  }
+  return out;
+}
+// one tree line in a given style; arrow marker sits on the top stroke
+function styledEdge(pts, style, col, mk) {
+  const plain = ptsPath(pts), arrow = `marker-end="url(#${mk})"`;
+  switch (style) {
+    case 'wave': case 'zigzag':
+      return `<path class="ln" d="${ptsPath(wobblePts(pts, style))}" stroke="${col}" stroke-width="2.5" ${arrow}/>`;
+    case 'drip':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="1" opacity=".5"/>`
+        + `<path class="ln" d="${plain}" stroke="${col}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="12 5 2.5 5" ${arrow}/>`;
+    case 'double':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="7" stroke-linecap="butt" ${arrow}/>`
+        + `<path class="ln" d="${plain}" stroke="#0f1813" stroke-width="2.4" stroke-linecap="butt"/>`;
+    case 'dots':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="1" opacity=".55" ${arrow}/>`
+        + `<path class="ln" d="${plain}" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 9"/>`;
+    case 'glow':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="7" opacity=".22"/>`
+        + `<path class="ln" d="${plain}" stroke="${col}" stroke-width="2.6" style="filter:drop-shadow(0 0 3px ${col})" ${arrow}/>`;
+    case 'beam':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="1.6" style="filter:drop-shadow(0 0 2px ${col})" ${arrow}/>`
+        + pts.slice(1, -1).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${col}"/>`).join('');
+    case 'dash':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="butt" ${arrow}/>`;
+    case 'fuse':
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="3.2" stroke-dasharray="9 3 2 3" ${arrow}/>`;
+    default:
+      return `<path class="ln" d="${plain}" stroke="${col}" stroke-width="3" stroke-linecap="round" ${arrow}/>`;
+  }
+}
+
+function renderEdges() {
+  const items = [];
+  for (const [a, b] of T().edges) {
+    const A = byId(a), B = byId(b); if (!A || !B) continue;
+    const isSel = selEdge && selEdge[0] === a && selEdge[1] === b;
+    items.push({ a, b, pts: edgePts(A, B), col: isSel ? '#7fd3ff' : edgeColor(A, B), style: laneRes(B)?.line || 'solid' });
+  }
+  const cols = [...new Set([...items.map(i => i.col), '#7fd3ff'])];
+  const mk = c => 'ar' + cols.indexOf(c);
+  let out = `<defs>${cols.map(c =>
+    `<marker id="${mk(c)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('')}</defs>`;
+  for (const it of items) {
+    // a line that jumps from one สาย into another stays visible but faded, so each shape reads clearly
+    const A = byId(it.a), B = byId(it.b);
+    const jump = A.art?.k && B.art?.k && A.art.k !== 'none' && B.art.k !== 'none' && A.art.k !== B.art.k;
+    out += jump ? `<g opacity=".45">${styledEdge(it.pts, it.style, it.col, mk(it.col))}</g>` : styledEdge(it.pts, it.style, it.col, mk(it.col));
+    // ✨ walked line: bright motes drift along it, glowing in the line's colour
+    if (fxOn() && rank(it.a) > 0 && rank(it.b) > 0)
+      out += `<path class="flowln" d="${ptsPath(it.pts)}" stroke="${hexMix(it.col, 0xffffff, .55)}" style="filter:drop-shadow(0 0 4px ${it.col})${jump ? ';opacity:.5' : ''}"/>`;
+    if (D.mode === 'design') out += `<path class="hit" d="${ptsPath(it.pts)}" data-a="${it.a}" data-b="${it.b}"/>`;
+  }
+  if (linking && linking.to) {
+    const p = center(byId(linking.from));
+    out += `<path class="ln" d="M${p.x},${p.y} L${linking.to.x},${linking.to.y}" stroke="#7fd3ff" stroke-width="3" stroke-dasharray="6 4" marker-end="url(#${mk('#7fd3ff')})"/>`;
+  }
+  svg.innerHTML = out;
+  svg.querySelectorAll('.hit').forEach(h => h.onclick = ev => {
+    ev.stopPropagation(); selEdge = [h.dataset.a, h.dataset.b]; sel = null; render();
+  });
+}
+
+function renderNodes() {
+  nodesEl.innerHTML = '';
+  // ✨ nodes that just became learnable flash once (only when staying in the same tree + play mode)
+  const key = D.cls + '|' + D.mode, prev = renderNodes.key === key ? renderNodes.avail : null, nowAvail = new Set();
+  const fx = fxOn(), now = performance.now();
+  board.style.setProperty('--t', -(now % 3600).toFixed(0) + 'ms');
+  for (const n of T().nodes) {
+    const el = document.createElement('div');
+    const r = rank(n.id), av = isAvail(n.id);
+    if (av && r === 0) nowAvail.add(n.id);
+    el.className = `node ${n.shape}` + (D.mode === 'play' ? (r >= n.max ? ' has full' : r > 0 ? ' has' : av ? ' avail' : '') : '')
+      + (sel === n.id ? ' sel' : '') + (fx && prev && av && r === 0 && !prev.has(n.id) ? ' unlock' : '');
+    if (fx) {
+      el.style.setProperty('--lc', laneRes(n)?.color || '#f3cf7a');
+      // each node sweeps at its own moment, but keeps its phase across re-renders
+      let h = 0; for (const ch of n.id) h = h * 31 + ch.charCodeAt(0) | 0;
+      el.style.setProperty('--d', -((now + Math.abs(h) % 3600) % 3600).toFixed(0) + 'ms');
+    }
+    el.style.left = n.gx * CELL + (CELL - NODE) / 2 + 'px';
+    el.style.top = n.gy * CELL + (CELL - NODE) / 2 + 'px';
+    el.dataset.id = n.id;
+    // combo tags on the right edge: filled dot = makes it, ring = uses it
+    const tags = [...n.gives.map(k => [k, 'g']), ...n.uses.map(k => [k, 'u'])]
+      .map(([k, t]) => { const rs = resOf(k); return rs ? `<i class="${t}" style="--c:${rs.color}" title="${t === 'g' ? 'สร้าง' : 'ใช้'}: ${esc(rs.name)}"></i>` : ''; }).join('');
+    el.innerHTML = `${icoHtml(n)}<span class="rk">${D.mode === 'play' ? r : 0}/${n.max}</span><span class="nm">${esc(n.name)}</span>`
+      + (tags ? `<span class="tags">${tags}</span>` : '') + (fx && r > 0 ? '<span class="shine"></span>' : '');
+    nodesEl.appendChild(el);
+  }
+  renderNodes.key = key; renderNodes.avail = nowAvail;
+}
+
+// ---------- combos ----------
+const resOf = k => T().res.find(r => r.k === k);
+// skills that combo with n: they make what n uses, or use what n makes
+function comboWith(n) {
+  return T().nodes.filter(m => m !== n && (
+    m.gives.some(k => n.uses.includes(k)) || m.uses.some(k => n.gives.includes(k))));
+}
+// every maker -> user pair, one per shared resource; `only` keeps the pairs touching that node
+function comboPairs(only) {
+  const out = [], ns = T().nodes;
+  T().res.forEach((r, ri) => {
+    const makers = ns.filter(n => n.gives.includes(r.k)), users = ns.filter(n => n.uses.includes(r.k));
+    for (const a of makers) for (const b of users)
+      if (a !== b && (!only || a === only || b === only)) out.push([a, b, r, ri]);
+  });
+  return out;
+}
+// curved line maker -> user in the resource colour, bent sideways so it never sits on a tree line
+function renderCombo(only) {
+  const svgC = $('#combo');
+  const pairs = only ? comboPairs(only) : D.showCombo ? comboPairs(null) : [];
+  const cls = only ? 'hl' : 'all';
+  const cols = [...new Set(T().res.map(r => r.color))];
+  let out = `<defs>${cols.map((c, i) => `<marker id="cm${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('')}</defs>`;
+  const r0 = NODE / 2 + 5;
+  for (const [a, b, r, ri] of pairs) {
+    const p = center(a), q = center(b), dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+    // bend: grows with distance, side alternates per resource so two resources between the same pair separate
+    const bend = Math.min(140, 30 + len * 0.22) * (ri % 2 ? -1 : 1);
+    const cx = (p.x + q.x) / 2 - dy / len * bend, cy = (p.y + q.y) / 2 + dx / len * bend;
+    const u1 = Math.hypot(cx - p.x, cy - p.y) || 1, u2 = Math.hypot(cx - q.x, cy - q.y) || 1;
+    const x1 = p.x + (cx - p.x) / u1 * r0, y1 = p.y + (cy - p.y) / u1 * r0;
+    const x2 = q.x + (cx - q.x) / u2 * (r0 + 3), y2 = q.y + (cy - q.y) / u2 * (r0 + 3);
+    out += `<path class="${cls}" data-a="${a.id}" data-b="${b.id}" d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" stroke="${r.color}" marker-end="url(#cm${cols.indexOf(r.color)})"/>`;
+  }
+  svgC.innerHTML = out;
+}
+function renderComboBtn() { $('#bCombo').textContent = D.showCombo ? '🔗 เส้นคอมโบ: ทั้งหมด' : '🔗 เส้นคอมโบ: เมื่อชี้เมาส์'; }
+const resChip =(k, pre = '') => { const r = resOf(k); return r ? `<span class="rchip" style="--c:${r.color}">${pre}${esc(r.icon)} ${esc(r.name)}</span>` : ''; };
+
+// picture when the node has one, emoji otherwise (also the fallback if the picture fails to load)
+function icoHtml(n, cls = 'ico') {
+  const emo = `<span class="${cls}">${esc(n.icon || '❔')}</span>`;
+  const url = picUrl(n);
+  if (!url) return emo;
+  return `<img class="${cls} pic" src="${esc(url)}" alt="" draggable="false" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(emo)}">`;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function renderPanel() {
+  const t = T();
+  if (D.mode === 'play') {
+    panel.innerHTML = `<h2>🎮 ลองอัปสกิล</h2>
+      <label>แต้มทั้งหมดของอาชีพนี้</label><input type="number" id="pTotal" min="0" max="999" value="${t.points}">
+      <div style="margin-top:10px" class="row"><button class="btn" id="pReset">คืนแต้มทั้งหมด</button></div>
+      <h3>วิธีเล่น</h3>
+      <div class="help"><b>คลิกซ้าย</b> = อัป 1 แต้ม · <b>คลิกขวา</b> = คืน 1 แต้ม<br>
+      อัปได้เมื่อโหนดก่อนหน้า (เส้นที่ชี้เข้ามา) อย่างน้อย 1 อันมีแต้มแล้ว — ข้ามขั้นไม่ได้<br>
+      คืนแต้มไม่ได้ถ้าทำให้สกิลที่อัปไว้ข้างหลังหลุดทาง<br>
+      โหนดที่ไม่มีเส้นชี้เข้า = จุดเริ่ม อัปได้เลย</div>
+      <h3>สกิลที่อัปแล้ว</h3>
+      <div class="help">${t.nodes.filter(n => rank(n.id) > 0).map(n => `${icoHtml(n, 'mini')} ${esc(n.name)} <b>${rank(n.id)}/${n.max}</b>`).join('<br>') || '—'}</div>`;
+    $('#pTotal').onchange = e => { t.points = Math.max(0, +e.target.value || 0); save(); renderFoot(); };
+    $('#pReset').onclick = () => { t.alloc = {}; save(); render(); };
+    return;
+  }
+  if (selEdge) {
+    const [a, b] = selEdge;
+    panel.innerHTML = `<h2>เส้นเชื่อม</h2><div class="help">${esc(byId(a)?.name)} → ${esc(byId(b)?.name)}<br>ต้องอัป "${esc(byId(a)?.name)}" ก่อน (หรือโหนดอื่นที่ชี้เข้า "${esc(byId(b)?.name)}")</div>
+      <div style="margin-top:10px"><button class="btn danger" id="eDel">ลบเส้นนี้ (Delete)</button></div>${helpDesign()}`;
+    $('#eDel').onclick = delSelected;
+    return;
+  }
+  const n = sel && byId(sel);
+  if (!n) {
+    panel.innerHTML = `<h2>✏️ ออกแบบผัง</h2>
+    <h3>ของสะสมของอาชีพนี้ (ใช้ทำคอมโบ)</h3>
+    <div class="help" style="margin-bottom:6px">สกิลที่ "สร้าง" กับสกิลที่ "ใช้" ของอย่างเดียวกัน = คอมโบกัน ชี้เมาส์ที่สกิลเพื่อดู</div>
+    ${t.res.map((r, i) => `<div class="resrow" data-i="${i}">
+        <input type="text" class="emo" data-f="icon" value="${esc(r.icon)}">
+        <input type="text" data-f="name" value="${esc(r.name)}">
+        <input type="color" data-f="color" value="${esc(r.color)}">
+        <button class="btn danger" data-del="${i}" title="ลบ">✕</button></div>
+      <div class="row" style="margin-bottom:8px">
+        <input type="text" data-i="${i}" data-f="desc" value="${esc(r.desc || '')}" placeholder="คำอธิบาย">
+        <select data-i="${i}" data-f="line" title="แบบเส้นของสายนี้" style="flex:0 0 112px">${Object.entries(LINE_STYLES).map(([v, l]) =>
+          `<option value="${v}" ${(r.line || 'solid') === v ? 'selected' : ''}>〰 ${l}</option>`).join('')}</select>
+        <select data-i="${i}" data-f="route" title="ทางเดินเส้นในสายนี้" style="flex:0 0 84px">
+          <option value="elbow" ${r.route !== 'straight' ? 'selected' : ''}>⌐ หักมุม</option>
+          <option value="straight" ${r.route === 'straight' ? 'selected' : ''}>╱ ตรง</option></select></div>`).join('')}
+    <button class="btn" id="rAdd">＋ เพิ่มของสะสม</button>
+    ${helpDesign()}
+    <h3>สรุป</h3><div class="help">โหนด ${t.nodes.length} · เส้น ${t.edges.length} · แต้มรวมถ้าอัปเต็มทุกโหนด <b>${t.nodes.reduce((a, x) => a + x.max, 0)}</b></div>`;
+    panel.querySelectorAll('[data-f]').forEach(inp => {
+      const i = +(inp.dataset.i ?? inp.closest('.resrow').dataset.i);
+      inp.onfocus = () => snapshot();
+      inp.oninput = () => { t.res[i][inp.dataset.f] = inp.value; save(); renderEdges(); renderCombo(); renderNodes(); renderFoot(); };
+    });
+    panel.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      const r = t.res[+b.dataset.del];
+      if (!confirm(`ลบ "${r.name}"? ป้ายนี้จะถูกเอาออกจากทุกสกิล (กดย้อนได้)`)) return;
+      snapshot(); t.res.splice(+b.dataset.del, 1);
+      for (const m of t.nodes) { m.gives = m.gives.filter(k => k !== r.k); m.uses = m.uses.filter(k => k !== r.k); }
+      save(); render();
+    });
+    $('#rAdd').onclick = () => {
+      snapshot(); t.res.push({ k: 'r' + Math.random().toString(36).slice(2, 7), name: 'ของใหม่', color: '#c08cff', icon: '✦', desc: '', line: 'solid' });
+      save(); render();
+    };
+    return;
+  }
+  const pre = prereqs(n.id), ch = children(n.id);
+  panel.innerHTML = `<h2>แก้โหนด</h2>
+    <label>ชื่อสกิล</label><input type="text" id="fName" value="${esc(n.name)}">
+    <label>รูปไอคอน</label>
+    <div class="curpic">${picUrl(n) ? `<img src="${esc(picUrl(n))}" alt="">` : `<span class="big">${esc(n.icon || '❔')}</span>`}
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="btn" id="fUpload">📁 อัปโหลดรูปเอง</button>
+        <button class="btn" id="fNoPic">ไม่ใช้รูป (ใช้อีโมจิ)</button>
+      </div></div>
+    <input type="file" id="fFile" accept="image/*" hidden>
+    <input type="text" id="fPicFilter" placeholder="ค้นรูปไอคอนในเกม เช่น sw_ mg_ gs_ fire" style="margin-top:6px">
+    <div class="pickgrid" id="fPick"></div>
+    <div class="row"><div><label>อีโมจิสำรอง (เมื่อไม่มีรูป)</label><input type="text" id="fIcon" value="${esc(n.icon)}"></div>
+      <div><label>แรงก์สูงสุด</label><input type="number" id="fMax" min="1" max="20" value="${n.max}"></div></div>
+    <label>รูปทรง</label><select id="fShape"><option value="square">สี่เหลี่ยม (สกิลกดใช้)</option><option value="circle">วงกลม (พาสซีฟ/เสริม)</option></select>
+    <label>คำอธิบาย</label><textarea id="fDesc">${esc(n.desc)}</textarea>
+    <h3>คอมโบ: สกิลนี้สร้าง</h3>
+    <div class="tagrow">${t.res.map(r => `<label><input type="checkbox" data-tag="gives" data-k="${r.k}" ${n.gives.includes(r.k) ? 'checked' : ''}>${resChip(r.k)}</label>`).join('') || '<span class="help">ยังไม่มีของสะสม — เพิ่มได้เมื่อไม่ได้เลือกโหนด</span>'}</div>
+    <h3>คอมโบ: สกิลนี้ใช้ / เสริม</h3>
+    <div class="tagrow">${t.res.map(r => `<label><input type="checkbox" data-tag="uses" data-k="${r.k}" ${n.uses.includes(r.k) ? 'checked' : ''}>${resChip(r.k)}</label>`).join('')}</div>
+    ${(() => { const c = comboWith(n); return c.length ? `<div class="help" style="margin-top:4px">คอมโบกับ: ${c.map(m => esc(m.name)).join(', ')}</div>` : ''; })()}
+    <h3>ต้องอัปก่อน (อย่างใดอย่างหนึ่ง)</h3>
+    <div class="chips">${pre.map(p => `<span class="chip">${esc(byId(p).name)}<button data-a="${p}" data-b="${n.id}">✕</button></span>`).join('') || '<span class="help">— จุดเริ่ม อัปได้เลย</span>'}</div>
+    <h3>ปลดล็อกต่อ</h3>
+    <div class="chips">${ch.map(c => `<span class="chip">${esc(byId(c).name)}<button data-a="${n.id}" data-b="${c}">✕</button></span>`).join('') || '<span class="help">—</span>'}</div>
+    <div style="margin-top:14px"><button class="btn danger" id="fDel">ลบโหนด (Delete)</button></div>${helpDesign()}`;
+  $('#fShape').value = n.shape;
+  const bind = (id, key, conv = v => v) => {
+    const el = $(id);
+    el.onfocus = () => snapshot();
+    el.oninput = () => { n[key] = conv(el.value); save(); renderNodes(); renderEdges(); renderFoot(); };
+  };
+  bind('#fName', 'name'); bind('#fIcon', 'icon'); bind('#fDesc', 'desc');
+  bind('#fMax', 'max', v => Math.max(1, Math.min(20, Math.round(+v) || 1)));
+  $('#fShape').onchange = e => { snapshot(); n.shape = e.target.value; save(); renderNodes(); };
+  const setPic = url => { snapshot(); n.img = url; save(); renderNodes(); renderEdges(); renderPanel(); };
+  const setArt = m => { snapshot(); n.img = ''; n.art = { ...(n.art || {}), m }; save(); renderNodes(); renderEdges(); renderPanel(); };
+  const fillPick = () => {
+    const q = $('#fPicFilter').value.trim().toLowerCase();
+    const drawn = ART_NAMES.filter(m => !q || m.includes(q) || 'วาด'.includes(q)).map(m =>
+      `<img src="${artUrl({ ...n, art: { ...(n.art || {}), m } })}" title="วาด: ${m}" data-m="${m}" class="${!n.img && n.art?.m === m ? 'on' : ''}">`).join('');
+    const game = GAME_ICONS.filter(k => !q || k.includes(q)).map(k =>
+      `<img src="${iconUrl(k)}" title="${k}" data-k="${k}" class="${n.img === iconUrl(k) ? 'on' : ''}" loading="lazy">`).join('');
+    $('#fPick').innerHTML = (drawn ? `<div class="pickhd">ไอคอนวาด (สีตามของสะสมของสกิลนี้)</div>${drawn}` : '')
+      + (game ? `<div class="pickhd">ไอคอนสกิลในเกม</div>${game}` : '');
+    $('#fPick').querySelectorAll('img[data-k]').forEach(im => im.onclick = () => setPic(iconUrl(im.dataset.k)));
+    $('#fPick').querySelectorAll('img[data-m]').forEach(im => im.onclick = () => setArt(im.dataset.m));
+  };
+  $('#fPicFilter').oninput = fillPick; fillPick();
+  $('#fNoPic').onclick = () => { snapshot(); n.img = ''; if (n.art) n.art.m = ''; save(); renderNodes(); renderPanel(); };
+  $('#fUpload').onclick = () => $('#fFile').click();
+  $('#fFile').onchange = ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const im = new Image();
+    im.onload = () => { // shrink to 128px so the saved JSON stays small
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const s = Math.min(im.width, im.height), g = c.getContext('2d');
+      g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 128, 128);
+      URL.revokeObjectURL(im.src); setPic(c.toDataURL('image/webp', 0.9));
+    };
+    im.onerror = () => toast('เปิดรูปนี้ไม่ได้', true);
+    im.src = URL.createObjectURL(f);
+  };
+  panel.querySelectorAll('[data-tag]').forEach(cb => cb.onchange = () => {
+    snapshot(); const list = n[cb.dataset.tag], k = cb.dataset.k;
+    n[cb.dataset.tag] = cb.checked ? [...list.filter(x => x !== k), k] : list.filter(x => x !== k);
+    save(); renderNodes(); renderPanel();
+  });
+  panel.querySelectorAll('.chip button').forEach(b => b.onclick = () => {
+    snapshot(); T().edges = T().edges.filter(e => !(e[0] === b.dataset.a && e[1] === b.dataset.b)); save(); render();
+  });
+  $('#fDel').onclick = delSelected;
+}
+function helpDesign() {
+  return `<h3>วิธีใช้</h3><div class="help">
+    <b>ดับเบิลคลิกช่องว่าง</b> = เพิ่มโหนด<br>
+    <b>ลาก</b> = ย้ายโหนด (ติดตาราง)<br>
+    <b>Shift + ลาก</b> จากโหนด A ไปวางบนโหนด B = เส้น A → B (ต้องอัป A ก่อน B)<br>
+    <b>คลิกเส้น</b> = เลือกเส้น · <b>Delete</b> = ลบที่เลือก<br>
+    <b>Ctrl+Z</b> = ย้อน · บันทึกในเบราว์เซอร์อัตโนมัติ</div>`;
+}
+
+function renderFoot() {
+  const t = T(), s = spent();
+  const legend = t.res.length
+    ? `<span class="spacer"></span><span>● สร้าง ○ ใช้ :</span><span>${t.res.map(r => `<span class="rchip" style="--c:${r.color}" title="${esc(r.desc || '')}">${esc(r.icon)} ${esc(r.name)}</span>`).join('')}</span>` : '';
+  $('#foot').innerHTML = (D.mode === 'play'
+    ? `<span>แต้มคงเหลือ: <b>${t.points - s}</b> / ${t.points}</span><span>ใช้ไป: <b>${s}</b></span>`
+    : `<span>โหมดออกแบบ — ${CLASSES.find(c => c.id === D.cls).name}</span><span>โหนด <b>${t.nodes.length}</b> · เส้น <b>${t.edges.length}</b></span>`) + legend;
+}
+
+function render() {
+  const ar = D.mode === 'arena', vl = D.mode === 'vfx';
+  $('#wrap').style.display = ar || vl ? 'none' : ''; $('#arena').style.display = ar ? '' : 'none'; $('#vfxlib').style.display = vl ? '' : 'none';
+  renderFxBtn();
+  if (vl) { fxStop(); arenaHide(); renderTabs(); renderComboBtn(); vfxShow(); return; }   // VFX library: no tree, no arena
+  vfxHide();
+  if (ar) { fxStop(); renderTabs(); renderComboBtn(); arenaShow(); return; }
+  arenaHide();
+  board.className = D.mode === 'design' ? 'design' : fxOn() ? 'fx' : '';
+  renderTabs(); renderEdges(); renderCombo(); renderNodes(); renderPanel(); renderFoot(); renderComboBtn();
+  if (fxOn()) { fxSize(); fxStart(); } else fxStop();
+}
+
+// ---------- actions ----------
+function delSelected() {
+  if (D.mode !== 'design') return;
+  if (selEdge) { snapshot(); const [a, b] = selEdge; T().edges = T().edges.filter(e => !(e[0] === a && e[1] === b)); selEdge = null; }
+  else if (sel) { snapshot(); const id = sel; T().nodes = T().nodes.filter(n => n.id !== id);
+    T().edges = T().edges.filter(e => e[0] !== id && e[1] !== id); delete T().alloc[id]; sel = null; }
+  else return;
+  save(); render();
+}
+function addEdge(a, b) {
+  if (a === b) return;
+  if (T().edges.some(e => e[0] === a && e[1] === b)) return toast('มีเส้นนี้อยู่แล้ว', true);
+  if (reaches(b, a)) return toast('ต่อไม่ได้: จะเกิดวงวน', true);
+  snapshot(); T().edges.push([a, b]); save(); render();
+}
+function shake(id) { const el = nodesEl.querySelector(`[data-id="${id}"]`); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+function addPoint(id) {
+  const t = T(), n = byId(id), r = rank(id);
+  if (r >= n.max) return toast('แรงก์เต็มแล้ว', true), shake(id);
+  if (!isAvail(id)) return toast('ต้องอัปสกิลก่อนหน้าก่อน: ' + prereqs(id).map(p => byId(p).name).join(' หรือ '), true), shake(id);
+  if (spent() >= t.points) return toast('แต้มไม่พอ', true), shake(id);
+  t.alloc[id] = r + 1; save(); render(); fxUpgrade(id, r + 1);
+}
+function removePoint(id) {
+  const t = T(), r = rank(id); if (r <= 0) return;
+  const next = { ...t.alloc, [id]: r - 1 }; if (!next[id]) delete next[id];
+  const bad = orphansIf(next);
+  if (bad.length) return toast('คืนไม่ได้: ' + bad.map(n => n.name).join(', ') + ' จะหลุดทาง', true), shake(id);
+  t.alloc = next; save(); render(); fxRefund(id);
+}
+
+// ---------- ✨ effects (play mode only, ✨ button turns them off) ----------
+const fxOn = () => D.mode === 'play' && D.fx !== false;
+const fxCv = $('#fxCv'), fxCtx = fxCv.getContext('2d');
+let fxParts = [], fxMotes = [], fxFlash = 0, fxRaf = 0, fxLast = 0;
+const nodeEl = id => nodesEl.querySelector(`[data-id="${id}"]`);
+const rgb = hex => { const n = parseInt(hexMix(hex, 0, 0).slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// canvas sits over the scrolling board's viewport; particles live in board coordinates
+function fxSize() {
+  const w = $('#wrap'), dpr = window.devicePixelRatio || 1;
+  Object.assign(fxCv.style, { left: w.offsetLeft + 'px', top: w.offsetTop + 'px', width: w.clientWidth + 'px', height: w.clientHeight + 'px' });
+  fxCv.width = Math.round(w.clientWidth * dpr); fxCv.height = Math.round(w.clientHeight * dpr);
+  fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function fxBurst(x, y, col, n, power = 1) {
+  const c = rgb(col), gold = rgb('#f3cf7a');
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = rnd(90, 260) * power;
+    fxParts.push({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0, max: rnd(.35, .75), w: rnd(1.4, 2.6), c: Math.random() < .3 ? gold : c });
+  }
+  for (let i = 0; i < n / 2; i++)
+    fxParts.push({ k: 'dust', x: x + rnd(-14, 14), y: y + rnd(-14, 14), vx: rnd(-20, 20), vy: rnd(-70, -25), life: 0, max: rnd(.7, 1.4), w: rnd(2, 4), c });
+}
+function fxRingAt(x, y, col, r1, max = .5, w = 3) { fxParts.push({ k: 'ring', x, y, r1, life: 0, max, w, c: rgb(col) }); }
+
+function fxUpgrade(id, nr) {
+  if (!fxOn()) return;
+  const n = byId(id), col = laneRes(n)?.color || '#f3cf7a', p = center(n), full = nr >= n.max, el = nodeEl(id);
+  if (el) { el.classList.add('pop'); el.insertAdjacentHTML('beforeend', '<span class="ring"></span>'); }
+  fxBurst(p.x, p.y, col, full ? 34 : 18, full ? 1.25 : .9);
+  if (full) fxRingAt(p.x, p.y, '#f3cf7a', 80, .6);
+  if (full && n.art?.u) fxUltimate(p, col);
+  // first point: light runs down every line it opens, then the next skill lights up when it arrives
+  if (nr === 1) {
+    const ARRIVE = 650;
+    for (const c of children(id)) {
+      const C = byId(c); if (!C) continue;
+      fxComet(n, C, laneRes(C)?.color || col, 120, ARRIVE - 120);
+      const ce = nodeEl(c); if (ce?.classList.contains('unlock')) ce.style.setProperty('--ud', ARRIVE / 1000 + 's');
+      setTimeout(() => { if (fxOn() && rank(c) === 0 && isAvail(c)) { const q = center(C); fxBurst(q.x, q.y, laneRes(C)?.color || col, 8, .5); } }, ARRIVE);
+    }
+  }
+  fxStart();
+}
+function fxRefund(id) {
+  if (!fxOn()) return;
+  const n = byId(id), p = center(n);
+  for (let i = 0; i < 10; i++)
+    fxParts.push({ k: 'dust', x: p.x + rnd(-18, 18), y: p.y + rnd(-18, 18), vx: rnd(-15, 15), vy: rnd(10, 40), life: 0, max: rnd(.4, .8), w: rnd(2, 3.5), c: [120, 130, 125] });
+  fxStart();
+}
+// a short bright streak that travels the tree line from a to b
+function fxComet(a, b, col, delay, dur) {
+  const ns = 'http://www.w3.org/2000/svg', d = ptsPath(edgePts(a, b));
+  for (const [w, blur, c] of [[7, 6, col], [2.6, 2, '#ffffff']]) {
+    const el = document.createElementNS(ns, 'path');
+    el.setAttribute('d', d); el.setAttribute('pathLength', '1');
+    Object.assign(el.style, { fill: 'none', stroke: c, strokeWidth: w, strokeLinecap: 'round', strokeDasharray: '0.14 2', filter: `drop-shadow(0 0 ${blur}px ${col})` });
+    svg.appendChild(el);
+    el.animate([{ strokeDashoffset: 0.14, opacity: 1 }, { strokeDashoffset: -0.9, opacity: 1 }, { strokeDashoffset: -1, opacity: 0 }],
+      { duration: dur, delay, easing: 'ease-in', fill: 'both' }).onfinish = () => el.remove();
+  }
+}
+// capstone / line ultimate maxed: flash, a big double shockwave, gold dust rising over the whole view
+function fxUltimate(p, col) {
+  fxFlash = 1;
+  fxRingAt(p.x, p.y, col, 220, .9, 5); fxRingAt(p.x, p.y, '#fff2c4', 150, .7, 2);
+  fxBurst(p.x, p.y, '#f3cf7a', 60, 1.8);
+  const w = $('#wrap');
+  for (let i = 0; i < 90; i++)
+    fxParts.push({ k: 'dust', x: w.scrollLeft + rnd(0, w.clientWidth), y: w.scrollTop + w.clientHeight + rnd(0, 120),
+      vx: rnd(-12, 12), vy: rnd(-160, -60), life: -rnd(0, .6), max: rnd(1.4, 2.4), w: rnd(1.5, 3.5), c: rgb(i % 3 ? '#f3cf7a' : col) });
+  w.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-5px,3px)' }, { transform: 'translate(4px,-3px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
+}
+function fxStart() { if (!fxRaf && fxOn()) { fxLast = performance.now(); fxRaf = requestAnimationFrame(fxTick); } }
+function fxStop() { if (fxRaf) cancelAnimationFrame(fxRaf); fxRaf = 0; fxParts = []; fxFlash = 0; fxCtx.clearRect(0, 0, fxCv.width, fxCv.height); }
+function fxTick(t) {
+  if (!fxOn()) return fxStop();
+  const dt = Math.min(.05, (t - fxLast) / 1000); fxLast = t;
+  const w = $('#wrap'), W = w.clientWidth, H = w.clientHeight;
+  if (fxCv.width !== Math.round(W * (window.devicePixelRatio || 1))) fxSize();
+  const ox = -w.scrollLeft, oy = -w.scrollTop;
+  fxCtx.clearRect(0, 0, W, H);
+  fxCtx.globalCompositeOperation = 'lighter';
+  // ambient star motes drifting slowly up across the view (screen space, they don't scroll with the tree)
+  if (fxMotes.length < 45) fxMotes.push({ x: rnd(0, W), y: rnd(0, H), vy: rnd(-12, -4), vx: rnd(-4, 4), ph: rnd(0, 6.3), s: rnd(.8, 2) });
+  for (const m of fxMotes) {
+    m.x += m.vx * dt; m.y += m.vy * dt; m.ph += dt * 1.7;
+    if (m.y < -6) { m.y = H + 6; m.x = rnd(0, W); }
+    const a = .18 + .22 * Math.sin(m.ph);
+    fxCtx.fillStyle = `rgba(243,215,140,${a.toFixed(3)})`;
+    fxCtx.beginPath(); fxCtx.arc(m.x, m.y, m.s, 0, 7); fxCtx.fill();
+  }
+  fxParts = fxParts.filter(q => (q.life += dt) < q.max);
+  for (const q of fxParts) {
+    if (q.life < 0) continue;
+    const k = q.life / q.max, a = 1 - k, [r, g, b] = q.c;
+    if (q.k === 'ring') {
+      fxCtx.strokeStyle = `rgba(${r},${g},${b},${(a * .9).toFixed(3)})`; fxCtx.lineWidth = q.w * a + .5;
+      fxCtx.beginPath(); fxCtx.arc(q.x + ox, q.y + oy, 20 + q.r1 * (1 - (1 - k) ** 3), 0, 7); fxCtx.stroke();
+      continue;
+    }
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    if (q.k === 'spark') {
+      q.vx *= 1 - 3.2 * dt; q.vy = q.vy * (1 - 3.2 * dt) + 140 * dt;   // drag + a little gravity
+      fxCtx.strokeStyle = `rgba(${r},${g},${b},${a.toFixed(3)})`; fxCtx.lineWidth = q.w;
+      fxCtx.beginPath(); fxCtx.moveTo(q.x + ox, q.y + oy); fxCtx.lineTo(q.x + ox - q.vx * .045, q.y + oy - q.vy * .045); fxCtx.stroke();
+    } else {
+      const s = q.w * (1 + k), gr = fxCtx.createRadialGradient(q.x + ox, q.y + oy, 0, q.x + ox, q.y + oy, s * 2.2);
+      gr.addColorStop(0, `rgba(${r},${g},${b},${(a * .9).toFixed(3)})`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      fxCtx.fillStyle = gr; fxCtx.beginPath(); fxCtx.arc(q.x + ox, q.y + oy, s * 2.2, 0, 7); fxCtx.fill();
+    }
+  }
+  if (fxFlash > 0) {
+    const gr = fxCtx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * .7);
+    gr.addColorStop(0, `rgba(255,240,190,${(fxFlash * .55).toFixed(3)})`); gr.addColorStop(1, `rgba(255,200,90,${(fxFlash * .15).toFixed(3)})`);
+    fxCtx.fillStyle = gr; fxCtx.fillRect(0, 0, W, H);
+    fxFlash = Math.max(0, fxFlash - dt * 1.8);
+  }
+  fxCtx.globalCompositeOperation = 'source-over';
+  fxRaf = requestAnimationFrame(fxTick);
+}
+// ---------- ✨ skill preview: a small looping scene inside the tooltip, drawn by code ----------
+// Picked from the node's drawn icon (art.m): slash / spin / dash / shot / bolt / rain / slam / zone / buff,
+// passives (circle nodes) get an aura. Coloured by the node's line. Looks only — no numbers from the arena.
+const PV_W = 260, PV_H = 130, PV_CYCLE = 2.2;
+const PV_KIND = {
+  sword: 'slash', slash: 'slash', dagger: 'slash', claw: 'claw', cross: 'cross', swords: 'flurry', skull: 'execute', hammer: 'smash',
+  spiral: 'spin', tornado: 'spin', bladering: 'spin', chevrons: 'dash', wind: 'dash',
+  bullet: 'shot', pierce: 'pierce', spikes: 'needles', bullets: 'rapid', flame: 'fireball', orb: 'orb', rocket: 'fireball',
+  crosshair: 'snipe', target: 'snipe', lock: 'lockon', star: 'shot', fan: 'spread',
+  bolt: 'bolt', chain: 'bolt', storm: 'rain', meteor: 'rain', rain: 'rain',
+  burst: 'slam', mountain: 'freeze', sun: 'sun', snowflake: 'freeze', cage: 'cage', wall: 'wall',
+  mine: 'mines', dynamite: 'mines', bomb: 'bomb', turret: 'turret', gear: 'turret',
+};
+function pvKind(n) {
+  if (D.cls === 'mage' && n.id === 'L4') return 'siphon';      // mana motes fly back to the caster
+  if (D.cls === 'mage' && n.id === 'L6') return 'wildfire';    // fire souls jump to the neighbours
+  if (n.shape === 'circle') return 'aura';
+  const m = n.art?.m;
+  if (m === 'fan' && D.cls === 'sword') return 'taunt';
+  if (m === 'chain' && D.cls === 'sword') return 'buff';
+  if ((m === 'tornado' || m === 'rain') && D.cls === 'gun') return 'bulletstorm';   // shoots all around
+  if (m === 'burst' && D.cls === 'gun') return 'pierce';                            // one shot across the screen
+  if (m === 'tornado' && D.cls === 'mage' && n.uses.includes('chill')) return 'blizzard';
+  if (m === 'crystal' && D.cls === 'mage' && n.uses.includes('chill')) return 'shatter';
+  return PV_KIND[m] || 'buff';
+}
+const pvRand = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+let pv = null;   // { id, t0, raf, cv, g }
+function pvShow(n) {
+  const cv = $('#pvCv'); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = PV_W * dpr; cv.height = PV_H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const keep = pv && pv.id === n.id ? pv.t0 : performance.now();
+  pvHide();
+  pv = { id: n.id, n, t0: keep, cv, g, kind: pvKind(n), col: laneRes(n)?.color || '#f3cf7a' };
+  const loop = now => { if (!pv || !document.body.contains(pv.cv)) return pvHide(); pvDraw(pv, ((now - pv.t0) / 1000) % PV_CYCLE); pv.raf = requestAnimationFrame(loop); };
+  pvDraw(pv, ((performance.now() - pv.t0) / 1000) % PV_CYCLE);   // first frame right away, never a blank box
+  pv.raf = requestAnimationFrame(loop);
+}
+function pvHide() { if (pv?.raf) cancelAnimationFrame(pv.raf); if (pv) pv.raf = 0; }
+
+function pvDraw(p, t) {
+  const g = p.g, col = p.col, [cr, cg, cb] = rgb(col), lite = hexMix(col, 0xffffff, .55);
+  const A = a => `rgba(${cr},${cg},${cb},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  const W = PV_W, H = PV_H, ease = x => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+  const win = (a, b) => (t - a) / (b - a);                          // 0..1 inside [a, b]
+  const inW = (a, b) => t >= a && t < b;
+  // floor
+  g.globalCompositeOperation = 'source-over';
+  const bg = g.createRadialGradient(W / 2, H * .55, 10, W / 2, H * .55, W * .7);
+  bg.addColorStop(0, '#1f3a2c'); bg.addColorStop(1, '#0a120e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 1;
+  for (let x = 10; x < W; x += 20) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 5; y < H; y += 20) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+
+  // --- scene pieces ---
+  const hits = [];                                     // [x, y, time] → flash + sparks + shake
+  const dummies = [];                                  // [x, y]
+  let me = { x: 55, y: 68, a: 1 }, ghosts = [];
+  const hitAt = (x, y, tm) => hits.push([x, y, tm]);
+  const glow = (x, y, r, a, c = col) => {
+    const [r2, g2, b2] = rgb(c), gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${r2},${g2},${b2},${a.toFixed(3)})`); gr.addColorStop(1, `rgba(${r2},${g2},${b2},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  };
+  const crescent = (x, y, r, a0, a1, k, w = 9) => {   // sweeping blade arc, k = 0..1 progress
+    if (k <= 0) return;
+    const end = a0 + (a1 - a0) * Math.min(1, k), fade = k > 1 ? Math.max(0, 1 - (k - 1) * 2.2) : 1;
+    const steps = 18;
+    for (let i = 0; i < steps; i++) {
+      const s = i / steps, aa = a0 + (end - a0) * s, ab = a0 + (end - a0) * (s + 1 / steps);
+      g.strokeStyle = i > steps - 4 ? `rgba(255,255,255,${(.95 * fade).toFixed(3)})` : A(s * .9 * fade);
+      g.lineWidth = w * (0.25 + s * .75); g.lineCap = 'round';
+      g.beginPath(); g.arc(x, y, r, aa, ab, a1 < a0); g.stroke();
+    }
+  };
+  const proj = (x0, y0, x1, y1, k, size, trail = 6, c = lite) => {
+    if (k < 0 || k > 1) return;
+    for (let i = trail; i >= 0; i--) {
+      const kk = Math.max(0, k - i * .035), x = x0 + (x1 - x0) * kk, y = y0 + (y1 - y0) * kk;
+      glow(x, y, size * (1.8 - i / trail), (1 - i / (trail + 1)) * .8, col);
+    }
+    g.fillStyle = c; g.beginPath(); g.arc(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, size * .55, 0, 7); g.fill();
+  };
+  const bolt = (x0, y0, x1, y1, seed, a = 1) => {
+    const n = 7, pts = [[x0, y0]], len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+    for (let i = 1; i < n; i++) { const o = (pvRand(seed + i) - .5) * 16; pts.push([x0 + (x1 - x0) * i / n + nx * o, y0 + (y1 - y0) * i / n + ny * o]); }
+    pts.push([x1, y1]);
+    for (const [w, c] of [[6, A(.35 * a)], [2, `rgba(255,255,255,${a.toFixed(3)})`]]) {
+      g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+    }
+  };
+  const ring = (x, y, r, a, w = 3) => { g.strokeStyle = A(a); g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
+  const emoji = (txt, x, y, a, size = 13) => { g.globalAlpha = Math.max(0, Math.min(1, a)); g.font = `${size}px "Segoe UI Emoji", sans-serif`; g.textAlign = 'center'; g.fillText(txt, x, y); g.globalAlpha = 1; };
+
+  const T1 = [195, 68], T3 = [[185, 38], [205, 68], [185, 98]], RING = [0, 1, 2, 3, 4].map(i => [130 + Math.cos(i * 1.257 - .3) * 50, 68 + Math.sin(i * 1.257 - .3) * 38]);
+  const k = p.kind, id = p.n.id, cls = D.cls;
+  // --- the same Godot sheets as the arena (arena.js). Each returns false when it cannot draw, so the code look stays ---
+  const top = [];                                      // one-shots go above the dummies, like in the arena
+  const book = (name, x, y, r, s, o = {}) => {         // one-shot of radius r px starting at second s
+    if (!gdHas(name)) return false;
+    const m = GD.meta[name]; let i = Math.floor((t - s) * m.fps);
+    if (o.hold && i >= o.hold[0]) i = t < o.until ? o.hold[0] + (i - o.hold[0]) % (o.hold[1] - o.hold[0]) : o.hold[1] + Math.floor((t - o.until) * m.fps);   // hold, then fade out
+    if (i >= 0 && i < m.frames) top.push(() => gdFrame(g, name, o.rev ? m.frames - 1 - i : i, col, x, y, r * 2 / m.rad, o.ang || 0, o.flip));
+    return true;
+  };
+  const loop = (name, x, y, r, alpha = 1, step = 0) => {   // looping zone / aura, under the dummies
+    if (!gdHas(name)) return false;
+    const m = GD.meta[name], op = g.globalCompositeOperation;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = Math.max(0, Math.min(1, alpha));
+    if (alpha > 0) gdFrame(g, name, (Math.floor(t * m.fps) + step) % m.frames, col, x, y, r * 2 / m.rad);
+    g.globalAlpha = 1; g.globalCompositeOperation = op; return true;
+  };
+  const gunBlast = k === 'fireball' && cls === 'gun';  // detonate / rocket strike: no shot from the player
+  g.globalCompositeOperation = 'lighter';
+
+  if (k === 'execute' && gdHas('execute')) {
+    dummies.push(T1); me.x = 150;
+    g.strokeStyle = A(1 - win(.45, .8)); g.lineWidth = 4; if (inW(.35, .8)) { g.beginPath(); g.moveTo(me.x, me.y); g.lineTo(...T1); g.stroke(); }
+    book('execute', ...T1, 38, .4); book('hit', ...T1, 20, .4); hitAt(...T1, .4);
+  } else if (k === 'slash' || k === 'cross' || k === 'claw' || k === 'execute') {
+    dummies.push(T1);
+    me.x = 55 + 95 * (inW(.15, .35) ? ease(win(.15, .35)) : t >= .35 && t < 1.2 ? 1 : t >= 1.2 ? 1 - ease(win(1.2, 1.6)) : 0);
+    if (gdHas('slash') && gdHas('claw')) {
+      book(k === 'claw' ? 'claw' : 'slash', 150, 68, 55, .35); hitAt(...T1, .42);
+      if (k === 'cross') { book('slash', 150, 68, 50, .55, { flip: true }); hitAt(...T1, .62); }
+    } else if (k === 'claw') {
+      for (let i = 0; i < 3; i++) {
+        const kk = win(.36 + i * .05, .5 + i * .05), fade = 1 - win(.55 + i * .05, .9);
+        if (kk > 0 && fade > 0) { g.strokeStyle = A(fade); g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
+          const x0 = 180 + i * 9, y0 = 48; g.moveTo(x0, y0); g.lineTo(x0 + 14 * Math.min(1, kk), y0 + 40 * Math.min(1, kk)); g.stroke(); }
+      }
+      hitAt(...T1, .45);
+    } else {
+      crescent(170, 68, 30, -1.3, 1.3, win(.35, .47));
+      hitAt(...T1, .4);
+      if (k === 'cross' || k === 'execute') { crescent(170, 68, 30, 1.3, -1.3, win(.55, .67)); hitAt(...T1, .6); }
+      if (k === 'execute') {
+        const kk = win(.75, 1.2); if (kk > 0 && kk < 1) { glow(T1[0], T1[1], 20 + 40 * kk, (1 - kk) * .9, '#9a4dff'); emoji('💀', T1[0], T1[1] - 22 - 10 * kk, 1 - kk, 16); }
+      }
+    }
+  } else if (k === 'flurry') {
+    dummies.push(...T3);
+    me.x = 150; me.y = 68;
+    if (gdHas('flurry')) {
+      [.2, .5, .8].forEach(s => book('flurry', 195, 68, 45, s));
+      T3.forEach(d => { book('flurry', ...d, 20, 1.2); [.3, .6, .9, 1.25].forEach(s => hitAt(...d, s)); });
+    } else for (let i = 0; i < 9; i++) {
+      const s = .2 + i * .1, d = T3[i % 3], a = pvRand(i) * 6.28;
+      crescent(d[0] - Math.cos(a) * 18, d[1] - Math.sin(a) * 18, 18, a - 1.2, a + 1.2, win(s, s + .1), 6);
+      hitAt(d[0], d[1], s + .05);
+    }
+    const kk = win(1.15, 1.6); if (kk > 0 && kk < 1 && !gdHas('flurry')) for (const d of T3) glow(d[0], d[1], 16 + 30 * kk, (1 - kk), '#ffffff');
+  } else if (k === 'smash') {
+    dummies.push(T1); me.x = 150;
+    const up = win(.1, .45), down = win(.45, .55);
+    if (up > 0 && down <= 0) glow(165, 40 - 10 * up, 10, .7 * up);
+    const kk = win(.55, 1.1);
+    if (gdHas('smash') && gdHas('slash')) { book('slash', 150, 68, 55, .45); book('smash', 188, 68, 36, .55); }
+    else if (kk > 0 && kk < 1) { ring(T1[0], T1[1], 8 + 55 * ease(kk), 1 - kk, 4); glow(T1[0], T1[1], 30, (1 - kk) * .7); }
+    hitAt(...T1, .55);
+  } else if (k === 'spin' && cls === 'sword' && id === 'M6' && gdHas('hit')) {
+    dummies.push(...RING); const order = [0, 2, 4, 1, 3, 0];
+    order.forEach((j, i) => { const s = .2 + i * .22, d = RING[j]; if (t >= s) { me.x = d[0] - 14; me.y = d[1]; }
+      if (inW(s, s + .2)) { const a = RING[order[Math.max(0, i - 1)]]; g.strokeStyle = A(1 - win(s, s + .2)); g.lineWidth = 4; g.beginPath(); g.moveTo(...a); g.lineTo(...d); g.stroke(); }
+      book('hit', ...d, 22, s); hitAt(...d, s); });
+    book('shockwave', ...RING[0], 36, 1.4);
+  } else if (k === 'spin' || k === 'blizzard') {
+    dummies.push(...RING); me.x = 130; me.y = 68;
+    const on = win(.15, 1.7), fade = 1 - win(1.5, 1.8);
+    if (on > 0 && fade > 0 && gdHas(k === 'blizzard' ? 'blizzard' : 'spin')) {
+      if (k === 'blizzard') loop('blizzard', 130, 68, 62, fade);
+      else { loop('spin', 130, 68, 55, fade); if (id === 'M4') loop('spin', 130, 68, 38, fade * .8); }
+      RING.forEach((d, i) => { for (let j = 0; j < 4; j++) hitAt(d[0], d[1], .25 + i * .07 + j * .35); });
+    } else if (on > 0 && fade > 0) {
+      const rot = t * 9, c2 = k === 'blizzard' ? '#cfe8ff' : col;
+      glow(130, 68, 60, .18 * fade, c2);
+      for (let b = 0; b < 3; b++) { const a0 = rot + b * 2.094; crescent(130, 68, 44, a0 - 1, a0, 1, 7); }
+      if (k === 'blizzard') for (let i = 0; i < 30; i++) { const a = pvRand(i) * 6.28 + t * 3, r = 20 + pvRand(i + 50) * 55;
+        g.fillStyle = `rgba(220,240,255,${(.7 * fade).toFixed(3)})`; g.fillRect(130 + Math.cos(a) * r, 68 + Math.sin(a) * r * .75, 2, 2); }
+      RING.forEach((d, i) => { for (let j = 0; j < 4; j++) hitAt(d[0], d[1], .25 + i * .07 + j * .35); });
+    }
+  } else if (k === 'dash') {
+    const D3 = [[110, 68], [150, 68], [190, 68]]; dummies.push(...D3);
+    const kk = win(.3, .55); me.x = kk <= 0 ? 30 : kk < 1 ? 30 + 200 * ease(kk) : 230; me.a = t > 1.4 ? 1 - win(1.4, 1.7) : 1;
+    if (kk > 0 && kk < 1.6) { for (let i = 1; i <= 5; i++) ghosts.push([me.x - i * 18 * Math.min(1, kk * 2), me.y, (1 - Math.min(1, kk)) * .5 / i + .05]);
+      const ln = 1 - win(.55, .9); if (ln > 0) { g.strokeStyle = A(ln); g.lineWidth = 3; g.beginPath(); g.moveTo(30, 68); g.lineTo(me.x, 68); g.stroke(); } }
+    D3.forEach((d, i) => hitAt(d[0], d[1], .3 + (d[0] - 30) / 200 * .25));
+    book('hit', 230, 68, 22, .55);
+  } else if (gunBlast && gdHas('fireball')) {
+    const M = [[150, 40], [200, 72], [155, 100]]; dummies.push(...T3);
+    M.forEach(([x, y], i) => {
+      const s = .6 + i * .2;
+      if (id === 'X8') proj(x + 40, -20, x, y, win(s - .3, s), 5, 6);
+      else if (t < s) { g.fillStyle = '#556'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); glow(x, y, 6, Math.sin(t * 20) > 0 ? .9 : .2, '#ff4040'); }
+      book('fireball', x, y, 32, s);
+      const nd = T3.reduce((b, q) => Math.hypot(q[0] - x, q[1] - y) < Math.hypot(b[0] - x, b[1] - y) ? q : b); hitAt(nd[0], nd[1], s);
+    });
+  } else if (k === 'shot' || k === 'pierce' || k === 'fireball' || k === 'orb' || k === 'snipe') {
+    const tg = k === 'pierce' ? [[150, 68], [200, 68]] : [T1]; dummies.push(...tg);
+    if (k === 'snipe') { const kk = win(.05, .7); if (kk > 0 && t < .72) { g.strokeStyle = `rgba(255,80,90,${(.3 + .6 * kk).toFixed(3)})`; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(me.x, me.y); g.lineTo(T1[0], T1[1]); g.stroke(); if (!gdHas('lockon')) ring(T1[0], T1[1], 20 - 10 * kk, .8, 1.5); }
+      book('lockon', ...T1, 13, .1, { hold: [9, 11], until: .72 }); }
+    const s0 = k === 'snipe' ? .72 : .3, dur = k === 'orb' ? .9 : k === 'fireball' ? .45 : .22, end = k === 'pierce' ? 250 : T1[0];
+    const kk = win(s0, s0 + dur);
+    if (k === 'pierce') { if (kk > 0 && kk < 1) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.moveTo(me.x + (end - me.x) * Math.max(0, kk - .3), 68); g.lineTo(me.x + (end - me.x) * kk, 68); g.stroke(); glow(me.x + (end - me.x) * kk, 68, 8, .9); }
+      tg.forEach(d => { const at = s0 + dur * (d[0] - me.x) / (end - me.x); hitAt(d[0], d[1], at); book('hit', ...d, 18, at); }); }
+    else if (k === 'orb' && gdHas('orb')) {            // the ball drifts and keeps zapping
+      const x = me.x + (T1[0] - me.x) * Math.max(0, Math.min(1, kk));
+      if (kk > 0 && kk < 1.3) { loop('orb', x, 68, 20); for (let i = 0; i < 4; i++) { const at = s0 + i * .3; if (Math.abs(x - T1[0]) < 70 && inW(at, at + .15)) bolt(x, 68, ...T1, i + Math.floor(t * 20), .8); } }
+      [.7, 1, 1.2].forEach(at => { book('zap', ...T1, 20, at); hitAt(...T1, at); });
+    } else {
+      proj(me.x + 10, me.y, T1[0], T1[1], kk, k === 'fireball' ? 9 : k === 'orb' ? 8 : 4, k === 'orb' ? 3 : 7);
+      if (k === 'orb' && kk > 0 && kk < 1) { const x = me.x + (T1[0] - me.x) * kk; for (let i = 0; i < 3; i++) bolt(x, 68, x + (pvRand(i + Math.floor(t * 20)) - .5) * 30, 68 + (pvRand(i + 9 + Math.floor(t * 20)) - .5) * 30, i + Math.floor(t * 20), .6); }
+      hitAt(...T1, s0 + dur);
+      const hitSheet = k === 'fireball' ? 'fireball' : 'hit';
+      if (!book(hitSheet, ...T1, k === 'fireball' ? 36 : 20, s0 + dur) && k === 'fireball') { const e = win(s0 + dur, s0 + dur + .5); if (e > 0 && e < 1) { glow(T1[0], T1[1], 12 + 34 * e, (1 - e), '#ff9a3a'); ring(T1[0], T1[1], 10 + 30 * e, 1 - e); } }
+    }
+  } else if (k === 'siphon' || k === 'wildfire') {   // souls curving from a fallen / exploded enemy
+    const src = T3[1], to = k === 'siphon' ? [[me.x, me.y], [me.x, me.y], [me.x, me.y]] : [T3[0], T3[2], T3[0]];
+    dummies.push(...(k === 'siphon' ? [src] : T3));
+    hitAt(...src, .3);
+    to.forEach((d, i) => {
+      if (k === 'wildfire' && i === 2) return;
+      const s = .35 + i * .08, kk = win(s, s + .55), c = [(src[0] + d[0]) / 2 + (i - 1) * 35, (src[1] + d[1]) / 2 + (i % 2 ? 50 : -50)];
+      if (kk <= 0 || kk >= 1) return;
+      const at = q => [0, 1].map(j => (1 - q) * (1 - q) * src[j] + 2 * (1 - q) * q * c[j] + q * q * d[j]);
+      for (let j = 6; j >= 0; j--) glow(...at(Math.max(0, kk - j * .05)), 9 - j, 1 - j / 8, k === 'siphon' ? '#f3d34a' : '#ff7a2a');
+    });
+  } else if (k === 'needles' || k === 'spread' || k === 'rapid' || k === 'lockon') {
+    dummies.push(...T3);
+    if (k === 'lockon') {
+      T3.forEach((d, i) => { const kk = win(.2 + i * .2, .4 + i * .2);
+        if (book('lockon', ...d, 13, .2 + i * .2, { hold: [9, 11], until: 1.6 })) { if (kk >= 1) emoji('🎯', d[0] + 14, d[1] - 12, 1 - win(1.6, 1.9), 11); return; }
+        if (kk > 0) { const r = 22 - 12 * Math.min(1, kk), a = t > 1.6 ? 1 - win(1.6, 1.9) : 1;
+        g.strokeStyle = `rgba(255,90,106,${a.toFixed(3)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(d[0], d[1], r, 0, 7); g.stroke();
+        for (let j = 0; j < 4; j++) { const aa = j * 1.571; g.beginPath(); g.moveTo(d[0] + Math.cos(aa) * (r - 5), d[1] + Math.sin(aa) * (r - 5)); g.lineTo(d[0] + Math.cos(aa) * (r + 5), d[1] + Math.sin(aa) * (r + 5)); g.stroke(); }
+        if (kk >= 1) emoji('🎯', d[0] + 14, d[1] - 12, a, 11); } });
+    } else {
+      const shots = k === 'rapid' ? 6 : k === 'spread' ? 5 : 3;
+      for (let i = 0; i < shots; i++) {
+        const d = k === 'spread' ? [215, 68 + (i - 2) * 22] : k === 'rapid' ? T3[i % 3] : T3[i];
+        const s = k === 'rapid' ? .25 + i * .1 : .3, kk = win(s, s + .25);
+        if (k === 'needles') { if (kk > 0 && kk < 1) {   // curved homing path with a short tail
+          const c = [me.x + 25, me.y + (i - 1) * 85], at = q => [0, 1].map(j => (1 - q) * (1 - q) * [me.x, me.y][j] + 2 * (1 - q) * q * c[j] + q * q * d[j]);
+          for (let j = 1; j <= 7; j++) { const a = at(Math.max(0, kk - (8 - j) * .045)), b = at(Math.max(0, kk - (7 - j) * .045));
+            g.strokeStyle = `rgba(232,246,255,${(j / 7).toFixed(3)})`; g.lineWidth = .5 + j * .3; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
+          glow(...at(kk), 7, .8); } }
+        else proj(me.x + 10, me.y, d[0], d[1], kk, 3.5, 5);
+        book(k === 'needles' ? 'icehit' : 'hit', ...d, 15, s + .25);
+        if (k !== 'spread' || Math.abs(d[1] - 68) < 35) hitAt(...(k === 'spread' ? T3.reduce((b, q) => Math.abs(q[1] - d[1]) < Math.abs(b[1] - d[1]) ? q : b) : d), s + .25);
+      }
+    }
+  } else if (k === 'bulletstorm') {
+    dummies.push(...RING); me.x = 130; me.y = 68;
+    for (let i = 0; i < 24; i++) { const s = .1 + i * .06, a = i * .9; proj(130, 68, 130 + Math.cos(a) * 120, 68 + Math.sin(a) * 90, win(s, s + .35), 3, 3); }
+    RING.forEach((d, i) => { for (const at of [.4 + i * .2, .9 + i * .15]) { hitAt(d[0], d[1], at); book('hit', ...d, 15, at); } });
+    loop('spin', 130, 68, 24, .8 * (1 - win(1.6, 1.9)));
+    if (id === 'M6') book('shockwave', 130, 68, 55, 1.65);
+  } else if (k === 'bolt') {
+    dummies.push(...T3);
+    const chain = [[me.x + 8, me.y], ...T3];
+    for (let i = 0; i < 3; i++) { const s = .3 + i * .12, a = 1 - win(s + .05, s + .5); if (t >= s && a > 0) bolt(...chain[i], ...chain[i + 1], i * 31 + Math.floor(t * 25), a); hitAt(...T3[i], s); book('zap', ...T3[i], 20, s); }
+  } else if (k === 'rain') {
+    const pts = [[160, 45], [200, 80], [150, 95], [210, 40], [180, 68]]; dummies.push(...T3);
+    const meteor = p.n.art?.m === 'meteor', storm = p.n.art?.m === 'storm';
+    if (storm) { const c = Math.min(1, win(.05, .3)) * (1 - win(1.7, 2)); if (!loop('storm', 182, 66, 58, c)) glow(180, 20, 70, .35 * c, '#8aa0c0'); }
+    pts.forEach(([x, y], i) => {
+      const s = .25 + i * .2, kk = win(s, s + (meteor ? .3 : .12));
+      if (storm) { const a = 1 - win(s, s + .25); if (t >= s && a > 0) bolt(x + 5, 10, x, y, i * 17 + Math.floor(t * 30), a); }
+      else if (kk > 0 && kk < 1) proj(x + 60, -20, x, y, kk, meteor ? 8 : 3, meteor ? 8 : 4);
+      const drawn = book(storm ? 'zap' : 'fireball', x, y, storm ? 18 : meteor ? 28 : 16, s + (meteor ? .3 : .12));
+      const e = win(s + (meteor ? .3 : .12), s + (meteor ? .8 : .4)); if (!drawn && e > 0 && e < 1) { ring(x, y, 4 + (meteor ? 26 : 12) * e, 1 - e); if (meteor) glow(x, y, 26, (1 - e) * .8, '#ff8a3a'); }
+      const nd = T3.reduce((b, q) => Math.hypot(q[0] - x, q[1] - y) < Math.hypot(b[0] - x, b[1] - y) ? q : b);
+      if (Math.hypot(nd[0] - x, nd[1] - y) < 30) hitAt(nd[0], nd[1], s + (meteor ? .3 : .12));
+    });
+  } else if (k === 'slam' || k === 'freeze' || k === 'sun' || k === 'taunt') {
+    dummies.push(...RING); me.x = 130; me.y = 68;
+    if (k === 'sun' && gdHas('sun')) {
+      loop('sun', 130, 68, 17, Math.min(1, win(.1, .5)) * (1 - win(1.7, 2)));
+      RING.forEach((d, i) => { const s = .6 + i * .15; book('fireball', ...d, 20, s); hitAt(d[0], d[1], s); });
+    } else if (k === 'sun') { const c = Math.min(1, win(.1, .5)) * (1 - win(1.6, 2)); glow(130, 30, 40, c * .9, '#ffd36a');
+      for (let i = 0; i < 12; i++) { const a = i * .5236 + t; g.strokeStyle = `rgba(255,220,120,${(c * .6).toFixed(3)})`; g.lineWidth = 2; g.beginPath(); g.moveTo(130 + Math.cos(a) * 22, 30 + Math.sin(a) * 22); g.lineTo(130 + Math.cos(a) * 34, 30 + Math.sin(a) * 34); g.stroke(); }
+      RING.forEach((d, i) => { const s = .6 + i * .15, e = win(s, s + .4); if (e > 0 && e < 1) { glow(d[0], d[1], 10 + 18 * e, (1 - e), '#ff8a3a'); } hitAt(d[0], d[1], s); });
+    } else if (k === 'taunt') {
+      if (gdHas('shockwave')) [.2, .55, .9].forEach(s => book('shockwave', 130, 68, 62, s, { rev: true }));
+      else for (let i = 0; i < 3; i++) { const e = win(.2 + i * .2, .8 + i * .2); if (e > 0 && e < 1) ring(130, 68, 10 + 70 * e, (1 - e) * .8, 2); }
+      emoji('❗', 130, 40, 1 - win(1.2, 1.6), 16);
+      RING.forEach(d => hitAt(d[0], d[1], 1.1));
+    } else {
+      const e = win(.35, .95), ice = k === 'freeze';
+      const sheet = ice ? 'iceburst' : gdRingName(k), drawn = gdHas(sheet);
+      if (ice) RING.forEach(d => book(sheet, ...d, 24, 1.5)); else book(sheet, 130, 68, 64, .35);
+      if (!drawn && e > 0 && e < 1) { ring(130, 68, 10 + 75 * ease(e), 1 - e, 5); glow(130, 68, 70 * ease(e), (1 - e) * .5, ice ? '#a8d8ff' : col); }
+      if (ice) RING.forEach(([x, y]) => { const f = Math.min(1, win(.5, .7)) * (1 - win(1.5, 1.9)); if (f > 0) {
+        g.fillStyle = `rgba(180,225,255,${(.55 * f).toFixed(3)})`; g.beginPath(); g.moveTo(x, y - 18); g.lineTo(x + 12, y); g.lineTo(x, y + 14); g.lineTo(x - 12, y); g.closePath(); g.fill(); } });
+      for (let i = 0; i < 14; i++) { const a = pvRand(i) * 6.28, d = ease(e) * (40 + pvRand(i + 20) * 40); if (!drawn && e > 0 && e < 1) { g.fillStyle = `rgba(230,210,170,${(1 - e).toFixed(3)})`; g.fillRect(130 + Math.cos(a) * d, 68 + Math.sin(a) * d * .75, 3, 3); } }
+      RING.forEach(d => hitAt(d[0], d[1], ice ? 1.55 : .4));
+    }
+  } else if (k === 'shatter') {
+    dummies.push(T1);
+    const f = 1 - win(.6, .65); if (f > 0) { g.fillStyle = 'rgba(180,225,255,.5)'; g.beginPath(); g.moveTo(T1[0], T1[1] - 18); g.lineTo(T1[0] + 13, T1[1]); g.lineTo(T1[0], T1[1] + 15); g.lineTo(T1[0] - 13, T1[1]); g.closePath(); g.fill(); }
+    const e = win(.6, 1.2); if (!book('iceburst', ...T1, 44, .6) && e > 0 && e < 1) for (let i = 0; i < 12; i++) { const a = pvRand(i) * 6.28, d = 8 + 50 * ease(e);
+      g.fillStyle = `rgba(200,235,255,${(1 - e).toFixed(3)})`; g.beginPath(); g.moveTo(T1[0] + Math.cos(a) * d, T1[1] + Math.sin(a) * d); g.lineTo(T1[0] + Math.cos(a + .2) * (d - 6), T1[1] + Math.sin(a + .2) * (d - 6)); g.lineTo(T1[0] + Math.cos(a - .2) * (d - 6), T1[1] + Math.sin(a - .2) * (d - 6)); g.fill(); }
+    proj(me.x + 10, me.y, T1[0], T1[1], win(.35, .6), 4, 4); hitAt(...T1, .6);
+  } else if (k === 'wall') {
+    dummies.push(...T3);
+    const on = Math.min(1, win(.2, .5)) * (1 - win(1.7, 2.1));
+    for (let i = 0; i < 9; i++) { const y = 26 + i * 10, h = 10 + 8 * Math.sin(t * 14 + i * 2);
+      if (loop('flame', 150, y, 12, on, i * 5)) continue;
+      if (on > 0) { glow(150, y, 14, on * .7, '#ff7a2a'); g.fillStyle = `rgba(255,200,90,${(on * .8).toFixed(3)})`; g.beginPath(); g.ellipse(150, y - h * .3, 3, h * .5, 0, 0, 7); g.fill(); } }
+    T3.forEach((d, i) => { for (let j = 0; j < 3; j++) hitAt(d[0], d[1], .6 + j * .4 + i * .05); });
+  } else if (k === 'cage') {
+    dummies.push(...T3);
+    const on = Math.min(1, win(.3, .5)) * (1 - win(1.6, 1.9));
+    if (!book('icecage', 195, 68, 42, .35, { hold: [10, 14], until: 1.6 }) && on > 0) { ring(195, 68, 42, on * .8, 3); for (let i = 0; i < 10; i++) { const a = i * .628 + t * .5; g.fillStyle = `rgba(200,235,255,${on.toFixed(3)})`;
+      g.beginPath(); const x = 195 + Math.cos(a) * 42, y = 68 + Math.sin(a) * 42; g.moveTo(x, y - 8); g.lineTo(x + 3, y); g.lineTo(x, y + 4); g.lineTo(x - 3, y); g.fill(); } }
+    T3.forEach(d => hitAt(d[0], d[1], .45));
+  } else if (k === 'mines' || k === 'bomb') {
+    const M = k === 'bomb' ? [[180, 68]] : [[150, 40], [175, 75], [150, 100]]; dummies.push(...T3);
+    if (k === 'bomb') { const kk = win(.2, .7); if (kk > 0 && kk < 1) { const x = me.x + (180 - me.x) * kk, y = me.y - Math.sin(kk * Math.PI) * 45; g.fillStyle = '#333'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); glow(x + 3, y - 5, 5, Math.abs(Math.sin(t * 40))); } }
+    M.forEach(([x, y], i) => {
+      const placed = k === 'bomb' ? .7 : .15 + i * .12, boom = k === 'bomb' ? .7 : 1.1 + i * .08;
+      if (t >= placed && t < boom) { g.fillStyle = '#556'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); glow(x, y, 6, Math.sin(t * 20) > 0 ? .9 : .2, '#ff4040'); }
+      const e = win(boom, boom + .5); if (!book('fireball', x, y, 32, boom) && e > 0 && e < 1) { glow(x, y, 10 + 30 * e, 1 - e, '#ffb040'); ring(x, y, 6 + 26 * e, 1 - e, 3); }
+      const nd = T3.reduce((b, q) => Math.hypot(q[0] - x, q[1] - y) < Math.hypot(b[0] - x, b[1] - y) ? q : b); hitAt(nd[0], nd[1], boom);
+    });
+  } else if (k === 'turret') {
+    dummies.push(...T3);
+    const on = Math.min(1, win(.1, .3)) * (1 - win(1.8, 2.1));
+    if (on > 0) { g.fillStyle = `rgba(120,140,150,${on.toFixed(3)})`; g.fillRect(110, 60, 16, 14); glow(118, 62, 10, on * .6); }
+    for (let i = 0; i < 8; i++) { const s = .4 + i * .16, d = T3[i % 3]; proj(126, 64, d[0], d[1], win(s, s + .14), 3, 3); hitAt(d[0], d[1], s + .14); book('hit', ...d, 13, s + .14); }
+  } else if (k === 'aura' && gdHas('aura_wall') && gdHas('aura_floor')) {
+    me.x = 130; me.y = 72;
+    gdAura(g, 130, 80, 70, col, t, 'under'); top.push(() => gdAura(g, 130, 80, 70, col, t, 'over'));
+  } else if (k === 'aura') {
+    me.x = 130; me.y = 68;
+    const pulse = .5 + .5 * Math.sin(t / PV_CYCLE * 6.283 * 2);
+    glow(130, 68, 50, .25 + .2 * pulse);
+    g.save(); g.translate(130, 72); g.scale(1, .45); g.rotate(t * 1.4);
+    g.strokeStyle = A(.75); g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, 30, 0, 7); g.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * .785; g.beginPath(); g.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); g.lineTo(Math.cos(a + .39) * 40, Math.sin(a + .39) * 40); g.stroke(); }
+    g.restore();
+    for (let i = 0; i < 14; i++) { const ph = (t / PV_CYCLE + pvRand(i)) % 1, a = pvRand(i + 30) * 6.28, r = 12 + pvRand(i + 60) * 30;
+      glow(130 + Math.cos(a) * r, 80 - ph * 55, 4, (1 - ph) * .9); }
+  } else if (cls === 'mage' && id === 'M6' && gdHas('orb')) {   // thunder god: crackling orb around the caster
+    me.x = 130; me.y = 68;
+    loop('orb', 130, 68, 34, .6 * ease(win(.2, .55)) * (1 - win(1.7, 2.1)));
+  } else if (gdHas('shield')) {
+    me.x = 130; me.y = 68;
+    book('shield', 130, 68, 28, .2, { hold: [5, 11], until: 1.45 });
+    if (cls === 'sword' && id === 'X8') book('shockwave', 130, 68, 58, 1.6);   // fortress ends in a blast
+  } else {   // buff: shield bubble + hex shine
+    me.x = 130; me.y = 68;
+    const on = ease(win(.2, .55)) * (1 - win(1.7, 2.1));
+    if (on > 0) {
+      glow(130, 68, 40, .35 * on);
+      g.strokeStyle = A(on); g.lineWidth = 3; g.beginPath(); g.arc(130, 68, 30 * on, 0, 7); g.stroke();
+      g.save(); g.beginPath(); g.arc(130, 68, 30 * on, 0, 7); g.clip();
+      const sx = 90 + ((t * 60) % 100); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 6; g.beginPath(); g.moveTo(sx, 30); g.lineTo(sx - 25, 110); g.stroke(); g.restore();
+    }
+    const e = win(.2, .6); if (e > 0 && e < 1) ring(130, 68, 20 + 40 * e, 1 - e, 2);
+  }
+
+  // dummies (shake + flash when hit), then the caster on top
+  g.globalCompositeOperation = 'source-over';
+  for (const [x, y] of dummies) {
+    let sx = 0, fl = 0;
+    for (const [hx, hy, tm] of hits) if (hx === x && hy === y && t >= tm && t - tm < .25) { const q = 1 - (t - tm) / .25; sx = Math.sin((t - tm) * 90) * 3 * q; fl = Math.max(fl, q); }
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y + 12, 11, 4, 0, 0, 7); g.fill();
+    g.fillStyle = '#6b5232'; g.strokeStyle = '#2a1d10'; g.lineWidth = 2; g.beginPath(); g.arc(x + sx, y, 10, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = '#a8865a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + sx - 6, y); g.lineTo(x + sx + 6, y); g.stroke();
+    if (fl) { g.fillStyle = `rgba(255,255,255,${(fl * .7).toFixed(3)})`; g.beginPath(); g.arc(x + sx, y, 10, 0, 7); g.fill(); }
+  }
+  g.globalCompositeOperation = 'lighter';
+  for (const [x, y, tm] of hits) {
+    const e = (t - tm) / .35; if (e < 0 || e > 1) continue;
+    glow(x, y, 8 + 14 * e, (1 - e) * .9, '#ffffff');
+    for (let i = 0; i < 7; i++) { const a = pvRand(i + tm * 100) * 6.28, d = 6 + 20 * ease(e);
+      g.strokeStyle = A(1 - e); g.lineWidth = 1.6; g.beginPath(); g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d); g.lineTo(x + Math.cos(a) * (d + 5), y + Math.sin(a) * (d + 5)); g.stroke(); }
+  }
+  g.globalCompositeOperation = 'source-over';
+  // what the skill builds shows up where it lives (on the enemy, or on us)
+  const firstHit = hits.length ? Math.min(...hits.map(h => h[2])) : .5;
+  p.n.gives.forEach((rk2, i) => { const r = resOf(rk2); if (!r) return;
+    const onEnemy = /ศัตรู/.test(r.desc || '') && dummies.length, at = onEnemy ? dummies[i % dummies.length] : [me.x, me.y], e = win(firstHit, firstHit + .9);
+    if (e > 0 && e < 1.4) emoji(r.icon, at[0] + 12, at[1] - 16 - 8 * Math.min(1, e), Math.min(1, e * 3) * (1 - win(1.6, 2)), 12); });
+  for (const [x, y, a] of ghosts) { g.fillStyle = A(a); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
+  g.globalAlpha = me.a;
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(me.x, me.y + 11, 10, 4, 0, 0, 7); g.fill();
+  g.fillStyle = '#e4e9e2'; g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(me.x, me.y, 9, 0, 7); g.fill(); g.stroke();
+  g.globalAlpha = 1;
+  for (const f of top) f();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '10px "Segoe UI", sans-serif'; g.textAlign = 'left';
+  g.fillText(p.n.shape === 'circle' ? 'พาสซีฟ (ติดตัว)' : 'ภาพตัวอย่าง', 6, H - 6);
+}
+
+function renderFxBtn() { $('#bFx').textContent = D.fx === false ? '✨ เอฟเฟกต์: ปิด' : '✨ เอฟเฟกต์: เปิด'; }
+$('#bFx').onclick = () => { D.fx = D.fx === false; save(); renderFxBtn(); render(); };
+window.addEventListener('resize', () => { if (fxRaf) fxSize(); });
+
+// ---------- input ----------
+let drag = null, linking = null;
+const boardPos = ev => { const r = board.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+
+nodesEl.addEventListener('mousedown', ev => {
+  const el = ev.target.closest('.node'); if (!el || ev.button !== 0) return;
+  const id = el.dataset.id;
+  if (D.mode === 'play') return addPoint(id);
+  ev.preventDefault();
+  sel = id; selEdge = null;
+  if (ev.shiftKey) { linking = { from: id, to: null }; }
+  else { const n = byId(id), p = boardPos(ev); drag = { id, ox: p.x - n.gx * CELL, oy: p.y - n.gy * CELL, el, moved: false, start: { gx: n.gx, gy: n.gy } }; }
+  render();
+  if (drag) drag.el = nodesEl.querySelector(`[data-id="${id}"]`);
+});
+window.addEventListener('mousemove', ev => {
+  if (drag) {
+    const p = boardPos(ev); drag.moved = true;
+    drag.el.style.left = p.x - drag.ox + (CELL - NODE) / 2 + 'px';
+    drag.el.style.top = p.y - drag.oy + (CELL - NODE) / 2 + 'px';
+  } else if (linking) { linking.to = boardPos(ev); renderEdges(); }
+  else if (tip.style.display === 'block') placeTip(ev);
+});
+window.addEventListener('mouseup', ev => {
+  if (drag) {
+    const d = drag; drag = null;
+    if (d.moved) {
+      const p = boardPos(ev);
+      const gx = Math.max(0, Math.min(COLS - 1, Math.floor((p.x - d.ox + CELL / 2) / CELL)));
+      const gy = Math.max(0, Math.min(ROWS - 1, Math.floor((p.y - d.oy + CELL / 2) / CELL)));
+      if ((gx !== d.start.gx || gy !== d.start.gy) && !nodeAt(gx, gy, d.id)) { snapshot(); const n = byId(d.id); n.gx = gx; n.gy = gy; save(); }
+      else if (nodeAt(gx, gy, d.id)) toast('ช่องนั้นมีโหนดแล้ว', true);
+    }
+    render();
+  } else if (linking) {
+    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.node');
+    const from = linking.from; linking = null;
+    if (el) addEdge(from, el.dataset.id); else renderEdges();
+  }
+});
+nodesEl.addEventListener('contextmenu', ev => {
+  const el = ev.target.closest('.node'); if (!el) return;
+  ev.preventDefault(); if (D.mode === 'play') removePoint(el.dataset.id);
+});
+board.addEventListener('dblclick', ev => {
+  if (D.mode !== 'design' || ev.target.closest('.node')) return;
+  const p = boardPos(ev), gx = Math.floor(p.x / CELL), gy = Math.floor(p.y / CELL);
+  if (nodeAt(gx, gy)) return;
+  snapshot();
+  const n = { id: newId(), gx, gy, name: 'สกิลใหม่', icon: '⭐', shape: 'square', max: 1, desc: '' };
+  T().nodes.push(n); sel = n.id; selEdge = null; save(); render();
+  setTimeout(() => { const f = $('#fName'); if (f) { f.focus(); f.select(); } });
+});
+board.addEventListener('mousedown', ev => {
+  if (D.mode === 'design' && !ev.target.closest('.node') && !ev.target.classList.contains('hit')) { if (sel || selEdge) { sel = selEdge = null; render(); } }
+});
+nodesEl.addEventListener('mouseover', ev => {
+  const el = ev.target.closest('.node'); if (!el || drag || linking) return;
+  const n = byId(el.dataset.id), r = rank(n.id), pre = prereqs(n.id);
+  const reqOk = isAvail(n.id);
+  const combo = comboWith(n);
+  board.classList.add('hover'); el.classList.add('hot');
+  for (const m of combo) nodesEl.querySelector(`[data-id="${m.id}"]`)?.classList.add('combo');
+  renderCombo(n);
+  const showPv = D.fx !== false;
+  tip.innerHTML = `${showPv ? `<canvas id="pvCv" style="display:block;width:${PV_W}px;height:${PV_H}px;border-radius:5px;margin:-2px 0 8px;border:1px solid #2f4a3c"></canvas>` : ''}${icoHtml(n, 'tpic')}<div class="t">${esc(n.name)}</div>
+    <div>แรงก์ ${D.mode === 'play' ? r : 0}/${n.max} · ${n.shape === 'circle' ? 'พาสซีฟ/เสริม' : 'สกิลกดใช้'}</div>
+    ${n.desc ? `<div style="margin-top:4px">${esc(n.desc)}</div>` : ''}
+    ${n.shape !== 'circle' && /^[LMX]\d/.test(n.id) ? '<div style="margin-top:4px;color:#ffd75a">★ โตตามแต้มในสาย 3 ขั้น · ขั้น 3 เปลี่ยนสีและมีระเบิดรอง 1 ครั้งต่อการใช้</div>' : ''}
+    <div style="clear:both"></div>
+    ${n.gives.length || n.uses.length ? `<div class="req">${n.gives.map(k => resChip(k, 'สร้าง ')).join('')}${n.uses.map(k => resChip(k, 'ใช้ ')).join('')}</div>` : ''}
+    ${combo.length ? `<div class="req" style="color:#7fd3ff">คอมโบกับ: ${combo.map(m => esc(m.name)).join(', ')}</div>` : ''}
+    ${pre.length ? `<div class="req ${D.mode === 'play' ? (reqOk ? 'ok' : 'bad') : ''}">ต้องอัปก่อน: ${pre.map(p => esc(byId(p).name)).join(' หรือ ')}</div>` : '<div class="req">จุดเริ่ม</div>'}`;
+  tip.style.display = 'block'; placeTip(ev);
+  if (showPv) pvShow(n); else pvHide();
+});
+// keep the tooltip inside the window (it got taller with the preview)
+function placeTip(ev) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + 16, y = ev.clientY + 12;
+  if (x + w > innerWidth - 4) x = ev.clientX - w - 12;
+  if (y + h > innerHeight - 4) y = Math.max(4, innerHeight - h - 4);
+  tip.style.left = Math.max(4, x) + 'px'; tip.style.top = y + 'px';
+}
+function clearHover() {
+  tip.style.display = 'none'; board.classList.remove('hover'); pvHide();
+  nodesEl.querySelectorAll('.hot, .combo').forEach(e => e.classList.remove('hot', 'combo'));
+  renderCombo();
+}
+$('#bCombo').onclick = () => { D.showCombo = !D.showCombo; save(); renderCombo(); renderComboBtn(); };
+nodesEl.addEventListener('mouseout', ev => {
+  const el = ev.target.closest('.node');
+  if (el && !el.contains(ev.relatedTarget)) clearHover();
+});
+window.addEventListener('keydown', ev => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !typing) { ev.preventDefault(); undo(); }
+  else if ((ev.key === 'Delete' || ev.key === 'Backspace') && !typing) delSelected();
+  else if (ev.key === 'Escape') { sel = selEdge = null; render(); }
+});
+
+$('#modes').querySelectorAll('button').forEach(b => b.onclick = () => { D.mode = b.dataset.m; sel = selEdge = null; tip.style.display = 'none'; save(); render(); });
+$('#bUndo').onclick = undo;
+$('#bClearTree').onclick = () => {
+  if (!confirm('ล้างผังของ ' + CLASSES.find(c => c.id === D.cls).name + ' ทั้งหมด? (กดย้อนได้)')) return;
+  snapshot(); D.trees[D.cls] = { points: T().points, res: T().res, nodes: [], edges: [], alloc: {} }; sel = selEdge = null; save(); render();
+};
+$('#bSample').onclick = () => {
+  if (!confirm('แทนผังของทั้ง 3 อาชีพด้วยผังตัวอย่าง?\nผังที่ทำไว้จะหาย (กดย้อนได้เฉพาะอาชีพที่เปิดอยู่) ถ้าอยากเก็บไว้ให้กด "ส่งออก JSON" ก่อน')) return;
+  snapshot();
+  for (const c of CLASSES) D.trees[c.id] = sampleTree(c.id);
+  D.sampleVer = SAMPLE_VER;
+  sel = selEdge = null; save(); render(); toast('โหลดผังตัวอย่างแล้ว');
+};
+$('#bExport').onclick = () => {
+  const blob = new Blob([JSON.stringify({ version: 1, trees: D.trees, arena: D.arena }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'skill-trees.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#bImport').onclick = () => $('#fImport').click();
+$('#fImport').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j.trees) throw 0;
+    for (const c of CLASSES) {
+      const t = j.trees[c.id];
+      if (t && Array.isArray(t.nodes) && Array.isArray(t.edges)) D.trees[c.id] = {
+        points: t.points ?? 20, res: t.res || [], edges: t.edges, alloc: t.alloc || {},
+        nodes: t.nodes.map(n => ({ img: '', gives: [], uses: [], ...n })) };
+    }
+    if (j.arena && typeof j.arena === 'object') { D.arena = j.arena; arenaInit(); }
+    undoStack = []; sel = selEdge = null; save(); render(); toast('นำเข้าแล้ว');
+  } catch { toast('ไฟล์ไม่ถูกต้อง', true); }
+};
+
+// a newer sample set exists than the one this browser has seen: offer it once (owner decides)
+if (D.sampleVer !== SAMPLE_VER) {
+  if (confirm('มีผังสกิลตัวอย่างชุดใหม่ (สกิลคอมโบ จัดแต่ละสายเป็นรูปทรงของตัวเอง)\nโหลดแทนผังเดิมไหม? ผังเดิมจะหาย ถ้าอยากเก็บให้กด "ยกเลิก" แล้ว "ส่งออก JSON" ก่อน จากนั้นกด "โหลดผังตัวอย่าง" ได้ทุกเมื่อ'))
+    for (const c of CLASSES) D.trees[c.id] = sampleTree(c.id);
+  D.sampleVer = SAMPLE_VER; save();
+}
+arenaInit();
+render();
+// scroll so the tree is roughly centered
+const wrap = $('#wrap');
+wrap.scrollLeft = (board.offsetWidth - wrap.clientWidth) / 2;
+</script>
+</body>
+</html>

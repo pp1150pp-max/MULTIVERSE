@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+config/name="godot-vfx"
+
+[display]
+window/size/viewport_width=256
+window/size/viewport_height=256
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
