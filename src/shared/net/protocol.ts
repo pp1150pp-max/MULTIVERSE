@@ -1,6 +1,7 @@
 // WebSocket messages between the browser and the game server (JSON). The server runs the
 // simulation; clients send their input and get snapshots of what is near them plus SimEvents.
 import type { AdminModeState, AdminOp } from '../adminMode';
+import type { CharLook } from '../data/charLook';
 import type { MeterSnap } from '../sim/dmgMeter';
 import type { SellPick } from '../sim/Sim';
 import type { AutoTally, GearPick } from '../sim/autoTally';
@@ -310,7 +311,7 @@ export type ClientMsg =
 
 /**
  * Another player (or yourself) as everyone sees them.
- * The look bundle (name, cls, lv, maxHp, aura, orbs, cos, mnt, toad, psv, wpn, arm) comes all together, and with
+ * The look bundle (name, cls, lv, maxHp, aura, orbs, cos, mnt, toad, psv, wpn, arm, lk) comes all together, and with
  * snapshot delta only when this browser does not have it yet (new in view) or some of it changed.
  * `name` missing = no bundle this time: keep the one you have. Inside a bundle, missing aura/orbs/… = none.
  */
@@ -343,6 +344,8 @@ export interface PlayerSnap {
   /** The worn weapon's and armour's item kinds (baseId), for the papercraft sword rig's look (missing = none). */
   wpn?: string;
   arm?: string;
+  /** The modular character's look (data/charLook.ts); missing = drawn with the class's old pictures. */
+  lk?: CharLook;
   /** A short line the server writes under the name, for staff viewers only (missing = none). */
   sn?: string;
 }

@@ -18,6 +18,8 @@ import { orbItemLook } from '../shared/orbItems';
 import { AnimatedActor, strideRate, type Actor, type AnimSet } from './AnimatedActor';
 import { RigActor, swordRigReady } from './rig/RigActor';
 import { paperSwordOn } from './rig/paperSwitch';
+import { ModularActor, modularClass } from './modular/ModularActor';
+import { sameLook, type CharLook } from '../shared/data/charLook';
 import { rigLookOf } from '../shared/rigLookTuning';
 import { currentBalance } from '../shared/balance';
 import { finOnly } from '../shared/sim/maelstromMoves';
@@ -86,6 +88,8 @@ export class PlayerView {
   actor: Actor;
   /** The skin whose pictures the actor draws (its cosmetic id), or undefined for the class's own. */
   private skinId: string | undefined;
+  /** The modular look the actor draws (ModularActor), or undefined for the class's pictures. */
+  private modLook: CharLook | undefined;
   private aura: THREE.Mesh | null = null;
   /** One orb per worn item at +7 or higher (on top of the aura). */
   private readonly orbs: OrbRing;
@@ -110,7 +114,9 @@ export class PlayerView {
   /** Gold light around the body while untouchable after a phoenix-feather revive (made on first use). */
   private guardGlow: THREE.Sprite | null = null;
 
-  constructor(readonly p: Player, private readonly scene: THREE.Scene) {
+  /** `mine`: your own character (the modular one is drawn live: its hair sways, it blinks). */
+  constructor(readonly p: Player, private readonly scene: THREE.Scene, private readonly mine = false) {
+    this.modLook = this.wantModular();
     this.actor = this.makeActor();
     scene.add(this.actor.group);
     this.circle = new MagicCircle(this.actor.group, 1.7);
@@ -129,6 +135,8 @@ export class PlayerView {
     const p = this.p;
     const anim = skin ?? animSets[p.cls.id];
     const animated = anim ? new AnimatedActor(anim, 0.4) : null;
+    // The modular character (docs/systems/modular-char.md): never over a skin; the old pictures stay under it.
+    if (animated && !skin && this.modLook) return new ModularActor(animated, p.cls.id, this.modLook, this.mine);
     // The papercraft sword knight trial (rig/RigActor.ts): only in a browser with the switch on, once it has loaded.
     // Never over a skin: the rig would draw the knight's body on top.
     const rig = animated && !skin && p.cls.id === 'sword' && paperSwordOn() ? swordRigReady() : null;
@@ -144,8 +152,10 @@ export class PlayerView {
     const def = currentBalance().skinShow ? shownCos(p, 'skin') : undefined;
     const set = def?.skinKey && def.cls === p.cls.id ? skinAnimSet(p.cls.id, def.skinKey) : undefined;
     const id = set ? def!.id : undefined;
-    if (id === this.skinId) return;
+    const mod = set ? undefined : this.wantModular();
+    if (id === this.skinId && (mod === this.modLook || sameLook(mod, this.modLook))) return;
     this.skinId = id;
+    this.modLook = mod;
     const old = this.actor;
     const visible = old.group.visible;
     this.scene.remove(old.group);
@@ -158,6 +168,12 @@ export class PlayerView {
     this.sync();
     // Lying dead: straight to the last frame, as when coming into view dead.
     if (!p.alive) this.showDead(true);
+  }
+
+  /** The look to draw as a modular character: the switch on, a look chosen, and the class has the art (else undefined). */
+  private wantModular(): CharLook | undefined {
+    const p = this.p;
+    return currentBalance().modularChar.on && p.look && modularClass(p.cls.id) ? p.look : undefined;
   }
 
   update(dt: number, fx: Effects): void {

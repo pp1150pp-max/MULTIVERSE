@@ -43,6 +43,7 @@ import { AUTO_DEFAULT_KEYS, AUTO_LOOT_ORDERS, AUTO_OUT_ACTIONS, AUTO_TARGET_MODE
 import { MONSTERS } from '../data/monsters';
 import type { DmgMeter } from './dmgMeter';
 import type { ShrineBuff } from '../mapSchema';
+import { cleanLook, type CharLook } from '../data/charLook';
 
 /** Seconds after the last hit taken, attack or skill before out-of-combat regen kicks in. */
 export const COMBAT_LINGER = 5;
@@ -413,6 +414,11 @@ export interface CharacterData {
    * 2026-11-14): the character starts with nothing learned and gets its points back from its level.
    */
   skills?: SkillBook;
+  /**
+   * The modular character's look (data/charLook.ts, docs/systems/modular-char.md). Missing in characters made before it:
+   * they are drawn with the class's old pictures until the player picks a look (the dressing page).
+   */
+  look?: CharLook;
 }
 
 export type Buffs = Partial<Record<BuffScroll, number>>;
@@ -480,10 +486,11 @@ export function cappedItemMove(raw: number): number {
   return Math.min(raw, Math.max(0, currentBalance().moveCap));
 }
 
-export function newCharacterData(name: string, classId: ClassId): CharacterData {
+export function newCharacterData(name: string, classId: ClassId, look?: CharLook): CharacterData {
   return {
     name,
     classId,
+    ...(look ? { look } : {}),
     level: 1,
     exp: 0,
     gold: 0,
@@ -536,6 +543,8 @@ export class Player extends Unit {
    * each player, for the papercraft sword rig's look. Not saved; the server's own players leave it empty.
    */
   seenGear: { wpn?: string; arm?: string } = {};
+  /** The modular character's look (saved); undefined = drawn with the class's old pictures. */
+  look: CharLook | undefined;
   /** Cosmetics worn. Saved; the server keeps it to what the account owns, mirrors take it from the snapshot. */
   cosmetics: CosWorn;
   /** Riding the worn mount (MOUNT_SPEED). Never saved. See Sim.toggleMount / Sim.tickMount. */
@@ -759,6 +768,7 @@ export class Player extends Unit {
     upgradeCharacter(data);
     this.cls = CLASSES[data.classId];
     this.name = data.name;
+    this.look = cleanLook(data.look) ?? undefined;
     this.level = data.level;
     this.exp = data.exp;
     this.gold = data.gold;
@@ -1080,6 +1090,7 @@ export class Player extends Unit {
       cosmetics: { ...this.cosmetics },
       buffs: roundBuffs(this.buffs),
       skills: structuredClone(this.skillBook),
+      ...(this.look ? { look: { ...this.look } } : {}),
     };
   }
 

@@ -21,6 +21,7 @@ import { unlockLevel } from '../src/shared/skillBook';
 import { EQUIP_SLOTS, RARITIES, type EquipSlot, type Rarity, type SlotId } from '../src/shared/types';
 import type { BotRow } from '../src/shared/bots';
 import { cosById, type CosWorn } from '../src/shared/data/cosmetics';
+import { randomLook } from '../src/shared/data/charLook';
 
 type Rand = () => number;
 type Vec2 = { x: number; z: number };
@@ -102,7 +103,8 @@ export function botGear(bot: Pick<BotRow, 'classId' | 'level' | 'look'>): Partia
 
 /** The character a bot plays as: its roster class and level, its gear, and (most of the time) a passive it has unlocked. */
 export function botCharacterData(bot: Pick<BotRow, 'name' | 'classId' | 'level' | 'look'>, pool?: BotLookPool): CharacterData {
-  const data = newCharacterData(bot.name, bot.classId);
+  // A modular look like a real player's, the same every time for this name (docs/systems/modular-char.md).
+  const data = newCharacterData(bot.name, bot.classId, randomLook(seeded(bot.look.seed * 13 + 5)));
   data.level = bot.level;
   data.equipment = botGear(bot);
   const r = seeded(bot.look.seed * 7 + 3);

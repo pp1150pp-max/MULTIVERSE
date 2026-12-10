@@ -272,7 +272,7 @@ export class Game {
 
     this.camTarget.set(this.player.x, 0, this.player.z);
 
-    this.playerViews = new ViewSet((p) => new PlayerView(p, this.scene));
+    this.playerViews = new ViewSet((p) => new PlayerView(p, this.scene, p === this.backend.me));
     this.monsterViews = new ViewSet((m) => new MonsterView(m, this.scene));
     this.projectileViews = new ViewSet((pr) => new ProjectileView(pr, this.scene, this.fx));
     this.lootViews = new ViewSet((l) => new LootView(l, this.scene, this.fx));

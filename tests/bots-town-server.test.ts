@@ -110,7 +110,7 @@ async function run(): Promise<void> {
   const s = P.snap();
   const others = s.players.filter((p: any) => p.id !== P.you());
   ok(s.here === s.players.length || s.here >= others.length + 1, `"ในแมพนี้" counts them (here ${s.here})`);
-  const allowed = new Set(['id', 'x', 'z', 'fx', 'fz', 'mv', 'alive', 'hp', 'dash', 'bf', 'bs', 'gd', 'pg', 'name', 'cls', 'lv', 'maxHp', 'aura', 'orbs', 'cos', 'mnt', 'toad', 'psv', 'wpn', 'arm']);
+  const allowed = new Set(['id', 'x', 'z', 'fx', 'fz', 'mv', 'alive', 'hp', 'dash', 'bf', 'bs', 'gd', 'pg', 'name', 'cls', 'lv', 'maxHp', 'aura', 'orbs', 'cos', 'mnt', 'toad', 'psv', 'wpn', 'arm', 'lk']);
   ok(P.msgs.filter((m) => m.t === 'snap').every((m) => m.players.every((p: any) => Object.keys(p).every((k) => allowed.has(k)))), 'a normal player never gets `sn` or any other extra field');
   const me = s.players.find((p: any) => p.id === P.you());
   const sameCore = ['id', 'x', 'z', 'fx', 'fz', 'mv', 'alive', 'hp', 'dash'];

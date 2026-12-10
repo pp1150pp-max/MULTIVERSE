@@ -1062,6 +1062,7 @@ export class OnlineBackend implements Backend {
         setCos(p, ps.cos);
         p.mounted = ps.mnt === 1;
         p.seenGear = { ...(ps.wpn ? { wpn: ps.wpn } : {}), ...(ps.arm ? { arm: ps.arm } : {}) };
+        p.look = ps.lk;
       }
       if (ps.dash) p.dashKind = ps.dash;
       if (p === this.me) {

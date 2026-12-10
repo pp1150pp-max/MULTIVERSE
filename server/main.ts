@@ -17,6 +17,7 @@ import {
   NET_ROUTE_PATH, type NetRouteResponse, type AuthResponse, type CharacterSummary, type GuestResponse, type MeResponse,
 } from '../src/shared/api';
 import { newCharacterData } from '../src/shared/sim/Player';
+import { cleanLook, type CharLook } from '../src/shared/data/charLook';
 import { GameWorld } from './world';
 import { bearer, HttpError, readJson, send, str } from './http';
 import { adminApi } from './admin';
@@ -156,7 +157,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   if (method === 'GET' && path === `/api${NET_ROUTE_PATH}`) return send(res, 200, { direct: world.directUrl() } satisfies NetRouteResponse);
 
   // May players pick English? (/admin switch, read before the title screen: src/client/i18n.ts, docs/systems/i18n.md)
-  if (method === 'GET' && path === `/api${LANG_CONFIG_PATH}`) return send(res, 200, { english: currentBalance().english, loginLook: currentBalance().loginLook } satisfies LangConfigResponse);
+  if (method === 'GET' && path === `/api${LANG_CONFIG_PATH}`) return send(res, 200, { english: currentBalance().english, loginLook: currentBalance().loginLook, modularChar: currentBalance().modularChar.on } satisfies LangConfigResponse);
 
   if (method === 'POST' && path === '/api/register') {
     const ip = clientIp(req);
@@ -198,6 +199,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     const bad = checkCharacterName(name);
     if (bad) throw new HttpError(400, bad);
     if (!isClassId(body.classId)) throw new HttpError(400, 'กรุณาเลือกคลาส');
+    const look = bodyLook(body);
     const token = bearer(req);
     const old = token ? db.sessionAccount(token) : undefined;
     const replacing = old?.guest ? old.id : -1;
@@ -207,7 +209,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       db.deleteGuest(replacing);
     }
     guestLimiter.fail(ip);
-    const { accountId, character } = db.createGuest(randomBytes(8).toString('hex'), newCharacterData(name, body.classId));
+    const { accountId, character } = db.createGuest(randomBytes(8).toString('hex'), newCharacterData(name, body.classId, look));
     const session = startSession(accountId, '');
     console.log(`[guest] #${accountId} created ${name} (${body.classId})${replacing >= 0 ? ` replacing guest #${replacing}` : ''}`);
     return send(res, 201, { token: session.token, character } satisfies GuestResponse);
@@ -253,11 +255,26 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     const bad = checkCharacterName(name);
     if (bad) throw new HttpError(400, bad);
     if (!isClassId(body.classId)) throw new HttpError(400, 'กรุณาเลือกคลาส');
+    const look = bodyLook(body);
     if (db.countCharacters(acc.id) >= MAX_CHARACTERS) throw new HttpError(400, `สร้างตัวละครได้สูงสุด ${MAX_CHARACTERS} ตัวต่อบัญชี`);
     if (db.characterNameTaken(name)) throw new HttpError(409, 'ชื่อตัวละครนี้มีคนใช้แล้ว');
-    const created = db.createCharacter(acc.id, newCharacterData(name, body.classId));
+    const created = db.createCharacter(acc.id, newCharacterData(name, body.classId, look));
     console.log(`[character] ${acc.username} created ${name} (${body.classId})`);
     return send(res, 201, created);
+  }
+
+  // A character made before the modular look picks one, once (the dressing page, docs/systems/modular-char.md). Guests too.
+  const dress = method === 'POST' && /^\/api\/characters\/(\d+)\/look$/.exec(path);
+  if (dress) {
+    const acc = requireAccount(req);
+    const body = await readJson(req);
+    const look = cleanLook(body.look);
+    if (!look) throw new HttpError(400, 'หน้าตาตัวละครไม่ถูกต้อง');
+    if (world.isCharacterOnline(Number(dress[1]))) throw new HttpError(409, 'ตัวละครนี้กำลังเล่นอยู่ — ออกจากเกมก่อน');
+    const c = db.setCharacterLook(acc.id, Number(dress[1]), look);
+    if (!c) throw new HttpError(409, 'ตัวละครนี้เลือกหน้าตาไปแล้ว');
+    console.log(`[character] #${acc.id} dressed character #${dress[1]}`);
+    return send(res, 200, c);
   }
 
   const del = method === 'DELETE' && /^\/api\/characters\/(\d+)$/.exec(path);
@@ -564,4 +581,12 @@ try {
   process.stdin.on('error', () => {});
 } catch {
   // no stdin at all
+}
+
+/** The look a creation request carries: none = undefined (an old browser); one not on the lists = 400. */
+function bodyLook(body: Record<string, unknown>): CharLook | undefined {
+  if (body.look === undefined || body.look === null) return undefined;
+  const look = cleanLook(body.look);
+  if (!look) throw new HttpError(400, 'หน้าตาตัวละครไม่ถูกต้อง');
+  return look;
 }
