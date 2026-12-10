@@ -115,7 +115,7 @@ async function run(): Promise<void> {
   await sleep(3000);
   const s = P.snap();
   const others = s.players.filter((p: any) => p.id !== P.you());
-  const allowed = new Set(['id', 'x', 'z', 'fx', 'fz', 'mv', 'alive', 'hp', 'dash', 'bf', 'bs', 'gd', 'pg', 'name', 'cls', 'lv', 'maxHp', 'aura', 'orbs', 'cos', 'mnt', 'toad', 'psv', 'wpn', 'arm']);
+  const allowed = new Set(['id', 'x', 'z', 'fx', 'fz', 'mv', 'alive', 'hp', 'dash', 'bf', 'bs', 'gd', 'pg', 'name', 'cls', 'lv', 'maxHp', 'aura', 'orbs', 'cos', 'mnt', 'toad', 'psv', 'wpn', 'arm', 'lk']);
   ok(P.msgs.filter((m) => m.t === 'snap').every((m) => m.players.every((p: any) => Object.keys(p).every((k) => allowed.has(k)))), 'a normal player never gets `sn` or any other extra field');
   ok(others.every((p: any) => typeof p.name === 'string' && p.cls && p.lv >= 1 && p.maxHp > 0 && p.wpn), 'each comes with a look like a player');
   ok(s.here === s.players.length || s.here > s.players.length, `"ในแมพนี้" counts them (here ${s.here})`);
