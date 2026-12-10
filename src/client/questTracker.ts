@@ -1,6 +1,6 @@
 // The quest tracker under the "online" line at the top left: every quest taken from The Seeker, how far
 // along it is, and when it is ready to hand in. It folds away (remembered per browser); on a narrow
-// portrait screen it starts folded, on any touch screen too while Balance.touchFit is on (owner 2026-11-29). Clicking a quest opens the map; its 📍 walks there (src/client/questWalk.ts),
+// portrait screen it starts folded, on any touch screen too while Balance.touchFit is on (owner 2026-11-29). Clicking a quest opens the map; its "นำทางไป" (📍) walks there and acts on arrival: the NPC's quest card, or Auto on the monsters (src/client/questWalk.ts),
 // and a row per NPC with a quest to take says where to go (owner 2026-11-29, /admin switch Balance.questWalk).
 import type { Game } from './Game';
 import { playSound } from './audio/sfx';
@@ -126,19 +126,21 @@ export class QuestTracker {
       const fill = document.createElement('div');
       fill.style.width = `${Math.min(100, (r.kills / r.max) * 100)}%`;
       bar.append(fill);
+      let pinBtn: HTMLButtonElement | null = null;
       if (walk && r.spot) {
         const spot = r.spot;
         const pin = document.createElement('button');
         pin.className = 'qt-pin';
-        pin.textContent = '📍';
-        pin.title = 'เดินไปจุดเควส';
+        pin.textContent = '📍 นำทางไป';
+        pin.title = spot.npc ? 'เดินไปหา NPC แล้วเปิดหน้าต่างเควสทันที' : 'เดินไปจุดล่ามอนแล้วเปิด Auto ทันที';
         pin.onclick = (e) => {
           e.stopPropagation(); // not the row's map
-          this.g.questWalk.start(spot);
+          this.g.questWalk.start(spot, undefined, true);
         };
-        name.prepend(pin);
+        pinBtn = pin;
       }
       row.append(name, goal);
+      if (pinBtn) row.append(pinBtn);
       const pw = r.spot && have >= 0 ? zoneRecHtml(r.spot.zone, have) : '';
       if (pw) {
         const tag = document.createElement('div');

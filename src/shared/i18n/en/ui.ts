@@ -279,4 +279,7 @@ export const EN_UI: Record<string, string> = {
   'ต้อง Lv.{0} และปราบหัวใจภูเขาไฟ': 'Needs Lv.{0} and the Volcano Heart defeated',
   'คุยกับ The Seeker ที่เมืองกลางก่อน': 'Talk to The Seeker in the central city first',
   'ไปชั้น {0} ไม่ได้ — {1}': 'Cannot go to floor {0} — {1}',
+  '📍 นำทางไป': '📍 Take me there',
+  'เดินไปหา NPC แล้วเปิดหน้าต่างเควสทันที': 'Walk to the NPC and open the quest card right away',
+  'เดินไปจุดล่ามอนแล้วเปิด Auto ทันที': 'Walk to the hunting spot and turn Auto on right away',
 };

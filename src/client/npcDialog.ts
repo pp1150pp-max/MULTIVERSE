@@ -7,6 +7,8 @@ import type { Game } from './Game';
 import { npcLook, NPC_USE_RANGE, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
 import { tutRewardText, tutRows, TUT_STEP_NAME } from '../shared/tutorial';
+import { questRows } from '../shared/quests';
+import { gearRows } from '../shared/gearQuests';
 import { navState } from '../shared/floorGate';
 import { floorAccess } from '../shared/floors';
 import { HUB_ID } from '../shared/data/zones';
@@ -272,6 +274,27 @@ export class NpcDialog {
     this.g.cashShop.openInTalk();
     this.enterHost('cash', id, '');
     this.hosts.cash.line(this.g.cashShop.saleOpen ? 'open' : 'notOpen');
+  }
+
+  /**
+   * The quest tracker's นำทางไป arrived (owner 2026-12-11): straight to this NPC's quest card to take or hand in —
+   * a tutorial step's card, The Seeker's quests (or the way-up quest when that is all he has), else his usual talk.
+   */
+  openQuests(id: NpcId): void {
+    const g = this.g;
+    const b = currentBalance();
+    if (!b.npcTalk.on) return g.hud.talkTo(id);
+    if (id !== 'seeker' && id !== 'navigator' && g.tutorial.wants(id)) {
+      this.close();
+      g.tutorial.show(id);
+      return;
+    }
+    if (id !== 'seeker') return g.hud.talkTo(id);
+    const mine = [...questRows(g.player), ...gearRows(g.player)].some((r) => r.state === 'offer' || r.state === 'ready');
+    this.show(id);
+    if (!mine && g.backend.zone.id === HUB_ID && navState(g.player, b) === 'offer') this.enterDims();
+    else if (b.npcTalk.seekerPane) this.enterSeeker(id);
+    else this.openThen(id);
   }
 
   /** Opens this window on the stash straight away (the quest card's button). */
