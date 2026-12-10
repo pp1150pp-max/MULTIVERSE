@@ -25,11 +25,8 @@ const UNIT = 0.0073;
 /** Per class: the mage's big hat adds about 40 baked px on top, so its body is drawn a bit smaller to stand as tall as the old mage. */
 const CLASS_K: Record<string, number> = { sword: 1, gunslinger: 1, mage: 0.88 };
 /** Frames per second: idle (one breath of 12 frames), the run (8 frames a stride, at the old run's pace). */
-/**
- * Pixels fainter than this are not drawn. The old pictures use 0.5, but these sheets are shrunk a lot more when drawn small,
- * and thin tips (the scarf's tail, a gun barrel) fade below one half and looked cut off (owner 2026-12-10).
- */
-const EDGE = 0.15;
+/** Pixels fainter than this are not drawn at all (everything above it is blended; the old pictures cut at 0.5). */
+const EDGE = 0.02;
 const IDLE_FPS = 5;
 const RUN_FPS = 16;
 /** An attack with no duration from the server. */
@@ -60,6 +57,7 @@ async function bakeSheets(body: BodySheets, head: HeadParts): Promise<Record<Mod
     const x = cv.getContext('2d')!;
     for (let i = 0; i < n; i++) drawFrame(x, body, head, act, i, (i % 4) * cw, Math.floor(i / 4) * (ch + TOP));
     const t = new THREE.CanvasTexture(cv);
+    t.premultiplyAlpha = true;
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.magFilter = THREE.LinearFilter;
@@ -126,7 +124,9 @@ export class ModularActor implements Actor {
     this.clsId = cls;
     this.height = old.height;
     this.group.add(old.group);
-    this.mat = new THREE.SpriteMaterial({ alphaTest: EDGE, transparent: false });
+    // Blended, not cut: a thin tip (the scarf's tail, a gun barrel) shrinks to a faint line when drawn small, and a cut-off at any
+    // alpha made it blink out from frame to frame (owner 2026-12-10). Premultiplied so the faint edges have no dark fringe.
+    this.mat = new THREE.SpriteMaterial({ alphaTest: EDGE, transparent: true, premultipliedAlpha: true, depthWrite: true });
     this.sprite = new THREE.Sprite(this.mat);
     this.sprite.visible = false;
     this.group.add(this.sprite);
@@ -153,6 +153,7 @@ export class ModularActor implements Actor {
     const w = Math.max(...MOD_ACTS.map((a) => c.cell[a][0])), h = Math.max(...MOD_ACTS.map((a) => c.cell[a][1])) + TOP;
     const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
     const tex = new THREE.CanvasTexture(cv);
+    tex.premultiplyAlpha = true;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -200,8 +201,6 @@ export class ModularActor implements Actor {
 
   setOpacity(o: number): void {
     this.old.setOpacity(o);
-    this.mat.transparent = o < 1;
-    this.mat.alphaTest = o < 1 ? 0.02 : EDGE;
     this.mat.opacity = o;
   }
 
