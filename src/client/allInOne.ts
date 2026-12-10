@@ -142,6 +142,7 @@ export class AllInOneMenu {
     CHIPS.forEach(([k], i) => { this.chips[i].textContent = String(Math.round(p.stats[k])); });
     const used = p.bag.filter(Boolean).length;
     this.capFill.style.width = `${Math.min(100, (used / Math.max(1, p.bag.length)) * 100)}%`;
+    this.capFill.parentElement!.title = `ใช้ไป ${used} / ${p.bag.length} ช่อง`;
     // Stamps: the first floor is always stamped; the second once The Seeker has opened the way (a real unlock, not a guess).
     const got = [true, p.unlocks.includes(floorUnlock(2))];
     this.stampEls.forEach((e, i) => e.classList.toggle('f' + (i + 1), !!got[i]));

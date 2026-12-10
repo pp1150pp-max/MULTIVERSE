@@ -87,7 +87,8 @@
     & .aio-photo { position: absolute; left: 14%; top: 24%; width: 26%; height: 54%; object-fit: cover; border-radius: 0.5cqw; }
 
     /* ---- right page: three round tabs on a ribbon (bag / usable / fashion), the bag as 6 by 5, sort, gold and potions ---- */
-    & .inv-tabs { left: 54.2%; top: 16.6%; height: 5.2cqw; gap: 1.1cqw; align-items: center; z-index: 1; }
+    /* centred on the right page (its middle is 71% of the window) */
+    & .inv-tabs { left: calc(71% - 8.6cqw); top: 16.6%; height: 5.2cqw; gap: 1.1cqw; align-items: center; z-index: 1; }
     & .inv-tabs::before { content: ''; position: absolute; left: -1.6cqw; right: -1.6cqw; top: 50%; height: 2.4cqw; margin-top: -1.2cqw; background: #cdb4da; z-index: -1;
       clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%); box-shadow: inset 0 0 0 0.2cqw #b99bc9; }
     & .inv-tabs .ui-tab { position: relative; width: 4.8cqw; height: 4.8cqw; flex: none; padding: 0; font-size: 0; border-radius: 50%; background: #f6e4b6; border: 0.3cqw solid #d3bd88; box-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.3); }
@@ -97,13 +98,13 @@
     & .inv-tabs .ui-tab:nth-child(2)::before { background-image: url(/assets/sprites/paper/ui/allinone/cat_potion.png); }
     & .inv-tabs .ui-tab:nth-child(3)::before { background-image: url(/assets/sprites/paper/ui/allinone/cat_hanger.png); }
     & #bag-grid { left: 53.8%; top: 25.8%; width: 35%; height: 41.8%; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(5, 1fr); column-gap: 0.6cqw; row-gap: 0.6cqw; z-index: 1; }
-    & .inv-sort { left: 53.8%; right: auto; top: 69.4%; height: 4.6%; z-index: 1; }
+    & .inv-sort { left: 53.8%; right: auto; top: 70.6%; height: 4.4%; z-index: 1; }
     & .inv-sort select, & .inv-sort button { font-size: 1.15cqw; padding: 0 0.7cqw; color: var(--aio-ink); background: #f0dcaa; border: 0.2cqw solid var(--aio-slot-edge); border-radius: 0.7cqw; }
-    & .bag-more { right: 11.4%; top: 69.4%; height: 4.6%; font-size: 1.1cqw; color: var(--aio-ink); z-index: 1; }
-    & .inv-foot { left: 53.8%; top: 74.6%; width: 35%; height: 4.2%; justify-content: space-between; font-size: 1.35cqw; color: var(--aio-ink); z-index: 1; }
+    & .bag-more { right: 11.4%; top: 70.6%; height: 4.4%; font-size: 1.1cqw; color: var(--aio-ink); z-index: 1; }
+    & .inv-foot { left: 53.8%; top: 75.4%; width: 35%; height: 3.6%; justify-content: space-between; font-size: 1.35cqw; color: var(--aio-ink); z-index: 1; }
     & .stat b { color: #8a5a10; }
-    /* the bag's fullness: a thin bar on the ribbon row, right of the round tabs */
-    & .aio-cap { display: block; position: absolute; left: 72.4%; top: 18.6%; width: 16.4%; height: 1.2cqw; z-index: 2; pointer-events: none; background: #eadba9; border: 0.2cqw solid #cdb67c; border-radius: 1cqw; overflow: hidden; }
+    /* the bag's fullness: a thin bar right under the 30 slots (the sort row and the gold line sit below it) */
+    & .aio-cap { display: block; position: absolute; left: 53.8%; top: 68.2%; width: 35%; height: 1.2cqw; z-index: 2; pointer-events: none; background: #eadba9; border: 0.2cqw solid #cdb67c; border-radius: 1cqw; overflow: hidden; }
     & .aio-cap i { display: block; height: 100%; background: linear-gradient(#9fcf6a, #6aa83e); border-radius: 1cqw; }
 
     /* the mascot's question button sits left of the close button */
