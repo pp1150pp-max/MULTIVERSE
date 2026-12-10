@@ -18,6 +18,7 @@ const SHEETS = {
   'tab_icons_sheet.png': { rows: 1, names: [['tabico_profile', 256], ['tabico_status', 256], ['tabico_outfit', 256], ['tabico_skills', 256], ['tabico_settings', 256]] },
   'cat_icons_sheet.png': { rows: 1, names: [['cat_bag', 256], ['cat_potion', 256], ['cat_hanger', 256]] },
   'slots_stage_sheet.png': { rows: 2, hard: true, names: [['slot', 256], ['slot_sel', 300], ['podium', 560], ['idcard', 560]] },
+  'podium_clean.png': { names: [['podium', 560]] },
   'washi_sheet.png': { rows: 3, names: [['washi_1', 560], ['washi_2', 560], ['washi_3', 560]] },
   'stamps_sheet.png': { rows: 1, grow: 1, names: [['stamp_empty', 256], ['stamp_floor1', 256], ['stamp_floor2', 256]] },
 };
