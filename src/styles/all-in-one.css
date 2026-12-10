@@ -17,14 +17,17 @@
 @media (min-aspect-ratio: 1 / 1) {
   html.aio-ui #hud:not(:has(#shop:not(.hidden), #stash:not(.hidden), #market:not(.hidden), #forge:not(.hidden))) #inventory:not(.fashion) {
     /* ---- the variables to tweak ---- */
-    /* the window's width: 46% of the screen (at least 700px, at most 1500px) times the size the player picked with the − / + buttons
-       (--aio-scale, 0.6 to 1.5), and never taller than the screen (the picture is 1.405 times wider than tall) */
-    --aio-w: min(calc(min(max(46vw, 700px), 1500px) * var(--aio-scale, 1)), calc((100vh - 24px) * 1.405));
+    /* the window's width fits the screen by itself: its height is about 70% of the screen's height (the picture is 1.405 times wider than tall),
+       never wider than 92% of the screen, times the size the player picked with the − / + buttons (--aio-scale, 0.6 to 1.5), and never taller than the screen */
+    --aio-w: min(calc(min(98.4vh, 92vw) * var(--aio-scale, 1)), calc((100vh - 24px) * 1.405), 96vw);
     --aio-ink: #4a2f17;
     --aio-slot-edge: #d3bd88;
     --inv-w: var(--aio-w);
     /* the backpack itself sits exactly in the middle of the screen; the stats panel hangs to its left, the tags to its right */
     left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%);
+
+    /* the game behind goes faintly dark while the bag is open (a huge layer behind the window, clicks pass through it) */
+    &::before { content: ''; position: absolute; left: -150vmax; top: -150vmax; width: 300vmax; height: 300vmax; background: rgba(0, 0, 0, 0.42); z-index: -1; pointer-events: none; }
 
     /* ---- the window = the painted shell ---- */
     & .inv-window {
