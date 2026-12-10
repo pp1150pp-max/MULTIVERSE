@@ -25,12 +25,19 @@ const exists = (f) => fs.existsSync(f);
 const ensure = (d) => fs.mkdirSync(d, { recursive: true });
 
 /** The sheet of `act` (walk / attack / idle) for class `cls`, a or b, as the creation page has it (8 x 6 cells of W x 480). */
+/** The attack is rendered again with room around it (attack-render.cjs); with those files the cells are wider. */
+const ATK_CROP = exists(IB + 'attack_crop.json') ? JSON.parse(fs.readFileSync(IB + 'attack_crop.json', 'utf8')) : {};
+const ATK_HEADS = exists(IB + 'heads_attack.json') ? JSON.parse(fs.readFileSync(IB + 'heads_attack.json', 'utf8')) : {};
+/** Where the standing figure's origin sits in each class's old render, and in the new attack render. */
+const OLD_OX = { full: 640, mage: 860, gunslinger: 860 }, NEW_OX = 900;
+const wideAttack = (cls) => !!ATK_CROP[cls] && !!ATK_HEADS[cls] && exists(IB + `${cls}_attack_a.webp`) && exists(IB + `${cls}_attack_b.webp`);
+const cropOf = (cls, act) => (act === 'walk' ? CROP[cls].walk : act === 'attack' && wideAttack(cls) ? ATK_CROP[cls] : CROP[cls].attack);
 function srcSheet(cls, act, ab) {
-  if (act === 'idle') return IB + `${cls}_idle_${ab}.webp`;
+  if (act === 'idle' || (act === 'attack' && wideAttack(cls))) return IB + `${cls}_${act}_${ab}.webp`;
   return AN + `m_${cls}_${act}_${ab}.webp`;
 }
 function srcTone(cls, tone, act, ab) {
-  if (act === 'idle') return IB + `tone_${cls}_${tone}_idle_${ab}.webp`;
+  if (act === 'idle' || (act === 'attack' && wideAttack(cls))) return IB + `tone_${cls}_${tone}_${act}_${ab}.webp`;
   return AN + `tone_${cls}_${tone}_${act}_${ab}.webp`;
 }
 
@@ -82,20 +89,22 @@ function affine(pts, crop) {
     // feet: from the standing pose, the same ground line and body spot for every animation
     const [fx, fy] = await feetOf(srcSheet(cls, 'idle', 'a'), CROP[cls].attack[2]);
     for (const act of acts) {
-      const crop = act === 'walk' ? CROP[cls].walk : CROP[cls].attack, W = crop[2];
+      const crop = cropOf(cls, act), W = crop[2];
       for (const ab of ['a', 'b']) c.cell[act] = await bakeSheet(srcSheet(cls, act, ab), act, W, OUT + `body/${cls}_${act}_${ab}.png`);
-      const pts = act === 'idle' ? idleHeads[cls] : heads['m_' + cls].map((h) => h[act === 'walk' ? 'walk' : 'hit']);
+      const wide = act === 'attack' && wideAttack(cls);
+      const pts = act === 'idle' ? idleHeads[cls] : wide ? ATK_HEADS[cls] : heads['m_' + cls].map((h) => h[act === 'walk' ? 'walk' : 'hit']);
       // the walking figure is drawn elsewhere in the render: shift the standing feet by how far its head is (on average)
       const meanX = (list) => list.reduce((s, p) => s + p[0][0], 0) / list.length;
       const shift = act === 'walk' ? meanX(pts) - meanX(idleHeads[cls]) : 0;
-      c.feet[act] = [+(((fx / 0.75 + CROP[cls].attack[0] + shift - crop[0]) * 0.75) * S).toFixed(2), +(fy * S).toFixed(2)];
+      const moved = wide ? NEW_OX - OLD_OX[cls] : 0; // the new attack render has the figure further right
+      c.feet[act] = [+(((fx / 0.75 + CROP[cls].attack[0] + shift + moved - crop[0]) * 0.75) * S).toFixed(2), +(fy * S).toFixed(2)];
       c.frames[act] = PICK[act].length;
       c.T[act] = PICK[act].map((i) => affine(pts[i], crop).map((v) => +(v * S).toFixed(4))); // head layer px -> baked cell px
     }
     for (const tone of TONES) {
       const files = acts.flatMap((act) => ['a', 'b'].map((ab) => [act, ab, srcTone(cls, tone, act, ab)]));
       if (files.some(([, , f]) => !exists(f))) continue;
-      for (const [act, ab, f] of files) await bakeSheet(f, act, act === 'walk' ? CROP[cls].walk[2] : CROP[cls].attack[2], OUT + `tone/${cls}_${tone}_${act}_${ab}.png`);
+      for (const [act, ab, f] of files) { try { await bakeSheet(f, act, cropOf(cls, act)[2], OUT + `tone/${cls}_${tone}_${act}_${ab}.png`); } catch (e) { throw new Error(`${f} (${act}): ${e.message}`); } }
       c.tones.push(tone);
     }
     man.classes[game] = c;

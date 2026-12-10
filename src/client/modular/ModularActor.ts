@@ -10,7 +10,6 @@
 // live every frame instead, so its long hair sways and it blinks (owner 2026-12-10: only your own).
 import * as THREE from 'three';
 import type { Actor, AnimatedActor, PlayOpts } from '../AnimatedActor';
-import { setPictureOpacity } from '../SpriteActor';
 import { lowMemOn } from '../lowMem';
 import { currentBalance } from '../../shared/balance';
 import type { CharLook } from '../../shared/data/charLook';
@@ -26,6 +25,11 @@ const UNIT = 0.0073;
 /** Per class: the mage's big hat adds about 40 baked px on top, so its body is drawn a bit smaller to stand as tall as the old mage. */
 const CLASS_K: Record<string, number> = { sword: 1, gunslinger: 1, mage: 0.88 };
 /** Frames per second: idle (one breath of 12 frames), the run (8 frames a stride, at the old run's pace). */
+/**
+ * Pixels fainter than this are not drawn. The old pictures use 0.5, but these sheets are shrunk a lot more when drawn small,
+ * and thin tips (the scarf's tail, a gun barrel) fade below one half and looked cut off (owner 2026-12-10).
+ */
+const EDGE = 0.15;
 const IDLE_FPS = 5;
 const RUN_FPS = 16;
 /** An attack with no duration from the server. */
@@ -122,7 +126,7 @@ export class ModularActor implements Actor {
     this.clsId = cls;
     this.height = old.height;
     this.group.add(old.group);
-    this.mat = new THREE.SpriteMaterial({ alphaTest: 0.5, transparent: false });
+    this.mat = new THREE.SpriteMaterial({ alphaTest: EDGE, transparent: false });
     this.sprite = new THREE.Sprite(this.mat);
     this.sprite.visible = false;
     this.group.add(this.sprite);
@@ -196,7 +200,9 @@ export class ModularActor implements Actor {
 
   setOpacity(o: number): void {
     this.old.setOpacity(o);
-    setPictureOpacity(this.mat, o);
+    this.mat.transparent = o < 1;
+    this.mat.alphaTest = o < 1 ? 0.02 : EDGE;
+    this.mat.opacity = o;
   }
 
   update(dt: number, moving: boolean): void {
