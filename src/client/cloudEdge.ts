@@ -1,14 +1,22 @@
-// Clouds around the screen edge when the camera is zoomed out (owner 2026-12-10): zoomed all the way out it feels like
-// looking down from high up through drifting cloud; zooming back in thins them until they are gone at the standard
-// zoom. Drawn by code (soft puffs on a canvas, used as two drifting picture layers), above the game picture and
-// below the name tags / damage numbers (#float-layer) and the HUD. Values in /admin → "กล้องในเกม" (cameraTuning.ts).
+// Clouds when the camera is zoomed out (owner 2026-12-10): zoomed all the way out it feels like looking down from
+// high up, with separate clumps of cloud (some thin, some thick) drifting past on the wind, mostly around the screen
+// edge; zooming back in thins them until they are gone at the standard zoom. Drawn by code on a canvas: a few cloud
+// pictures made once, then moved every frame (only while any cloud shows). Above the game picture, below the name
+// tags / damage numbers (#float-layer) and the HUD. Values in /admin → "กล้องในเกม" (cameraTuning.ts).
 
 import type { CameraConfig } from '../shared/cameraTuning';
 import { CAMERA_MAX_VIEW } from '../shared/cameraTuning';
 
-/** The cloud picture's size; it is stretched over the whole screen (soft puffs hide the stretch). */
-const W = 640;
-const H = 360;
+/** Cloud pictures made once (different shapes and thickness). */
+const KINDS = 7;
+/** Clouds drifting over the screen at once. */
+const COUNT = 22;
+/** Wind (screen widths a second, before each cloud's own speed); a little downward, like the camera's slant. */
+const WIND_X = 0.018;
+const WIND_Y = 0.006;
+/** Clouds live in this box around the screen (screen sizes), wrapping when they drift out. */
+const LO = -0.35;
+const HI = 1.35;
 
 /** A small fixed random (same clouds every time). */
 function rng(seed: number): () => number {
@@ -19,72 +27,105 @@ function rng(seed: number): () => number {
   };
 }
 
-/** One layer of puffs hugging the edges, thicker in the corners, clear in the middle. */
-function drawLayer(seed: number, puffs: number): string {
+/** One clump: a lumpy top, a flatter bottom, a thicker core, a grey-blue underside. `dense` 0.35–1. */
+function makeCloud(r: () => number, dense: number): HTMLCanvasElement {
+  const W = 320;
+  const H = 180;
   const cv = document.createElement('canvas');
   cv.width = W;
   cv.height = H;
   const ctx = cv.getContext('2d')!;
-  const r = rng(seed);
-  // A faint haze over everything, a little more towards the edges.
-  const haze = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.62);
-  haze.addColorStop(0, 'rgba(255,250,240,0.10)');
-  haze.addColorStop(1, 'rgba(255,250,240,0.55)');
-  ctx.fillStyle = haze;
-  ctx.fillRect(0, 0, W, H);
-  const puff = (x: number, y: number, rad: number, colour: string, a: number) => {
+  const puffs: [number, number, number][] = [];
+  const n = 9 + Math.floor(r() * 9);
+  for (let i = 0; i < n; i++) {
+    const u = r() * 2 - 1; // across the clump
+    const rad = (26 + r() * 30) * (1 - Math.abs(u) * 0.45);
+    const x = W / 2 + u * W * 0.3;
+    // Taller in the middle, flat along the bottom.
+    const y = H * 0.62 - (1 - Math.abs(u)) * r() * H * 0.28;
+    puffs.push([x, y, rad]);
+  }
+  const blob = (x: number, y: number, rad: number, colour: string, a: number) => {
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
     g.addColorStop(0, `rgba(${colour},${a})`);
-    g.addColorStop(0.55, `rgba(${colour},${a * 0.55})`);
+    g.addColorStop(0.6, `rgba(${colour},${a * 0.75})`);
     g.addColorStop(1, `rgba(${colour},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
     ctx.fill();
   };
-  for (let i = 0; i < puffs; i++) {
-    // A point on the border, then pulled in a little (mostly near the edge).
-    const side = Math.floor(r() * 4);
-    const along = r();
-    const inset = Math.pow(r(), 2.2) * H * 0.32;
-    const x = side === 0 ? along * W : side === 1 ? W - inset : side === 2 ? along * W : inset;
-    const y = side === 0 ? inset : side === 1 ? along * H : side === 2 ? H - inset : along * H;
-    // Corners get bigger puffs.
-    const corner = Math.min(Math.hypot(x, y), Math.hypot(W - x, y), Math.hypot(x, H - y), Math.hypot(W - x, H - y)) / (H * 0.9);
-    const rad = (36 + r() * 70) * (1.5 - Math.min(1, corner) * 0.6);
-    puff(x + rad * 0.12, y + rad * 0.16, rad, '150,162,186', 0.22); // a soft grey-blue underside
-    puff(x, y, rad, '255,251,244', 0.7);
-  }
-  return cv.toDataURL('image/png');
+  for (const [x, y, rad] of puffs) blob(x + 4, y + rad * 0.3, rad * 1.02, '138,152,180', 0.3 * dense); // underside shade
+  for (const [x, y, rad] of puffs) blob(x, y, rad, '255,252,246', 0.62 * dense);
+  for (const [x, y, rad] of puffs) blob(x - rad * 0.15, y - rad * 0.2, rad * 0.55, '255,255,255', 0.45 * dense); // sunlit tops
+  return cv;
 }
 
+interface Cloud { x: number; y: number; kind: number; size: number; speed: number }
+
 export class CloudEdge {
-  private readonly el: HTMLDivElement;
-  private shown = -1;
+  private readonly cv: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly kinds: HTMLCanvasElement[] = [];
+  private readonly clouds: Cloud[] = [];
+  private shown = false;
 
   constructor(after: HTMLElement) {
-    this.el = document.createElement('div');
-    this.el.id = 'cloud-edge';
-    const a = document.createElement('div');
-    const b = document.createElement('div');
-    a.className = 'cloud-layer cloud-a';
-    b.className = 'cloud-layer cloud-b';
-    a.style.backgroundImage = `url(${drawLayer(7, 110)})`;
-    b.style.backgroundImage = `url(${drawLayer(23, 70)})`;
-    this.el.append(a, b);
-    after.after(this.el);
-    this.el.style.opacity = '0';
+    this.cv = document.createElement('canvas');
+    this.cv.id = 'cloud-edge';
+    this.ctx = this.cv.getContext('2d')!;
+    after.after(this.cv);
+    const r = rng(11);
+    for (let k = 0; k < KINDS; k++) this.kinds.push(makeCloud(r, 0.35 + (k / (KINDS - 1)) * 0.65));
+    for (let i = 0; i < COUNT; i++) {
+      this.clouds.push({ x: LO + r() * (HI - LO), y: LO + r() * (HI - LO), kind: Math.floor(r() * KINDS), size: 0.22 + r() * 0.26, speed: 0.7 + r() * 0.6 });
+    }
   }
 
-  /** Thickness from the zoom: none at the standard view (or closer), /admin's most at the furthest zoom out. */
-  update(view: number, cam: CameraConfig): void {
+  /**
+   * Called every frame. Thickness from the zoom: none at the standard view (or closer), /admin's most at the furthest
+   * zoom out. Clouds show around the edge; zoomed further out they also reach further in.
+   */
+  update(view: number, cam: CameraConfig, dt: number): void {
     const span = CAMERA_MAX_VIEW - cam.view;
     const t = !cam.cloudOn || span <= 0 ? 0 : Math.max(0, Math.min(1, (view - cam.view) / span));
-    // Eased so a small zoom out shows only a wisp, and the last steps thicken quickly.
-    const alpha = Math.round(t * t * (3 - 2 * t) * (cam.cloudPct / 100) * 100) / 100;
-    if (alpha === this.shown) return;
-    this.shown = alpha;
-    this.el.style.opacity = String(alpha);
-    this.el.style.visibility = alpha > 0 ? 'visible' : 'hidden';
+    const alpha = t * t * (3 - 2 * t) * (cam.cloudPct / 100);
+    if (alpha < 0.005) {
+      if (this.shown) {
+        this.shown = false;
+        this.cv.style.visibility = 'hidden';
+      }
+      return;
+    }
+    if (!this.shown) {
+      this.shown = true;
+      this.cv.style.visibility = 'visible';
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (this.cv.width !== w || this.cv.height !== h) {
+      this.cv.width = w;
+      this.cv.height = h;
+    }
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, w, h);
+    // The clear middle shrinks as the camera goes further out.
+    const clear = 0.66 - t * 0.26;
+    for (const c of this.clouds) {
+      c.x += WIND_X * c.speed * dt;
+      c.y += WIND_Y * c.speed * dt;
+      if (c.x > HI) c.x -= HI - LO;
+      if (c.y > HI) c.y -= HI - LO;
+      const pic = this.kinds[c.kind];
+      const cw = c.size * Math.max(w, h * 1.4);
+      const ch = cw * (pic.height / pic.width);
+      // How far the cloud's middle is from the screen's middle (0 middle, 1 at the edge, as an ellipse).
+      const d = Math.hypot((c.x - 0.5) * 2, (c.y - 0.5) * 2);
+      const edge = Math.max(0, Math.min(1, (d - clear) / 0.45));
+      if (edge <= 0) continue;
+      ctx.globalAlpha = alpha * edge;
+      ctx.drawImage(pic, c.x * w - cw / 2, c.y * h - ch / 2, cw, ch);
+    }
+    ctx.globalAlpha = 1;
   }
 }

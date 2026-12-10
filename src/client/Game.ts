@@ -1081,7 +1081,7 @@ export class Game {
     if (i.pressed('Enter')) this.hud.openChat();
     if (i.wheel) this.zoom = this.viewSize + i.wheel * 1.2;
     else this.easeZoomBack(dt);
-    this.cloudEdge.update(this.viewSize, currentBalance().camera);
+    this.cloudEdge.update(this.viewSize, currentBalance().camera, dt);
 
     const p = this.player;
     let intent = IDLE_INTENT;

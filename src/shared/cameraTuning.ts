@@ -47,7 +47,7 @@ const NUMS = Object.keys(CAMERA_RANGE) as (keyof typeof CAMERA_RANGE)[];
 
 /** The code's own numbers (a fresh copy): the Nexus City shot (character ~140 px on a 913 px high window), back after 1 s. */
 export function codeCamera(): CameraConfig {
-  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 4, cloudOn: true, cloudPct: 85 };
+  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 4, cloudOn: true, cloudPct: 80 };
 }
 const CODE = codeCamera();
 
