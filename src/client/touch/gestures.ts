@@ -49,6 +49,7 @@ export class TouchGestures {
       const [[ia, a], [ib, b]] = [...this.fingers];
       a.pinched = b.pinched = true;
       this.pinch = { a: ia, b: ib, d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom0: this.g.zoom };
+      this.g.zoomHeld = true;
       return;
     }
     if (this.stickId === null && this.inStickZone(f.x, f.y)) {
@@ -99,7 +100,12 @@ export class TouchGestures {
     if (!f) return;
     this.fingers.delete(e.pointerId);
     if (e.pointerId === this.stickId) this.endStick();
-    if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) this.pinch = null;
+    if (this.pinch && (e.pointerId === this.pinch.a || e.pointerId === this.pinch.b)) {
+      this.pinch = null;
+      // The ease back to the standard zoom counts from the lift, not from the last finger move.
+      this.g.zoomHeld = false;
+      this.g.zoom = this.g.zoom;
+    }
     if (lifted && !f.moved && !f.pinched && performance.now() - f.t < TAP_MS) this.g.tapAt(f.x, f.y);
   }
 

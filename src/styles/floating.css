@@ -144,3 +144,6 @@ body.touch-ui #bar-buffs { bottom: auto; top: 100%; margin: 4px 0 0; }
 .plate .pdebuffs img.pelem { width: 16px; height: 16px; filter: drop-shadow(0 0 1px #000); }
 /* Over portals near the player: where it goes and the Power that map wants (owner 2026-11-30). */
 .portal-badge .npc-role { box-shadow: 0 0 8px #b89cff; }
+
+/* Clouds drifting past when zoomed out (src/client/cloudEdge.ts): above the game picture, below #float-layer. */
+#cloud-edge { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; visibility: hidden; }
