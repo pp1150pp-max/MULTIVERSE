@@ -17,8 +17,9 @@
 @media (min-aspect-ratio: 1 / 1) {
   html.aio-ui #hud:not(:has(#shop:not(.hidden), #stash:not(.hidden), #market:not(.hidden), #forge:not(.hidden))) #inventory:not(.fashion) {
     /* ---- the variables to tweak ---- */
-    /* the window's width: at most 820px, 60% of the screen's width, and what fits the height (the picture is 1.405 times wider than tall) */
-    --aio-w: min(820px, calc(100vw * 0.6), calc((100vh - 30px) * 1.405));
+    /* the window's width: 46% of the screen (at least 700px, at most 1500px) times the size the player picked with the − / + buttons
+       (--aio-scale, 0.6 to 1.5), and never taller than the screen (the picture is 1.405 times wider than tall) */
+    --aio-w: min(calc(min(max(46vw, 700px), 1500px) * var(--aio-scale, 1)), calc((100vh - 24px) * 1.405));
     --aio-ink: #4a2f17;
     --aio-slot-edge: #d3bd88;
     --inv-w: var(--aio-w);
@@ -109,6 +110,11 @@
     /* the bag's fullness: a thin bar right under the 30 slots (the sort row and the gold line sit below it) */
     & .aio-cap { display: block; position: absolute; left: 53.8%; top: 68.2%; width: 35%; height: 1.2cqw; z-index: 2; pointer-events: none; background: #eadba9; border: 0.2cqw solid #cdb67c; border-radius: 1cqw; overflow: hidden; }
     & .aio-cap i { display: block; height: 100%; background: linear-gradient(#9fcf6a, #6aa83e); border-radius: 1cqw; }
+
+    /* smaller / bigger window buttons, left of the mascot button, over the top edge */
+    & .aio-zoom { position: absolute; right: calc(0.4% + 10.8cqw); top: 1.4%; display: flex; gap: 0.6cqw; z-index: 4; }
+    & .aio-zoom button { width: 4cqw; height: 4cqw; padding: 0; font-size: 2.6cqw; line-height: 1; font-weight: 700; color: var(--aio-ink); background: #f6e4b6; border: 0.3cqw solid #d3bd88; border-radius: 50%; box-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.35); cursor: pointer; }
+    & .aio-zoom button:hover { background: #f6c96a; border-color: #d9a23a; }
 
     /* the mascot's question button sits left of the close button */
     & .hs-help { left: auto; right: calc(0.4% + 5.6cqw); top: 1.4%; width: 4.6cqw; height: 4.6cqw; z-index: 4; }

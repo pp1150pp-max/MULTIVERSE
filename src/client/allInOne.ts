@@ -20,6 +20,12 @@ import { STAT_LABEL, type StatKey } from '../shared/types';
 /** The six numbers on the strip under the character (what a player looks at most), in order. */
 const CHIPS: readonly [StatKey, string][] = [['atk', 'ATK'], ['def', 'DEF'], ['maxHp', 'HP'], ['maxMp', 'MP'], ['crit', 'CRIT'], ['atkSpeed', 'ASPD']];
 
+/** The player's own size for the window (a multiplier of the default), kept in this browser only. */
+const SCALE_KEY = 'mv.aioScale';
+const SCALE_MIN = 0.6;
+const SCALE_MAX = 1.5;
+const SCALE_STEP = 0.1;
+
 /** How many round stamp spots run along the bottom (one per floor / warp gate to come, none filled yet). */
 export const AIO_STAMPS = 6;
 
@@ -38,6 +44,7 @@ export class AllInOneMenu {
   private readonly capFill: HTMLElement;
   private readonly stampEls: HTMLElement[] = [];
   private heroFor = '';
+  private scale = 1;
 
   constructor(private readonly g: Game) {
     this.box = document.getElementById('inventory')!;
@@ -78,8 +85,40 @@ export class AllInOneMenu {
     // A thin bar under the bag page: how full the bag is.
     const cap = el('div', 'aio-cap', '<i></i>');
     this.capFill = cap.firstElementChild as HTMLElement;
+    // Two small buttons by the close button: smaller / bigger window (remembered in this browser).
+    const zoom = el('div', 'aio-zoom');
+    for (const [cls, label, tip, dir] of [['out', '−', 'ย่อหน้าต่าง', -1], ['in', '+', 'ขยายหน้าต่าง', 1]] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = label;
+      b.title = tip;
+      b.onclick = () => this.setScale(this.scale + dir * SCALE_STEP);
+      zoom.append(b);
+    }
+    try {
+      const v = Number(localStorage.getItem(SCALE_KEY));
+      if (Number.isFinite(v) && v >= SCALE_MIN && v <= SCALE_MAX) this.scale = v;
+    } catch {
+      /* no storage: the default size */
+    }
+    this.applyScale();
     win.prepend(deco, pages, stage, stats, idCard);
-    win.append(stamps, cap);
+    win.append(stamps, cap, zoom);
+  }
+
+  private applyScale(): void {
+    this.box.style.setProperty('--aio-scale', String(this.scale));
+  }
+
+  private setScale(v: number): void {
+    this.scale = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) * 10) / 10;
+    this.applyScale();
+    try {
+      localStorage.setItem(SCALE_KEY, String(this.scale));
+    } catch {
+      /* no storage: the size is forgotten on reload */
+    }
   }
 
   /** Switches the look on or off from the /admin switch; called each time the bag window opens. */
