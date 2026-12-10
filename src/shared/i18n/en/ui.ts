@@ -282,4 +282,8 @@ export const EN_UI: Record<string, string> = {
   '📍 นำทางไป': '📍 Take me there',
   'เดินไปหา NPC แล้วเปิดหน้าต่างเควสทันที': 'Walk to the NPC and open the quest card right away',
   'เดินไปจุดล่ามอนแล้วเปิด Auto ทันที': 'Walk to the hunting spot and turn Auto on right away',
+  'เควสหลัก': 'Main quests',
+  'เควสรอง': 'Side quests',
+  'เควสรายวัน': 'Daily quests',
+  'เควส · {0}': 'Quest · {0}',
 };

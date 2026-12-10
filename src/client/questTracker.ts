@@ -23,7 +23,11 @@ const giverOf = (map: Parameters<typeof floorOf>[0]): string => npcLook('seeker'
 const huntOrGiver = (map: Parameters<typeof floorOf>[0], state: string): QuestSpot =>
   state === 'ready' ? { zone: FLOOR_HUBS[floorOf(map)] ?? FLOOR_HUBS[1], npc: 'seeker' } : { zone: map.id };
 
-const FOLD_KEY = 'multiverse-quest-tracker-folded';
+/** The tracker's groups, in order: main quests, side quests (tutorial steps and quests to take), daily quests. */
+const GROUP_NAME = ['เควสหลัก', 'เควสรอง', 'เควสรายวัน'];
+const groupOf = (id: string): number => (id.startsWith('dq:') ? 2 : id.startsWith('tut:') || id.startsWith('offer:') ? 1 : 0);
+
+const FOLD_KEY ='multiverse-quest-tracker-folded';
 
 /** Folded state the player chose, or null if they never chose. */
 function savedFold(): boolean | null {
@@ -93,6 +97,8 @@ export class QuestTracker {
     // NPCs with a quest to take now (the ! over their heads), after the quests under way.
     const walk = currentBalance().questWalk;
     if (walk) rows.push(...questOffers(this.g).map((o) => ({ id: `offer:${o.id}`, name: `เควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null })));
+    // Three groups (owner 2026-12-11): main (key + gear hunts), side (tutorial, quests to take), daily. Stable sort keeps each group's order.
+    rows.sort((a, b) => groupOf(a.id) - groupOf(b.id));
     // A quest that just became ready to hand in (not the ones already ready when the game loaded).
     if (this.lastStates && rows.some((r) => r.state === 'ready' && this.lastStates!.get(r.id) === 'going')) playSound('quest_done');
     this.lastStates = new Map(rows.map((r) => [r.id, r.state]));
@@ -109,7 +115,16 @@ export class QuestTracker {
     this.head.title = this.folded ? 'กางรายการเควส' : 'พับรายการเควส';
     this.list.replaceChildren();
     if (this.folded) return;
+    let lastGroup = -1;
     for (const r of rows) {
+      const grp = groupOf(r.id);
+      if (grp !== lastGroup) {
+        lastGroup = grp;
+        const h = document.createElement('div');
+        h.className = 'qt-group';
+        h.textContent = GROUP_NAME[grp];
+        this.list.append(h);
+      }
       const row = document.createElement('div');
       row.className = `qt-row ${r.state}`;
       const daily = r.id.startsWith('dq:');

@@ -95,6 +95,10 @@
 #quest-tracker:not(.folded) .qt-head { border-bottom: 1px solid rgba(160, 120, 60, 0.45); }
 #quest-tracker .qt-arrow { display: inline-block; width: 10px; color: var(--gold); }
 #quest-tracker .qt-ready-dot { color: #ffd83a; font-weight: 900; text-shadow: 1px 1px 0 #000; }
+/* Long lists scroll with the mouse wheel instead of running under the HP orb (owner 2026-12-11). */
+#quest-tracker .qt-list { max-height: max(90px, calc(100vh - 360px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(160, 120, 60, 0.7) transparent; }
+#quest-tracker .qt-group { position: sticky; top: 0; z-index: 1; padding: 2px 10px; font-size: 11px; font-weight: 700; color: var(--gold); background: rgba(40, 30, 14, 0.96); border-top: 1px solid rgba(160, 120, 60, 0.45); border-bottom: 1px solid rgba(160, 120, 60, 0.25); }
+#quest-tracker .qt-group:first-child { border-top: 0; }
 #quest-tracker .qt-row { padding: 5px 10px 6px; cursor: pointer; }
 #quest-tracker .qt-row + .qt-row { border-top: 1px solid rgba(160, 120, 60, 0.25); }
 #quest-tracker .qt-row:hover { background: rgba(242, 194, 48, 0.08); }
