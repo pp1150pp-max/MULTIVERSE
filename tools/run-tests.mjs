@@ -127,6 +127,7 @@ const TESTS = [
   'tests/sword-rig.test.ts',
   'tests/sword-rig-server.test.ts',
   'tests/rig-editor.test.ts',
+  'tests/rig-ik.test.ts',
   'tests/forge-auto.test.ts',
   'tests/attack-root.test.ts',
   'tests/menu-layout.test.ts',
