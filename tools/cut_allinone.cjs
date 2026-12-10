@@ -24,7 +24,7 @@ const SHEETS = {
 };
 
 /** Pieces cut from the sheets but not used (the shell has the frame, the pages, the blanket roll and the buckles painted in). */
-const SKIP = new Set(['decor_roll', 'decor_buckle']);
+const SKIP = new Set(['decor_roll', 'decor_rope', 'decor_buckle']);
 
 /** Magenta -> transparent. m = how magenta a pixel is (min(r,b) - g); the blend with magenta is taken back out of the colour. */
 function key(buf, hard) {

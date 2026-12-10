@@ -33,8 +33,7 @@
     & .aio-deco { display: block; position: absolute; inset: 0; pointer-events: none; }
     & .aio-deco > i { position: absolute; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
     & .aio-frame { inset: 0; background-image: url(/assets/sprites/paper/ui/allinone/shell.png); }
-    /* hung on the shell: the rope bow beside the blanket roll, the compass between the pages */
-    & .aio-rope { left: 70.5%; top: -3.5%; width: 12cqw; aspect-ratio: 460 / 305; background-image: url(/assets/sprites/paper/ui/allinone/decor_rope.png); }
+    /* hung on the shell: the compass between the pages */
     & .aio-compass { left: calc(50.4% - 3.4cqw); top: 4.4%; width: 6.8cqw; aspect-ratio: 167 / 260; z-index: 2; background-image: url(/assets/sprites/paper/ui/allinone/decor_compass.png); }
 
     /* ---- the pages (painted): only the washi tape on a corner of each is laid on ---- */
