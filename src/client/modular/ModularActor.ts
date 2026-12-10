@@ -18,10 +18,13 @@ import type { ClassId } from '../../shared/types';
 import { bodySheets, drawFrame, headParts, MOD_ACTS, modManifestNow, TOP, type BodySheets, type HeadParts, type ModAct, type ModClass } from './compose';
 
 /**
- * World units per baked pixel (S = 0.6 cells) at 100%: the modular figure, feet to the top of the hair, about as tall as
- * the old pictures (measured on the sword's idle: 199 px of 320 = 1.49 units; the modular one is 268 baked px).
+ * World units per baked pixel (S = 0.6 cells) at 100%. The old sprites stand 1.875 units from feet to the top of the hair
+ * (200 px of a 256-px frame = 2.4 units, measured on the sword's idle, owner 2026-12-10: the new figure was smaller);
+ * the modular figure is about 257 baked px with a mid-height hairstyle (249 long hair … 270 spiky), so 1.875 / 257.
  */
-const UNIT = 0.0056;
+const UNIT = 0.0073;
+/** Per class: the mage's big hat adds about 40 baked px on top, so its body is drawn a bit smaller to stand as tall as the old mage. */
+const CLASS_K: Record<string, number> = { sword: 1, gunslinger: 1, mage: 0.88 };
 /** Frames per second: idle (one breath of 12 frames), the run (8 frames a stride, at the old run's pace). */
 const IDLE_FPS = 5;
 const RUN_FPS = 16;
@@ -113,7 +116,10 @@ export class ModularActor implements Actor {
   private clock = 0;
   private disposed = false;
 
+  private readonly clsId: string;
+
   constructor(private readonly old: AnimatedActor, cls: ClassId, private readonly look: CharLook, mine: boolean) {
+    this.clsId = cls;
     this.height = old.height;
     this.group.add(old.group);
     this.mat = new THREE.SpriteMaterial({ alphaTest: 0.5, transparent: false });
@@ -220,7 +226,7 @@ export class ModularActor implements Actor {
     const [cw, ch] = c.cell[act];
     const H = ch + TOP;
     // size and feet: the cell's own, then the /admin size and shift
-    const unit = UNIT * (cfg.sizePct / 100);
+    const unit = UNIT * (CLASS_K[this.clsId] ?? 1) * (cfg.sizePct / 100);
     const w = cw * unit, h = H * unit;
     this.sprite.scale.set(w, h, 1);
     const [fx, fy] = c.feet[act];
