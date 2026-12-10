@@ -36,6 +36,7 @@ export const EN_MODULAR: Record<string, string> = {
   'ประชิดตัว HP สูง ฟันกวาดรอบตัว': 'Close range, high HP, sweeping slashes',
   'ร่ายเวทไกล ดาเมจวงกว้าง': 'Long-range spells, wide damage',
   'ยิงไกล ยิงแล้ววิ่ง': 'Long range, shoot on the run',
+  'โหลดภาพตัวละครไม่ได้ ลองรีเฟรชหน้า (Ctrl+F5) หรือเช็กว่า server ยังเปิดอยู่': "Couldn't load the character pictures. Refresh the page (Ctrl+F5) or check the server is running.",
   'หน้าตาตัวละครไม่ถูกต้อง': 'Invalid character look',
   'ตัวละครนี้เลือกหน้าตาไปแล้ว': 'This character already has a look',
   'ตัวละครนี้กำลังเล่นอยู่ — ออกจากเกมก่อน': 'This character is being played — leave the game first',

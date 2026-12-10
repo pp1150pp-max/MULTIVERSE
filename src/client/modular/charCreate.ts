@@ -62,6 +62,8 @@ class Wizard {
   /** Page 1 / 3 bodies and heads. */
   private body: Partial<Record<ClassId, BodySheets | null>> = {};
   private heads = new Map<string, HeadParts | null>();
+  /** When page 2 started building its picture (a note shows if it never arrives). */
+  private bustAt = 0;
 
   constructor(private readonly o: WizardOpts) {
     this.look = defaultLook('m');
@@ -230,6 +232,7 @@ class Wizard {
     const L = this.look, key = JSON.stringify(L);
     if (this.bust.key !== key) {
       this.bust = { key, open: null, shut: null };
+      this.bustAt = performance.now();
       const b = this.bust;
       void makeBust(L, L.eyes).then((x) => (b.open = x));
       if (L.eyes === 'open') void makeBust(L, 'closed').then((x) => (b.shut = x));
@@ -251,6 +254,7 @@ class Wizard {
       const b = this.bustNow();
       const blink = t % 3400 < 140 && this.look.eyes === 'open' && b.shut;
       const c = blink ? b.shut : b.open;
+      this.q('.ccw-fail').style.display = !c && performance.now() - this.bustAt > 6000 ? 'block' : 'none';
       if (!c) return;
       const k = 1 + 0.009 * Math.sin(t / 380); // breath: stretch up from the feet
       x.setTransform(1, 0, 0, k, 0, (FEET + PAD) * (1 - k));
@@ -346,7 +350,7 @@ const HTML = `
     </div>
   </section>
   <section class="ccw-page ccw-two" data-page="2">
-    <div class="ccw-stage ccw-room"><div class="ccw-badge ccw-badge2"></div><canvas class="ccw-look" width="${LW}" height="${LH + PAD}"></canvas></div>
+    <div class="ccw-stage ccw-room"><div class="ccw-badge ccw-badge2"></div><canvas class="ccw-look" width="${LW}" height="${LH + PAD}"></canvas><div class="ccw-note ccw-fail">โหลดภาพตัวละครไม่ได้ ลองรีเฟรชหน้า (Ctrl+F5) หรือเช็กว่า server ยังเปิดอยู่</div></div>
     <div class="ccw-card ccw-opts"></div>
   </section>
   <section class="ccw-page ccw-two" data-page="3">
