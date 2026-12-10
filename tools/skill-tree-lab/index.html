@@ -64,6 +64,13 @@
   .node.combo { box-shadow: 0 0 0 3px #7fd3ff, 0 0 14px rgba(127,211,255,.7); }
   .rchip { display: inline-block; border: 1px solid var(--c); color: var(--c); border-radius: 10px; padding: 0 7px; margin: 2px 3px 0 0; font-size: 12px; white-space: nowrap; }
   .tagrow { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+  /* modular hero look panel (arena) */
+  .modGrid { display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; align-items: center; font-size: 12px; }
+  .modGrid > span:nth-child(odd) { color: var(--dim); }
+  .modSw { display: flex; flex-wrap: wrap; gap: 4px; }
+  .modSw button { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0006; padding: 0; cursor: pointer; }
+  .modSw button.on { outline: 2px solid #fff; outline-offset: 1px; }
+  .modSize { display: flex; gap: 6px; align-items: center; } .modSize input { flex: 1; }
   .tagrow label { display: inline-flex; align-items: center; gap: 3px; margin: 0; color: var(--text); }
   .resrow { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
   .resrow input[type=text] { flex: 1; } .resrow input.emo { flex: 0 0 38px; text-align: center; }
@@ -200,7 +207,9 @@
 <div id="toast"></div>
 
 <script src="../godot-vfx/out/sheets.js"></script>
-<script src="arena.js?v=20"></script>
+<script src="modular-manifest.js?v=1"></script>
+<script src="modular.js?v=1"></script>
+<script src="arena.js?v=24"></script>
 <script src="vfxlib.js?v=3"></script>
 <script>
 'use strict';
