@@ -80,7 +80,7 @@ export const HUD_PARTS: readonly HudPartDef[] = [
   { id: 'friends-win', label: 'หน้าต่าง: เพื่อน', kind: 'window', origin: 'top left', box: { desktop: [0.9, 20.6, 32.8, 31.5], touch: [1.4, 62.6, 49.8, 37.4] } },
   { id: 'mail-win', label: 'หน้าต่าง: จดหมาย', kind: 'window', origin: 'top left', box: { desktop: [0.9, 24.4, 29.7, 35.3], touch: [1.4, 69.7, 45, 30.3] } },
   { id: 'trade-win', label: 'หน้าต่าง: เทรด', kind: 'window', origin: 'top left', box: { desktop: [28.1, 9.7, 43.8, 40.3], touch: [16.8, 17.9, 66.4, 74.4] } },
-  { id: 'dquest-win', label: 'หน้าต่าง: เควสรายวัน', kind: 'window', origin: 'top left', box: { desktop: [32, 1, 35.9, 62.8], touch: [13.3, 2.1, 73.5, 93.8] } },
+  { id: 'dquest-win', label: 'หน้าต่าง: เควส', kind: 'window', origin: 'top left', box: { desktop: [32, 1, 35.9, 62.8], touch: [13.3, 2.1, 73.5, 93.8] } },
   { id: 'daily-win', label: 'หน้าต่าง: ล็อกอินรายวัน', kind: 'window', origin: 'top left', box: { desktop: [32, 1.1, 35.9, 68.6], touch: [9.7, 2.1, 80.6, 79.3] } },
   { id: 'fullmap', label: 'หน้าต่าง: แผนที่ใหญ่', kind: 'window', origin: 'top left', box: { desktop: [26.9, 0, 46.1, 100], touch: [31.1, 0, 37.9, 100] } },
   { id: 'cos-win', label: 'หน้าต่าง: แต่งตัว', kind: 'window', origin: 'top left', box: { desktop: [28.1, 9.7, 43.8, 70.4], touch: [16.8, 17.9, 66.4, 82.1] } },

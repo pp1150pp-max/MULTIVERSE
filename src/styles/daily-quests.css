@@ -1,9 +1,10 @@
-/* Daily and weekly quests (src/client/dailyQuests.ts): tabs, one row per quest, the week's point chests. */
+/* The quest window (src/client/dailyQuests.ts): grouped quests with a tick each, the week's point chests. */
 #dquest-win { left: 50%; top: 8px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; font-size: 12px; }
 #dquest-win.hidden { display: none; }
-#dquest-win .dq-tabs { display: flex; gap: 6px; margin: 0 8px 6px; }
-#dquest-win .dq-tabs button { flex: 1; }
-#dquest-win .dq-tabs button.active { border-color: var(--gold); color: var(--gold); }
+#dquest-win .dq-group { position: sticky; top: 0; z-index: 1; margin: 4px 0 0; padding: 3px 8px; font-weight: 700; color: var(--gold); background: rgba(40, 30, 14, 0.96); border: 1px solid rgba(160, 120, 60, 0.45); border-radius: 4px; }
+#dquest-win .dq-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#dquest-win .dq-tick { display: inline-flex; cursor: pointer; }
+#dquest-win .dq-tick input { margin: 0; cursor: pointer; accent-color: #f2c230; }
 #dquest-win .dq-note { margin: 0 8px 6px; color: var(--ink-dim); font-size: 11px; }
 #dquest-win .dq-body { overflow-y: auto; min-height: 0; margin: 0 8px 8px; display: flex; flex-direction: column; gap: 5px; }
 #dquest-win .dq-row { border: 1px solid #4a3e2a; border-radius: 4px; background: rgba(20, 16, 10, 0.75); padding: 5px 8px 6px; }

@@ -4,30 +4,13 @@
 // and a row per NPC with a quest to take says where to go (owner 2026-11-29, /admin switch Balance.questWalk).
 import type { Game } from './Game';
 import { playSound } from './audio/sfx';
-import { QUEST_KILLS, STONE_NAME } from '../shared/data/stones';
-import { questRows } from '../shared/quests';
-import { GEAR_PART_NAME, gearKills, gearRows } from '../shared/gearQuests';
-import { TUT_STEP_NAME, TUT_TASK_NAME, TUT_TASKS, tutRows } from '../shared/tutorial';
-import { npcLook } from '../shared/data/npcs';
-import { floorOf, FLOOR_HUBS } from '../shared/data/zones';
 import { currentBalance } from '../shared/balance';
-import { questOffers, tutSpot } from './questOffers';
 import type { QuestSpot } from '../shared/questWalk';
 import { powerOn } from '../shared/power';
 import { myPower, zoneRecHtml } from './ui/powerHtml';
+import { GROUP_NAME, groupOf, questEntries, questTicked } from './questRows';
 
-/** Who takes a hunt back: floor 1 The Seeker, floor 2 the harbour's navigator. */
-const giverOf = (map: Parameters<typeof floorOf>[0]): string => npcLook('seeker', floorOf(map) === 2 ? 'harbor' : undefined).name;
-
-/** Where a hunt is done: its map while going, its giver (floor 1 The Seeker, floor 2 the harbour's) once ready. */
-const huntOrGiver = (map: Parameters<typeof floorOf>[0], state: string): QuestSpot =>
-  state === 'ready' ? { zone: FLOOR_HUBS[floorOf(map)] ?? FLOOR_HUBS[1], npc: 'seeker' } : { zone: map.id };
-
-/** The tracker's groups, in order: main quests, side quests (tutorial steps and quests to take), daily quests. */
-const GROUP_NAME = ['เควสหลัก', 'เควสรอง', 'เควสรายวัน'];
-const groupOf = (id: string): number => (id.startsWith('dq:') ? 2 : id.startsWith('tut:') || id.startsWith('offer:') ? 1 : 0);
-
-const FOLD_KEY ='multiverse-quest-tracker-folded';
+const FOLD_KEY = 'multiverse-quest-tracker-folded';
 
 /** Folded state the player chose, or null if they never chose. */
 function savedFold(): boolean | null {
@@ -80,28 +63,13 @@ export class QuestTracker {
   update(): void {
     // Touch-screen fit (death screen, smaller tracker) is CSS under body.touch-fit (src/styles/touch.css).
     document.body.classList.toggle('touch-fit', currentBalance().touchFit);
-    // Tutorial step, key quests then gear quests, each as a name, the goal, how far along and how far to go.
-    // (A ready hunt says "go back to The Seeker" instead, below.)
-    const hunt = (map: { nameTh: string }, _state: string, kills: number) => `ล่ามอนสเตอร์ใน${map.nameTh} ${kills}`;
-    const rows = [
-      ...tutRows(this.g.player.tut, this.g.player.name).map((r) => {
-        const left = TUT_TASKS[r.step].filter((k) => !r.got.includes(k));
-        const goal = r.state === 'ready' ? `ครบแล้ว — กลับไปหา${npcLook(r.npc, this.g.backend.zone.town).name}` : `ยังเหลือ: ${left.map((k) => TUT_TASK_NAME[k]).join(' · ')}`;
-        return { id: `tut:${r.step}`, name: `สอนระบบ · ${TUT_STEP_NAME[r.step]}`, goal, state: r.state as string, kills: r.got.length, max: TUT_TASKS[r.step].length, giver: '', spot: tutSpot(this.g, r.npc) as QuestSpot | null };
-      }),
-      ...questRows(this.g.player).map((r) => ({ id: r.boss, name: STONE_NAME[r.key], goal: `${hunt(r.map, r.state, r.kills)}/${QUEST_KILLS}`, state: r.state as string, kills: r.kills, max: QUEST_KILLS, giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) })),
-      ...gearRows(this.g.player).map((r) => ({ id: r.id, name: `${GEAR_PART_NAME[r.part]} · ${r.map.nameTh}`, goal: `${hunt(r.map, r.state, r.kills)}/${gearKills(r.map)}`, state: r.state as string, kills: r.kills, max: gearKills(r.map), giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) })),
-      // The day's quests still to do (src/client/dailyQuests.ts); a finished one pays itself and drops out.
-      ...this.g.dailyQuests.trackerRows().map((r) => ({ ...r, spot: null as QuestSpot | null })),
-    ].filter((r) => r.state === 'going' || r.state === 'ready');
-    // NPCs with a quest to take now (the ! over their heads), after the quests under way.
+    // Every quest in the three-to-four groups (src/client/questRows.ts); the ticks in the quest window pick what shows here.
     const walk = currentBalance().questWalk;
-    if (walk) rows.push(...questOffers(this.g).map((o) => ({ id: `offer:${o.id}`, name: `เควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null })));
-    // Three groups (owner 2026-12-11): main (key + gear hunts), side (tutorial, quests to take), daily. Stable sort keeps each group's order.
-    rows.sort((a, b) => groupOf(a.id) - groupOf(b.id));
+    const all = questEntries(this.g);
+    const rows = all.filter((r) => questTicked(r.id));
     // A quest that just became ready to hand in (not the ones already ready when the game loaded).
-    if (this.lastStates && rows.some((r) => r.state === 'ready' && this.lastStates!.get(r.id) === 'going')) playSound('quest_done');
-    this.lastStates = new Map(rows.map((r) => [r.id, r.state]));
+    if (this.lastStates && all.some((r) => r.state === 'ready' && this.lastStates!.get(r.id) === 'going')) playSound('quest_done');
+    this.lastStates = new Map(all.map((r) => [r.id, r.state]));
     // Power (owner 2026-11-30): the hunt map's recommended Power under its row, so the colour follows the player's Power.
     const have = powerOn() ? myPower(this.g.player).total : -1;
     const sig = JSON.stringify([this.folded, walk, have, rows.map((r) => [r.id, r.state, r.kills, r.goal, r.spot])]);
@@ -127,7 +95,7 @@ export class QuestTracker {
       }
       const row = document.createElement('div');
       row.className = `qt-row ${r.state}`;
-      const daily = r.id.startsWith('dq:');
+      const daily = groupOf(r.id) >= 2;
       row.title = daily ? 'คลิกเพื่อเปิดหน้าต่างเควสรายวัน' : 'คลิกเพื่อเปิดแผนที่';
       row.onclick = () => (daily ? this.g.dailyQuests.toggle(true) : this.g.hud.toggleMap(true));
       const name = document.createElement('div');

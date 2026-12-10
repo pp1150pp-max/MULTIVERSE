@@ -1,5 +1,5 @@
-// The daily and weekly quests window (rules: src/shared/dailyQuests.ts) and the day's rows for the quest
-// tracker. Nothing to press for a reward: the server counts everything and mails it the moment a task is done,
+// The quest window (owner 2026-12-11: every quest in groups, a tick each for the quest tracker; daily and weekly rules:
+// src/shared/dailyQuests.ts) and the day's and week's rows for the quest tracker. Nothing to press for a reward: the server counts everything and mails it the moment a task is done,
 // this only draws what it sends.
 import type { Game } from './Game';
 import { playSound } from './audio/sfx';
@@ -11,6 +11,7 @@ import { potionName } from '../shared/data/potions';
 import { STONE_NAME } from '../shared/data/stones';
 import type { StoneKind } from '../shared/types';
 import { currentBalance } from '../shared/balance';
+import { GROUP_NAME, questEntries, questTicked, setQuestTick, type QRow } from './questRows';
 
 const GUEST_MSG = 'Guest ไม่มีเควสรายวัน — สมัครสมาชิกเพื่อรับรางวัลทุกวัน';
 
@@ -54,13 +55,12 @@ function fmtLeft(ms: number): string {
 
 export class DailyQuestsUI {
   private readonly win: HTMLElement;
-  private readonly tabs: Record<QuestPeriod, HTMLButtonElement>;
-  private readonly note: HTMLElement;
   private readonly body: HTMLElement;
   private view: QuestView | null = null;
   /** performance.now() when the view came, to count its time left down. */
   private at = 0;
-  private tab: QuestPeriod = 'daily';
+  /** What the body was last drawn from, so a second with nothing new redraws nothing. */
+  private drawn = '';
 
   constructor(private readonly g: Game) {
     this.win = el('div', 'panel hidden');
@@ -68,36 +68,23 @@ export class DailyQuestsUI {
     const head = el('div', 'panel-head');
     const close = el('button', '', '✕');
     close.onclick = () => this.toggle(false);
-    head.append(el('span', '', 'เควสรายวัน / รายสัปดาห์'), close);
-    const tabRow = el('div', 'dq-tabs');
-    const tab = (p: QuestPeriod): HTMLButtonElement => {
-      const b = el('button', '', PERIOD_NAME[p]);
-      b.onclick = () => {
-        this.tab = p;
-        this.render();
-      };
-      tabRow.append(b);
-      return b;
-    };
-    this.tabs = { daily: tab('daily'), weekly: tab('weekly') };
-    this.note = el('div', 'dq-note');
+    head.append(el('span', '', 'เควส'), close);
     this.body = el('div', 'dq-body');
-    this.win.append(head, tabRow, this.note, this.body);
+    this.win.append(head, this.body);
     document.getElementById('hud')!.append(this.win);
-    // The time left moves on its own while the window is open.
-    setInterval(() => this.open && this.renderNote(), 15_000);
+    // Progress and the time left move on their own while the window is open.
+    setInterval(() => this.open && this.render(), 1000);
   }
 
   get open(): boolean {
     return !this.win.classList.contains('hidden');
   }
 
+  /** The quest window (it began as the daily/weekly one, owner 2026-12-11: all quests, grouped, a tick each for the tracker). */
   toggle(force?: boolean): void {
     const show = force ?? !this.open;
     if (!show) return void this.win.classList.add('hidden');
-    if (this.g.backend.guest) return this.g.hud.log(GUEST_MSG, '#ff8a6a');
-    if (!currentBalance().dailyQuests.on) return this.g.hud.log('ระบบเควสรายวันปิดอยู่', '#ff8a6a');
-    if (!this.view) return this.g.hud.log('กำลังโหลดเควส ลองใหม่อีกครั้ง', '#ffcf6a');
+    this.drawn = '';
     this.render();
     this.win.classList.remove('hidden');
   }
@@ -107,42 +94,86 @@ export class DailyQuestsUI {
     const before = this.view;
     this.view = v;
     this.at = performance.now();
-    if (!v) return void this.win.classList.add('hidden');
     // A task or a chest that just got paid (not what was done already when the game loaded).
-    if (before && newlyDone(before, v)) playSound('quest_done');
+    if (before && v && newlyDone(before, v)) playSound('quest_done');
     if (this.open) this.render();
   }
 
-  /** The day's quests still to do, as quest tracker rows. */
+  /** The day's and the week's quests still to do, as quest tracker rows (ids `dq:` / `wq:`). */
   trackerRows(): { id: string; name: string; goal: string; state: string; kills: number; max: number; giver: string }[] {
-    if (!this.view) return [];
-    return this.view.daily.rows.filter((r) => !r.done).map((r) => ({
-      id: `dq:${r.kind}`, name: `รายวัน · ${questName(r.kind, r.target)}`, goal: `ทำแล้ว ${r.n}/${r.target}`, state: 'going', kills: r.n, max: r.target, giver: '',
-    }));
+    const v = this.view;
+    if (!v) return [];
+    return QUEST_PERIODS.flatMap((p) => v[p].rows.filter((r) => !r.done).map((r) => ({
+      id: `${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`, name: `${PERIOD_NAME[p]} · ${questName(r.kind, r.target)}`, goal: `ทำแล้ว ${r.n}/${r.target}`, state: 'going', kills: r.n, max: r.target, giver: '',
+    })));
   }
 
-  private renderNote(): void {
-    if (!this.view) return;
-    const p = this.view[this.tab];
-    const bal = currentBalance().dailyQuests;
-    const when = this.tab === 'daily' ? `ทุกวัน ${bal.resetHour}:00 น.` : `ทุกสัปดาห์ วัน${WEEKDAY_NAME[bal.weekStart]} ${bal.resetHour}:00 น.`;
-    this.note.textContent = `รีเซ็ตใน ${fmtLeft(p.left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`;
+  /** The tick in front of a quest: ticked = shown in the quest tracker. */
+  private tick(id: string): HTMLElement {
+    const label = el('label', 'dq-tick');
+    label.title = 'ติ๊ก = แสดงในกรอบติดตามเควส (มุมซ้ายบน)';
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = questTicked(id);
+    box.onchange = () => setQuestTick(id, box.checked);
+    label.append(box);
+    return label;
+  }
+
+  private heading(group: number, note = ''): HTMLElement[] {
+    const h = el('div', 'dq-group', GROUP_NAME[group]);
+    return note ? [h, el('div', 'dq-note', note)] : [h];
   }
 
   private render(): void {
     const v = this.view;
-    if (!v) return;
-    for (const p of QUEST_PERIODS) this.tabs[p].classList.toggle('active', p === this.tab);
-    this.renderNote();
-    this.body.replaceChildren(...this.rows(v[this.tab]), ...(this.tab === 'weekly' ? this.chests(v) : []));
+    const entries = questEntries(this.g);
+    const bal = currentBalance().dailyQuests;
+    const left = (p: QuestPeriod): number => (v ? Math.ceil((v[p].left - (performance.now() - this.at)) / 60_000) : 0);
+    const sig = JSON.stringify([entries.map((r) => [r.id, r.state, r.kills, r.goal]), v, left('daily'), left('weekly'), QUEST_PERIODS.flatMap((p) => (v?.[p].rows ?? []).map((r) => questTicked(`${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`))), entries.map((r) => questTicked(r.id)), this.g.backend.guest, bal.on]);
+    if (sig === this.drawn) return;
+    this.drawn = sig;
+    const out: HTMLElement[] = [];
+    for (const group of [0, 1]) {
+      out.push(...this.heading(group));
+      const rows = entries.filter((r) => r.group === group);
+      if (!rows.length) out.push(el('div', 'dq-note', 'ตอนนี้ไม่มีเควส'));
+      for (const r of rows) out.push(this.entryRow(r));
+    }
+    for (const p of QUEST_PERIODS) {
+      const when = p === 'daily' ? `ทุกวัน ${bal.resetHour}:00 น.` : `ทุกสัปดาห์ วัน${WEEKDAY_NAME[bal.weekStart]} ${bal.resetHour}:00 น.`;
+      const group = p === 'daily' ? 2 : 3;
+      if (!v) {
+        out.push(...this.heading(group, this.g.backend.guest ? GUEST_MSG : 'ระบบเควสรายวันปิดอยู่'));
+        continue;
+      }
+      out.push(...this.heading(group, `รีเซ็ตใน ${fmtLeft(v[p].left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`));
+      out.push(...this.rows(v[p], p === 'daily' ? 'dq' : 'wq'));
+      if (p === 'weekly') out.push(...this.chests(v));
+    }
+    this.body.replaceChildren(...out);
   }
 
-  private rows(p: QuestPeriodView): HTMLElement[] {
+  /** A main or side quest: tick, name, how far along (or ready to hand in / waiting to be taken). */
+  private entryRow(r: QRow): HTMLElement {
+    const row = el('div', r.state === 'ready' ? 'dq-row done' : 'dq-row');
+    const line = el('div', 'dq-line');
+    const name = el('span', 'dq-name');
+    name.append(this.tick(r.id), el('span', '', r.name));
+    line.append(name, el('span', 'dq-count', r.state === 'ready' ? '? รอส่ง' : r.state === 'offer' ? '! รอรับ' : r.max ? `${r.kills}/${r.max}` : ''));
+    row.append(line, el('div', 'dq-reward', r.state === 'ready' && r.giver ? `ล่าครบแล้ว — กลับไปหา ${r.giver}` : r.goal));
+    if (r.max > 0) row.append(bar(r.kills / r.max));
+    return row;
+  }
+
+  private rows(p: QuestPeriodView, pre: 'dq' | 'wq'): HTMLElement[] {
     if (!p.rows.length) return [el('div', 'dq-note', 'ช่วงนี้ไม่มีเควส')];
     return p.rows.map((r) => {
       const row = el('div', r.done ? 'dq-row done' : 'dq-row');
       const line = el('div', 'dq-line');
-      line.append(el('span', '', questName(r.kind, r.target)), el('span', 'dq-count', r.done ? '✓ ส่งรางวัลแล้ว' : `${r.n}/${r.target}`));
+      const name = el('span', 'dq-name');
+      name.append(this.tick(`${pre}:${r.kind}`), el('span', '', questName(r.kind, r.target)));
+      line.append(name, el('span', 'dq-count', r.done ? '✓ ส่งรางวัลแล้ว' : `${r.n}/${r.target}`));
       const reward = el('div', 'dq-reward');
       reward.append(...rewardParts(p.reward), ...(p.points ? [el('span', 'dq-part', `${p.points} คะแนนสัปดาห์`)] : []));
       row.append(line, bar(r.n / r.target), reward);

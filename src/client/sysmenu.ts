@@ -65,7 +65,7 @@ export function refreshKeyHints(): void {
 }
 
 /** No such buttons for a guest (no mail, reports, trade, friends, daily login); keyed by what the button does. */
-const GUEST_NO = new Set(['mail', 'report', 'trade', 'friends', 'daily', 'dquests', 'album']);
+const GUEST_NO = new Set(['mail', 'report', 'trade', 'friends', 'daily', 'album']);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -91,7 +91,6 @@ export function menuButtonsHtml(lay: MenuLayoutConfig, guest: boolean): { top: s
   // Checked on what the button does, so an admin's shortcut to the same thing follows the same rules.
   const okAct = (a: string) => !(guest && GUEST_NO.has(a)) && !(a === 'fullscreen' && !document.fullscreenEnabled) && !(a === 'news' && !newsButtonOn()) && !(a === 'album' && !albumOn()) && !(a === 'contact' && !contactButtonOn()) && !((a === 'facebook' || a === 'discord') && !contactUrlOf(a)) && !(a === 'rank' && !leaderboardOn()) && !(a === 'dmeter' && !meterOk())
     && !(a === 'cosmetics' && !currentBalance().wardrobeMenu)
-    && !(a === 'dquests' && !currentBalance().dailyQuests.on)
     && !(a === 'keybinds' && !currentBalance().fxLayer.keyRebind);
   const ok = (id: string) => okAct(buttonAct(lay, id));
   // The badge key stays the code button's own Thai name (what setBadge uses), whatever the button is called now.

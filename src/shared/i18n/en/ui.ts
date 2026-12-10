@@ -285,4 +285,9 @@ export const EN_UI: Record<string, string> = {
   'เควสหลัก': 'Main quests',
   'เควสรอง': 'Side quests',
   'เควสรายวัน': 'Daily quests',
+  'เควสรายสัปดาห์': 'Weekly quests',
+  'ตอนนี้ไม่มีเควส': 'No quests right now',
+  '? รอส่ง': '? Ready to hand in',
+  '! รอรับ': '! Ready to take',
+  'ติ๊ก = แสดงในกรอบติดตามเควส (มุมซ้ายบน)': 'Ticked = shown in the quest tracker (top left)',
 };
