@@ -63,10 +63,10 @@ export class AllInOneMenu {
     this.box = document.getElementById('inventory')!;
     const win = this.box.querySelector<HTMLElement>('.inv-window')!;
 
-    // The leather frame around the window (a picture that sticks out of the window's box), then the decorations on the flap:
-    // a rolled blanket, a rope bow, a compass, two buckles (each an empty element, the picture comes from the CSS).
+    // The painted shell (frame, straps, pages, blanket roll, bottom band: one picture the size of the window), then two things
+    // hung on it: a rope bow and a compass (each an empty element, the picture comes from the CSS).
     const deco = el('div', 'aio-deco');
-    for (const c of ['aio-frame', 'aio-roll', 'aio-rope', 'aio-compass', 'aio-buckle l', 'aio-buckle r']) deco.append(el('i', c));
+    for (const c of ['aio-frame', 'aio-rope', 'aio-compass']) deco.append(el('i', c));
     // The two pages, and the character stage in the middle of the left one.
     const pages = el('div', 'aio-pages');
     pages.append(el('i', 'aio-page l'), el('i', 'aio-page r'));

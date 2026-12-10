@@ -12,8 +12,7 @@ const OUT = process.argv[3] || path.join(__dirname, '..', 'public', 'assets', 's
 
 /** sheet file -> its pieces in reading order ('rows' = bands top to bottom then left to right) with the longest side to save at. */
 const SHEETS = {
-  'frame.png': { names: [['frame', 1400]] },
-  'page.png': { names: [['page', 760]] },
+  'shell.png': { names: [['shell', 1500]] },
   'decor_sheet.png': { rows: 2, names: [['decor_roll', 620], ['decor_rope', 460], ['decor_compass', 260], ['decor_buckle', 260]] },
   'tags_sheet.png': { rows: 5, names: [['tag_1', 560], ['tag_2', 560], ['tag_3', 560], ['tag_4', 560], ['tag_5', 560]] },
   'tab_icons_sheet.png': { rows: 1, names: [['tabico_profile', 256], ['tabico_status', 256], ['tabico_outfit', 256], ['tabico_skills', 256], ['tabico_settings', 256]] },
@@ -22,6 +21,9 @@ const SHEETS = {
   'washi_sheet.png': { rows: 3, names: [['washi_1', 560], ['washi_2', 560], ['washi_3', 560]] },
   'stamps_sheet.png': { rows: 1, grow: 1, names: [['stamp_empty', 256], ['stamp_floor1', 256], ['stamp_floor2', 256]] },
 };
+
+/** Pieces cut from the sheets but not used (the shell has the frame, the pages, the blanket roll and the buckles painted in). */
+const SKIP = new Set(['decor_roll', 'decor_buckle']);
 
 /** Magenta -> transparent. m = how magenta a pixel is (min(r,b) - g); the blend with magenta is taken back out of the colour. */
 function key(buf, hard) {
@@ -93,6 +95,7 @@ async function main() {
     });
     for (let i = 0; i < parts.length; i++) {
       const [name, side] = spec.names[i];
+      if (SKIP.has(name)) continue;
       const q = parts[i];
       const pad = 6;
       const x0 = Math.max(0, q.x0 - pad), y0 = Math.max(0, q.y0 - pad);
