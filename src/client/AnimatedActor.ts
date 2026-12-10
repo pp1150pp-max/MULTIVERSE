@@ -281,6 +281,11 @@ export class AnimatedActor implements Actor {
     return this.drawn;
   }
 
+  /** The owner's per-facing fixes (size, nudge) of the animation shown on the last update; ModularActor follows them too. */
+  get shownTune(): DirTune | undefined {
+    return this.tune(this.shown);
+  }
+
   /** The animation shown on the last update (RigActor asks it to know when to hand over). */
   get shownAnim(): string {
     return this.shown;

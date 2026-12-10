@@ -231,12 +231,14 @@ export class ModularActor implements Actor {
     const [cw, ch] = c.cell[act];
     const H = ch + TOP;
     // size and feet: the cell's own, then the /admin size and shift
-    const unit = UNIT * (CLASS_K[this.clsId] ?? 1) * (cfg.sizePct / 100);
+    // the owner's per-facing size and nudge of the old pictures (/admin → ท่าตัวละคร) apply to this figure too
+    const tune = this.old.shownTune;
+    const unit = UNIT * (CLASS_K[this.clsId] ?? 1) * (cfg.sizePct / 100) * (tune?.scale ?? 1);
     const w = cw * unit, h = H * unit;
     this.sprite.scale.set(w, h, 1);
     const [fx, fy] = c.feet[act];
     const cx = fx / cw;
-    this.sprite.center.set(this.flip ? 1 - cx : cx, 1 - (fy + TOP) / H - (cfg.feetY / 100) / h);
+    this.sprite.center.set((this.flip ? 1 - cx : cx) - (tune?.x ?? 0) / w, 1 - (fy + TOP) / H - (cfg.feetY / 100 + (tune?.y ?? 0)) / h);
     if (this.live) this.drawLive(act, frame, cw, H, cfg.sway, cfg.blink);
     else this.showSheet(act, frame, n);
     if (this.flashT > 0) {
