@@ -1301,6 +1301,16 @@ function arSprite(cx, img, col, f, px, feetY, hPx, feet) {
 }
 const AR_MOBS = ['wild_boar', 'forest_wolf', 'green_slime', 'wild_rabbit'];
 const AR_HERO = { sword: 'sword', mage: 'mage', gun: 'gunslinger' };
+// ---- modular (paper-doll) hero (modular.js), switch + look + size in D.arena ----
+// Game scale: a 256-px old frame = 2.4 units and the modular figure is 0.0073 units per baked px (ModularActor.ts UNIT,
+// mage x0.88 for its hat). Here the old frame is 4.2 units, so the same ratio would keep both figures equally tall,
+// but measured in the arena (side idle, feet to top, alpha > 60) the old figures stand 262–263 px and the modular ones
+// 336–337 px at 100 px/unit for every class, so AR_MOD_FIT brings 100% to the old figure's height here.
+const AR_MOD_FIT = .78, AR_MOD_UNIT = .0073 * 4.2 / 2.4 * AR_MOD_FIT, AR_MOD_CLASS_K = { sword: 1, mage: .88, gunslinger: 1 };
+const arModOn = () => D.arena.modular !== false && typeof modHero === 'function';
+function arModLook() { const l = modCleanLook(D.arena.look); if (JSON.stringify(l) !== JSON.stringify(D.arena.look)) D.arena.look = l; return D.arena.look; }
+const arModPct = () => { const v = +D.arena.modPct; return v >= 30 && v <= 200 ? v : 100; };
+const arModK = dir => AR_MOD_UNIT * (AR_MOD_CLASS_K[dir] ?? 1) * arModPct() / 100;
 // how far above its ground spot a body reaches, in units
 const arHead = e => e.r * (e.kind === 'dummy' ? 2.3 : 2.5);
 // ---- particles (looks only) ----
@@ -1678,8 +1688,14 @@ function arDrawScene(cv, cx, dpr, cls, w, h, sc, X, Y) {
     const dir = AR_HERO[D.cls], img = arImg(`player/${dir}/${anim}`) || arImg(`player/${dir}/idle`);
     arImg(`player/${dir}/run`); arImg(`player/${dir}/attack`);
     const face = arFacing(Math.cos(p.face), Math.sin(p.face)), feetY = Y(p.y + p.r * .6);
+    const mh = arModOn() ? modHero(dir, arModLook()) : null;
+    if (Math.abs(Math.cos(p.face)) > .05) p.modFlip = Math.cos(p.face) > 0;   // the modular art faces left; straight up/down keeps the last side
     arUpr(X(p.x), feetY, () => {
-      if (img) arSprite(cx, img, anim === 'attack' ? Math.min(7, Math.floor(swing / .35 * 8)) : Math.floor(S.t * (anim === 'run' ? 16 : 8)) % 8, face, X(p.x), feetY, 4.2 * sc, .05);
+      if (mh) {
+        const act = anim === 'run' ? 'walk' : anim, n = mh.cls.frames[act];
+        const i = act === 'attack' ? Math.min(n - 1, Math.floor(swing / .35 * n)) : Math.floor(S.t * (act === 'walk' ? 16 : 5)) % n;
+        modDrawHero(cx, mh, act, i, X(p.x), feetY, arModK(dir) * sc, !!p.modFlip);
+      } else if (img) arSprite(cx, img, anim === 'attack' ? Math.min(7, Math.floor(swing / .35 * 8)) : Math.floor(S.t * (anim === 'run' ? 16 : 8)) % 8, face, X(p.x), feetY, 4.2 * sc, .05);
       else cx.beginPath(), cx.arc(X(p.x), feetY - p.r * sc, p.r * sc, 0, Math.PI * 2), cx.fillStyle = '#e9d8a6', cx.fill();
     });
     g.bar(p.x, p.y + p.r + .45, 1.3, p.hp / maxHp(), '#6cc46a');
@@ -2087,6 +2103,7 @@ function arPanel() {
       <label><input type="checkbox" id="arGodot" ${D.arena.godot !== false ? 'checked' : ''}> ใช้ภาพ Godot (ทุกสกิล)</label>
       <label><input type="checkbox" id="arAura" ${D.arena.aura !== false ? 'checked' : ''}> วงเวทใต้ตัว</label>
     </div>
+    <h3>🧍 ตัวละคร</h3><div id="arMod"></div>
     <div class="row" style="margin-top:6px"><button class="btn" id="arReset">↺ เริ่มลานใหม่</button><button class="btn" id="arMReset">ล้างมิเตอร์</button></div>
     <h3>📊 มิเตอร์ดาเมจ</h3><div id="arMeter" class="arMeter"></div>
     <h3>🔗 คอมโบล่าสุด</h3><div id="arLog" class="arLog"></div>
@@ -2109,10 +2126,58 @@ function arPanel() {
   $('#arBloom').onchange = e => { D.arena.bloom = e.target.checked; save(); };
   $('#arGodot').onchange = e => { D.arena.godot = e.target.checked; save(); };
   $('#arAura').onchange = e => { D.arena.aura = e.target.checked; save(); };
+  arModPanel();
   $('#arReset').onclick = () => { arenaReset(); arBuildBar(); };
   $('#arMReset').onclick = () => { S.meter = { rows: {}, first: S.t, last: -99, total: 0 }; arPanelT = 0; };
   $('#arPSel').onchange = e => { arSelP = e.target.value; arParamFields(); };
   arParamFields(); arPanelT = 0;
+}
+// the look panel of the modular hero (lists from modular.js = charLook.ts)
+let arModPoll = 0;
+function arModPanel() {
+  const el = $('#arMod'); if (!el) return;
+  const on = arModOn(), l = arModLook(), dir = AR_HERO[D.cls];
+  const sel = (id, list, v) => `<select id="${id}">${list.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const sw = (key, list, v) => `<div class="modSw" data-k="${key}">${list.map(([c, n], i) => `<button type="button" data-i="${i}" title="${esc(n)}" class="${i === v ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`;
+  const hairOpts = [['ผมชาย', MOD_HAIRS.filter(h => modIsMaleHair(h[0]))], ['ผมหญิง', MOD_HAIRS.filter(h => !modIsMaleHair(h[0]))]]
+    .map(([g, hs]) => `<optgroup label="${g}">${hs.map(([k, n]) => `<option value="${k}" ${k === l.hair ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
+  el.innerHTML = `<label class="ck"><input type="checkbox" id="arModOn" ${on ? 'checked' : ''}> ตัวละครแยกชิ้น (แบบใหม่) · ปิด = ภาพอาชีพเดิม</label>
+    <div class="help" id="arModSt" style="margin:2px 0 6px">${on ? esc(modHeroStatus(dir, l)) : 'ใช้ภาพอาชีพเดิม'}</div>
+    <div class="modGrid" style="${on ? '' : 'opacity:.45;pointer-events:none'}">
+      <span>เพศ</span>${sel('arModG', [['m', 'ชาย'], ['w', 'หญิง']], l.g)}
+      <span>ทรงผม</span><select id="arModHair">${hairOpts}</select>
+      <span>สีผม</span>${sw('hc', MOD_HAIR_COLORS, l.hc)}
+      <span>สีผิว</span>${sw('tone', MOD_TONES.map(t => [t[2], t[1]]), MOD_TONES.findIndex(t => t[0] === l.tone))}
+      <span>ตา/คิ้ว</span>${sel('arModEyes', MOD_EYES, l.eyes)}
+      <span>สีตา</span>${sw('ec', MOD_EYE_COLORS, l.ec)}
+      <span>ปาก</span>${sel('arModMouth', MOD_MOUTHS, l.mouth)}
+      <span>ขนาด</span><span class="modSize"><input type="range" id="arModPct" min="30" max="200" step="1" value="${arModPct()}"><b id="arModPctV">${arModPct()}%</b></span>
+    </div>
+    <div class="row" style="margin-top:6px;${on ? '' : 'opacity:.45;pointer-events:none'}"><button class="btn" id="arModRnd">🎲 สุ่มหน้าตา</button><button class="btn" id="arModDef">↺ ค่าเริ่มต้น</button></div>
+    <div class="help" style="margin-top:4px">ขนาด 100% = สูงเท่าภาพอาชีพเดิมในลาน (วัดจากเท้าถึงยอดหัว) · ในลานผมไม่พลิ้ว ไม่กะพริบตา (ในเกมมีเฉพาะตัวเอง)</div>`;
+  const set = patch => { D.arena.look = Object.assign({}, l, patch); save(); arModPanel(); };
+  $('#arModOn').onchange = e => { D.arena.modular = e.target.checked; save(); arModPanel(); };
+  $('#arModG').onchange = e => set({ g: e.target.value });
+  $('#arModHair').onchange = e => set({ hair: e.target.value });
+  $('#arModEyes').onchange = e => set({ eyes: e.target.value });
+  $('#arModMouth').onchange = e => set({ mouth: e.target.value });
+  el.querySelectorAll('.modSw button').forEach(b => b.onclick = () => {
+    const k = b.parentElement.dataset.k, i = +b.dataset.i;
+    set(k === 'tone' ? { tone: MOD_TONES[i][0] } : { [k]: i });
+  });
+  $('#arModPct').oninput = e => { D.arena.modPct = +e.target.value; $('#arModPctV').textContent = arModPct() + '%'; };
+  $('#arModPct').onchange = () => save();
+  $('#arModRnd').onclick = () => { D.arena.look = modRandomLook(); save(); arModPanel(); };
+  $('#arModDef').onclick = () => { D.arena.look = modDefaultLook(l.g); delete D.arena.modPct; save(); arModPanel(); };
+  // keep the status line current while the pictures load
+  clearTimeout(arModPoll);
+  const tick = () => {
+    const st = $('#arModSt'); if (!st || !arModOn()) return;
+    modHero(AR_HERO[D.cls], arModLook());
+    const t = modHeroStatus(AR_HERO[D.cls], arModLook()); st.textContent = t;
+    if (t.startsWith('กำลัง')) arModPoll = setTimeout(tick, 250);
+  };
+  if (on) tick();
 }
 function arParamFields() {
   const id = arSelP, def = defOf(id), box = $('#arPF'); if (!def) { box.innerHTML = ''; return; }
