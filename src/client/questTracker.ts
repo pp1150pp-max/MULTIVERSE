@@ -92,7 +92,7 @@ export class QuestTracker {
     ].filter((r) => r.state === 'going' || r.state === 'ready');
     // NPCs with a quest to take now (the ! over their heads), after the quests under way.
     const walk = currentBalance().questWalk;
-    if (walk) rows.push(...questOffers(this.g).map((o) => ({ id: `offer:${o.id}`, name: `ไปรับเควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null })));
+    if (walk) rows.push(...questOffers(this.g).map((o) => ({ id: `offer:${o.id}`, name: `เควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null })));
     // A quest that just became ready to hand in (not the ones already ready when the game loaded).
     if (this.lastStates && rows.some((r) => r.state === 'ready' && this.lastStates!.get(r.id) === 'going')) playSound('quest_done');
     this.lastStates = new Map(rows.map((r) => [r.id, r.state]));
@@ -126,7 +126,6 @@ export class QuestTracker {
       const fill = document.createElement('div');
       fill.style.width = `${Math.min(100, (r.kills / r.max) * 100)}%`;
       bar.append(fill);
-      let pinBtn: HTMLButtonElement | null = null;
       if (walk && r.spot) {
         const spot = r.spot;
         const pin = document.createElement('button');
@@ -137,10 +136,9 @@ export class QuestTracker {
           e.stopPropagation(); // not the row's map
           this.g.questWalk.start(spot, undefined, true);
         };
-        pinBtn = pin;
+        name.prepend(pin); // in front of the quest's name (owner 2026-12-11)
       }
       row.append(name, goal);
-      if (pinBtn) row.append(pinBtn);
       const pw = r.spot && have >= 0 ? zoneRecHtml(r.spot.zone, have) : '';
       if (pw) {
         const tag = document.createElement('div');

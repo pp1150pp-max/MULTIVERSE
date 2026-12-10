@@ -337,7 +337,7 @@
 .guest-choice button.on { border-color: var(--gold-hi); color: var(--gold-hi); box-shadow: 0 0 0 1px var(--gold-hi) inset; }
 #hud-guest button { margin-left: 4px; padding: 1px 8px; font-size: 11px; }
 /* The quest tracker's 📍: walk to where the quest is done (src/client/questWalk.ts). */
-#quest-tracker .qt-pin { display: block; background: rgba(242,194,48,0.12); border: 1px solid rgba(242,194,48,0.55); border-radius: 9px; padding: 2px 8px; margin: 3px 0 1px; font-size: 11px; color: #f2c230; cursor: pointer; line-height: 1.3; filter: saturate(0.85); }
+#quest-tracker .qt-pin { display: inline-block; background: rgba(242,194,48,0.12); border: 1px solid rgba(242,194,48,0.55); border-radius: 9px; padding: 1px 7px; margin: 0 6px 0 0; vertical-align: middle; font-size: 11px; color: #f2c230; cursor: pointer; line-height: 1.3; filter: saturate(0.85); }
 #quest-tracker .qt-pin:hover { filter: brightness(1.3) drop-shadow(0 0 3px #f2c230); }
 #quest-tracker .qt-row.offer .qt-name { color: #ffd34a; }
 /* Power of a hunt's map (owner 2026-11-30). */
