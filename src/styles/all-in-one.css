@@ -1,7 +1,7 @@
 /* The all-in-one backpack menu (owner 2026-12-10, src/client/allInOne.ts, docs/systems/world-and-ui.md "เมนูรวมแบบกระเป๋าเป้").
    The classic bag window (#inventory) as an adventurer's travel backpack. The backpack itself (leather frame, side straps,
    blanket roll, two cream pages, bottom cloth band) is ONE painted picture, shell.png, the size of the window; everything
-   that changes (the slots, the character, the numbers, the tags, the stamps) lies on top of it at the places measured
+   that changes (the slots, the character, the numbers, the stamps) lies on top of it at the places measured
    from that picture.
 
    TO CHANGE A PICTURE: replace the file in public/assets/sprites/paper/ui/allinone/ (same name). tools/cut_allinone.cjs cuts
@@ -12,7 +12,7 @@
    Only on: a landscape-ish screen (a narrow portrait phone keeps the classic window), the /admin switch (html.aio-ui),
    the bag page (not the fashion page, which keeps its painted window), and no shop / stash / market / forge open beside it. */
 
-.aio-deco, .aio-pages, .aio-stage, .aio-idcard, .aio-tags, .aio-stamps, .aio-stats, .aio-cap { display: none; }
+.aio-deco, .aio-pages, .aio-stage, .aio-idcard, .aio-stamps, .aio-stats, .aio-cap { display: none; }
 
 @media (min-aspect-ratio: 1 / 1) {
   html.aio-ui #hud:not(:has(#shop:not(.hidden), #stash:not(.hidden), #market:not(.hidden), #forge:not(.hidden))) #inventory:not(.fashion) {
@@ -118,21 +118,6 @@
     & #inv-close::before { content: ''; position: absolute; inset: 0; background:
       linear-gradient(45deg, transparent 43%, #fff4d6 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #fff4d6 43% 57%, transparent 57%); transform: scale(0.5); }
     & #inv-close:hover { background: radial-gradient(circle at 35% 30%, #f07d6a, #c8453a); }
-
-    /* ---- the luggage tags hanging on the right edge: each page has its own colour of tag and its icon ---- */
-    & .aio-tags { display: flex; flex-direction: column; gap: 0.8cqw; position: absolute; left: calc(100% - 2.2cqw); top: 42%; z-index: 3; }
-    & .aio-tag { position: relative; width: 15.6cqw; aspect-ratio: 560 / 151; padding: 0 0 0 6.6cqw; border: 0; box-shadow: none; border-radius: 0;
-      background: center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.12s;
-      filter: drop-shadow(0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.4)); }
-    & .aio-tag[data-page=profile] { background-image: url(/assets/sprites/paper/ui/allinone/tag_1.png); }
-    & .aio-tag[data-page=status] { background-image: url(/assets/sprites/paper/ui/allinone/tag_2.png); }
-    & .aio-tag[data-page=outfit] { background-image: url(/assets/sprites/paper/ui/allinone/tag_3.png); }
-    & .aio-tag[data-page=skills] { background-image: url(/assets/sprites/paper/ui/allinone/tag_4.png); }
-    & .aio-tag[data-page=settings] { background-image: url(/assets/sprites/paper/ui/allinone/tag_5.png); }
-    & .aio-ico { width: 3cqw; height: 3cqw; object-fit: contain; pointer-events: none; }
-    & .aio-tag:hover:not(:disabled) { transform: translateX(0.8cqw); }
-    & .aio-tag.on { transform: translateX(1.8cqw) scale(1.07); filter: drop-shadow(0 0.3cqw 0.5cqw rgba(0, 0, 0, 0.5)) brightness(1.06); }
-    & .aio-tag.soon { opacity: 0.6; cursor: default; }
 
     /* ---- the stamp spots on the bottom cloth band ---- */
     & .aio-stamps { display: flex; gap: 1.8cqw; position: absolute; left: 22.4%; top: 84.2%; z-index: 1; pointer-events: none; }

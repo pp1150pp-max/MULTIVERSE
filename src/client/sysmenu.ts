@@ -433,11 +433,6 @@ export class SystemMenu {
     rows.append(setRow('บัญชี', b));
   }
 
-  /** The settings page, as the ตั้งค่า tile opens it (the all-in-one menu's gear tag). */
-  openSettings(): void {
-    this.openTab('general');
-  }
-
   /** Opens the menu straight on a settings tab (the menu tiles, top-row icons and admins' shortcuts). */
   private openTab(t: SetTab): void {
     if (!tabsOn()) {

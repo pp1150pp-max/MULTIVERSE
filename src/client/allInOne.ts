@@ -1,11 +1,12 @@
 // The all-in-one backpack menu (owner 2026-12-10, docs/systems/world-and-ui.md "เมนูรวมแบบกระเป๋าเป้"): the bag window
-// (#inventory) drawn as an adventurer's travel backpack, with the five page tags on its right edge. This file only adds the
-// extra pieces (decorations, the character stage, the tags, the stamp spots) INSIDE the bag window's own DOM, and
+// (#inventory) drawn as an adventurer's travel backpack. This file only adds the
+// extra pieces (decorations, the character stage, the numbers, the stamp spots) INSIDE the bag window's own DOM, and
 // switches the look on (html.aio-ui, src/styles/all-in-one.css). The bag, the equipment slots, the tabs and every
 // click stay the classic ones in hud.ts / fashionBag.ts, so nothing about the bag itself changes.
 //
 // Easy to change later:
-// - the pages are the AIO_TABS list below (a new page = one more row, plus its tabico_<id>.png and a tag colour in the CSS);
+// - the five page tags on the right edge (profile / status / outfit / skills / settings) were taken out on the owner's word
+//   (2026-12-11); the pieces tag_1..5.png and tabico_*.png are in the Codex sheets (CODEX_UI_ALLINONE_PIECES.md) if they come back;
 // - every piece has its own class (aio-frame, aio-roll, aio-rope, aio-compass, aio-tag, aio-stamp ...) and the whole look
 //   lives in all-in-one.css, which points each class at its picture in public/assets/sprites/paper/ui/allinone/<name>.png:
 //   to change a picture, replace that file (tools/cut_allinone.cjs cuts the Codex sheets into them), nothing here changes;
@@ -15,27 +16,6 @@ import { currentBalance } from '../shared/balance';
 import { imgUrl } from './img';
 import { floorUnlock } from '../shared/floors';
 import { STAT_LABEL, type StatKey } from '../shared/types';
-
-export type AioPage = 'profile' | 'status' | 'outfit' | 'skills' | 'settings';
-
-interface AioTab {
-  /** Also the icon file: allinone/tabico_<id>.png and the tag picture in the CSS. */
-  id: AioPage;
-  name: string;
-  /** Not built yet: the tag is shown but does nothing. */
-  soon?: boolean;
-  /** What the tag does besides being the page shown (the outfit page is this window itself). */
-  go?: (g: Game) => void;
-}
-
-/** The pages, top to bottom. `outfit` is the bag window itself; skills and settings open their own windows for now. */
-export const AIO_TABS: readonly AioTab[] = [
-  { id: 'profile', name: 'โปรไฟล์', soon: true },
-  { id: 'status', name: 'สเตตัส', soon: true },
-  { id: 'outfit', name: 'ชุด + กระเป๋า' },
-  { id: 'skills', name: 'สกิล', go: (g) => { g.hud.toggleBag(false); g.skillWin.toggle(true); } },
-  { id: 'settings', name: 'ตั้งค่า', go: (g) => { g.hud.toggleBag(false); g.sysMenu.openSettings(); } },
-];
 
 /** The six numbers on the strip under the character (what a player looks at most), in order. */
 const CHIPS: readonly [StatKey, string][] = [['atk', 'ATK'], ['def', 'DEF'], ['maxHp', 'HP'], ['maxMp', 'MP'], ['crit', 'CRIT'], ['atkSpeed', 'ASPD']];
@@ -88,25 +68,6 @@ export class AllInOneMenu {
     this.photo.alt = '';
     this.photo.draggable = false;
     idCard.append(this.photo);
-    // The page tags (luggage tags) on the right edge.
-    const tags = el('nav', 'aio-tags');
-    for (const t of AIO_TABS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `aio-tag${t.id === 'outfit' ? ' on' : ''}${t.soon ? ' soon' : ''}`;
-      b.dataset.page = t.id;
-      b.title = t.soon ? `${t.name} (เร็ว ๆ นี้)` : t.name;
-      b.setAttribute('aria-label', t.name);
-      const ico = document.createElement('img');
-      ico.className = 'aio-ico';
-      ico.alt = '';
-      ico.draggable = false;
-      ico.src = imgUrl(`assets/sprites/paper/ui/allinone/tabico_${t.id}.png`);
-      b.append(ico);
-      if (t.soon) b.disabled = true;
-      b.onclick = () => t.go?.(g);
-      tags.append(b);
-    }
     // Stamp spots along the bottom (empty: the floor stamps are a later step, they need a saved field).
     const stamps = el('div', 'aio-stamps');
     for (let i = 0; i < AIO_STAMPS; i++) {
@@ -118,7 +79,7 @@ export class AllInOneMenu {
     const cap = el('div', 'aio-cap', '<i></i>');
     this.capFill = cap.firstElementChild as HTMLElement;
     win.prepend(deco, pages, stage, stats, idCard);
-    win.append(tags, stamps, cap);
+    win.append(stamps, cap);
   }
 
   /** Switches the look on or off from the /admin switch; called each time the bag window opens. */

@@ -230,8 +230,4 @@ export const EN_MISC: Record<string, string> = {
   'รางวัลส่งไปที่จดหมายแล้ว กดรับของแนบได้ที่จดหมาย': 'The reward was sent to your mailbox — collect the attachment there',
   'เปิดไป {0} กล่อง': 'Boxes opened: {0}',
   'กระเป๋าเต็ม กล่องที่เหลือยังไม่ได้เปิด': 'Bag full — the remaining boxes were not opened',
-  // ---- all-in-one backpack menu tags (src/client/allInOne.ts)
-  'โปรไฟล์': 'Profile',
-  'ชุด + กระเป๋า': 'Outfit & Bag',
-  '{0} (เร็ว ๆ นี้)': '{0} (coming soon)',
 };

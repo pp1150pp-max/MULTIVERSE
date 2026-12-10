@@ -24,7 +24,7 @@ const SHEETS = {
 };
 
 /** Pieces cut from the sheets but not used (the shell has the frame, the pages, the blanket roll and the buckles painted in). */
-const SKIP = new Set(['decor_roll', 'decor_rope', 'decor_buckle']);
+const SKIP = new Set(['decor_roll', 'decor_rope', 'decor_buckle', 'tag_1', 'tag_2', 'tag_3', 'tag_4', 'tag_5', 'tabico_profile', 'tabico_status', 'tabico_outfit', 'tabico_skills', 'tabico_settings']);
 
 /** Magenta -> transparent. m = how magenta a pixel is (min(r,b) - g); the blend with magenta is taken back out of the colour. */
 function key(buf, hard) {
