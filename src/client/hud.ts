@@ -1605,7 +1605,17 @@ export class Hud {
     const cfg = currentBalance().bagExpand;
     const next = nextExpand(cfg, p.bagSlots, tab);
     const parts: HTMLElement[] = [];
-    if (pages > 1) {
+    if (pages > 1 && currentBalance().allInOneMenu) {
+      // The backpack menu: numbered page buttons (1 2 3) instead of the arrows.
+      for (let i = 0; i < pages; i++) {
+        const n = document.createElement('button');
+        n.className = i === this.bagPage ? 'bag-pg on' : 'bag-pg';
+        n.textContent = String(i + 1);
+        n.title = `หน้า ${i + 1} / ${pages}`;
+        n.onclick = () => { this.bagPage = i; this.markInventory(); };
+        parts.push(n);
+      }
+    } else if (pages > 1) {
       const prev = document.createElement('button');
       const nextPage = document.createElement('button');
       prev.textContent = '◀';

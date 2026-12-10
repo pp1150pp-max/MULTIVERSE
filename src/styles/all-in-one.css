@@ -100,6 +100,10 @@
     & .inv-sort { left: 53.8%; right: auto; top: 70.6%; height: 4.4%; z-index: 1; }
     & .inv-sort select, & .inv-sort button { font-size: 1.15cqw; padding: 0 0.7cqw; color: var(--aio-ink); background: #f0dcaa; border: 0.2cqw solid var(--aio-slot-edge); border-radius: 0.7cqw; }
     & .bag-more { right: 11.4%; top: 70.6%; height: 4.4%; font-size: 1.1cqw; color: var(--aio-ink); z-index: 1; }
+    /* page buttons 1 2 3 when the bag has more than one page of slots (at the right end of the sort row) */
+    & .bag-more { gap: 0.6cqw; }
+    & .bag-more .bag-pg { min-width: 3cqw; height: 100%; padding: 0 0.6cqw; font-size: 1.25cqw; color: var(--aio-ink); background: #f0dcaa; border: 0.2cqw solid var(--aio-slot-edge); border-radius: 0.8cqw; }
+    & .bag-more .bag-pg.on { background: #f6c96a; border-color: #d9a23a; font-weight: 700; }
     & .inv-foot { left: 53.8%; top: 75.4%; width: 35%; height: 3.6%; justify-content: space-between; font-size: 1.35cqw; color: var(--aio-ink); z-index: 1; }
     & .stat b { color: #8a5a10; }
     /* the bag's fullness: a thin bar right under the 30 slots (the sort row and the gold line sit below it) */
