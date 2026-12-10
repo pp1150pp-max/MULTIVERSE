@@ -6,6 +6,7 @@
 import { fill, hasThai, LANG_CONFIG_PATH, Translator, type Lang, type LangConfigResponse } from '../shared/i18n/translator';
 import { englishDict } from '../shared/i18n/dict';
 import { setLoginLook } from './loginLook';
+import { setModularMenu } from './modular/switch';
 
 const PREF_KEY = 'multiverse-lang';
 /** The /admin switch as last heard from the server ('0' = English off), so the first frame already knows. */
@@ -150,6 +151,7 @@ export async function checkLangAllowed(inGame: () => boolean): Promise<void> {
     const r = (await (await fetch(`api${LANG_CONFIG_PATH}`)).json()) as LangConfigResponse;
     // The same answer carries the "หน้า login แบบใหม่" switch (src/client/loginLook.ts).
     setLoginLook(r?.loginLook);
+    setModularMenu(r?.modularChar);
     if (typeof r?.english !== 'boolean') return;
     const was = englishAllowed();
     write(ALLOWED_KEY, r.english ? '1' : '0');

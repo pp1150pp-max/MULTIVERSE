@@ -1,6 +1,7 @@
 // SQLite storage for accounts, login sessions and online characters. One file on disk:
 // back it up by copying server/data/multiverse.db while the server is stopped.
 import { DatabaseSync } from 'node:sqlite';
+import { cleanLook, type CharLook } from '../src/shared/data/charLook';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { upgradeCharacter, type CharacterData } from '../src/shared/sim/Player';
@@ -1572,7 +1573,23 @@ export class Db {
 
   private summary(r: CharacterRow): CharacterSummary {
     const d = JSON.parse(r.data) as CharacterData;
-    return { id: r.id, name: r.name, classId: r.class_id as ClassId, level: d.level, floor: floorOf(loginHub(d)) };
+    const look = cleanLook(d.look);
+    return { id: r.id, name: r.name, classId: r.class_id as ClassId, level: d.level, floor: floorOf(loginHub(d)), ...(look ? { look } : {}) };
+  }
+
+  /**
+   * Gives a character made before the modular look its look (the dressing page, docs/systems/modular-char.md). Once only:
+   * false when it is not this account's, or already has one.
+   */
+  setCharacterLook(accountId: number, id: number, look: CharLook): CharacterSummary | null {
+    const r = this.db.prepare('SELECT * FROM characters WHERE id = ? AND account_id = ?').get(id, accountId) as unknown as CharacterRow | undefined;
+    if (!r) return null;
+    const d = JSON.parse(r.data) as CharacterData;
+    if (cleanLook(d.look)) return null;
+    d.look = look;
+    const data = JSON.stringify(d);
+    this.db.prepare('UPDATE characters SET data = ?, updated_at = ? WHERE id = ?').run(data, Date.now(), id);
+    return this.summary({ ...r, data });
   }
 
   listCharacters(accountId: number): CharacterSummary[] {
@@ -1779,7 +1796,7 @@ export class Db {
     const now = Date.now();
     const r = this.db.prepare('INSERT INTO characters (account_id, name, class_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(accountId, data.name, data.classId, JSON.stringify(data), now, now);
-    return { id: Number(r.lastInsertRowid), name: data.name, classId: data.classId, level: data.level };
+    return { id: Number(r.lastInsertRowid), name: data.name, classId: data.classId, level: data.level, ...(data.look ? { look: data.look } : {}) };
   }
 
   /** Full saved state of a character, only if it belongs to this account. */

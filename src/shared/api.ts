@@ -1,6 +1,7 @@
 // Online account API: request/response shapes and validation rules, shared by the browser and
 // the server so both check names and passwords the same way.
 import type { ClassId } from './types';
+import type { CharLook } from './data/charLook';
 import { CLASS_IDS } from './data/classes';
 
 export const MAX_CHARACTERS = 3;
@@ -56,8 +57,10 @@ export interface CharacterSummary {
   id: number; name: string; classId: ClassId; level: number;
   /** The floor its next login lands on (src/shared/floors.ts loginHub), for the loading pictures. Missing = 1. */
   floor?: number;
+  /** The modular character's look (data/charLook.ts); missing = made before it, the dressing page asks for one. */
+  look?: CharLook;
 }
-export interface CreateCharacterRequest { name: string; classId: ClassId }
+export interface CreateCharacterRequest { name: string; classId: ClassId; look?: CharLook }
 
 /** Why a banned account can't play: shown at login and when joining. `until` = BAN_FOREVER is permanent. */
 export function banMessage(until: number, reason: string): string {

@@ -7,6 +7,7 @@ import type {
   AccountInfoResponse, ApiError, AuthResponse, CharacterSummary, GoogleConfigResponse, GoogleFinishResponse, GoogleStartRequest, GoogleStartResponse, GuestResponse, MeResponse,
 } from '../../shared/api';
 import type { ClassId } from '../../shared/types';
+import type { CharLook } from '../../shared/data/charLook';
 
 const TOKEN_KEY = 'multiverse-online-token';
 const GUEST_KEY = 'multiverse-guest-token';
@@ -84,7 +85,9 @@ export async function logout(): Promise<void> {
 
 export const me = () => call<MeResponse>('GET', '/me');
 export const listCharacters = () => call<CharacterSummary[]>('GET', '/characters');
-export const createCharacter = (name: string, classId: ClassId) => call<CharacterSummary>('POST', '/characters', { name, classId });
+export const createCharacter = (name: string, classId: ClassId, look?: CharLook) => call<CharacterSummary>('POST', '/characters', { name, classId, ...(look ? { look } : {}) });
+/** Gives a character made before the modular look its look, once (the dressing page); `guest` = the guest's own character. */
+export const dressCharacter = (id: number, look: CharLook, guest = false) => call<CharacterSummary>('POST', `/characters/${id}/look`, { look }, guest ? 'guest' : undefined);
 export const deleteCharacter = (id: number) => call<object>('DELETE', `/characters/${id}`);
 
 // ------------------------------------------------------------ Google login (server/google.ts)
@@ -146,8 +149,8 @@ export async function guestCharacter(): Promise<CharacterSummary | null> {
 }
 
 /** Makes a new guest; replaces this browser's old guest (the server deletes it). */
-export async function createGuest(name: string, classId: ClassId): Promise<GuestResponse> {
-  const r = await call<GuestResponse>('POST', '/guest', { name, classId }, 'guest');
+export async function createGuest(name: string, classId: ClassId, look?: CharLook): Promise<GuestResponse> {
+  const r = await call<GuestResponse>('POST', '/guest', { name, classId, ...(look ? { look } : {}) }, 'guest');
   store(GUEST_KEY, r.token);
   return r;
 }

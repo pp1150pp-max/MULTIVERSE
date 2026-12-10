@@ -191,4 +191,6 @@ export interface LangConfigResponse {
   english: boolean;
   /** The /admin switch "หน้า login แบบใหม่" (Balance.loginLook), also needed before login (src/client/loginLook.ts). */
   loginLook?: boolean;
+  /** The /admin switch "ตัวละครแยกชิ้น" (Balance.modularChar.on): the creation page needs it before login. */
+  modularChar?: boolean;
 }

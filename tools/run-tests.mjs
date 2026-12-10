@@ -239,6 +239,7 @@ const TESTS = [
   'tests/lock-stone.test.ts',
   'tests/chat-fade.test.ts',
   'tests/main-reroll.test.ts',
+  'tests/char-look.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

@@ -47,6 +47,7 @@ import { STONE_NAME } from '../shared/data/stones';
 import { CODE_SET_STEPS, SET_BONUS_MAX, SET_IDS, SET_MAX_PIECES, SET_NAME, setPieceKinds } from '../shared/data/sets';
 import { takeMobPart } from '../shared/mobPart';
 import { CHAT_FADE_FLAG_NAME, CHAT_FADE_NUM_NAME, CHAT_FADE_RANGE } from '../shared/chatFadeTuning';
+import { MODULAR_FLAG_NAME, MODULAR_NUM_NAME, MODULAR_RANGE } from '../shared/modularCharTuning';
 import { DMG_METER_FLAG_NAME, DMG_METER_NUM_NAME, DMG_METER_RANGE } from '../shared/dmgMeterTuning';
 import { PET_LOOT_FLAG_NAME, PET_LOOT_NUM_NAME, PET_LOOT_RANGE, petIds } from '../shared/petLootTuning';
 import { POWER_FLAG_NAME, POWER_NUM_NAME, POWER_RANGE, POWER_RARITY_NAME } from '../shared/powerTuning';
@@ -1394,6 +1395,30 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     );
   };
 
+  // ---------------------------------------------------------- modular character (src/shared/modularCharTuning.ts, docs/systems/modular-char.md)
+  const modularCard = h('div', { class: 'card' });
+  const drawModular = (): void => {
+    const mc = draft.modularChar;
+    const cm = code.modularChar;
+    const flag = (k: keyof typeof MODULAR_FLAG_NAME) =>
+      h('label', { title: `ค่าในโค้ด: ${cm[k] ? 'เปิด' : 'ปิด'}`, class: mc[k] !== cm[k] ? 'bal-changed' : '' },
+        h('input', { type: 'checkbox', checked: mc[k], onchange: (e: Event) => { mc[k] = (e.target as HTMLInputElement).checked; updateSummary(); } }),
+        ` ${MODULAR_FLAG_NAME[k]}`);
+    const num = (k: keyof typeof MODULAR_RANGE) =>
+      h('label', {}, `${MODULAR_NUM_NAME[k]} `, numBox(() => mc[k], (n) => { mc[k] = n; }, cm[k], MODULAR_RANGE[k][0], MODULAR_RANGE[k][1], 1, () => updateSummary()),
+        h('span', { class: 'muted' }, ` ค่าในโค้ด ${cm[k]}`));
+    modularCard.replaceChildren(
+      h('h2', {}, 'ตัวละครแยกชิ้น'),
+      h('div', { class: 'muted' },
+        'ตัวละครแบบประกอบชิ้น (เพศ ผม ตา ปาก สีผิว + ชุดและอาวุธตามอาชีพ) · เปิด = หน้าสร้างตัวละครแบบใหม่ 3 หน้า (เพศ → หน้าตา → อาชีพและชื่อ) ทั้งบัญชีและ Guest · ' +
+        'ตัวละครเก่าที่ยังไม่มีหน้าตา: กดเลือกตัวละครแล้วเข้าหน้าแต่งตัวก่อน (เลือกได้ครั้งเดียว) · ในเกมวาดท่ายืน วิ่ง โจมตีจากชิ้นส่วน ท่าอื่น (ตาย ขี่ สกิล แดช) ใช้ภาพเดิม · ' +
+        'อาชีพที่ยังไม่มีภาพแบบใหม่ ใส่สกิน หรือยังไม่เลือกหน้าตา = ภาพเดิม · ปิด = หน้าสร้างเดิม ภาพเดิมทุกคน (หน้าตาที่เลือกแล้วยังเก็บไว้) · ' +
+        'ตัวเลขขนาด/เลื่อนภาพ ใช้ให้ตัวละครตรงกับเงา ปีก สัตว์ขี่ ป้ายชื่อ · มีผลทันที (ตัวละครที่อยู่บนจอเปลี่ยนเมื่อวาดใหม่ เช่น เปลี่ยนแมพ)'),
+      h('div', { class: 'row bal-line' }, flag('on'), flag('sway'), flag('blink')),
+      h('div', { class: 'row bal-line' }, num('sizePct'), num('feetY'), num('runPct')),
+    );
+  };
+
   // ---------------------------------------------------------- Power (src/shared/powerTuning.ts, docs/systems/power.md)
   const powerCard = h('div', { class: 'card' });
   const drawPower = (): void => {
@@ -2105,6 +2130,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     drawPet();
     drawMeter();
     drawChatFade();
+    drawModular();
     drawPower();
     drawTut();
     questCard.draw();
@@ -2170,7 +2196,7 @@ export async function renderBalance(view: HTMLElement, h: H, api: Api, onSaved: 
     { name: 'อาชีพ-ต่อสู้', cards: [classCard, regenCard, rootCard, dodgeCard, meterCard] },
     { name: 'ไอเทม-ตีบวก', cards: [t1.card, affixCard, critCard, tierCard, previewCard, setCard, potionCard, bagCard, forgeCard, lockCard, mainRerollCard, powerCard] },
     { name: 'Auto Play', cards: [autoCard, petCard] },
-    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
+    { name: 'หน้าตา-เอฟเฟกต์-เสียง', cards: [uiCard, chatFadeCard, modularCard, fxCard, shaderCard, luCard, dashCard, circleCard, audioCard, bossMusicCard, rigCard] },
     { name: 'ระบบ-รางวัล', cards: [expCard, vipCard, floorCard, warpCard, gearCard, questCard.card, tutCard, talkCard, langCard] },
   ];
   const ALL = 'ทั้งหมด';

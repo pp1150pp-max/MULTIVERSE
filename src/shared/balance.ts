@@ -31,6 +31,7 @@ import { checkHoshiTuning, codeHoshi, hoshiChanges, mergeHoshi, type HoshiConfig
 import { checkTutorialTuning, codeTutorial, mergeTutorial, tutorialChanges, type TutorialConfig, type TutorialTuning } from './tutorial';
 import { checkDailyQuestTuning, codeDailyQuests, dailyQuestChanges, mergeDailyQuests, type DailyQuestConfig, type DailyQuestTuning } from './dailyQuests';
 import { checkMoveTuning, codeMoves, mergeMoves, moveChanges, type MoveConfig, type MoveTuning } from './moveTuning';
+import { checkModularCharTuning, codeModularChar, mergeModularChar, modularCharChanges, type ModularCharConfig, type ModularCharTuning } from './modularCharTuning';
 import { chatFadeChanges, checkChatFadeTuning, codeChatFade, mergeChatFade, type ChatFadeConfig, type ChatFadeTuning } from './chatFadeTuning';
 import { checkDmgMeterTuning, codeDmgMeter, dmgMeterChanges, mergeDmgMeter, type DmgMeterConfig, type DmgMeterTuning } from './dmgMeterTuning';
 import { checkPetLootTuning, codePetLoot, mergePetLoot, petLootChanges, type PetLootConfig, type PetLootTuning } from './petLootTuning';
@@ -488,6 +489,8 @@ export interface Balance {
   dmgMeter: DmgMeterConfig;
   /** How long chat / system lines stay on screen, hover to read faded ones (chatFadeTuning.ts, owner 2026-12-04). Browser side only. */
   chatFade: ChatFadeConfig;
+  /** The modular (paper-doll) character: creation page and in-game drawing (modularCharTuning.ts, owner 2026-12-10). */
+  modularChar: ModularCharConfig;
   /** The "what you got" window, per place (claimWinTuning.ts, owner 2026-12-01). */
   claimWin: ClaimWinConfig;
   /** The crystal market at the crystal merchant (crystalMarket.ts, owner 2026-12-01). */
@@ -697,6 +700,7 @@ export interface BalanceTuning {
   petLoot?: PetLootTuning;
   dmgMeter?: DmgMeterTuning;
   chatFade?: ChatFadeTuning;
+  modularChar?: ModularCharTuning;
   claimWin?: ClaimWinTuning;
   crystalMarket?: CrystalMarketTuning;
   /** Crit T1 top settings that differ from the code. */
@@ -880,6 +884,7 @@ export function codeBalance(): Balance {
     petLoot: codePetLoot(),
     dmgMeter: codeDmgMeter(),
     chatFade: codeChatFade(),
+    modularChar: codeModularChar(),
     claimWin: codeClaimWin(),
     crystalMarket: codeCrystalMarket(),
     critRange: codeCritRange(),
@@ -1019,6 +1024,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   b.petLoot = mergePetLoot(t.petLoot);
   b.dmgMeter = mergeDmgMeter(t.dmgMeter);
   b.chatFade = mergeChatFade(t.chatFade);
+  b.modularChar = mergeModularChar(t.modularChar);
   b.claimWin = mergeClaimWin(t.claimWin);
   b.crystalMarket = mergeCrystalMarket(t.crystalMarket);
   b.critRange = mergeCritRange(t.critRange);
@@ -1172,7 +1178,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'mainReroll', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade'];
+  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'mainReroll', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade', 'modularChar'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1993,6 +1999,12 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     if (c.tuning) out.chatFade = c.tuning;
     return null;
   };
+  const modularChar = (): string | null => {
+    const c = checkModularCharTuning(o.modularChar, strict);
+    if ('error' in c) return c.error;
+    if (c.tuning) out.modularChar = c.tuning;
+    return null;
+  };
   const claimWin = (): string | null => {
     const c = checkClaimWin(o.claimWin, strict);
     if ('error' in c) return c.error;
@@ -2171,6 +2183,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     petLoot() ??
     dmgMeter() ??
     chatFade() ??
+    modularChar() ??
     claimWin() ??
     crystalMarket() ??
     critRange() ??
@@ -2381,6 +2394,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   out.push(...petLootChanges(a.petLoot, b.petLoot));
   out.push(...dmgMeterChanges(a.dmgMeter, b.dmgMeter));
   out.push(...chatFadeChanges(a.chatFade, b.chatFade));
+  out.push(...modularCharChanges(a.modularChar, b.modularChar));
   out.push(...claimWinChanges(a.claimWin, b.claimWin));
   out.push(...crystalMarketChanges(a.crystalMarket, b.crystalMarket));
   out.push(...critRangeChanges(a.critRange, b.critRange));

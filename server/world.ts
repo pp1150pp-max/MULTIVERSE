@@ -4065,7 +4065,7 @@ const TALLY_KEEP_MS = 6 * 3600_000;
 /** PrivateSnap fields that hardly ever change: sent only when they did (snapshot delta). */
 type StaticMeKey = 'potSel' | 'lootFilter' | 'autoSettings' | 'stats' | 'buffBonus' | 'skills' | 'bossKills' | 'unlocks' | 'quests' | 'gearQuests' | 'gearDone' | 'at';
 const STATIC_ME: readonly StaticMeKey[] = ['potSel', 'lootFilter', 'autoSettings', 'stats', 'buffBonus', 'skills', 'bossKills', 'unlocks', 'quests', 'gearQuests', 'gearDone', 'at'];
-type PlayerLook = Pick<PlayerSnap, 'name' | 'cls' | 'lv' | 'maxHp' | 'aura' | 'orbs' | 'cos' | 'mnt' | 'toad' | 'psv' | 'wpn' | 'arm'>;
+type PlayerLook = Pick<PlayerSnap, 'name' | 'cls' | 'lv' | 'maxHp' | 'aura' | 'orbs' | 'cos' | 'mnt' | 'toad' | 'psv' | 'wpn' | 'arm' | 'lk'>;
 type MonsterLook = Pick<MonsterSnap, 'def' | 'lv' | 'mhp'>;
 
 /** A player's running skill buffs for the snapshot (nothing when none). */
@@ -4133,6 +4133,8 @@ function playerLook(o: Player, looks: Looks): Look {
       // The worn weapon and armour kinds: the papercraft sword rig draws the matching pieces (owner 2026-11-16).
       ...(o.equipment.weapon ? { wpn: o.equipment.weapon.baseId } : {}),
       ...(o.equipment.armor ? { arm: o.equipment.armor.baseId } : {}),
+      // The modular character's look (docs/systems/modular-char.md); everyone draws it.
+      ...(o.look ? { lk: o.look } : {}),
     };
     l = { look, json: JSON.stringify(look) };
     looks.set(o, l);

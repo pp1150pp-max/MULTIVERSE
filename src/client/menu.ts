@@ -14,6 +14,9 @@ import { beginEntryLoading, cancelEntryLoading, preloadLoadingArt } from './load
 import { imgUrl } from './img';
 import { fillLoginContacts } from './contact';
 
+import { openCharWizard } from './modular/charCreate';
+import { modularMenuOn } from './modular/switch';
+
 export type Launcher = (backend: OnlineBackend) => void;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -129,7 +132,7 @@ class GuestMenu {
       $('guest-error').textContent = 'กำลังไปที่ Google…';
       api.googleStart('upgrade').catch((e: Error) => ($('guest-error').textContent = e.message));
     };
-    $('btn-guest-continue').onclick = () => this.char && void this.enter(this.char.id);
+    $('btn-guest-continue').onclick = () => this.char && this.dressThen(this.char, () => void this.enter(this.char!.id));
     $('btn-guest-new').onclick = () => {
       if (!this.char) return;
       if (!confirm(`เริ่ม Guest ใหม่จะลบตัวละคร Guest เดิม (${this.char.name}) ทิ้งเมื่อสร้างตัวใหม่เสร็จ ต้องการดำเนินการต่อหรือไม่?`)) return;
@@ -159,7 +162,33 @@ class GuestMenu {
     $('btn-guest-google').classList.toggle('hidden', !(await this.googleOn));
   }
 
+  /**
+   * The modular character (docs/systems/modular-char.md): a character made before it picks its look first (once), then
+   * `go`. Switch off, or already has a look = `go` at once.
+   */
+  private dressThen(c: CharacterSummary, go: () => void): void {
+    if (!modularMenuOn() || c.look) return go();
+    openCharWizard({
+      mode: 'dress', name: c.name, classId: c.classId,
+      submit: async (r) => {
+        this.char = await api.dressCharacter(c.id, r.look, true);
+        go();
+      },
+    });
+  }
+
   private showCreate(): void {
+    if (modularMenuOn()) {
+      openCharWizard({
+        mode: 'create',
+        submit: async (r) => {
+          const created = (await api.createGuest(r.name, r.classId, r.look)).character;
+          this.char = created;
+          void this.enter(created.id);
+        },
+      });
+      return;
+    }
     $('guest-continue').classList.add('hidden');
     $('guest-create').classList.remove('hidden');
     $<HTMLInputElement>('guest-name').focus();
@@ -270,6 +299,19 @@ class OnlineMenu {
   private async enterWorld(): Promise<void> {
     const token = api.savedToken();
     if (this.busy || this.selected === null || !token) return;
+    // A character made before the modular look picks one first, once (owner 2026-12-10).
+    const pick = this.chars.find((c) => c.id === this.selected);
+    if (pick && !pick.look && modularMenuOn()) {
+      openCharWizard({
+        mode: 'dress', name: pick.name, classId: pick.classId,
+        submit: async (r) => {
+          const c = await api.dressCharacter(pick.id, r.look);
+          this.chars = this.chars.map((x) => (x.id === c.id ? { ...x, ...c } : x));
+          void this.enterWorld();
+        },
+      });
+      return;
+    }
     this.busy = true;
     const btn = $<HTMLButtonElement>('btn-enter-world');
     btn.disabled = true;
@@ -609,6 +651,7 @@ class OnlineMenu {
     const slot = t.closest<HTMLElement>('.char-slot');
     if (!slot) return;
     if (slot.dataset.new) {
+      if (modularMenuOn()) return this.openWizard();
       this.creating = true;
     } else {
       this.creating = false;
@@ -618,7 +661,24 @@ class OnlineMenu {
     this.render();
   }
 
+  /** The modular creation page instead of the old form (switch on). */
+  private openWizard(): void {
+    this.creating = false;
+    openCharWizard({
+      mode: 'create',
+      submit: async (r) => {
+        const c = await api.createCharacter(r.name, r.classId, r.look);
+        this.chars.push(c);
+        this.selected = c.id;
+        $('char-error').textContent = '';
+        this.render();
+      },
+      onCancel: () => this.render(),
+    });
+  }
+
   private async onCreateClick(): Promise<void> {
+    if (!this.creating && modularMenuOn()) return this.openWizard();
     if (!this.creating) {
       this.creating = true;
       return this.render();
