@@ -31,6 +31,7 @@ const AR_PL = {
 // core helpers
 // ======================================================================================
 let arBloom = null;
+let arBoltCv = null;   // scratch canvas for the mage bolt's soft tail
 let S = null, arRaf = 0, arLast = 0, arPanelT = 0, arSelP = '_pl', arCv = null, arCx = null, arView = null, arDrawView = null;
 const C = () => AR_DEFS[D.cls];
 const defOf = id => id === '_pl' ? AR_PL : id === '_res' ? C()?._res : C()?.sk[id];
@@ -1878,11 +1879,22 @@ function arDrawScene(cv, cx, dpr, cls, w, h, sc, X, Y) {
     const m = GD.meta.mbolt, q = Math.min(1, (f.life - f.ttl) / f.life) ** 1.6, d = 3.6 * sc * f.big;   // eased in
     if (S.t - f.ring > .06 && q < .95) { f.ring = S.t; arBook('mring', f.x1 + (f.x2 - f.x1) * q, f.y1 + (f.y2 - f.y1) * q, .3 * f.big, f.col, { ang: f.ang, sq: .35, arc: 1 }); }
     const hx = X(f.x1 + (f.x2 - f.x1) * q), hy = Y(f.y1 + (f.y2 - f.y1) * q), ang = Math.atan2(Y(f.y2) - Y(f.y1), X(f.x2) - X(f.x1));
-    cx.save();   // the tail never reaches back past the launch point (else it trails behind the caster)
-    cx.translate(X(f.x1), Y(f.y1)); cx.rotate(ang); cx.beginPath(); cx.rect(0, -d, 1e4, d * 2); cx.clip();
-    cx.rotate(-ang); cx.translate(-X(f.x1), -Y(f.y1));
+    // The tail never reaches back past the launch point (else it trails behind the caster). It fades out towards the
+    // launch point instead of being cut straight there (a square end showed at the staff tip, owner 2026-12-11):
+    // drawn into a scratch canvas with the same transform, masked by a gradient along the flight, then added on.
+    const tc = arBoltCv ||= document.createElement('canvas');
+    if (tc.width !== cv.width || tc.height !== cv.height) { tc.width = cv.width; tc.height = cv.height; }
+    const t = tc.getContext('2d'), M = cx.getTransform();
+    t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, tc.width, tc.height);
+    t.setTransform(M);
+    gdFrame(t, 'mbolt', Math.floor(S.t * m.fps) % m.frames, f.col, hx - Math.cos(ang) * d * .31, hy - Math.sin(ang) * d * .31, d, ang);
+    const x0 = X(f.x1), y0 = Y(f.y1), fade = d * .45, gr = t.createLinearGradient(x0, y0, x0 + Math.cos(ang) * fade, y0 + Math.sin(ang) * fade);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+    t.globalCompositeOperation = 'destination-in'; t.fillStyle = gr;
+    t.fillRect(-1e4, -1e4, 2e4, 2e4);
+    cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.globalCompositeOperation = 'lighter';   // glows on the dark floor
-    gdFrame(cx, 'mbolt', Math.floor(S.t * m.fps) % m.frames, f.col, hx - Math.cos(ang) * d * .31, hy - Math.sin(ang) * d * .31, d, ang);
+    cx.drawImage(tc, 0, 0);
     cx.restore();
   }
   for (const f of S.fx) {
