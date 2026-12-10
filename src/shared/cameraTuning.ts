@@ -10,7 +10,7 @@ export interface CameraConfig {
   view: number;
   /** Seconds after the last wheel tick / pinch lift before the glide back starts. */
   delaySec: number;
-  /** How fast the glide is (per second; 8 ≈ settles in half a second). */
+  /** How fast the glide is (per second; 4 ≈ 90% of the way back in 0.6 s). */
   returnRate: number;
 }
 
@@ -29,7 +29,7 @@ export const CAMERA_RANGE = {
 export const CAMERA_NUM_NAME: Record<keyof typeof CAMERA_RANGE, string> = {
   view: `ซูมมาตรฐาน (หน่วยโลกที่เห็นบนลงล่าง น้อย = ใกล้ ${CAMERA_MIN_VIEW}–${CAMERA_MAX_VIEW} เดิม 17)`,
   delaySec: 'รอก่อนเลื่อนกลับ (วิ หลังหมุนล้อ/ยกนิ้วครั้งสุดท้าย)',
-  returnRate: 'ความเร็วเลื่อนกลับ (มาก = เร็ว 8 ≈ ครึ่งวิ)',
+  returnRate: 'ความเร็วเลื่อนกลับ (มาก = เร็ว 4 ≈ เกือบถึงใน 0.6 วิ)',
 };
 export const CAMERA_FLAG_NAME = {
   snapBack: 'ซูมออกไกลกว่ามาตรฐานแล้วกล้องเลื่อนกลับเอง (ปิด = ค้างที่ผู้เล่นซูมไว้แบบเดิม)',
@@ -40,7 +40,7 @@ const NUMS = Object.keys(CAMERA_RANGE) as (keyof typeof CAMERA_RANGE)[];
 
 /** The code's own numbers (a fresh copy): the Nexus City shot (character ~140 px on a 913 px high window), back after 1 s. */
 export function codeCamera(): CameraConfig {
-  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 8 };
+  return { snapBack: true, view: 12.2, delaySec: 1, returnRate: 4 };
 }
 const CODE = codeCamera();
 
