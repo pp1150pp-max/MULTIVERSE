@@ -22,6 +22,7 @@ import type { ZoneDef } from '../shared/data/zones';
 import { NPC_IDS, NPC_TALK_RANGE, npcLook, type NpcId } from '../shared/data/npcs';
 import { currentBalance } from '../shared/balance';
 import { CAMERA_MAX_VIEW, CAMERA_MIN_VIEW, codeCamera } from '../shared/cameraTuning';
+import { CloudEdge } from './cloudEdge';
 import type { Player } from '../shared/sim/Player';
 import type { Monster } from '../shared/sim/Monster';
 import type { Loot } from '../shared/sim/Loot';
@@ -221,6 +222,8 @@ export class Game {
   private frames = 0;
   /** The corner shade, map tone and sun shafts over the finished picture (docs/systems/shaders.md). */
   private readonly postFx = new PostFx();
+  /** Clouds around the screen edge while zoomed out (cloudEdge.ts, owner 2026-12-10). */
+  private readonly cloudEdge: CloudEdge;
   /** Scratch for the light layer: the screen's right and up in the world, and where the camera looks along them. */
   private readonly screenAxis = new THREE.Vector3();
   private readonly postGround = new THREE.Vector2();
@@ -237,6 +240,7 @@ export class Game {
     // A mount seen on the front diagonal is cut in two around its rider (cosmeticViews.ts).
     this.renderer.localClippingEnabled = true;
     container.prepend(this.renderer.domElement);
+    this.cloudEdge = new CloudEdge(this.renderer.domElement);
 
     const aspect = window.innerWidth / window.innerHeight;
     this.camera = new THREE.OrthographicCamera(-aspect, aspect, 1, -1, 0.1, 400);
@@ -1077,6 +1081,7 @@ export class Game {
     if (i.pressed('Enter')) this.hud.openChat();
     if (i.wheel) this.zoom = this.viewSize + i.wheel * 1.2;
     else this.easeZoomBack(dt);
+    this.cloudEdge.update(this.viewSize, currentBalance().camera);
 
     const p = this.player;
     let intent = IDLE_INTENT;
