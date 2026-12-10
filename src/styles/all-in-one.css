@@ -47,7 +47,7 @@
     & .aio-page.r { left: 50.9%; width: 40.2%; }
 
     /* ---- left page: the title, the character on a podium, ten equipment slots ---- */
-    & .inv-title { left: 19%; top: 16.4%; width: 21%; height: 4%; justify-content: center; font-size: 1.5cqw; color: var(--aio-ink); z-index: 1; }
+    & .inv-title { left: 19%; top: 17.8%; width: 21%; height: 4%; justify-content: center; font-size: 1.5cqw; color: var(--aio-ink); z-index: 1; }
     & #equip-slots { inset: 0; z-index: 1; }
     & .eq-row { width: 5.7cqw; height: 5.7cqw; padding: 0; background: url(/assets/sprites/paper/ui/allinone/slot.png) center / 100% 100% no-repeat; }
     /* five on the left of the character, five on the right */
