@@ -156,6 +156,8 @@ export const CODE_SKIN_FX = true;
 export const CODE_SKIN_FX_LAYER = true;
 /** The "แต่งตัว" window and its menu button (owner 2026-11-28: off). The fashion bag is not affected. Browser side only. */
 export const CODE_WARDROBE_MENU = false;
+/** The all-in-one menu window (src/client/allInOne.ts, owner 2026-12-10): the bag window as a travel backpack with page tags. Off = the classic bag window. */
+export const CODE_ALL_IN_ONE_MENU = false;
 /** Item links in chat: Ctrl+click an item to put a clickable [name] into a message (owner 2026-11-23: on). */
 export const CODE_CHAT_LINKS = true;
 /** The hub town split into channels like the farm maps (owner 2026-11-22); off = one room as before. */
@@ -404,6 +406,8 @@ export interface Balance {
   skinFxLayer: boolean;
   /** The "แต่งตัว" window and every button that opens it; off = hidden (the fashion bag still wears pieces). Browser side only. */
   wardrobeMenu: boolean;
+  /** The bag window as the all-in-one backpack menu (src/client/allInOne.ts); off = the classic bag window. Browser side only. */
+  allInOneMenu: boolean;
   /** Item links in chat and the megaphone (src/shared/chatLinks.ts); off = the server sends no links, Ctrl+click does nothing. */
   chatLinks: boolean;
   /** The hub town (nexus_city) split into channels CH 1–10 like the farm maps; off = one room (CH 1). Used on the next entry into town. */
@@ -629,6 +633,8 @@ export interface BalanceTuning {
   skinFxLayer?: boolean;
   /** The "แต่งตัว" menu button, when not the code's (off). */
   wardrobeMenu?: boolean;
+  /** The all-in-one backpack menu, when not the code's (off). */
+  allInOneMenu?: boolean;
   /** Item links in chat, when not the code's (on). */
   chatLinks?: boolean;
   /** Hub split into channels, when not the code's (on). */
@@ -842,6 +848,7 @@ export function codeBalance(): Balance {
     skinFx: CODE_SKIN_FX,
     skinFxLayer: CODE_SKIN_FX_LAYER,
     wardrobeMenu: CODE_WARDROBE_MENU,
+    allInOneMenu: CODE_ALL_IN_ONE_MENU,
     chatLinks: CODE_CHAT_LINKS,
     hubChannels: CODE_HUB_CHANNELS,
     bossWipeKeepHp: CODE_BOSS_WIPE_KEEP_HP,
@@ -1004,6 +1011,7 @@ export function mergeBalance(t: BalanceTuning): Balance {
   if (t.skinFx !== undefined) b.skinFx = t.skinFx;
   if (t.skinFxLayer !== undefined) b.skinFxLayer = t.skinFxLayer;
   if (t.wardrobeMenu !== undefined) b.wardrobeMenu = t.wardrobeMenu;
+  if (t.allInOneMenu !== undefined) b.allInOneMenu = t.allInOneMenu;
   if (t.chatLinks !== undefined) b.chatLinks = t.chatLinks;
   if (t.hubChannels !== undefined) b.hubChannels = t.hubChannels;
   b.auto = mergeAuto(t.auto);
@@ -1184,7 +1192,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
   const bad = (error: string): Checked | null => (strict ? { error } : null);
   if (!v || typeof v !== 'object' || Array.isArray(v)) return strict ? { error: 'ค่าสมดุลไม่ถูกต้อง' } : { tuning: {} };
   const o = v as Record<string, unknown>;
-  const TOP = ['classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'mainReroll', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade', 'modularChar', 'camera'];
+  const TOP = ['allInOneMenu', 'classes', 'hpRegenMult', 'mpRegenMult', 'tierWeight', 'tierWidth', 'rangeFloor', 'bossTierBoost', 'statTiers', 'bandTiers', 'itemStatMult', 'affixWeight', 'statRerollDup', 'lock', 'mainReroll', 'cdrCap', 'dotRateCap', 'critCap', 'moveCap', 'moveGrowth', 'monsters', 'mobPack', 'spawnRadius', 'farmSpots', 'expMult', 'potions', 'pctInstant', 'useStack', 'bossSwitchSec', 'mobGiveUpSec', 'mobReturnIgnoreHits', 'confirmKeys', 'touchFit', 'touchChat', 'itemTip', 'itemTipBar', 'itemTipShift', 'loginLook', 'buffTotal', 'mobDropOnSafe', 'mobRoam', 'mobRoamReach', 'mapFromDb', 'buffDurSummons', 'forgeAuto', 'english', 'forge', 'walkHidden', 'questWalk', 'mapZoom', 'mapZoomMax', 'mapFloor', 'mapRightWalk', 'floorGateOpen', 'floorGateQuest', 'floorGate', 'warpGate', 'gear', 'shopNoEquip', 'tryOnTownOnly', 'skinShow', 'skinFx', 'skinFxLayer', 'wardrobeMenu', 'chatLinks', 'hubChannels', 'bossWipeKeepHp', 'bossRoomHunt', 'bossRoomKeepHp', 'roomWipeSec', 'roomBossDelay', 'roomLoadWait', 'reviveGuard', 'reviveGuardSec', 'auto', 'waves', 'treasure', 'bagExpand', 'boundItems', 'tutorial', 'dailyQuests', 'claimWin', 'crystalMarket', 'npcTalk', 'skills', 'fxLayer', 'rigLook', 'attackRoot', 'dodge', 'audio', 'menuLayout', 'bossLootSpread', 'bossLootBase', 'bossLootK', 'bossLootMax', 'vipExpPct', 'vipDropPct', 'tradeDailyMax', 'vipTradeFree', 'heartBlastRandom', 'heartBlastSpots', 'heartBlastMinDist', 'heartBlastReach', 'hudLayout', 'sets', 'moves', 'petLoot', 'simPerf', 'sceneGrade', 'bossShout', 'critRange', 'statT1', 'itemTipHint', 'hoshi', 'power', 'expNum', 'dmgMeter', 'chatFade', 'modularChar', 'camera'];
   if (strict) {
     const extra = Object.keys(o).find((k) => !TOP.includes(k));
     if (extra) return { error: `ไม่รู้จักค่า "${extra.slice(0, 30)}"` };
@@ -1463,6 +1471,13 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
       if (typeof x !== 'boolean') return strict ? 'สวิตช์เอฟเฟกต์โจมตีของสกินต้องเป็นเปิด/ปิด' : null;
       if (x !== CODE[k]) out[k] = x;
     }
+    return null;
+  };
+  const allInOneMenu = (): string | null => {
+    const x = o.allInOneMenu;
+    if (x === undefined) return null;
+    if (typeof x !== 'boolean') return strict ? 'สวิตช์เมนูรวมต้องเป็นเปิด/ปิด' : null;
+    if (x !== CODE.allInOneMenu) out.allInOneMenu = x;
     return null;
   };
   const wardrobeMenu = (): string | null => {
@@ -2150,6 +2165,7 @@ export function checkBalance(v: unknown, strict: boolean): Checked {
     skinShow() ??
     skinFx() ??
     wardrobeMenu() ??
+    allInOneMenu() ??
     chatLinks() ??
     hubChannels() ??
     wipeKeep() ??
@@ -2355,6 +2371,7 @@ export function balanceChanges(before: BalanceTuning, after: BalanceTuning): str
   if (a.skinFxLayer !== b.skinFxLayer) out.push(`แสงและอนุภาคเสริมของสกิน ${a.skinFxLayer ? 'เปิด' : 'ปิด'} → ${b.skinFxLayer ? 'เปิด' : 'ปิด'}`);
   if (a.skinShow !== b.skinShow) out.push(`แสดงสกินในเกม ${a.skinShow ? 'เปิด' : 'ปิด'} → ${b.skinShow ? 'เปิด' : 'ปิด'}`);
   if (a.tryOnTownOnly !== b.tryOnTownOnly) out.push(`ลองสวมของแต่งตัวได้เฉพาะในเมือง ${a.tryOnTownOnly ? 'เปิด' : 'ปิด'} → ${b.tryOnTownOnly ? 'เปิด' : 'ปิด'}`);
+  if (a.allInOneMenu !== b.allInOneMenu) out.push(`เมนูรวมแบบกระเป๋าเป้ ${a.allInOneMenu ? 'เปิด' : 'ปิด'} → ${b.allInOneMenu ? 'เปิด' : 'ปิด'}`);
   if (a.wardrobeMenu !== b.wardrobeMenu) out.push(`หน้าต่างแต่งตัว (ปุ่มในเมนู) ${a.wardrobeMenu ? 'เปิด' : 'ปิด'} → ${b.wardrobeMenu ? 'เปิด' : 'ปิด'}`);
   if (a.shopNoEquip !== b.shopNoEquip) out.push(`ห้ามถอด/สวมขณะเปิดร้าน ${a.shopNoEquip ? 'เปิด' : 'ปิด'} → ${b.shopNoEquip ? 'เปิด' : 'ปิด'}`);
   if (a.loginLook !== b.loginLook) out.push(`หน้า login แบบใหม่ ${a.loginLook ? 'เปิด' : 'ปิด'} → ${b.loginLook ? 'เปิด' : 'ปิด'}`);

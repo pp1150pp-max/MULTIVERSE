@@ -45,6 +45,7 @@ import { COIN_ICON, emptySlotIcon, itemIcon, potionIcon, skillIcon, stoneIcon } 
 import { shutdownCancelled, shutdownWarning, type ShutdownMode } from '../shared/net/protocol';
 import { isTouchMode, onPointerModeChange } from './touch/device';
 import { FashionBag } from './fashionBag';
+import { AllInOneMenu } from './allInOne';
 import { nextExpand, TAB_NAME, tabAt, tabOf, tabRange, type BagPay, type BagTab } from '../shared/bagTabs';
 import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
@@ -124,6 +125,8 @@ export class Hud {
   private invDirty = true;
   /** The fashion page of the bag window (owned cosmetics). */
   private fashion!: FashionBag;
+  /** The all-in-one backpack look of the bag window (allInOne.ts, /admin switch allInOneMenu). */
+  private aio!: AllInOneMenu;
   /** The page of the bag tab shown (a tab bigger than BAG_PAGE slots, once slots can be bought). */
   private bagPage = 0;
   /** The slot purchase settings last drawn (a new object = /admin changed the balance). */
@@ -247,6 +250,7 @@ export class Hud {
     $('btn-help').onclick = () => this.toggleHelp();
     $('btn-respawn').onclick = () => g.respawn();
     $('inv-close').onclick = () => this.toggleBag(false);
+    this.aio = new AllInOneMenu(g);
     this.fashion = new FashionBag(g, () => this.hideTip(), () => {
       this.bagPage = 0;
       this.markInventory();
@@ -1246,6 +1250,7 @@ export class Hud {
   toggleBag(force?: boolean): void {
     this.bagOpen = force ?? !this.bagOpen;
     $('inventory').classList.toggle('hidden', !this.bagOpen);
+    if (this.bagOpen) this.aio.sync();
     if (!this.bagOpen) {
       this.hideTip();
       this.detail.closeDetail();
@@ -1573,6 +1578,7 @@ export class Hud {
     },
     ).join('') + cardFxHtml(Object.values(p.equipment));
     $('inv-gold').innerHTML = `${COIN_ICON} ${p.gold.toLocaleString()} G`;
+    this.aio.refresh();
     $('inv-pots').innerHTML = potionTotals(this.g.player);
     const lf = $('loot-filter');
     for (const r of RARITIES) lf.querySelector<HTMLInputElement>(`[data-rarity="${r}"]`)!.checked = p.lootFilter.rarities.includes(r);
@@ -1599,7 +1605,17 @@ export class Hud {
     const cfg = currentBalance().bagExpand;
     const next = nextExpand(cfg, p.bagSlots, tab);
     const parts: HTMLElement[] = [];
-    if (pages > 1) {
+    if (pages > 1 && currentBalance().allInOneMenu) {
+      // The backpack menu: numbered page buttons (1 2 3) instead of the arrows.
+      for (let i = 0; i < pages; i++) {
+        const n = document.createElement('button');
+        n.className = i === this.bagPage ? 'bag-pg on' : 'bag-pg';
+        n.textContent = String(i + 1);
+        n.title = `หน้า ${i + 1} / ${pages}`;
+        n.onclick = () => { this.bagPage = i; this.markInventory(); };
+        parts.push(n);
+      }
+    } else if (pages > 1) {
       const prev = document.createElement('button');
       const nextPage = document.createElement('button');
       prev.textContent = '◀';

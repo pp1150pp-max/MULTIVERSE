@@ -1,0 +1,138 @@
+/* The all-in-one backpack menu (owner 2026-12-10, src/client/allInOne.ts, docs/systems/world-and-ui.md "เมนูรวมแบบกระเป๋าเป้").
+   The classic bag window (#inventory) as an adventurer's travel backpack. The backpack itself (leather frame, side straps,
+   blanket roll, two cream pages, bottom cloth band) is ONE painted picture, shell.png, the size of the window; everything
+   that changes (the slots, the character, the numbers, the stamps) lies on top of it at the places measured
+   from that picture.
+
+   TO CHANGE A PICTURE: replace the file in public/assets/sprites/paper/ui/allinone/ (same name). tools/cut_allinone.cjs cuts
+   the Codex sheets (CODEX_UI_ALLINONE_PIECES.md) into the small pieces; shell.png comes from CODEX_UI_ALLINONE_SHELL.md.
+   IF THE SHELL PICTURE IS REPLACED WITH ANOTHER LAYOUT: move the percentages below (page rectangles, slot columns, grid, band).
+   Positions are % of the window and cqw (1cqw = 1% of its width), so everything scales together.
+
+   Only on: a landscape-ish screen (a narrow portrait phone keeps the classic window), the /admin switch (html.aio-ui),
+   the bag page (not the fashion page, which keeps its painted window), and no shop / stash / market / forge open beside it. */
+
+.aio-deco, .aio-pages, .aio-stage, .aio-idcard, .aio-stamps, .aio-stats, .aio-cap { display: none; }
+
+@media (min-aspect-ratio: 1 / 1) {
+  html.aio-ui #hud:not(:has(#shop:not(.hidden), #stash:not(.hidden), #market:not(.hidden), #forge:not(.hidden))) #inventory:not(.fashion) {
+    /* ---- the variables to tweak ---- */
+    /* the window's width fits the screen by itself: its height is about 70% of the screen's height (the picture is 1.405 times wider than tall),
+       never wider than 92% of the screen, times the size the player picked with the − / + buttons (--aio-scale, 0.6 to 1.5), and never taller than the screen */
+    --aio-w: min(calc(min(98.4vh, 92vw) * var(--aio-scale, 1)), calc((100vh - 24px) * 1.405), 96vw);
+    --aio-ink: #4a2f17;
+    --aio-slot-edge: #d3bd88;
+    --inv-w: var(--aio-w);
+    /* the backpack itself sits exactly in the middle of the screen; the stats panel hangs to its left, the tags to its right */
+    left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%);
+
+    /* the game behind goes faintly dark while the bag is open (a huge layer behind the window, clicks pass through it) */
+    &::before { content: ''; position: absolute; left: -150vmax; top: -150vmax; width: 300vmax; height: 300vmax; background: rgba(0, 0, 0, 0.42); z-index: -1; pointer-events: none; }
+
+    /* ---- the window = the painted shell ---- */
+    & .inv-window {
+      width: var(--aio-w); aspect-ratio: 1291 / 919; container-type: inline-size; overflow: visible; background: none;
+      filter: drop-shadow(0 1.2cqw 1.6cqw rgba(0, 0, 0, 0.5));
+    }
+    & .aio-deco { display: block; position: absolute; inset: 0; pointer-events: none; }
+    & .aio-deco > i { position: absolute; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
+    & .aio-frame { inset: 0; background-image: url(/assets/sprites/paper/ui/allinone/shell.png); }
+    /* hung on the shell: the compass between the pages */
+    & .aio-compass { left: calc(50.4% - 3.4cqw); top: 4.4%; width: 6.8cqw; aspect-ratio: 167 / 260; z-index: 2; background-image: url(/assets/sprites/paper/ui/allinone/decor_compass.png); }
+
+    /* ---- the pages are painted into the shell; these two boxes only mark where they are ---- */
+    & .aio-pages { display: block; position: absolute; inset: 0; pointer-events: none; }
+    & .aio-page { position: absolute; top: 15.1%; height: 64%; }
+    & .aio-page.l { left: 8.9%; width: 41.3%; }
+    & .aio-page.r { left: 50.9%; width: 40.2%; }
+
+    /* ---- left page: the title, the character on a podium, ten equipment slots ---- */
+    & .inv-title { left: 19%; top: 17.8%; width: 21%; height: 4%; justify-content: center; font-size: 1.5cqw; color: var(--aio-ink); z-index: 1; }
+    & #equip-slots { inset: 0; z-index: 1; }
+    & .eq-row { width: 5.7cqw; height: 5.7cqw; padding: 0; background: url(/assets/sprites/paper/ui/allinone/slot.png) center / 100% 100% no-repeat; }
+    /* five on the left of the character, five on the right */
+    & .eq-helmet, & .eq-weapon { top: 19%; }
+    & .eq-armor, & .eq-offhand { top: 29.4%; }
+    & .eq-gloves, & .eq-boots { top: 39.8%; }
+    & .eq-belt, & .eq-necklace { top: 50.2%; }
+    & .eq-ring, & .eq-ring2 { top: 60.6%; }
+    & .eq-helmet, & .eq-armor, & .eq-gloves, & .eq-belt, & .eq-ring { left: 11.4%; }
+    & .eq-weapon, & .eq-offhand, & .eq-boots, & .eq-necklace, & .eq-ring2 { left: auto; right: auto; left: calc(47.6% - 5.7cqw); }
+    /* the picture is the slot; the cell on top only draws the item and its rarity outline */
+    & #equip-slots .cell, & #bag-grid .cell { background: none; border: 0.25cqw solid transparent; border-radius: 1.1cqw; box-shadow: none; }
+    & #equip-slots .cell.empty { background: none; }
+    & #equip-slots .cell:not(.empty), & #bag-grid .cell:not(.empty) { border-color: var(--rc); box-shadow: inset 0 0 0.9cqw color-mix(in srgb, var(--rc) 40%, transparent); }
+    & #bag-grid .cell { background: url(/assets/sprites/paper/ui/allinone/slot.png) center / 100% 100% no-repeat; }
+    & #bag-grid .cell.sel { background-image: url(/assets/sprites/paper/ui/allinone/slot_sel.png); }
+    & .ph-label { color: #8a6c3c; font-size: 1cqw; }
+    & .cell .ilv { color: #5a3b1a; font-size: 1.05cqw; text-shadow: 0 0 2px #fff6dc; }
+    & .cell .iplus { font-size: 1.1cqw; }
+    & .cell.pot .ilv, & .cell .psize { font-size: 1.1cqw; }
+
+    & .aio-stage { display: block; position: absolute; left: 19.2%; top: 21%; width: 20.6%; height: 47%; pointer-events: none; z-index: 1; }
+    & .aio-glow { position: absolute; left: 4%; top: 4%; width: 92%; height: 72%; border-radius: 50%;
+      background: radial-gradient(ellipse, rgba(255, 224, 140, 0.75), rgba(255, 224, 140, 0) 68%); }
+    & .aio-podium { position: absolute; left: 2%; bottom: 0; width: 96%; aspect-ratio: 560 / 291; background: url(/assets/sprites/paper/ui/allinone/podium.png) center / 100% 100% no-repeat; }
+    /* the character: the front-facing first frame of the class's idle sheet (8 frames across, 5 directions down), standing on the podium */
+    & .aio-hero { position: absolute; left: calc(50% - 24cqw); bottom: 10%; width: 48cqw; aspect-ratio: 384 / 320; background-repeat: no-repeat; background-size: 800% 500%; background-position: 0 0; }
+    /* the six numbers under the stage */
+    & .aio-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.2cqw; position: absolute; left: 11%; top: 69.8%; width: 26%; padding: 0.5cqw 0.6cqw; z-index: 1; pointer-events: none;
+      background: #f8ecc8; border: 0.2cqw solid #d9c48e; border-radius: 1cqw; box-shadow: 0 0.3cqw 0.5cqw rgba(0, 0, 0, 0.25), inset 0 0 0 0.25cqw #fbf3dc; }
+    & .aio-chip { display: flex; flex-direction: column; align-items: center; color: var(--aio-ink); line-height: 1.15; }
+    & .aio-chip b { font-size: 0.85cqw; font-weight: 600; color: #8a6c3c; }
+    & .aio-chip i { font-style: normal; font-size: 1.2cqw; font-weight: 700; }
+    & .aio-idcard { display: block; position: absolute; left: 35.6%; top: 70.2%; width: 12.8cqw; aspect-ratio: 560 / 370; z-index: 2; pointer-events: none;
+      background: url(/assets/sprites/paper/ui/allinone/idcard.png) center / 100% 100% no-repeat; filter: drop-shadow(0 0.3cqw 0.5cqw rgba(0, 0, 0, 0.3)); }
+    /* the photo lies in the card's photo window, tilted like the card (about 8 degrees), a little smaller so it stays inside */
+    & .aio-photo { position: absolute; left: 11%; top: 33%; width: 28%; height: 47%; object-fit: cover; object-position: 50% 20%; border-radius: 1.4cqw; transform: rotate(-8deg); }
+
+    /* ---- right page: three round tabs on a ribbon (bag / usable / fashion), the bag as 6 by 5, sort, gold and potions ---- */
+    /* centred on the right page (its middle is 71% of the window) */
+    & .inv-tabs { left: calc(71% - 8.6cqw); top: 16.6%; height: 5.2cqw; gap: 1.1cqw; align-items: center; z-index: 1; }
+    & .inv-tabs .ui-tab { position: relative; width: 4.8cqw; height: 4.8cqw; flex: none; padding: 0; font-size: 0; border-radius: 50%; background: #f6e4b6; border: 0.3cqw solid #d3bd88; box-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.3); }
+    & .inv-tabs .ui-tab.active { background: #f6c96a; border-color: #d9a23a; width: 5.4cqw; height: 5.4cqw; }
+    & .inv-tabs .ui-tab::before { content: ''; position: absolute; inset: 14%; background: center / contain no-repeat; }
+    & .inv-tabs .ui-tab:nth-child(1)::before { background-image: url(/assets/sprites/paper/ui/allinone/cat_bag.png); }
+    & .inv-tabs .ui-tab:nth-child(2)::before { background-image: url(/assets/sprites/paper/ui/allinone/cat_potion.png); }
+    & .inv-tabs .ui-tab:nth-child(3)::before { background-image: url(/assets/sprites/paper/ui/allinone/cat_hanger.png); }
+    & #bag-grid { left: 53.8%; top: 25.2%; width: 35%; height: 40.6%; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(5, 1fr); column-gap: 0.6cqw; row-gap: 0.6cqw; z-index: 1; }
+    & .inv-sort { left: 53.8%; right: auto; top: 68.8%; height: 4.2%; z-index: 1; }
+    & .inv-sort select, & .inv-sort button { font-size: 1.15cqw; padding: 0 0.7cqw; color: var(--aio-ink); background: #f0dcaa; border: 0.2cqw solid var(--aio-slot-edge); border-radius: 0.7cqw; }
+    & .bag-more { right: 11.4%; top: 68.8%; height: 4.2%; font-size: 1.1cqw; color: var(--aio-ink); z-index: 1; }
+    /* page buttons 1 2 3 when the bag has more than one page of slots (at the right end of the sort row) */
+    & .bag-more { gap: 0.6cqw; }
+    & .bag-more .bag-pg { min-width: 3cqw; height: 100%; padding: 0 0.6cqw; font-size: 1.25cqw; color: var(--aio-ink); background: #f0dcaa; border: 0.2cqw solid var(--aio-slot-edge); border-radius: 0.8cqw; }
+    & .bag-more .bag-pg.on { background: #f6c96a; border-color: #d9a23a; font-weight: 700; }
+    & .inv-foot { left: 53.8%; top: 73.2%; width: 35%; height: 3.4%; justify-content: space-between; font-size: 1.2cqw; line-height: 1.1; color: var(--aio-ink); z-index: 1; }
+    & .inv-foot img, & .inv-foot .gi { height: 1.5cqw !important; width: auto !important; vertical-align: middle; }
+    & .stat b { color: #8a5a10; }
+    /* the bag's fullness: a thin bar right under the 30 slots (the sort row and the gold line sit below it) */
+    & .aio-cap { display: block; position: absolute; left: 53.8%; top: 66.6%; width: 35%; height: 1.2cqw; z-index: 2; pointer-events: none; background: #eadba9; border: 0.2cqw solid #cdb67c; border-radius: 1cqw; overflow: hidden; }
+    & .aio-cap i { display: block; height: 100%; background: linear-gradient(#9fcf6a, #6aa83e); border-radius: 1cqw; }
+
+    /* smaller / bigger window buttons, left of the mascot button, over the top edge */
+    & .aio-zoom { position: absolute; right: calc(0.4% + 10.8cqw); top: 1.4%; display: flex; gap: 0.6cqw; z-index: 4; }
+    & .aio-zoom button { width: 4cqw; height: 4cqw; padding: 0; font-size: 2.6cqw; line-height: 1; font-weight: 700; color: var(--aio-ink); background: #f6e4b6; border: 0.3cqw solid #d3bd88; border-radius: 50%; box-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.35); cursor: pointer; }
+    & .aio-zoom button:hover { background: #f6c96a; border-color: #d9a23a; }
+
+    /* the mascot's question button sits left of the close button */
+    & .hs-help { left: auto; right: calc(0.4% + 5.6cqw); top: 1.4%; width: 4.6cqw; height: 4.6cqw; z-index: 4; }
+    /* ---- close button ---- */
+    & #inv-close { left: auto; right: 0.4%; top: 1.4%; width: 5cqw; height: 5cqw; border-radius: 50%; z-index: 4;
+      background: radial-gradient(circle at 35% 30%, #e86a58, #b83a2e); box-shadow: 0 0.4cqw 0.7cqw rgba(0, 0, 0, 0.45), inset 0 0 0 0.3cqw #f6d6a0; }
+    & #inv-close::before { content: ''; position: absolute; inset: 0; background:
+      linear-gradient(45deg, transparent 43%, #fff4d6 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #fff4d6 43% 57%, transparent 57%); transform: scale(0.5); }
+    & #inv-close:hover { background: radial-gradient(circle at 35% 30%, #f07d6a, #c8453a); }
+
+    /* ---- the stamp spots on the bottom cloth band ---- */
+    & .aio-stamps { display: flex; gap: 1.8cqw; position: absolute; left: 22.4%; top: 84.2%; z-index: 1; pointer-events: none; }
+    & .aio-stamp { width: 7.2cqw; aspect-ratio: 1; background: url(/assets/sprites/paper/ui/allinone/stamp_empty.png) center / contain no-repeat; filter: drop-shadow(0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.35)); }
+    & .aio-stamp.f1 { background-image: url(/assets/sprites/paper/ui/allinone/stamp_floor1.png); }
+    & .aio-stamp.f2 { background-image: url(/assets/sprites/paper/ui/allinone/stamp_floor2.png); }
+
+    /* the left stats panel (character stats, loot filter) in the same paper, text dark, beside the window (never moves it) */
+    & .inv-side { position: absolute; right: calc(100% + 14px); top: 50%; transform: translateY(-50%); width: min(280px, calc((100vw - var(--aio-w)) / 2 - 18px)); max-height: calc(100vh - 24px); --ink: #4a2f17; --ink-dim: #7a5a38; --gold-hi: #8a5a10; --panel-edge: #c9a875;
+      background: #f4e3b5; color: var(--aio-ink); border: 0.5em solid #b87a46; outline: 1px dashed #f1e4b8; outline-offset: -0.4em; border-radius: 14px; }
+    & .inv-side-title { border-bottom-color: #d3bd88; }
+  }
+}
