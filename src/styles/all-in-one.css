@@ -73,7 +73,7 @@
       background: radial-gradient(ellipse, rgba(255, 224, 140, 0.75), rgba(255, 224, 140, 0) 68%); }
     & .aio-podium { position: absolute; left: 2%; bottom: 0; width: 96%; aspect-ratio: 560 / 291; background: url(/assets/sprites/paper/ui/allinone/podium.png) center / 100% 100% no-repeat; }
     /* the character: the front-facing first frame of the class's idle sheet (8 frames across, 5 directions down), standing on the podium */
-    & .aio-hero { position: absolute; left: calc(50% - 15cqw); bottom: 9%; width: 30cqw; aspect-ratio: 384 / 320; background-repeat: no-repeat; background-size: 800% 500%; background-position: 0 0; }
+    & .aio-hero { position: absolute; left: calc(50% - 24cqw); bottom: 10%; width: 48cqw; aspect-ratio: 384 / 320; background-repeat: no-repeat; background-size: 800% 500%; background-position: 0 0; }
     /* the six numbers under the stage */
     & .aio-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.2cqw; position: absolute; left: 11%; top: 69.8%; width: 26%; padding: 0.5cqw 0.6cqw; z-index: 1; pointer-events: none;
       background: #f8ecc8; border: 0.2cqw solid #d9c48e; border-radius: 1cqw; box-shadow: 0 0.3cqw 0.5cqw rgba(0, 0, 0, 0.25), inset 0 0 0 0.25cqw #fbf3dc; }
