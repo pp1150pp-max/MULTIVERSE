@@ -32,7 +32,7 @@ export const MENU_ENTRIES: readonly MenuEntryDef[] = [
   { id: 'friends', label: 'เพื่อน' },
   { id: 'trade', label: 'เทรด' },
   { id: 'daily', label: 'ล็อกอินรายวัน' },
-  { id: 'dquests', label: 'เควสรายวัน' },
+  { id: 'dquests', label: 'เควส' },
   { id: 'map', label: 'แผนที่' },
   { id: 'cosmetics', label: 'แต่งตัว' },
   { id: 'cashshop', label: 'แคชช็อป' },
