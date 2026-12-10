@@ -19,9 +19,9 @@ import { bodySheets, drawFrame, headParts, MOD_ACTS, modManifestNow, TOP, type B
 
 /**
  * World units per baked pixel (S = 0.6 cells) at 100%: the modular figure, feet to the top of the hair, about as tall as
- * the old pictures' (measured on the sword's idle: about 1.95 units).
+ * the old pictures (measured on the sword's idle: 199 px of 320 = 1.49 units; the modular one is 268 baked px).
  */
-const UNIT = 0.0083;
+const UNIT = 0.0056;
 /** Frames per second: idle (one breath of 12 frames), the run (8 frames a stride, at the old run's pace). */
 const IDLE_FPS = 5;
 const RUN_FPS = 16;

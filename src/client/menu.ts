@@ -486,8 +486,10 @@ class OnlineMenu {
     void this.showGoogleRow();
     this.chars = await api.listCharacters();
     if (!this.chars.some((c) => c.id === this.selected)) this.selected = this.chars[0]?.id ?? null;
-    this.creating = this.chars.length === 0;
+    this.creating = this.chars.length === 0 && !modularMenuOn();
     this.render();
+    // No character yet: straight to the modular creation page (switch on).
+    if (!this.chars.length && modularMenuOn()) this.openWizard();
   }
 
   /** Under the account name: how it logs in (Google email, password or not) and the "จัดการบัญชี" button. */
@@ -718,7 +720,7 @@ class OnlineMenu {
       await api.deleteCharacter(id);
       this.chars = this.chars.filter((c) => c.id !== id);
       if (this.selected === id) this.selected = this.chars[0]?.id ?? null;
-      if (!this.chars.length) this.creating = true;
+      if (!this.chars.length) this.creating = !modularMenuOn();
       this.render();
     } catch (e) {
       $('char-error').textContent = (e as Error).message;

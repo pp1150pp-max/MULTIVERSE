@@ -3,7 +3,6 @@
 // The dressing page is pages 1–2 only: a character made before the modular look picks one before it plays (once).
 // A full-screen layer over the title menu; the caller does the server call in `submit` (errors are shown here).
 import { checkCharacterName } from '../../shared/api';
-import { CLASSES } from '../../shared/data/classes';
 import type { ClassId } from '../../shared/types';
 import {
   defaultLook, EYE_COLORS, EYES, HAIR_COLORS, HAIRS, isMaleHair, MOUTHS, TONES, type CharGender, type CharLook,
@@ -27,6 +26,7 @@ export interface WizardOpts {
 
 const CLASS_IDS: ClassId[] = ['sword', 'mage', 'gunslinger'];
 const CLASS_NOTE: Record<ClassId, string> = { sword: 'ประชิดตัว HP สูง ฟันกวาดรอบตัว', mage: 'ร่ายเวทไกล ดาเมจวงกว้าง', gunslinger: 'ยิงไกล ยิงแล้ววิ่ง' };
+const CLASS_TH: Record<ClassId, string> = { sword: 'นักดาบ', mage: 'นักเวท', gunslinger: 'มือปืน' };
 const NAMES = ['ดาบอำพัน', 'กระดาษทอง', 'ลมใบไม้', 'ฟ้าครึ้ม', 'เงาจันทร์', 'หมอกเช้า'];
 /** Head layer space (compose.ts) and the creation page's numbers: the feet, the collar. */
 const LW = 420, LH = 480, FEET = 470, NECK = 240, PAD = 220;
@@ -206,11 +206,11 @@ class Wizard {
       `<div class="ccw-acc${this.open === k ? ' open' : ''}"><h2 data-acc="${k}">${sec[k][0]}<small>${sec[k][1] ? '· ' + sec[k][1] : ''}</small><span class="arr">▾</span></h2><div class="body">${this.open === k ? sec[k][2] : ''}</div></div>`).join('');
     this.q('.ccw-badge2').textContent = `${this.o.mode === 'dress' && this.o.name ? this.o.name + ' · ' : ''}ผม: ${name(HAIRS, L.hair)} · ตา: ${name(EYES, L.eyes)} · ปาก: ${name(MOUTHS, L.mouth)}`;
     // page 3
-    this.q('.ccw-classes').innerHTML = CLASS_IDS.map((c) => `<div class="ccw-ccard${this.cls === c ? ' on' : ''}" data-c="${c}"><span class="pic"></span><div><b>${CLASSES[c].name}</b><span>${CLASS_NOTE[c]}</span></div></div>`).join('');
+    this.q('.ccw-classes').innerHTML = CLASS_IDS.map((c) => `<div class="ccw-ccard${this.cls === c ? ' on' : ''}" data-c="${c}"><span class="pic"></span><div><b>${CLASS_TH[c]}</b><span>${CLASS_NOTE[c]}</span></div></div>`).join('');
     this.root.querySelectorAll<HTMLElement>('.ccw-ccard .pic').forEach((el, i) => el.append(facePortrait(CLASS_IDS[i], 64)));
     const nm = this.q<HTMLInputElement>('.ccw-name').value.trim();
     this.q('.ccw-count').textContent = `${nm.length} / 16`;
-    this.q('.ccw-badge3').textContent = `${nm || 'ยังไม่ตั้งชื่อ'} · ${L.g === 'm' ? 'ชาย' : 'หญิง'} · ${CLASSES[this.cls].name}`;
+    this.q('.ccw-badge3').textContent = `${nm || 'ยังไม่ตั้งชื่อ'} · ${L.g === 'm' ? 'ชาย' : 'หญิง'} · ${CLASS_TH[this.cls]}`;
     this.q('.ccw-pose').textContent = `▶ ท่า: ${this.act === 'walk' ? 'เดิน' : this.cls === 'mage' ? 'ร่ายเวท' : this.cls === 'gunslinger' ? 'ยิง' : 'ฟัน'}`;
     this.q('.ccw-hero').style.transform = this.flip ? 'scaleX(-1)' : '';
     // nav
@@ -266,7 +266,7 @@ class Wizard {
   private drawBody(cv: HTMLCanvasElement, look: CharLook, cls: ClassId, act: ModAct, t: number, amp: number): void {
     const body = this.body[cls];
     const note = cv.parentElement?.querySelector<HTMLElement>('.ccw-note');
-    if (note) note.textContent = body === null ? `ยังไม่มีภาพชุด${CLASSES[cls].name}แบบใหม่ ในเกมจะใช้ภาพเดิมไปก่อน` : '';
+    if (note) note.textContent = body === null ? `ยังไม่มีภาพชุด${CLASS_TH[cls]}แบบใหม่ ในเกมจะใช้ภาพเดิมไปก่อน` : '';
     if (note) note.style.display = body === null ? 'block' : 'none';
     if (!body) {
       cv.getContext('2d')!.clearRect(0, 0, cv.width, cv.height);

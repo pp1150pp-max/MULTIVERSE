@@ -16,8 +16,6 @@ const COLS = 4;
 const PICK = { walk: range(0, 24, 3), attack: range(0, 48, 3), idle: range(0, 48, 4) };
 /** Source cells: the attack/idle figure is cut at x 600 (sword) or 690 (mage, gunslinger) of the render, walk at 50. */
 const CROP = { full: { walk: [50, 20, 390], attack: [600, 20, 495] }, mage: { walk: [50, 20, 390], attack: [690, 20, 495] }, gunslinger: { walk: [50, 20, 390], attack: [690, 20, 495] } };
-/** Figure origins in the render (preview_final.cjs: walk drawn at x 60, the swing at x 640). */
-const OX = { walk: 60, attack: 640 };
 /** Head layer space (the creation page's 420 x 480 head pictures): the head pin and its size in a render. */
 const PIN = [(853.07 - 600) * 0.75, (330 - 20) * 0.75], HEAD_PX = 111;
 const TONES = ['t2', 't3', 't4', 't5'];
@@ -83,14 +81,15 @@ function affine(pts, crop) {
     const c = { cell: {}, feet: {}, frames: {}, T: {}, tones: [] };
     // feet: from the standing pose, the same ground line and body spot for every animation
     const [fx, fy] = await feetOf(srcSheet(cls, 'idle', 'a'), CROP[cls].attack[2]);
-    const bodyX = fx / 0.75 + CROP[cls].attack[0] - OX.attack; // the feet's x in figure space (render px from the origin)
     for (const act of acts) {
       const crop = act === 'walk' ? CROP[cls].walk : CROP[cls].attack, W = crop[2];
       for (const ab of ['a', 'b']) c.cell[act] = await bakeSheet(srcSheet(cls, act, ab), act, W, OUT + `body/${cls}_${act}_${ab}.png`);
-      const ox = act === 'walk' ? OX.walk : OX.attack;
-      c.feet[act] = [+(((ox + bodyX - crop[0]) * 0.75) * S).toFixed(2), +(fy * S).toFixed(2)];
-      c.frames[act] = PICK[act].length;
       const pts = act === 'idle' ? idleHeads[cls] : heads['m_' + cls].map((h) => h[act === 'walk' ? 'walk' : 'hit']);
+      // the walking figure is drawn elsewhere in the render: shift the standing feet by how far its head is (on average)
+      const meanX = (list) => list.reduce((s, p) => s + p[0][0], 0) / list.length;
+      const shift = act === 'walk' ? meanX(pts) - meanX(idleHeads[cls]) : 0;
+      c.feet[act] = [+(((fx / 0.75 + CROP[cls].attack[0] + shift - crop[0]) * 0.75) * S).toFixed(2), +(fy * S).toFixed(2)];
+      c.frames[act] = PICK[act].length;
       c.T[act] = PICK[act].map((i) => affine(pts[i], crop).map((v) => +(v * S).toFixed(4))); // head layer px -> baked cell px
     }
     for (const tone of TONES) {
