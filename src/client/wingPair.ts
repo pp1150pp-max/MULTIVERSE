@@ -11,13 +11,14 @@ import * as THREE from 'three';
 import type { SheetInfo } from './assets';
 import { ISO_DIR } from './world';
 import { cloneShared } from './texShare';
+import { SUM_RIGHT } from '../shared/isoProjection';
 
 /** World units per pixel of the class sheets (sprite.json: 256 px cells, 2.4 units tall). */
 export const PX = 2.4 / 256;
 const COS_CYCLE = [0, 1, 0, 2];
 
 /** Screen right and screen up, as world directions (both square to the camera, so moving along them keeps the depth). */
-const RIGHT = new THREE.Vector3(1, 0, -1).normalize();
+const RIGHT = new THREE.Vector3(SUM_RIGHT[0], 0, SUM_RIGHT[1]).normalize();
 const UP = new THREE.Vector3(0, 1, 0).addScaledVector(ISO_DIR, -ISO_DIR.y).normalize();
 
 /** One wing in a view: the sheet row, root (px, + = toward the back / down), mirrored, squeeze, tilt, in front, shade. */

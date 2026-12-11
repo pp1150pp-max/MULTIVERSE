@@ -18,6 +18,7 @@ import type { Sim } from '../shared/sim/Sim';
 import { CLASS_IDS } from '../shared/data/classes';
 import { BASE_MOVE_SPEED } from '../shared/formulas';
 import type { ClassId } from '../shared/types';
+import { fromScreen } from '../shared/isoProjection';
 
 const NO_SIM = null as unknown as Sim;
 
@@ -104,8 +105,7 @@ const DIRS: { label: string; sx: number; sy: number; name: string }[] = [
 const SPIN = [7, 8, 5, 2, 1, 0, 3, 6];
 
 const worldDir = (sx: number, sy: number): [number, number] => {
-  const x = (sx - sy) * Math.SQRT1_2;
-  const z = (-sx - sy) * Math.SQRT1_2;
+  const [x, z] = fromScreen(sx, sy); // the game's camera turn (the bench looks along ISO_DIR too)
   const l = Math.hypot(x, z) || 1;
   return [x / l, z / l];
 };

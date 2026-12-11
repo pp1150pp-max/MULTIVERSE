@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import type { Actor, AnimatedActor, PlayOpts } from '../AnimatedActor';
 import { lowMemOn } from '../lowMem';
 import { currentBalance } from '../../shared/balance';
+import { toScreen } from '../../shared/isoProjection';
 import type { CharLook } from '../../shared/data/charLook';
 import type { ClassId } from '../../shared/types';
 import { bodySheets, drawFrame, headParts, MOD_ACTS, modManifestNow, TOP, type BodySheets, type HeadParts, type ModAct, type ModClass } from './compose';
@@ -169,7 +170,7 @@ export class ModularActor implements Actor {
   face(dx: number, dz: number): void {
     this.old.face(dx, dz);
     if (dx * dx + dz * dz < 1e-6) return;
-    this.sx = (dx - dz) * Math.SQRT1_2;
+    this.sx = toScreen(dx, dz)[0];
     // the art faces left: mirror when facing right; straight up / down keeps the last side
     if (Math.abs(this.sx) > 0.05) this.flip = this.sx > 0;
   }

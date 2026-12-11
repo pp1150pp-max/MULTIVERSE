@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { currentBalance } from '../shared/balance';
 import { gfxHitstopOn, gfxOthers, gfxParticles } from './gfxPrefs';
 import type { SkillEffect } from '../shared/sim/types';
+import { SUM_NEAR, SUM_RIGHT } from '../shared/isoProjection';
 
 /** spark = thin streaks flying out · shard = heavy bits that fall · ember = rising sparks · star = twinkles · dust = low puffs. */
 export type ParticleKind = 'spark' | 'shard' | 'ember' | 'star' | 'dust';
@@ -179,8 +180,8 @@ const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 /** 0 → 1 over the first 15 %, then eases back to 0. */
 const envelope = (k: number): number => (k < 0.15 ? k / 0.15 : (1 - (k - 0.15) / 0.85) ** 2);
 
-/** The on-screen angle of a world direction under the isometric camera (same as effects.ts). */
-const screenAngle = (dx: number, dz: number) => Math.atan2(-dx - dz, dx - dz);
+/** The on-screen angle of a world direction under the camera (same as effects.ts). */
+const screenAngle = (dx: number, dz: number) => Math.atan2(-(dx * SUM_NEAR[0] + dz * SUM_NEAR[1]), dx * SUM_RIGHT[0] + dz * SUM_RIGHT[1]);
 
 let softTex: THREE.Texture | null = null;
 /**

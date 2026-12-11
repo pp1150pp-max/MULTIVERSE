@@ -15,6 +15,7 @@ import { cosTune, tuneBool, tuneNum as tunedValue } from './cosTune';
 import { cosById } from '../shared/data/cosmetics';
 import { currentBalance } from '../shared/balance';
 import { ISO_DIR } from './world';
+import { CAM_YAW, SCREEN_RIGHT, SUM_NEAR, SUM_RIGHT, TO_CAMERA, toScreen } from '../shared/isoProjection';
 import { axisHiddenInDir, valueAtDir, viewDirOf, viewOffKey, type Axis, type ViewDir } from '../shared/cosTuning';
 
 /**
@@ -27,13 +28,13 @@ import { axisHiddenInDir, valueAtDir, viewDirOf, viewOffKey, type Axis, type Vie
  */
 /**
  * A sideways nudge on screen, in every view (owner 2026-11-11): + is screen right, mirrored while the
- * character faces left (as its picture is), so one value fits both sides. Screen right in the world is +x −z.
+ * character faces left (as its picture is), so one value fits both sides. Screen right in the world is SCREEN_RIGHT.
  */
 function screenShift(p: Player, amount: number): [number, number] {
   if (!amount) return [0, 0];
-  const sx = (p.faceX - p.faceZ) * Math.SQRT1_2;
+  const sx = toScreen(p.faceX, p.faceZ)[0];
   const dir = sx < -0.05 ? -1 : 1;
-  return [dir * amount * Math.SQRT1_2, -dir * amount * Math.SQRT1_2];
+  return [dir * amount * SCREEN_RIGHT[0], dir * amount * SCREEN_RIGHT[1]];
 }
 
 /**
@@ -44,7 +45,7 @@ function screenShift(p: Player, amount: number): [number, number] {
 function viewOff(p: Player, id: string): { dir: ViewDir; x: number; y: number; z: number; rx: number; rz: number; fx: number; fz: number } {
   const row = viewRow(p);
   // Which side of the screen it faces (a side or diagonal facing is drawn mirrored toward the left).
-  const dir = viewDirOf(row, (p.faceX - p.faceZ) * Math.SQRT1_2 >= -0.05);
+  const dir = viewDirOf(row, toScreen(p.faceX, p.faceZ)[0] >= -0.05);
   const val = (a: Axis) => (axisHiddenInDir(a, dir) ? 0 : tuneNum(id, viewOffKey(a, dir)));
   const fl = Math.hypot(p.faceX, p.faceZ) || 1;
   // forward (fx, fz) and the character's right (−fz, fx), as unit vectors in the world's x/z plane.
@@ -105,8 +106,8 @@ export function seatOf(p: Player): number {
 
 /** The sheet row a facing shows: 0 front, 1 front diagonal, 2 side, 3 back diagonal, 4 back. */
 function viewRow(p: Player): number {
-  const sx = (p.faceX - p.faceZ) * Math.SQRT1_2;
-  const sy = (-p.faceX - p.faceZ) * Math.SQRT1_2;
+  const [sx, sy] = toScreen(p.faceX, p.faceZ);
+  // Rows 45° apart on screen (not the camera's turn).
   return Math.round(Math.atan2(Math.abs(sx), -sy) / (Math.PI / 4));
 }
 
@@ -137,8 +138,8 @@ export function ridePose(p: Player): 'ride' | 'ride_board' | null {
   const m = p.alive && shownRiding(p) ? shownCos(p, 'mount') : undefined;
   return m ? (tuneBool(m.id, 'board') ? 'ride_board' : 'ride') : null;
 }
-/** Toward the camera (it looks from +x +z), one unit. */
-const TO_CAM = { x: Math.SQRT1_2, z: Math.SQRT1_2 };
+/** Toward the camera, one unit (B: from +x +z). */
+const TO_CAM = { x: TO_CAMERA[0], z: TO_CAMERA[1] };
 /**
  * Owner 2026-11-10: the wings belong in the middle of the back. Their roots (the binding between them) sit
  * `root` of the way up the picture; this puts them `backStand` up standing, `backSeat` above the saddle riding.
@@ -279,7 +280,7 @@ export class CosmeticRig {
       // Roots on the middle of the back (wingsLift over the rider's own base); 0.15 behind the body, or in front of it when
       // the back is turned to the camera.
       // (Tuned: `depth` from the body, `overBack` switches the in-front-from-behind part.)
-      const back = tuneBool(id, 'overBack') && (p.faceX + p.faceZ) / fl < -0.3;
+      const back = tuneBool(id, 'overBack') && (p.faceX * SUM_NEAR[0] + p.faceZ * SUM_NEAR[1]) / fl < -0.3;
       const lift = wingsLift(id, seat > 0) + vo.y;
       const depth = tuneNum(id, 'depth');
       const [hx, hz] = screenShift(p, tuneNum(id, 'shift'));
@@ -310,10 +311,10 @@ export class CosmeticRig {
       const side = (row === 2 && tuneBool(id, 'nearSide')) || (row === 1 && tuneBool(id, 'nearFrontDiag')) || (row === 3 && tuneBool(id, 'nearBackDiag'));
       n.group.visible = side;
       if (side) {
-        // Screen right in the world is +x −z: keep the side away from where the character faces.
-        const fsx = (p.faceX - p.faceZ) * Math.SQRT1_2;
+        // Screen right in the world is SCREEN_RIGHT: keep the side away from where the character faces.
+        const fsx = toScreen(p.faceX, p.faceZ)[0];
         const sign = fsx >= 0 ? -1 : 1;
-        this.wingClip.normal.set(sign * Math.SQRT1_2, 0, -sign * Math.SQRT1_2);
+        this.wingClip.normal.set(sign * SCREEN_RIGHT[0], 0, sign * SCREEN_RIGHT[1]);
         // Through the body's middle, moved `nearCut` toward the back (along the kept side).
         const cut = tuneNum(id, 'nearCut');
         this.wingClip.constant = -(this.wingClip.normal.x * p.x + this.wingClip.normal.z * p.z) - cut;
@@ -338,7 +339,7 @@ export class CosmeticRig {
       const at = (key: string) => valueAtDir('wings', tv, key, vo.dir);
       this.wingPair.pair.update({
         x: p.x, y: seat, z: p.z,
-        view: viewRow(p), left: (p.faceX - p.faceZ) * Math.SQRT1_2 < -0.05,
+        view: viewRow(p), left: toScreen(p.faceX, p.faceZ)[0] < -0.05,
         back: tuneNum(id, seat > 0 ? 'oneBackSeat' : 'oneBack'), size: at('oneSize'), depth: at('oneDepth'),
         tilt: at('oneTilt'), squeeze: at('oneSqueeze'),
         t: this.wingT, fps: tuneNum(id, p.moving ? 'flapWalk' : 'flap'),
@@ -382,11 +383,11 @@ export class CosmeticRig {
         this.mountHead.face(p.faceX, p.faceZ);
         this.mountHead.update(dt, p.moving, tuneNum(id, 'anim'));
         if (split) {
-          // Screen right in the world is +x −z. In front of the rider: the head half on the front diagonal and
+          // Screen right in the world is SCREEN_RIGHT. In front of the rider: the head half on the front diagonal and
           // from the side, the tail half on the back diagonal (the end nearer the camera), cut at the rider's middle.
-          const sx = (p.faceX - p.faceZ) * Math.SQRT1_2;
+          const sx = toScreen(p.faceX, p.faceZ)[0];
           const sign = (sx >= 0 ? 1 : -1) * (viewRow(p) === 3 ? -1 : 1);
-          this.headClip.normal.set(sign * Math.SQRT1_2, 0, -sign * Math.SQRT1_2);
+          this.headClip.normal.set(sign * SCREEN_RIGHT[0], 0, sign * SCREEN_RIGHT[1]);
           this.headClip.constant = -(this.headClip.normal.x * p.x + this.headClip.normal.z * p.z);
           const [hx, hy, hz] = depthAt(p.x + shx + ox, p.z + shz + oz, -seat, tuneNum(id, 'splitFront'));
           this.mountHead.group.position.set(hx, hy, hz);
@@ -410,14 +411,16 @@ export class CosmeticRig {
       const [ox, oz] = moveBy(vo, vo.x, vo.z);
       let tx = p.x - (p.faceX / fl) * back + (p.faceZ / fl) * side + ox;
       let tz = p.z - (p.faceZ / fl) * back - (p.faceX / fl) * side + oz;
-      // Owner standing still: come round to the camera side (toward +x +z), off to the side on screen it
+      // Owner standing still: come round to the camera side (TO_CAMERA), off to the side on screen it
       // already is on, so the owner never hides it (owner 2026-11-14).
       if (!p.moving && tuneBool(pet.id, 'standFront')) {
         const near = tuneNum(pet.id, 'frontDist') * PLAYER_SCALE;
         const across = tuneNum(pet.id, 'frontSide') * PLAYER_SCALE;
-        const onRight = (pet.x - pet.z) - (p.x - p.z) >= 0 ? 1 : -1;
-        tx = p.x + (near + across * onRight) * Math.SQRT1_2;
-        tz = p.z + (near - across * onRight) * Math.SQRT1_2;
+        const [rx, rz] = SUM_RIGHT;
+        const [nx, nz] = SUM_NEAR;
+        const onRight = (pet.x * rx + pet.z * rz) - (p.x * rx + p.z * rz) >= 0 ? 1 : -1;
+        tx = p.x + (near * nx + across * onRight * rx) * Math.SQRT1_2;
+        tz = p.z + (near * nz + across * onRight * rz) * Math.SQRT1_2;
       }
       // Fetching a drop (owner 2026-11-29, src/shared/sim/petLoot.ts): the server sends only where the pet walks to
       // (`pg`); it walks there at the server's speed, then back to the player the same way, facing where it goes.
@@ -487,7 +490,7 @@ export class CosmeticRig {
         const img = paper.ring.image as { width: number; height: number };
         const geo = new THREE.PlaneGeometry(1, img.height / img.width);
         geo.rotateX(-Math.PI / 2);
-        geo.rotateY(Math.PI / 4); // the picture's up = away from the camera
+        geo.rotateY(CAM_YAW); // the picture's up = away from the camera
         mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: paper.ring, transparent: true, depthWrite: false }));
       } else {
         const mat = new THREE.MeshBasicMaterial({

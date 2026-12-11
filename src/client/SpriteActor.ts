@@ -4,8 +4,8 @@ import { fxTex, type SheetInfo } from './assets';
 import type { Actor, PlayOpts } from './AnimatedActor';
 import { cloneShared } from './texShare';
 import { moveSteps, stepColumn, type Step } from './paperMoves';
+import { toScreen } from '../shared/isoProjection';
 
-const S = Math.SQRT1_2;
 const ROW_FRONT = 0;
 const ROW_SIDE = 1;
 const ROW_BACK = 2;
@@ -128,8 +128,7 @@ export class SpriteActor implements Actor {
   /** Pick the sheet row from a world-space direction, relative to the iso camera. */
   face(dx: number, dz: number): void {
     if (dx * dx + dz * dz < 1e-6) return;
-    const sx = (dx - dz) * S;
-    const sy = (-dx - dz) * S; // + = up the screen (away from camera)
+    const [sx, sy] = toScreen(dx, dz); // sy + = up the screen (away from camera)
     if (this.sheet.rows === DIAGONAL_ROWS) {
       // Rows run front, front diagonal, side, back diagonal, back: 45 degrees apart on screen.
       const angle = Math.atan2(Math.abs(sx), -sy);

@@ -82,11 +82,11 @@ import { updateHudLayout } from './hudLayout';
 import { PostFx } from './postFx';
 import { keyHint } from './keybinds';
 import { Hoshi } from './hoshi';
+import { SCREEN_RIGHT, TO_CAMERA } from '../shared/isoProjection';
 
-const S = Math.SQRT1_2;
-// Screen-space right / up projected onto the ground plane.
-const RIGHT = { x: S, z: -S };
-const UP = { x: -S, z: -S };
+// Screen-space right / up projected onto the ground plane (they follow the camera's turn: at 45° exactly ±√½ as before).
+const RIGHT = { x: SCREEN_RIGHT[0], z: SCREEN_RIGHT[1] };
+const UP = { x: -TO_CAMERA[0], z: -TO_CAMERA[1] };
 /** Touch drag-to-aim: dragging this far (px) off the button puts a ground-target skill (Meteor) at full range. */
 const AIM_FULL_DRAG = 90;
 /** Touch: with no monster tapped, skills and attacks aim at the nearest living monster this close (owner 2026-11-11). */

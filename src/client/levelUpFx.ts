@@ -12,6 +12,7 @@
 // The plain textures and the small helpers are shared with the dash effects (dashFx.ts).
 import * as THREE from 'three';
 import { colorHex, type TuneValues } from '../shared/cosTuning';
+import { SCREEN_RIGHT } from '../shared/isoProjection';
 
 export type LevelUpStyle = 'cyan' | 'fire' | 'thunder' | 'leaf' | 'star' | 'shadow';
 
@@ -947,9 +948,9 @@ const star = {
   main(c: Ctx): void {
     // stars falling from the sky onto the player, each with a tail and a little burst where it lands
     const { look, S, T } = c;
-    // the screen direction of the fall: right +x −z, up +y (the trail sprite turned to it)
-    const ux = Math.SQRT1_2;
-    const uz = -Math.SQRT1_2;
+    // the screen direction of the fall: the screen's right on the ground, up +y (the trail sprite turned to it)
+    const ux = SCREEN_RIGHT[0];
+    const uz = SCREEN_RIGHT[1];
     const rot = Math.atan2(-STAR_DX, STAR_DY * 0.8);
     const n = 7;
     for (let i = 0; i < n; i++) {

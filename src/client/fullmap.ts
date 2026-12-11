@@ -10,8 +10,8 @@ import { bossShortName } from '../shared/bossRoom';
 import type { MapIcon } from './mapIconNames';
 import { bossRecommendedFor, recShown, recommendedFor, fmtPower, POWER_ICON, POWER_CSS, powerColor } from '../shared/power';
 import { myPower } from './ui/powerHtml';
+import { SUM_NEAR, SUM_RIGHT, groundToMap, mapSpan } from '../shared/isoProjection';
 
-const S = Math.SQRT1_2;
 // The market broker borrows the merchant's marker until icons/map_market.png is painted.
 export const NPC_MAP_ICON: Record<NpcId, MapIcon> = { seeker: 'seeker', merchant: 'merchant', blacksmith: 'blacksmith', keeper: 'keeper', broker: 'market', stylist: 'merchant', crystal: 'merchant', navigator: 'seeker' };
 
@@ -32,7 +32,7 @@ export interface MapView { k: number; fx: number; fy: number }
 export const fitView = (): MapView => ({ k: 1, fx: 0, fy: 0 });
 
 /**
- * Whole-zone map (M or click the minimap). Drawn turned 45 degrees like the minimap so it matches the camera.
+ * Whole-zone map (M or click the minimap). Drawn turned like the camera, as the minimap (B: 45°, the zone a diamond; C: not turned).
  * Spawn areas are labelled from zone data; markers are what this client can see right now
  * (online that is only what is near the player).
  */
@@ -60,13 +60,16 @@ export class FullMap {
     const px = W / 640; // text and marker sizes are designed for a 640px map
     const c = W / 2;
     const H = g.world.half;
-    const sc = (W * 0.96) / (2 * H * Math.SQRT2);
+    const sc = (W * 0.96) / (2 * H * mapSpan());
     const zone = g.backend.zone;
     const me = g.player;
     const k = view.k;
     const ox = view.fx * W;
     const oy = view.fy * W;
-    const at = (x: number, z: number): [number, number] => [(c + (x - z) * S * sc) * k + ox, (c + (x + z) * S * sc) * k + oy];
+    const at = (x: number, z: number): [number, number] => {
+      const [mx, my] = groundToMap(x, z);
+      return [(c + mx * sc) * k + ox, (c + my * sc) * k + oy];
+    };
     this.c = c;
     this.sc = sc;
     this.px = px;
@@ -115,7 +118,7 @@ export class FullMap {
     const b = zone.boss ? { x: zone.boss.x, z: zone.boss.z, monster: zone.boss.monster } : zone.lair && { x: zone.lair.x, z: zone.lair.z, monster: zone.lair.boss };
     if (b) area(b.x, b.z, 5, '#ff5a46');
     if (zone.safe) {
-      // The walled town: a square in the world, a diamond on the map.
+      // The walled town: a square in the world (a diamond on the map at 45°).
       const { x, z, half } = zone.safe;
       ctx.beginPath();
       for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ctx.lineTo(...at(x + cx * half, z + cz * half));
@@ -274,8 +277,9 @@ export class FullMap {
     const sx = ((clientX - rect.left) / rect.width) * cv.width;
     const sy = ((clientY - rect.top) / rect.height) * cv.height;
     const v = this.v;
-    const px = (this.c + (pin.x - pin.z) * S * this.sc) * v.k + v.fx * cv.width;
-    const py = (this.c + (pin.x + pin.z) * S * this.sc) * v.k + v.fy * cv.width;
+    const [mx, my] = groundToMap(pin.x, pin.z);
+    const px = (this.c + mx * this.sc) * v.k + v.fx * cv.width;
+    const py = (this.c + my * this.sc) * v.k + v.fy * cv.width;
     // The teardrop's head sits above its tip.
     return Math.hypot(sx - px, sy - (py - 10 * this.px)) < 14 * this.px;
   }
@@ -289,8 +293,9 @@ export class FullMap {
     const view = this.v;
     const bx = (sx - view.fx * cv.width) / view.k;
     const by = (sy - view.fy * cv.width) / view.k;
-    const u = (bx - this.c) / (S * this.sc);
-    const v = (by - this.c) / (S * this.sc);
-    return { x: (u + v) / 2, z: (v - u) / 2 };
+    // u, v: the map point as the 45° camera's x − z and x + z (SUM_RIGHT, SUM_NEAR); undone by their transpose / 2.
+    const u = (bx - this.c) / (Math.SQRT1_2 * this.sc);
+    const v = (by - this.c) / (Math.SQRT1_2 * this.sc);
+    return { x: (u * SUM_RIGHT[0] + v * SUM_NEAR[0]) / 2, z: (u * SUM_RIGHT[1] + v * SUM_NEAR[1]) / 2 };
   }
 }

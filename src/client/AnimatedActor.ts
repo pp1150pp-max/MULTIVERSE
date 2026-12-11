@@ -3,6 +3,7 @@ import { disposeShadow, setPictureOpacity, shadowFade, shadowGeometry, sharedSha
 import { animTuneAt } from './animTune';
 import type { DirTune } from '../shared/animTuning';
 import { cloneShared } from './texShare';
+import { toScreen } from '../shared/isoProjection';
 
 /**
  * Facing rows an animation file may contain. `side`, `down_side` and `up_side` are mirrored for
@@ -81,8 +82,6 @@ export interface PlayOpts {
 const PRIORITY: Record<string, number> = { death: 100, revive: 90, dash: 50, skill: 40, attack: 30, hit: 20 };
 const priorityOf = (name: string) => PRIORITY[name] ?? PRIORITY[name.split('_')[0]] ?? 10;
 
-const S = Math.SQRT1_2;
-
 /** Move speed (units/s) at which the run cycle plays as drawn; slower or faster scales it, within MIN–MAX. */
 const STRIDE_SPEED = 5;
 const STRIDE_MIN = 0.6;
@@ -153,8 +152,7 @@ export class AnimatedActor implements Actor {
 
   face(dx: number, dz: number): void {
     if (dx * dx + dz * dz < 1e-6) return;
-    this.sx = (dx - dz) * S;
-    this.sy = (-dx - dz) * S;
+    [this.sx, this.sy] = toScreen(dx, dz);
   }
 
   play(name: string, opts: PlayOpts = {}): boolean {

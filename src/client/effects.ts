@@ -16,6 +16,7 @@ import { LEVELUP_STYLE, levelUpLookOf, playLevelUp } from './levelUpFx';
 import { DASH_DIST, DASH_STYLE, DASH_TIME, dashLookOf, playDash, playSlash, playWarp, SLASH_PLAIN } from './dashFx';
 import { cosTune } from './cosTune';
 import { bossFxOn, bossFxSpot, isBossEffect, isBossMelee, playBossExtras } from './bossFx';
+import { SUM_NEAR, SUM_RIGHT } from '../shared/isoProjection';
 
 /** The three.quarks trial's switch (fxLayer.quarks, under the extra layer's own switch), and not "off" in the player's graphics window. */
 const quarksOn = (): boolean => currentBalance().fxLayer.enabled && currentBalance().fxLayer.quarks && gfxQuality() > 0;
@@ -256,8 +257,8 @@ function softEdge(): THREE.Texture {
   return softEdgeTex;
 }
 
-/** The on-screen angle of a world direction under the isometric camera. */
-const screenAngle = (dx: number, dz: number) => Math.atan2(-dx - dz, dx - dz);
+/** The on-screen angle of a world direction under the camera (its turn only, as before: no pitch squash). */
+const screenAngle = (dx: number, dz: number) => Math.atan2(-(dx * SUM_NEAR[0] + dz * SUM_NEAR[1]), dx * SUM_RIGHT[0] + dz * SUM_RIGHT[1]);
 
 function frameTexture(sheet: FxSheet): THREE.Texture | null {
   const base = fxSheets[sheet];
@@ -459,7 +460,7 @@ export class Effects implements FxApi {
       if (d && angle !== undefined) {
         d.kick = 1;
         // screen-right of the shot's direction (see screenAngle): tilt that way
-        d.tilt = Math.max(-1, Math.min(1, (Math.cos(angle) - Math.sin(angle)) * 0.7)) * 0.4;
+        d.tilt = Math.max(-1, Math.min(1, (Math.cos(angle) * SUM_RIGHT[0] + Math.sin(angle) * SUM_RIGHT[1]) * 0.7)) * 0.4;
       }
       return;
     }
@@ -472,7 +473,7 @@ export class Effects implements FxApi {
     const mat = new THREE.SpriteMaterial({ map: tex, alphaTest: 0.5, transparent: true, opacity: 0 });
     const spr = new THREE.Sprite(mat);
     spr.scale.setScalar(0.9);
-    const st: DroneState = { x: owner.x + 0.8, z: owner.z - 0.8, kick: 0, tilt: 0, stop: () => { st.end = Math.min(st.end, st.t); }, t: 0, end: duration, gone: 0 };
+    const st: DroneState = { x: owner.x + 0.8 * SUM_RIGHT[0], z: owner.z + 0.8 * SUM_RIGHT[1], kick: 0, tilt: 0, stop: () => { st.end = Math.min(st.end, st.t); }, t: 0, end: duration, gone: 0 };
     this.drones.set(by, st);
     spr.position.set(st.x, 1.7, st.z);
     this.add(spr, 1e9, (_k, dt) => {
@@ -483,8 +484,9 @@ export class Effects implements FxApi {
       if (st.gone > 0.4) st.end = Math.min(st.end, st.t);
       if (o) {
         const dist = cfg.droneDist;
-        const tx = o.x + 0.8 * dist;
-        const tz = o.z - 0.8 * dist;
+        // By the owner's shoulder: to their right on screen.
+        const tx = o.x + 0.8 * dist * SUM_RIGHT[0];
+        const tz = o.z + 0.8 * dist * SUM_RIGHT[1];
         if (Math.hypot(tx - st.x, tz - st.z) > 12) { st.x = tx; st.z = tz; }
         else {
           const k = 1 - Math.exp(-cfg.droneSpeed * dt);
