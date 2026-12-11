@@ -41,7 +41,7 @@ html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-tal
   }
   /* close: the red wax seal, at the window's top-right corner */
   & > .panel-head button:not(.hs-help) {
-    position: absolute; left: auto; right: calc(var(--rs-br, 26px) * -1 + 2px); top: calc(var(--rs-bt, 28px) * -1 + 2px); width: 38px; height: 38px; transform: none; z-index: 3;
+    position: absolute; left: auto; right: calc(var(--rs-br, 26px) * -0.5 - 10px); top: calc(var(--rs-bt, 28px) * -0.5 - 10px); width: 38px; height: 38px; transform: none; z-index: 3;
     background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat;
   }
   & > .panel-head button:not(.hs-help):hover { filter: brightness(1.15); background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat; }
@@ -59,10 +59,10 @@ html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-tal
     color: #3b2614; font-weight: 700; background: none; border-style: solid; border-width: 6px 16px; border-radius: 0; box-shadow: none; padding: 1px 4px;
     border-image: url(/assets/sprites/paper/ui/restyle/btn_pill.webp) 40% 30% fill / 6px 16px stretch;
   }
-  & button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell) {
+  & :not(.panel-head) > button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell) {
     color: #3b2614; background: linear-gradient(#fbf0d6, #ead6a8); border: 2px solid #9c6f3e; box-shadow: 0 2px 0 rgba(90, 55, 25, 0.35);
   }
-  & button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell):hover { background: linear-gradient(#fff6e2, #f2e0b6); border-color: #7a4f24; }
+  & :not(.panel-head) > button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell):hover { background: linear-gradient(#fff6e2, #f2e0b6); border-color: #7a4f24; }
   & > .panel-head button:not(.hs-help) { border: 0; box-shadow: none; }
 
   /* item slots: the cream pocket */
