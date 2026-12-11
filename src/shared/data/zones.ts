@@ -133,6 +133,11 @@ export interface ZoneDef {
   /** Which town it is, when not nexus_city's walled ruin: 'harbor' = floor 2's plank harbour (data/harbor.ts). */
   town?: 'harbor';
   /**
+   * The ground is one painted picture (public/assets/sprites/paper/<painted>/nx_ground.png) instead of tiles, with no generated
+   * rim, cliffs, cracks or scattered plants. Only the trial map nexus_v5 (owner 2026-12-11, drawn for camera C).
+   */
+  painted?: string;
+  /**
    * Draws each quarter of the map with another zone's theme, blended where they meet.
    * Order: [x<0 z<0 (top of the screen), x≥0 z<0 (right), x<0 z≥0 (left), x≥0 z≥0 (bottom)].
    */
@@ -585,6 +590,28 @@ export const ZONE_HUB: ZoneDef = {
   portals: HUB_CORNERS.map(([sx, sz, zone]) => ({ to: zone.id, x: sx * HUB_PORTAL, z: sz * HUB_PORTAL, minLevel: 0 })),
 };
 
+// Trial map (owner 2026-12-11): Nexus City redrawn like art-samples/camera-c/nexus_v5_outline.png for camera C. Only reached by
+// the /admin warp; its whole layout is maps/nexus_v5.json (baked by tools/nexus5-map.ts from data/nexus5.ts).
+export const ZONE_NEXUS5: ZoneDef = {
+  id: 'nexus_v5',
+  name: 'Nexus City (trial)',
+  nameTh: 'เมืองศูนย์กลางมิติ (ทดลอง)',
+  subtitle: 'แมพทดลองผังเมืองใหม่ เข้าได้เฉพาะแอดมิน',
+  levels: [1, 40],
+  theme: 'forest',
+  allowAutoPlay: false,
+  half: 40,
+  seed: 20261211,
+  start: { x: 2, z: 4 },
+  safe: { x: 0, z: 0, half: 40 },
+  npcs: true,
+  painted: 'nexus5',
+  path: [],
+  branches: [],
+  spawns: [],
+  portals: [],
+};
+
 // Floor 2, map 1 (plan 2, 5.1): reached from the harbour's top pier, so the camp is at the bottom like the forest's.
 export const ZONE_BEACH: ZoneDef = scatterZone(grownFarm({
   id: 'shipwreck_beach',
@@ -846,6 +873,7 @@ const withTreasure = (z: ZoneDef): ZoneDef => {
 export const GENERATED_ZONES: Record<string, ZoneDef> = {
   [ZONE_HUB.id]: ZONE_HUB,
   [ZONE_HARBOR.id]: ZONE_HARBOR,
+  [ZONE_NEXUS5.id]: ZONE_NEXUS5,
   [ZONE_1.id]: withTreasure(ZONE_1),
   [ZONE_2.id]: withTreasure(ZONE_2),
   [ZONE_3.id]: withTreasure(ZONE_3),

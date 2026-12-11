@@ -24,6 +24,7 @@ import { assetSources, fxTex, groundTiles, sheets, skyArt, type GroundTile } fro
 import { CAM_RIGHT_RAW, ISO_RAW, TOWN2_PROP_RE } from '../shared/isoProjection';
 import { WARP_GATE_ART } from '../shared/warpGate';
 import { closeBias, IslandOutline, paintSky, paintSpace, PieceBatch } from './island';
+import { buildNexus5Island } from './nexus5Art';
 import { HARBOR_FRAG, harborUniforms, paintHarborMask, paintHarborSides, updateHarborWater } from './harborGround';
 import { HarborFalls } from './harborFalls';
 import { CloudSea, skyMood } from './cloudSea';
@@ -601,6 +602,8 @@ export class World {
   /** The shore as drawn: the outline, or the harbour's softer one over its waterfall. */
   private readonly shore: IslandOutline;
   private falls: HarborFalls | null = null;
+  /** The trial map nexus_v5's painted ground and cliff (nexus5Art.ts). */
+  private nexus5: { group: THREE.Group; dispose: () => void } | null = null;
   /** The harbour platforms' sides over the water (paintHarborSides). */
   private harborSides: THREE.Texture | null = null;
   /** The props actually drawn: the rim forest has gaps in it, and nothing stands out over space. */
@@ -739,8 +742,15 @@ export class World {
         : new THREE.MeshBasicMaterial({ map: this.groundTex, side: THREE.DoubleSide })),
     ));
 
+    // The trial map nexus_v5 (owner 2026-12-11): one painted ground picture and its own cliff instead of all of the above.
+    const painted = !!terrain.zone.painted;
+    if (painted) {
+      this.groundMesh.visible = false;
+      this.nexus5 = buildNexus5Island();
+      this.add(this.nexus5.group);
+    }
     // The harbour's water has no rocky rim, grass tufts, cracks or drifting rocks.
-    if (!harbor) {
+    if (!harbor && !painted) {
       this.addCliffs(mulberry32(terrain.zone.seed + 27));
       this.addShoreTufts(mulberry32(terrain.zone.seed + 28));
       this.addCracks(mulberry32(terrain.zone.seed + 29));
@@ -767,7 +777,7 @@ export class World {
       g.position.addScaledVector(ISO_DIR, -WARP_GLOW_Y * ISO_DIR.y - 0.05);
       this.portals.push(g);
     }
-    if (!harbor) this.addFog(mulberry32(terrain.zone.seed + 7));
+    if (!harbor && !painted) this.addFog(mulberry32(terrain.zone.seed + 7));
     if (terrain.zone.theme === 'snow') this.addSnow(mulberry32(terrain.zone.seed + 41));
     if (terrain.zone.theme === 'volcano') {
       this.addSnow(mulberry32(terrain.zone.seed + 41), { color: '#b8aca2', size: 2, opacity: 0.55, speed: [0.25, 0.7] });
@@ -795,7 +805,7 @@ export class World {
       this.treasure = new TreasureViews(terrain.zone.chests ?? [], terrain.zone.shrines ?? []);
       this.add(this.treasure.group);
     }
-    if (this.groundUniforms && !harbor) {
+    if (this.groundUniforms && !harbor && !painted) {
       this.addDecor(mulberry32(terrain.zone.seed + 11));
       if (terrain.zone.theme === 'marsh') this.addPlanks(mulberry32(terrain.zone.seed + 13));
     }
@@ -1489,6 +1499,7 @@ export class World {
     this.harborSides?.dispose();
     this.warpPads?.dispose();
     this.treasure?.dispose();
+    this.nexus5?.dispose();
   }
 
   /**
