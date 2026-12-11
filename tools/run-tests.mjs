@@ -147,6 +147,7 @@ const TESTS = [
   'tests/shop-no-equip.test.ts',
   'tests/wardrobe-menu.test.ts',
   'tests/all-in-one-menu.test.ts',
+  'tests/ui-restyle.test.ts',
   'tests/confirm-keys.test.ts',
   'tests/exp-num.test.ts',
   'tests/item-mods.test.ts',

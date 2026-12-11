@@ -1,0 +1,228 @@
+/* The papercraft-object UI (owner 2026-12-11, src/client/restyle.ts, docs/systems/world-and-ui.md "UI แบบของจริง").
+   Only under html.rs-ui (the /admin switch uiRestyle, off in code). Pictures: public/assets/sprites/paper/ui/restyle/*.webp,
+   cut by tools/cut_restyle.cjs from the Codex sheets (CODEX_UI_RESTYLE_ALL.md rounds F + H). To change a picture: replace the
+   sheet, run the cut again (same names).
+   How a window becomes an object: the window's own box draws the object picture as a 9-slice border-image ("fill" paints the
+   middle too), so the frame keeps its size while the window grows; border-width = how far the content stays inside the picture.
+   Slices are % of the picture (measured on the cut files), border widths are what they look like on screen.
+   Not touched: the skills window, the bag (allInOne.ts has the backpack), the cash shop, the NPC talk window and the windows
+   hosted inside it (only direct children of #hud are restyled). */
+
+/* ---------------------------------------------------------------- the dim behind any open window
+   (the backpack menu draws its own dim, so it does not count while html.aio-ui is on) */
+#rs-dim { display: none; }
+html.rs-ui #hud:has(> .panel:not(.hidden):not(#dmeter-win):not(#tut-win):not(#inventory)) > #rs-dim,
+html.rs-ui:not(.aio-ui) #hud:has(> #inventory:not(.hidden)) > #rs-dim {
+  display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.42); pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- every window: a wooden frame with cream paper inside */
+html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-talk)) {
+  /* dark ink on paper (the object windows on dark wood or velvet set the light ink back, below) */
+  --ink: #3b2614; --ink-dim: #6e5236; --gold: #9a6a2a; --gold-hi: #8a4f12; --panel-edge: #a07848; --panel: rgba(255, 246, 222, 0.55);
+  --ctl-bg: #f6e8c6; --ctl-bg-hi: #fbf1da; --ctl-edge: #b08a58; --ctl-edge-hi: #8a5a2b; --ctl-ink: #3b2614;
+  --ctl-accent: #a5672e; --ctl-accent-hi: #c98a45; --ctl-track: #e4cf9f; --ctl-track-edge: #b8955f;
+  --tab-bg: transparent; --tab-ink: #f7ead0; --tab-edge: transparent; --tab-bg-active: transparent; --tab-ink-active: #3b2614; --tab-edge-active: transparent;
+  color: var(--ink);
+  background: none; outline: 0; box-shadow: none; border-radius: 0;
+  border-style: solid; border-width: 28px 26px 30px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/frame_wood.webp) 8% 5.5% 9% 5% fill / 28px 26px 30px 26px stretch;
+  padding: 6px 8px 8px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+  /* the old broken-star corners belong to the dark frame */
+  &::before, &::after { content: none; }
+
+  /* the title: a wooden plaque, dark ink */
+  & > .panel-head {
+    position: static; margin: -14px auto 10px; width: fit-content; max-width: calc(100% - 70px); min-height: 34px; padding: 4px 30px;
+    color: #3b2614; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6); box-shadow: none; background: none;
+    border-style: solid; border-width: 8px 22px;
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque_on.webp) 30% 22% fill / 8px 22px stretch;
+  }
+  /* close: the red wax seal, at the window's top-right corner */
+  & > .panel-head button:not(.hs-help) {
+    position: absolute; left: auto; right: calc(var(--rs-br, 26px) * -1 + 2px); top: calc(var(--rs-bt, 28px) * -1 + 2px); width: 38px; height: 38px; transform: none; z-index: 3;
+    background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat;
+  }
+  & > .panel-head button:not(.hs-help):hover { filter: brightness(1.15); background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat; }
+
+  /* tabs: wooden plaques, the chosen one honey and glowing */
+  & .ui-tabs { border-bottom: 0; gap: 4px; }
+  & .ui-tab {
+    border-style: solid; border-width: 6px 14px; border-radius: 0; margin-bottom: 0; padding: 2px 6px; color: #f7ead0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 6px 14px stretch;
+  }
+  & .ui-tab.active { color: #3b2614; text-shadow: none; border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_on.webp); }
+
+  /* buttons: the main one a honey pill, the others cream card with a brown edge */
+  & button.primary, & button.quest-accept {
+    color: #3b2614; font-weight: 700; background: none; border-style: solid; border-width: 6px 16px; border-radius: 0; box-shadow: none; padding: 1px 4px;
+    border-image: url(/assets/sprites/paper/ui/restyle/btn_pill.webp) 40% 30% fill / 6px 16px stretch;
+  }
+  & button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell) {
+    color: #3b2614; background: linear-gradient(#fbf0d6, #ead6a8); border: 2px solid #9c6f3e; box-shadow: 0 2px 0 rgba(90, 55, 25, 0.35);
+  }
+  & button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell):hover { background: linear-gradient(#fff6e2, #f2e0b6); border-color: #7a4f24; }
+  & > .panel-head button:not(.hs-help) { border: 0; box-shadow: none; }
+
+  /* item slots: the cream pocket */
+  & .cell { background: url(/assets/sprites/paper/ui/restyle/slot.webp) center / 100% 100% no-repeat; border-color: transparent; }
+  & .cell:not(.empty) { border-color: var(--rc); }
+  & .hint, & .muted { color: var(--ink-dim); }
+}
+
+/* light ink back for the windows painted on dark wood or red velvet */
+html.rs-ui #hud > :is(#quest-win, #dquest-win, #market, #lb-win, #stash, #shop) {
+  --ink: #fff3dc; --ink-dim: #ecd6ae; --gold: #e3b45c; --gold-hi: #ffd77a; --panel: rgba(40, 22, 10, 0.45);
+  --ctl-bg: #3a2414; --ctl-bg-hi: #4a2f1a; --ctl-ink: #fff3dc; --ctl-track: #2a180c; --ctl-track-edge: #5a3a1e;
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- the object windows */
+/* each object window: where its seal sits (= its top / right frame) */
+html.rs-ui #hud > :is(#fullmap) { --rs-bt: 74px; --rs-br: 38px; }
+html.rs-ui #hud > :is(#quest-win, #dquest-win) { --rs-bt: 112px; --rs-br: 26px; }
+html.rs-ui #hud > :is(#daily-win) { --rs-bt: 128px; --rs-br: 24px; }
+html.rs-ui #hud > :is(#album-win) { --rs-bt: 26px; --rs-br: 38px; }
+html.rs-ui #hud > :is(#stash) { --rs-bt: 30px; --rs-br: 44px; }
+html.rs-ui #hud > :is(#shop) { --rs-bt: 92px; --rs-br: 74px; }
+html.rs-ui #hud > :is(#market) { --rs-bt: 52px; --rs-br: 26px; }
+html.rs-ui #hud > :is(#lb-win) { --rs-bt: 150px; --rs-br: 30px; }
+html.rs-ui #hud > :is(#news-win) { --rs-bt: 64px; --rs-br: 34px; }
+/* the fixed-width windows get their frame added to their width (border-box), so the content keeps its room */
+html.rs-ui #hud > #shop { width: min(calc(534px + 154px), 96vw); }
+html.rs-ui #hud > #stash { width: min(calc(534px + 162px), 96vw); }
+html.rs-ui #hud > #market { width: min(calc(640px + 52px), 96vw); }
+html.rs-ui #hud > #fullmap { width: calc(min(680px, 94vw, 82vh) + 76px); max-width: 98vw; }
+html.rs-ui #hud > :is(#quest-win, #mail-win) { width: min(calc(380px + 52px), 96vw); }
+html.rs-ui #hud > #lb-win { width: min(calc(660px + 60px), calc(100vw - 24px)); }
+html.rs-ui #hud > #album-win { width: min(calc(620px + 76px), calc(100vw - 24px)); }
+html.rs-ui #hud > #news-win { width: min(calc(620px + 68px), calc(100vw - 24px)); }
+
+/* Map: the old map on its wooden board (the ropes hang above the top edge). */
+html.rs-ui #hud > #fullmap {
+  border-width: 74px 38px 36px 38px;
+  border-image: url(/assets/sprites/paper/ui/restyle/map_board.webp) 17% 6% 8% 6% fill / 74px 38px 36px 38px stretch;
+  & > .panel-head { margin-top: -44px; }
+  & #fullmap-canvas { border: 0; border-radius: 4px; box-shadow: inset 0 0 30px rgba(80, 45, 10, 0.35); }
+}
+/* Quests (The Seeker, daily/weekly): the town notice board hanging from its nail. */
+html.rs-ui #hud > :is(#quest-win, #dquest-win) {
+  border-width: 112px 26px 26px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/questboard.webp) 23% 5% 5% 5% fill / 112px 26px 26px 26px stretch;
+  & > .panel-head { margin-top: -54px; }
+}
+/* Daily login: the wall calendar. */
+html.rs-ui #hud > #daily-win {
+  border-width: 128px 24px 30px 24px;
+  border-image: url(/assets/sprites/paper/ui/restyle/calendar.webp) 28% 5% 6% 5% fill / 128px 24px 30px 24px stretch;
+  & > .panel-head { margin-top: -82px; }
+}
+/* Card album: the card binder. */
+html.rs-ui #hud > #album-win {
+  border-width: 26px 38px 34px 38px;
+  border-image: url(/assets/sprites/paper/ui/restyle/binder.webp) 6% 5.5% 8% 5.5% fill / 26px 38px 34px 38px stretch;
+}
+/* Mail: the generic frame with the red mailbox standing beside it. */
+html.rs-ui #hud > #mail-win::before {
+  content: ''; position: absolute; left: -108px; bottom: -30px; width: 112px; aspect-ratio: 520 / 600; pointer-events: none;
+  background: url(/assets/sprites/paper/ui/restyle/mailbox.webp) left bottom / contain no-repeat;
+}
+/* Storage: the red-velvet tray in front of the vault door. */
+html.rs-ui #hud > #stash {
+  border-width: 30px 44px 44px 118px;
+  border-image: url(/assets/sprites/paper/ui/restyle/stash.webp) 8% 8% 12% 21% fill / 30px 44px 44px 118px stretch;
+  & .cell { background-image: url(/assets/sprites/paper/ui/restyle/velvet_slot.webp); }
+}
+/* Merchant: the market stall under its striped awning. */
+html.rs-ui #hud > #shop {
+  border-width: 92px 74px 72px 80px;
+  border-image: url(/assets/sprites/paper/ui/restyle/shop.webp) 19% 14.5% 18% 15.5% fill / 92px 74px 72px 80px stretch;
+  & > .panel-head { margin-top: -56px; }
+}
+/* Market: the auction board with its bell and gavel. */
+html.rs-ui #hud > #market {
+  border-width: 52px 26px 24px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/market.webp) 13% 4% 5% 4% fill / 52px 26px 24px 26px stretch;
+}
+/* Leaderboard: the trophy board, podium and cups along the top. */
+html.rs-ui #hud > #lb-win {
+  border-width: 150px 30px 34px 30px;
+  border-image: url(/assets/sprites/paper/ui/restyle/leaderboard.webp) 35% 4% 7% 4% fill / 150px 30px 34px 30px stretch;
+  & > .panel-head { margin-top: -142px; }
+}
+/* What's new: the newspaper (its masthead band holds the title). */
+html.rs-ui #hud > #news-win {
+  border-width: 64px 34px 34px 34px;
+  border-image: url(/assets/sprites/paper/ui/restyle/news.webp) 13% 5% 6% 5% fill / 64px 34px 34px 34px stretch;
+  & > .panel-head { margin-top: -50px; border-image: none; padding: 0 20px; font-family: 'Cinzel', 'Kanit', serif; }
+}
+/* The blacksmith keeps the wooden frame for now; its workbench picture (restyle/forge.webp) is cut and waiting for a layout. */
+
+/* ---------------------------------------------------------------- HUD: wood, rope and brass */
+/* Character card: the wooden sign on two ropes, the portrait in the brass ring, name/level/gold on the cream grooves. */
+html.rs-ui .char-card {
+  position: relative; display: block; width: min(250px, 40vw); aspect-ratio: 700 / 471; padding: 0; gap: 0;
+  background: none; border: 0; outline: 0; border-radius: 0;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+  /* the sign picture lies over the photo, so the brass ring frames it */
+  &::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: url(/assets/sprites/paper/ui/restyle/hud_card.webp) center / 100% 100% no-repeat; }
+  & #hud-portrait { position: absolute; left: 11.6%; top: 38.4%; width: 29.7%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; }
+  & #hud-portrait img { width: 100% !important; height: 100% !important; border: 0; border-radius: 0; background: #e9d6a8; }
+  & > div:last-child { position: absolute; left: 49%; top: 38%; width: 41%; height: 38%; display: flex; flex-direction: column; justify-content: center; gap: 1px; line-height: 1.1; color: #3b2614; text-shadow: none; overflow: hidden; z-index: 2; }
+  & #hud-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & #hud-level { font-size: 11px; color: #7a4a14; }
+  & #hud-power { font-size: 11px; color: #7a4a14; }
+  & #hud-gold { font-size: 11px; color: #8a5a10; }
+}
+/* HP / MP bars, boss bar, EXP bar: wooden frames with the groove measured from the pictures. */
+html.rs-ui .bar { aspect-ratio: 900 / 108; background-image: url(/assets/sprites/paper/ui/restyle/hud_bar.webp); }
+html.rs-ui .bar .bar-channel { left: 10.7%; width: 78.7%; top: 34.3%; height: 34.2%; border-radius: 6px; }
+html.rs-ui #boss-bar .bar {
+  aspect-ratio: 900 / 119; height: auto; overflow: visible; border: 0; border-radius: 0; background: url(/assets/sprites/paper/ui/restyle/hud_bossbar.webp) center / 100% 100% no-repeat;
+  padding: 4.34% 8.9% 4.22% 14.1%; box-sizing: border-box;
+}
+html.rs-ui #boss-bar .fill { border-radius: 6px; }
+html.rs-ui #expbar { aspect-ratio: 1200 / 97; background-image: url(/assets/sprites/paper/ui/restyle/hud_expbar.webp); margin-top: -2px; }
+html.rs-ui #expbar .bar-channel { left: 7.8%; width: 84.5%; top: 35.1%; height: 32.9%; clip-path: none; border-radius: 6px; }
+html.rs-ui #expbar span { top: 35.1%; height: 32.9%; }
+/* Skill plank: seven evenly spaced slots (re-measured, the old bar had a gap after the fourth). */
+html.rs-ui #skillbar { aspect-ratio: 1400 / 251; background-image: url(/assets/sprites/paper/ui/restyle/hud_skillbar.webp); }
+html.rs-ui #skillbar .skill { top: 27.9%; width: 9.2%; height: 52.6%; border-radius: 6px; }
+html.rs-ui #skillbar .skill:nth-child(1) { left: 6.9%; }
+html.rs-ui #skillbar .skill:nth-child(2) { left: 19.6%; }
+html.rs-ui #skillbar .skill:nth-child(3) { left: 32.5%; }
+html.rs-ui #skillbar .skill:nth-child(4) { left: 45.4%; }
+html.rs-ui #skillbar .skill:nth-child(5) { left: 58.4%; }
+html.rs-ui #skillbar .skill:nth-child(6) { left: 71.3%; }
+html.rs-ui #skillbar .skill:nth-child(7) { left: 84.1%; }
+/* HP / MP orbs: corked glass flasks in rope-wrapped wooden holders; the liquid fills the round glass. */
+html.rs-ui .orb { aspect-ratio: 361 / 420; }
+html.rs-ui .orb-art { background-image: url(/assets/sprites/paper/ui/restyle/hud_orb.webp); }
+html.rs-ui .orb-well { left: 13.3%; top: 22.6%; width: 71.7%; height: 60.5%; }
+html.rs-ui .orb-fill { background-size: 100% calc(var(--orb) * 0.704); }
+html.rs-ui .orb-text { top: 50%; }
+/* Minimap: inside the brass pocket compass (hole = the map box, 71.1% of the picture's width), round brass buttons. */
+html.rs-ui #minimap-wrap { margin-top: 58px; }
+@media (max-height: 560px) { html.rs-ui #minimap-wrap { margin-top: 42px; } }
+html.rs-ui #minimap-wrap::after {
+  content: ''; position: absolute; z-index: 1; pointer-events: none;
+  width: 140.6%; aspect-ratio: 356 / 420; left: -20.1%; top: -38.5%;
+  background: url(/assets/sprites/paper/ui/restyle/hud_compass.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+}
+html.rs-ui .mm-btn {
+  z-index: 2; width: 26px; height: 26px; color: #4a2f17; border: 0; box-shadow: none; image-rendering: auto;
+  background: url(/assets/sprites/paper/ui/restyle/hud_btn.webp) center / contain no-repeat;
+}
+html.rs-ui .mm-btn:hover { background: url(/assets/sprites/paper/ui/restyle/hud_btn.webp) center / contain no-repeat; filter: brightness(1.12); color: #2a1a08; }
+/* Touch: wooden joystick, brass knob, wooden skill discs (the attack button keeps its own sword icon on top). */
+html.rs-ui #tc-stick > img { content: url(/assets/sprites/paper/ui/restyle/touch_stick.webp); image-rendering: auto; }
+html.rs-ui #tc-knob img { content: url(/assets/sprites/paper/ui/restyle/touch_knob.webp); image-rendering: auto; }
+html.rs-ui #touch-ui .tc-skill { background-image: url(/assets/sprites/paper/ui/restyle/touch_skill.webp); color: #3b2614; }
+html.rs-ui #touch-ui .tc-attack { background-image: url(/assets/sprites/paper/ui/restyle/touch_attack.webp); }
+html.rs-ui #touch-ui .tc-attack .tc-ico { opacity: 0; }
+
+/* Phone held upright: the portrait-ish windows keep fitting the screen (thinner frames). */
+@media (max-width: 600px) {
+  html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-talk)) { border-width: 20px 16px 22px 16px; border-image-width: 20px 16px 22px 16px; }
+}
