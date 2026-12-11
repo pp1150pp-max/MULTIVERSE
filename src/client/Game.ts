@@ -28,7 +28,7 @@ import type { Monster } from '../shared/sim/Monster';
 import type { Loot } from '../shared/sim/Loot';
 import { IDLE_INTENT, type Intent, type SimEvent } from '../shared/sim/types';
 import type { Backend, ProjectileLike } from './backend';
-import { ISO_DIR, World } from './world';
+import { CAM_UP, ISO_DIR, World } from './world';
 import { restSpotNear, SUMMONER_HEIGHT, SUMMONER_RANGE } from '../shared/sim/terrain';
 import { Input } from './input';
 import { AimGuide, Effects } from './effects';
@@ -1231,6 +1231,7 @@ export class Game {
       if (this.shakeT <= 0) this.shakeAmt = 0;
     }
     this.camera.position.set(this.camTarget.x + sx, 0, this.camTarget.z + sz).addScaledVector(ISO_DIR, 80);
+    this.camera.up.copy(CAM_UP); // same roll as before; also keeps lookAt steady when looking straight down
     this.camera.lookAt(this.camTarget.x + sx, 0, this.camTarget.z + sz);
     this.camera.updateMatrixWorld();
   }

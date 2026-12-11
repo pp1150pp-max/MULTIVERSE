@@ -63,7 +63,7 @@ export const ISO_DIR = new THREE.Vector3(...ISO_RAW).normalize();
 
 /** The camera's right and up, for quads drawn facing it. */
 const CAM_RIGHT = new THREE.Vector3(...CAM_RIGHT_RAW);
-const CAM_UP = new THREE.Vector3().crossVectors(CAM_RIGHT, ISO_DIR.clone().negate()).normalize();
+export const CAM_UP = new THREE.Vector3().crossVectors(CAM_RIGHT, ISO_DIR.clone().negate()).normalize();
 
 /** Screen pixels per pixel of the space picture, and how many of them it slides per world unit walked. */
 const SPACE_PIXEL = 2;
