@@ -1,51 +1,63 @@
 // The game camera's projection, shared by the game (src/client/world.ts) and the /admin map editor so both draw the same view.
-// Plain numbers only: this folder may not import `three`. The game builds its THREE vectors from these tuples, so its values
-// are unchanged. The camera sits along ISO_RAW from its target and looks at it (orthographic): 45° yaw, ~47° pitch.
+// Plain numbers only: this folder may not import `three`. The game builds its THREE vectors from these tuples.
+// The camera sits along ISO_RAW from its target and looks at it (orthographic). Default: 60° pitch, 45° yaw (owner 2026-12-11).
 
 export type Vec3 = readonly [number, number, number];
 
+/** A camera angle: pitch = degrees above the ground (90 = straight down), yaw = degrees around the up axis
+ * (45 = the map reads as a diamond, 0 = map edges line up with the screen). 'legacy' = the old [1, 1.45, 1] view. */
+export type CamAngle = { pitch: number; yaw: number } | 'legacy';
+
 /**
- * Camera angle presets for trying a more top-down view (dev only, read once at page load). Pick one with `?cam=B` in the
- * URL, or `?campitch=60&camyaw=45`; the choice stays in localStorage `mv.cam` until `?cam=A` (today's view).
- * Without any setting the camera is exactly today's. pitch = degrees above the ground (90 = straight down),
- * yaw = degrees around the up axis (45 = the map reads as a diamond, 0 = map edges line up with the screen).
+ * Camera angle presets (owner compared them 2026-12-11 and picked B). Try another with `?cam=A` … `?cam=E` in the URL,
+ * or `?campitch=60&camyaw=45`; the choice stays in this browser (localStorage `mv.cam`) until `?cam=B` / `?cam=default`.
+ * Read once at page load, so a change needs a reload. Art (buildings, props) is drawn for a 45° yaw, so C breaks it.
  */
-export const CAM_PRESETS: Record<string, { pitch: number; yaw: number } | null> = {
-  A: null, // today: [1, 1.45, 1] ≈ 45.7° pitch, 45° yaw
+export const CAM_PRESETS: Record<string, CamAngle> = {
+  A: 'legacy', // the view before 2026-12: [1, 1.45, 1] ≈ 45.7° pitch, 45° yaw
   B: { pitch: 60, yaw: 45 },
   C: { pitch: 60, yaw: 0 },
   D: { pitch: 75, yaw: 45 },
   E: { pitch: 89.5, yaw: 45 }, // "straight down"; a hair under 90 keeps the depth sort working
 };
-function camOverride(): { pitch: number; yaw: number } | null {
+export const CAM_DEFAULT = 'B';
+
+function camAngle(): CamAngle {
+  const def = CAM_PRESETS[CAM_DEFAULT]!;
   try {
-    const g = globalThis as { location?: { search: string }; localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void } };
-    if (!g.location || !g.localStorage) return null;
+    const g = globalThis as { location?: { search: string }; localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } };
+    if (!g.location || !g.localStorage) return def;
+    const ls = g.localStorage;
     const q = new URLSearchParams(g.location.search);
     const preset = q.get('cam')?.toUpperCase();
     const pitch = Number(q.get('campitch'));
     const yaw = Number(q.get('camyaw') ?? 45);
-    if (preset && preset in CAM_PRESETS) g.localStorage.setItem('mv.cam', JSON.stringify(CAM_PRESETS[preset]));
-    else if (pitch > 0 && pitch <= 90 && Number.isFinite(yaw)) g.localStorage.setItem('mv.cam', JSON.stringify({ pitch: Math.min(pitch, 89.5), yaw }));
-    const saved = g.localStorage.getItem('mv.cam');
-    return saved ? (JSON.parse(saved) as { pitch: number; yaw: number } | null) : null;
+    if (preset === 'DEFAULT' || preset === CAM_DEFAULT) ls.removeItem('mv.cam');
+    else if (preset && preset in CAM_PRESETS) ls.setItem('mv.cam', preset);
+    else if (pitch > 0 && pitch <= 90 && Number.isFinite(yaw)) ls.setItem('mv.cam', JSON.stringify({ pitch: Math.min(pitch, 89.5), yaw }));
+    const saved = ls.getItem('mv.cam');
+    if (!saved) return def;
+    if (saved in CAM_PRESETS) return CAM_PRESETS[saved]!;
+    const v = JSON.parse(saved) as { pitch?: unknown; yaw?: unknown } | null;
+    return v && typeof v.pitch === 'number' && typeof v.yaw === 'number' ? { pitch: v.pitch, yaw: v.yaw } : def;
   } catch {
-    return null;
+    return def;
   }
 }
-/** The active override, or null = today's camera. */
-export const CAM_ANGLE = camOverride();
+/** The camera angle in use. */
+export const CAM_ANGLE: CamAngle = camAngle();
 const rad = (d: number) => (d * Math.PI) / 180;
+const A = CAM_ANGLE === 'legacy' ? null : CAM_ANGLE;
 
 /** The direction from the target to the camera, NOT normalised (the game normalises it itself). */
-export const ISO_RAW: Vec3 = CAM_ANGLE
-  ? [Math.cos(rad(CAM_ANGLE.pitch)) * Math.sin(rad(CAM_ANGLE.yaw)), Math.sin(rad(CAM_ANGLE.pitch)), Math.cos(rad(CAM_ANGLE.pitch)) * Math.cos(rad(CAM_ANGLE.yaw))]
+export const ISO_RAW: Vec3 = A
+  ? [Math.cos(rad(A.pitch)) * Math.sin(rad(A.yaw)), Math.sin(rad(A.pitch)), Math.cos(rad(A.pitch)) * Math.cos(rad(A.yaw))]
   : [1, 1.45, 1];
 const len = Math.hypot(ISO_RAW[0], ISO_RAW[1], ISO_RAW[2]);
 /** ISO_RAW normalised. */
 export const ISO: Vec3 = [ISO_RAW[0] / len, ISO_RAW[1] / len, ISO_RAW[2] / len];
 /** The camera's right on the ground (to the right of the screen). */
-export const CAM_RIGHT_RAW: Vec3 = CAM_ANGLE ? [Math.cos(rad(CAM_ANGLE.yaw)), 0, -Math.sin(rad(CAM_ANGLE.yaw))] : [Math.SQRT1_2, 0, -Math.SQRT1_2];
+export const CAM_RIGHT_RAW: Vec3 = A ? [Math.cos(rad(A.yaw)), 0, -Math.sin(rad(A.yaw))] : [Math.SQRT1_2, 0, -Math.SQRT1_2];
 /** The camera's up: cross(right, -ISO), normalised. */
 export const CAM_UP_RAW: Vec3 = (() => {
   const r = CAM_RIGHT_RAW, d = [-ISO[0], -ISO[1], -ISO[2]];
