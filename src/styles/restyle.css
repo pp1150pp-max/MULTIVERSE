@@ -250,3 +250,62 @@ html.rs-ui #npc-talk .nh-seeker > .nh-host {
   border-width: 4em 1em 1em 1em; padding: 0.2em 0.3em 0.3em;
   border-image: url(/assets/sprites/paper/ui/restyle/questboard.webp) 23% 5% 5% 5% fill / 4em 1em 1em 1em stretch;
 }
+
+/* ---------------------------------------------------------------- the quest window as the town notice board (dailyQuests.ts adds
+   .dq-board): four hanging plaques (daily, weekly, main, side) choose the group; its quests are torn paper notes pinned in two
+   columns (a brass pin or washi tape), a finished one gets the red tick stamp; the week's point chests sit along the bottom. */
+html.rs-ui #hud > #dquest-win.dq-board {
+  width: min(600px, 94vw); height: min(88vh, 760px); font-size: 12.5px;
+  & > .panel-head { min-height: 0; padding: 0; margin: 0; border: 0; border-image: none; height: 0; font-size: 0; }
+  & .dq-body { margin: 0; padding: 4px 6px 10px; gap: 10px; background: none; overflow-y: auto; }
+  & .dq-plaques { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 4px; }
+  & .dq-plaque {
+    min-width: 92px; padding: 2px 8px; font-size: 13px; font-weight: 700; color: #f7ead0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+    background: none; box-shadow: none; border-style: solid; border-width: 9px 16px; border-radius: 0;
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 9px 16px stretch;
+  }
+  & .dq-plaque.iron { border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_iron.webp); }
+  & .dq-plaque.on { color: #3b2614; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6); border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_on.webp); filter: drop-shadow(0 0 6px rgba(255, 200, 80, 0.7)); }
+  & .dq-plaque:hover { filter: brightness(1.12); }
+  & > .dq-body > .dq-note {
+    margin: 0 10px; padding: 6px 12px; color: #4a2f17; font-size: 11.5px; text-align: center;
+    background: url(/assets/sprites/paper/ui/restyle/card.webp) center / 100% 100% no-repeat;
+  }
+  & .dq-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 6px 4px; align-content: start; }
+  & .dq-notes > .dq-note { grid-column: 1 / -1; color: #f7ead0; }
+  & .dq-row {
+    position: relative; padding: 18px 16px 14px; border: 0; border-radius: 0; color: #3b2614;
+    background: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+  }
+  & .dq-notes > .dq-row:nth-child(odd) { transform: rotate(-1.4deg); }
+  & .dq-notes > .dq-row:nth-child(even) { transform: rotate(1.1deg); }
+  /* a brass pin on most notes, washi tape across the top of every third */
+  & .dq-notes > .dq-row::before {
+    content: ''; position: absolute; left: calc(50% - 11px); top: -6px; width: 22px; height: 22px;
+    background: url(/assets/sprites/paper/ui/restyle/pin.webp) center / contain no-repeat;
+  }
+  & .dq-notes > .dq-row:nth-child(3n)::before { left: calc(50% - 34px); top: -9px; width: 68px; height: 20px; background-image: url(/assets/sprites/paper/ui/restyle/washi.webp); background-size: 100% 100%; }
+  & .dq-row.done::after {
+    content: ''; position: absolute; right: 8px; bottom: 6px; width: 44px; height: 44px; opacity: 0.9;
+    background: url(/assets/sprites/paper/ui/restyle/stamp_tick.webp) center / contain no-repeat;
+  }
+  & .dq-name { font-weight: 700; }
+  & .dq-count { color: #7a4a14; font-weight: 700; white-space: nowrap; }
+  & .dq-row.done .dq-count { color: #2f6b1f; }
+  & .dq-reward { color: #6e5236; }
+  & .dq-bar { height: 8px; margin-top: 6px; background: #e6d3a6; border: 1px solid #a88a5a; border-radius: 5px; }
+  & .dq-bar > div { background: linear-gradient(#9fd06a, #5a9a36); border-radius: 5px; }
+  /* the week's points and its three chests: one note across, the chests as pictures that get richer */
+  & .dq-notes > .dq-row:not(.dq-chest):has(+ .dq-chests) { grid-column: 1 / -1; }
+  & .dq-chests { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  & .dq-chest { padding: 12px 8px 10px; transform: none !important; }
+  & .dq-chest::before { display: none; }
+  & .dq-chest .dq-chest-icon { font-size: 0; height: 52px; margin: 0 auto 4px; background: url(/assets/sprites/paper/ui/restyle/chest_1.webp) center / contain no-repeat; }
+  & .dq-chest:nth-child(2) .dq-chest-icon { background-image: url(/assets/sprites/paper/ui/restyle/chest_2.webp); }
+  & .dq-chest:nth-child(3) .dq-chest-icon { background-image: url(/assets/sprites/paper/ui/restyle/chest_3.webp); }
+}
+@media (max-width: 460px) {
+  html.rs-ui #hud > #dquest-win.dq-board .dq-notes { grid-template-columns: minmax(0, 1fr); }
+}
+/* the board's seal sits on its top-right corner (below the ropes) */
+html.rs-ui #hud > #dquest-win.dq-board > .panel-head button:not(.hs-help) { top: -52px; right: -20px; }

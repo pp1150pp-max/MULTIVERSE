@@ -13,6 +13,10 @@ import type { StoneKind } from '../shared/types';
 import { currentBalance } from '../shared/balance';
 import { GROUP_NAME, questEntries, questTicked, setQuestTick, type QRow } from './questRows';
 
+/** The notice board's plaques, left to right (owner 2026-12-11: daily, weekly, main, side) and their words. */
+const BOARD_ORDER = [2, 3, 0, 1];
+const BOARD_LABEL = ['เควสหลัก', 'เควสรอง', 'รายวัน', 'รายสัปดาห์'];
+
 const GUEST_MSG = 'Guest ไม่มีเควสรายวัน — สมัครสมาชิกเพื่อรับรางวัลทุกวัน';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -61,6 +65,8 @@ export class DailyQuestsUI {
   private at = 0;
   /** What the body was last drawn from, so a second with nothing new redraws nothing. */
   private drawn = '';
+  /** The papercraft UI (uiRestyle): which group the notice board shows (its four plaques: daily, weekly, main, side). */
+  private board = 2;
 
   constructor(private readonly g: Game) {
     this.win = el('div', 'panel hidden');
@@ -130,28 +136,44 @@ export class DailyQuestsUI {
     const entries = questEntries(this.g);
     const bal = currentBalance().dailyQuests;
     const left = (p: QuestPeriod): number => (v ? Math.ceil((v[p].left - (performance.now() - this.at)) / 60_000) : 0);
-    const sig = JSON.stringify([entries.map((r) => [r.id, r.state, r.kills, r.goal]), v, left('daily'), left('weekly'), QUEST_PERIODS.flatMap((p) => (v?.[p].rows ?? []).map((r) => questTicked(`${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`))), entries.map((r) => questTicked(r.id)), this.g.backend.guest, bal.on]);
+    const board = currentBalance().uiRestyle;
+    const sig = JSON.stringify([board, this.board, entries.map((r) => [r.id, r.state, r.kills, r.goal]), v, left('daily'), left('weekly'), QUEST_PERIODS.flatMap((p) => (v?.[p].rows ?? []).map((r) => questTicked(`${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`))), entries.map((r) => questTicked(r.id)), this.g.backend.guest, bal.on]);
     if (sig === this.drawn) return;
     this.drawn = sig;
-    const out: HTMLElement[] = [];
+    // Each group's elements (0 main, 1 side, 2 daily, 3 weekly): one list in the classic window, one plaque each on the board.
+    const parts: HTMLElement[][] = [[], [], [], []];
     for (const group of [0, 1]) {
-      out.push(...this.heading(group));
+      parts[group].push(...this.heading(group));
       const rows = entries.filter((r) => r.group === group);
-      if (!rows.length) out.push(el('div', 'dq-note', 'ตอนนี้ไม่มีเควส'));
-      for (const r of rows) out.push(this.entryRow(r));
+      if (!rows.length) parts[group].push(el('div', 'dq-note', 'ตอนนี้ไม่มีเควส'));
+      for (const r of rows) parts[group].push(this.entryRow(r));
     }
     for (const p of QUEST_PERIODS) {
       const when = p === 'daily' ? `ทุกวัน ${bal.resetHour}:00 น.` : `ทุกสัปดาห์ วัน${WEEKDAY_NAME[bal.weekStart]} ${bal.resetHour}:00 น.`;
       const group = p === 'daily' ? 2 : 3;
       if (!v) {
-        out.push(...this.heading(group, this.g.backend.guest ? GUEST_MSG : 'ระบบเควสรายวันปิดอยู่'));
+        parts[group].push(...this.heading(group, this.g.backend.guest ? GUEST_MSG : 'ระบบเควสรายวันปิดอยู่'));
         continue;
       }
-      out.push(...this.heading(group, `รีเซ็ตใน ${fmtLeft(v[p].left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`));
-      out.push(...this.rows(v[p], p === 'daily' ? 'dq' : 'wq'));
-      if (p === 'weekly') out.push(...this.chests(v));
+      parts[group].push(...this.heading(group, `รีเซ็ตใน ${fmtLeft(v[p].left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`));
+      parts[group].push(...this.rows(v[p], p === 'daily' ? 'dq' : 'wq'));
+      if (p === 'weekly') parts[group].push(...this.chests(v));
     }
-    this.body.replaceChildren(...out);
+    this.win.classList.toggle('dq-board', board);
+    if (!board) return void this.body.replaceChildren(...parts.flat());
+    // The notice board: four hanging plaques, then the chosen group's quests as paper notes pinned in two columns.
+    const plaques = el('div', 'dq-plaques');
+    for (const g of BOARD_ORDER) {
+      const b = el('button', g === this.board ? 'dq-plaque on' : 'dq-plaque', BOARD_LABEL[g]);
+      if (g === 0) b.classList.add('iron');
+      b.onclick = () => { this.board = g; this.render(); };
+      plaques.append(b);
+    }
+    // The plaque already names the group; its notes (reset time, nothing to do) sit above the pinned quests.
+    const items = parts[this.board].filter((e) => !e.classList.contains('dq-group'));
+    const notes = el('div', 'dq-notes');
+    notes.append(...items.filter((e) => !e.classList.contains('dq-note')));
+    this.body.replaceChildren(plaques, ...items.filter((e) => e.classList.contains('dq-note')), notes);
   }
 
   /** A main or side quest: tick, name, how far along (or ready to hand in / waiting to be taken). */
