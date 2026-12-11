@@ -138,6 +138,11 @@ export interface ZoneDef {
    */
   painted?: string;
   /**
+   * A trial map (nexus_v5, owner 2026-12-11): reached only by the /admin warp, and never anyone's home map, so its level
+   * band does not catch the monsters of the real maps (Sim.homeOf: quests, gear quests, drop bands).
+   */
+  trial?: boolean;
+  /**
    * Draws each quarter of the map with another zone's theme, blended where they meet.
    * Order: [x<0 z<0 (top of the screen), x≥0 z<0 (right), x<0 z≥0 (left), x≥0 z≥0 (bottom)].
    */
@@ -606,6 +611,7 @@ export const ZONE_NEXUS5: ZoneDef = {
   safe: { x: 0, z: 0, half: 40 },
   npcs: true,
   painted: 'nexus5',
+  trial: true,
   path: [],
   branches: [],
   spawns: [],

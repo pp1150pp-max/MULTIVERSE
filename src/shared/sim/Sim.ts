@@ -1830,8 +1830,8 @@ export class Sim {
 
   /** The map a monster comes from (by its level), also when it stands in the hub. */
   private homeOf(def: { levels: [number, number] }): ZoneDef | undefined {
-    // Not a town: a floor's hub spans the whole floor's levels.
-    return Object.values(ZONES).find((z) => !isHub(z) && def.levels[0] >= z.levels[0] && def.levels[0] <= z.levels[1]);
+    // Not a town: a floor's hub spans the whole floor's levels. Nor a trial map (it borrows floor 1's band).
+    return Object.values(ZONES).find((z) => !isHub(z) && !z.trial && def.levels[0] >= z.levels[0] && def.levels[0] <= z.levels[1]);
   }
 
   /** Quests The Seeker can give this player now: a boss of a map they have reached, not yet beaten, not taken, no key held. */
