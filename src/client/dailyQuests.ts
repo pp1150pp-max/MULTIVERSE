@@ -106,11 +106,11 @@ export class DailyQuestsUI {
   }
 
   /** The day's and the week's quests still to do, as quest tracker rows (ids `dq:` / `wq:`). */
-  trackerRows(): { id: string; name: string; goal: string; state: string; kills: number; max: number; giver: string }[] {
+  trackerRows(): { id: string; name: string; goal: string; state: string; kills: number; max: number; giver: string; pic: string }[] {
     const v = this.view;
     if (!v) return [];
     return QUEST_PERIODS.flatMap((p) => v[p].rows.filter((r) => !r.done).map((r) => ({
-      id: `${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`, name: `${PERIOD_NAME[p]} · ${questName(r.kind, r.target)}`, goal: `ทำแล้ว ${r.n}/${r.target}`, state: 'going', kills: r.n, max: r.target, giver: '',
+      id: `${p === 'daily' ? 'dq' : 'wq'}:${r.kind}`, name: `${PERIOD_NAME[p]} · ${questName(r.kind, r.target)}`, goal: `ทำแล้ว ${r.n}/${r.target}`, state: 'going', kills: r.n, max: r.target, giver: '', pic: r.kind,
     })));
   }
 
@@ -126,9 +126,10 @@ export class DailyQuestsUI {
     return label;
   }
 
-  private heading(group: number, note = ''): HTMLElement[] {
+  /** A group's heading and its note (`reset` = the note says when the day's / week's quests reset: the quest board pins it on a tag at its bottom edge). */
+  private heading(group: number, note = '', reset = false): HTMLElement[] {
     const h = el('div', 'dq-group', GROUP_NAME[group]);
-    return note ? [h, el('div', 'dq-note', note)] : [h];
+    return note ? [h, el('div', reset ? 'dq-note dq-reset' : 'dq-note', note)] : [h];
   }
 
   private render(): void {
@@ -155,30 +156,39 @@ export class DailyQuestsUI {
         parts[group].push(...this.heading(group, this.g.backend.guest ? GUEST_MSG : 'ระบบเควสรายวันปิดอยู่'));
         continue;
       }
-      parts[group].push(...this.heading(group, `รีเซ็ตใน ${fmtLeft(v[p].left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`));
+      parts[group].push(...this.heading(group, `รีเซ็ตใน ${fmtLeft(v[p].left - (performance.now() - this.at))} (${when} เวลาไทย) · ครบแล้วรางวัลส่งเข้ากล่องจดหมายเอง`, true));
       parts[group].push(...this.rows(v[p], p === 'daily' ? 'dq' : 'wq'));
       if (p === 'weekly') parts[group].push(...this.chests(v));
     }
     this.win.classList.toggle('dq-board', board);
     if (!board) return void this.body.replaceChildren(...parts.flat());
-    // The notice board: four hanging plaques, then the chosen group's quests as paper notes pinned in two columns.
+    // The notice board (owner 2026-12-11: as close to the sample obj_questboard_v2 as can be): four plaques hanging in a
+    // row, then the chosen group's quests as paper notes in two columns; the plaque already names the group, the reset
+    // time goes on a small tag at the board's bottom edge (restyle.css), a note like "nothing to do" lies among the quests.
     const plaques = el('div', 'dq-plaques');
     for (const g of BOARD_ORDER) {
-      const b = el('button', g === this.board ? 'dq-plaque on' : 'dq-plaque', BOARD_LABEL[g]);
+      const b = el('button', g === this.board ? 'dq-plaque on' : 'dq-plaque');
       if (g === 0) b.classList.add('iron');
+      b.append(el('span', 'dq-plaque-txt', BOARD_LABEL[g]));
       b.onclick = () => { this.board = g; this.render(); };
       plaques.append(b);
     }
-    // The plaque already names the group; its notes (reset time, nothing to do) sit above the pinned quests.
     const items = parts[this.board].filter((e) => !e.classList.contains('dq-group'));
+    const reset = items.find((e) => e.classList.contains('dq-reset'));
     const notes = el('div', 'dq-notes');
-    notes.append(...items.filter((e) => !e.classList.contains('dq-note')));
-    this.body.replaceChildren(plaques, ...items.filter((e) => e.classList.contains('dq-note')), notes);
+    let n = 0;
+    for (const e of items) {
+      if (e === reset) continue;
+      if (e.classList.contains('dq-row')) pinNote(e, n++);
+      notes.append(e);
+    }
+    this.body.replaceChildren(plaques, notes, ...(reset ? [reset] : []));
   }
 
   /** A main or side quest: tick, name, how far along (or ready to hand in / waiting to be taken). */
   private entryRow(r: QRow): HTMLElement {
     const row = el('div', r.state === 'ready' ? 'dq-row done' : 'dq-row');
+    row.dataset.pic = r.pic;
     const line = el('div', 'dq-line');
     const name = el('span', 'dq-name');
     name.append(this.tick(r.id), el('span', '', r.name));
@@ -192,6 +202,7 @@ export class DailyQuestsUI {
     if (!p.rows.length) return [el('div', 'dq-note', 'ช่วงนี้ไม่มีเควส')];
     return p.rows.map((r) => {
       const row = el('div', r.done ? 'dq-row done' : 'dq-row');
+      row.dataset.pic = r.kind;
       const line = el('div', 'dq-line');
       const name = el('span', 'dq-name');
       name.append(this.tick(`${pre}:${r.kind}`), el('span', '', questName(r.kind, r.target)));
@@ -206,6 +217,7 @@ export class DailyQuestsUI {
   private chests(v: QuestView): HTMLElement[] {
     const top = Math.max(...v.chests.map((c) => c.points));
     const head = el('div', 'dq-row');
+    head.dataset.pic = 'points';
     const line = el('div', 'dq-line');
     line.append(el('span', '', 'หีบคะแนนสัปดาห์'), el('span', 'dq-count', `${v.points} คะแนน`));
     head.append(line, bar(v.points / top));
@@ -225,6 +237,19 @@ export class DailyQuestsUI {
     }
     return [head, grid];
   }
+}
+
+/**
+ * A quest row as a paper note on the quest board (papercraft UI): the torn paper (tinted by its place, `dq-c0`..`dq-c5`:
+ * cream, butter, mint, sky, cream, butter like the sample), a brass pin or two strips of washi tape, the quest's picture
+ * (`p-<kind>` from data-pic) and the round brass button of the sample (decoration only, owner 2026-12-11: the tick in front
+ * of the name still chooses the quest tracker). The look is all in restyle.css.
+ */
+function pinNote(row: HTMLElement, i: number): void {
+  const k = i % 6;
+  row.classList.add(`dq-c${k}`);
+  row.prepend(el('i', 'dq-paper'), el('i', `dq-pic p-${row.dataset.pic ?? 'other'}`), el('i', k === 0 || k === 3 || k === 4 ? 'dq-fix tape' : 'dq-fix pin'));
+  row.append(el('i', 'dq-knob'));
 }
 
 /** Something of `now` is paid that was not in `was` (the same day or week). */

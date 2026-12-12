@@ -1,5 +1,6 @@
 // Cuts the Codex sheets of the papercraft-object UI (CODEX_UI_RESTYLE_ALL.md rounds F + H) into the game's files:
-//   node tools/cut_restyle.cjs [folderOfSheets] [outFolder]
+//   node tools/cut_restyle.cjs [folderOfSheets] [outFolder] [--only=rs_a.png,rs_b.png]
+// (--only cuts just those sheets; the quest board's two parts below are made again from questboard.webp on every run).
 // Same method as tools/cut_allinone.cjs: key out the flat magenta (holes the code fills, like the potion glass, go clear too),
 // split each sheet into its pieces by blobs in reading order, write public/assets/sprites/paper/ui/restyle/<name>.webp (saved as WebP here: the big shells would be ~3 MB each as PNG; the build leaves .webp alone).
 // To change a piece later: make a new sheet with the same layout, run this again, the file names stay.
@@ -7,8 +8,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
 
-const SRC = process.argv[2] || 'D:/Claude/Game/MULTIVERSE/art_templates/ui_restyle/raw/pieces';
-const OUT = process.argv[3] || path.join(__dirname, '..', 'public', 'assets', 'sprites', 'paper', 'ui', 'restyle');
+const ARGS = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const SRC = ARGS[0] || 'D:/Claude/Game/MULTIVERSE/art_templates/ui_restyle/raw/pieces';
+const OUT = ARGS[1] || path.join(__dirname, '..', 'public', 'assets', 'sprites', 'paper', 'ui', 'restyle');
 
 /** sheet file -> its pieces in reading order ('rows' = bands top to bottom then left to right) with the longest side to save at. */
 const SHEETS = {
@@ -33,6 +36,10 @@ const SHEETS = {
   'rs_mail_sheet.png': { rows: 1, names: [['mailbox', 520], ['envelope', 260], ['envelope_open', 260]] },
   'rs_store_sheet.png': { rows: 2, names: [['shelf', 600], ['price_tag', 220], ['basket', 300], ['scale', 300], ['velvet_slot', 200], ['lock_plate', 200]] },
   'rs_misc_sheet.png': { rows: 2, names: [['name_plaque', 640], ['name_plaque_me', 640], ['badge_new', 160], ['bookmark_1', 260], ['bookmark_2', 260], ['bookmark_3', 260]] },
+  // the quest board (round G): the four category plaques' icons, then the pictures on the quest notes by kind
+  'rs_quest_icons_sheet.png': { rows: 1, names: [['qicon_daily', 160], ['qicon_weekly', 160], ['qicon_main', 160], ['qicon_side', 160]] },
+  'rs_quest_pics_1.png': { rows: 2, names: [['qpic_kill', 200], ['qpic_auto', 200], ['qpic_chest', 200], ['qpic_forge', 200], ['qpic_boss', 200], ['qpic_shrine', 200]] },
+  'rs_quest_pics_2.png': { rows: 2, names: [['qpic_key', 200], ['qpic_gear', 200], ['qpic_tut', 200], ['qpic_offer', 200], ['qpic_points', 200], ['qpic_other', 200]] },
   // HUD (same canvases and slot places as the old paintings, re-measured in restyle.css)
   'rs_hud_skillbar.png': { names: [['hud_skillbar', 1400]] },
   'rs_hud_orb.png': { names: [['hud_orb', 420]] },
@@ -90,9 +97,63 @@ function blobs(buf, w, h, grow = 3) {
   return out;
 }
 
+/**
+ * The notice board of the quest window (dailyQuests.ts) in two parts, so it can stretch into a landscape board while the
+ * nail stays round: questboard_body = the board from its frame's top edge down (the 9-slice; the rope's rings, which bite
+ * into the frame, painted over with the frame beside them) and questboard_rope = the rope and its nail above the frame,
+ * drawn at its own shape over the board's top. Made from questboard.webp (which stays whole for the other windows); the
+ * frame's top = the first row that is mostly opaque, the rings = the opaque runs just above it.
+ */
+async function splitQuestboard() {
+  const src = path.join(OUT, 'questboard.webp');
+  if (!fs.existsSync(src)) return;
+  const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height;
+  const opaque = (x, y) => data[(y * W + x) * 4 + 3] > 128;
+  let top = -1;
+  for (let y = 0; y < H && top < 0; y++) {
+    let n = 0;
+    for (let x = 0; x < W; x++) if (opaque(x, y)) n++;
+    if (n > W * 0.8) top = y;
+  }
+  if (top < 8) { console.log('!! questboard: no rope above the frame found'); return; }
+  const rings = [];
+  let run = -1;
+  for (let x = 0; x <= W; x++) {
+    const o = x < W && opaque(x, top - 2);
+    if (o && run < 0) run = x;
+    if (!o && run >= 0) { rings.push([run, x]); run = -1; }
+  }
+  const body = Buffer.from(data);
+  const deep = Math.round(H * 0.016);
+  for (const [a, b] of rings) {
+    const x0 = Math.max(0, a - 12), x1 = Math.min(W, b + 12);
+    const shift = (x0 < W / 2 ? 1 : -1) * (x1 - x0 + 20);
+    for (let y = top; y < Math.min(H, top + deep); y++) {
+      for (let x = x0; x < x1; x++) {
+        const s = (y * W + x + shift) * 4, d = (y * W + x) * 4;
+        for (let c = 0; c < 4; c++) body[d + c] = data[s + c];
+      }
+    }
+  }
+  const raw = (buf) => sharp(buf, { raw: { width: W, height: H, channels: 4 } });
+  const webp = { quality: 90, alphaQuality: 100, smartSubsample: true };
+  const bodyBuf = await raw(body).extract({ left: 0, top, width: W, height: H - top }).webp(webp).toBuffer();
+  fs.writeFileSync(path.join(OUT, 'questboard_body.webp'), bodyBuf);
+  // the rope alone: the frame's soft top edge (the rows just above it) cleared outside the rings
+  const ropeOnly = Buffer.from(data);
+  const inRing = (x) => rings.some(([a, b]) => x >= a - 4 && x < b + 4);
+  for (let y = Math.max(0, top - 10); y < top; y++) for (let x = 0; x < W; x++) if (!inRing(x)) ropeOnly[(y * W + x) * 4 + 3] = 0;
+  const rope = sharp(await raw(ropeOnly).extract({ left: 0, top: 0, width: W, height: top }).png().toBuffer()).trim({ threshold: 8 });
+  const ropeBuf = await rope.webp(webp).toBuffer();
+  fs.writeFileSync(path.join(OUT, 'questboard_rope.webp'), ropeBuf);
+  console.log('ok questboard_body + questboard_rope (frame top at', top, 'of', H, '; rings', rings.map((r) => r.join('-')).join(' '), ')');
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   for (const [file, spec] of Object.entries(SHEETS)) {
+    if (ONLY && !ONLY.includes(file)) continue;
     const p = path.join(SRC, file);
     if (!fs.existsSync(p)) { console.log('skip (missing)', file); continue; }
     const { data, info } = await sharp(p).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -125,5 +186,6 @@ async function main() {
       console.log('ok', name, (buf.length / 1024).toFixed(0) + ' KB');
     }
   }
+  await splitQuestboard();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -23,6 +23,8 @@ export interface QRow {
   spot: QuestSpot | null;
   /** 0 main, 1 side, 2 daily, 3 weekly. */
   group: number;
+  /** The picture on its paper note on the quest board (dailyQuests.ts, papercraft UI): a daily/weekly task kind, or key / gear / tut / offer. */
+  pic: string;
 }
 
 export const GROUP_NAME = ['เควสหลัก', 'เควสรอง', 'เควสรายวัน', 'เควสรายสัปดาห์'];
@@ -44,15 +46,15 @@ export function questEntries(g: Game): QRow[] {
     ...tutRows(g.player.tut, g.player.name).map((r) => {
       const left = TUT_TASKS[r.step].filter((k) => !r.got.includes(k));
       const goal = r.state === 'ready' ? `ครบแล้ว — กลับไปหา${npcLook(r.npc, g.backend.zone.town).name}` : `ยังเหลือ: ${left.map((k) => TUT_TASK_NAME[k]).join(' · ')}`;
-      return { id: `tut:${r.step}`, name: `สอนระบบ · ${TUT_STEP_NAME[r.step]}`, goal, state: r.state as string, kills: r.got.length, max: TUT_TASKS[r.step].length, giver: '', spot: tutSpot(g, r.npc) as QuestSpot | null, group: 1 };
+      return { id: `tut:${r.step}`, name: `สอนระบบ · ${TUT_STEP_NAME[r.step]}`, goal, state: r.state as string, kills: r.got.length, max: TUT_TASKS[r.step].length, giver: '', spot: tutSpot(g, r.npc) as QuestSpot | null, group: 1, pic: 'tut' };
     }),
-    ...questRows(g.player).map((r) => ({ id: r.boss, name: STONE_NAME[r.key], goal: `${hunt(r.map, r.state, r.kills)}/${QUEST_KILLS}`, state: r.state as string, kills: r.kills, max: QUEST_KILLS, giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) as QuestSpot | null, group: 0 })),
-    ...gearRows(g.player).map((r) => ({ id: r.id, name: `${GEAR_PART_NAME[r.part]} · ${r.map.nameTh}`, goal: `${hunt(r.map, r.state, r.kills)}/${gearKills(r.map)}`, state: r.state as string, kills: r.kills, max: gearKills(r.map), giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) as QuestSpot | null, group: 0 })),
+    ...questRows(g.player).map((r) => ({ id: r.boss, name: STONE_NAME[r.key], goal: `${hunt(r.map, r.state, r.kills)}/${QUEST_KILLS}`, state: r.state as string, kills: r.kills, max: QUEST_KILLS, giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) as QuestSpot | null, group: 0, pic: 'key' })),
+    ...gearRows(g.player).map((r) => ({ id: r.id, name: `${GEAR_PART_NAME[r.part]} · ${r.map.nameTh}`, goal: `${hunt(r.map, r.state, r.kills)}/${gearKills(r.map)}`, state: r.state as string, kills: r.kills, max: gearKills(r.map), giver: giverOf(r.map), spot: huntOrGiver(r.map, r.state) as QuestSpot | null, group: 0, pic: 'gear' })),
     // The day's and the week's quests still to do (src/client/dailyQuests.ts); a finished one pays itself and drops out.
     ...g.dailyQuests.trackerRows().map((r) => ({ ...r, spot: null as QuestSpot | null, group: groupOf(r.id) })),
   ].filter((r) => r.state === 'going' || r.state === 'ready');
   // NPCs with a quest to take now (the ! over their heads), after the quests under way.
-  if (currentBalance().questWalk) rows.push(...questOffers(g).map((o) => ({ id: `offer:${o.id}`, name: `เควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null, group: 1 })));
+  if (currentBalance().questWalk) rows.push(...questOffers(g).map((o) => ({ id: `offer:${o.id}`, name: `เควส · ${o.npcName}`, goal: o.goal, state: 'offer', kills: 0, max: 0, giver: '', spot: o.spot as QuestSpot | null, group: 1, pic: 'offer' })));
   // Stable sort keeps each group's own order.
   return rows.sort((a, b) => a.group - b.group);
 }
