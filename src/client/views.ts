@@ -26,6 +26,7 @@ import { finOnly } from '../shared/sim/maelstromMoves';
 import { animSets, decalTex, fxTex, sheets, skinAnimSet } from './assets';
 import { BOSS_ORDER, PassiveAura, type Effects, type ShotSprite } from './effects';
 import type { ProjectileLike } from './backend';
+import { SUM_NEAR, SUM_RIGHT, TO_CAMERA } from '../shared/isoProjection';
 
 type AnimEvent = Extract<SimEvent, { t: 'anim' }>;
 
@@ -392,7 +393,7 @@ export class PlayerView {
     if (!tex || this.crater) return;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
     this.crater = new THREE.Mesh(new THREE.PlaneGeometry(CRATER_SIZE, CRATER_SIZE).rotateX(-Math.PI / 2), mat);
-    // Away from the camera (it looks from +x +z, see ISO_DIR).
+    // Away from the camera (TO_CAMERA; B looks from +x +z).
     this.placeCrater();
     this.crater.renderOrder = -1;
     this.scene.add(this.crater);
@@ -404,8 +405,8 @@ export class PlayerView {
    */
   private placeCrater(): void {
     if (!this.crater) return;
-    const back = craterBack() * Math.SQRT1_2;
-    this.crater.position.set(this.p.x - back, 0.03, this.p.z - back);
+    const back = craterBack();
+    this.crater.position.set(this.p.x - back * TO_CAMERA[0], 0.03, this.p.z - back * TO_CAMERA[1]);
   }
 
   private disposeCrater(): void {
@@ -587,8 +588,8 @@ export class ProjectileView {
     if (this.art) {
       const dx = pr.x - this.lastX;
       const dz = pr.z - this.lastZ;
-      // Screen right is +x −z with this camera, and screen up is −x −z.
-      if (dx || dz) this.sprite.material.rotation = Math.atan2(-(dx + dz) * 0.7, dx - dz);
+      // Turned to its heading on screen (the camera's turn; up squashed 0.7 as before).
+      if (dx || dz) this.sprite.material.rotation = Math.atan2(-(dx * SUM_NEAR[0] + dz * SUM_NEAR[1]) * 0.7, dx * SUM_RIGHT[0] + dz * SUM_RIGHT[1]);
       this.lastX = pr.x;
       this.lastZ = pr.z;
     } else if (this.shot) {

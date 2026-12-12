@@ -241,6 +241,7 @@ const TESTS = [
   'tests/chat-fade.test.ts',
   'tests/main-reroll.test.ts',
   'tests/char-look.test.ts',
+  'tests/camera-yaw.test.ts',
 ];
 
 const require = createRequire(import.meta.url);

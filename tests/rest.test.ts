@@ -12,7 +12,8 @@ const TICK = 1 / 30;
 for (const zone of Object.values(ZONES)) {
   const sim = new Sim(zone);
   const spots = sim.terrain.restSpots;
-  if (isHub(zone)) {
+  // The trial town nexus_v5 (admin warp only) is laid out like a town: its rift is the warp gate.
+  if (isHub(zone) || zone.trial) {
     ok(spots.length === 0 && !!sim.terrain.warpGate, `${zone.id}: no rest spot, a warp gate`);
     continue;
   }

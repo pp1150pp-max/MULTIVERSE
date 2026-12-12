@@ -1,6 +1,7 @@
 // Painted markers shared by the minimap and the full map. Files live in assets/sprites/icons/.
 import { sheets } from './assets';
 import type { MapIcon } from './mapIconNames';
+import { SUM_NEAR, SUM_RIGHT } from '../shared/isoProjection';
 
 /** Draws a marker centred on x, y. `angle` turns it clockwise, in radians. */
 export function drawMapIcon(ctx: CanvasRenderingContext2D, name: MapIcon, x: number, y: number, size: number, angle = 0): void {
@@ -14,7 +15,8 @@ export function drawMapIcon(ctx: CanvasRenderingContext2D, name: MapIcon, x: num
 
 /** Which way a unit is facing on the map, for an arrow that points up when unturned. */
 export function facingAngle(faceX: number, faceZ: number): number {
-  return Math.atan2(faceX - faceZ, -(faceX + faceZ));
+  // The maps are turned like the camera.
+  return Math.atan2(faceX * SUM_RIGHT[0] + faceZ * SUM_RIGHT[1], -(faceX * SUM_NEAR[0] + faceZ * SUM_NEAR[1]));
 }
 
 /** A party member on the minimap and the full map: a bright green dot with a white ring (plain until it gets art). */

@@ -21,9 +21,10 @@ import { CAMP_RADIUS, DECOR, DECOR_CELL_UNITS, THEME_TILES, TILE_UNITS, TRAIL_WI
 import { mulberry32, pick, rand, type Rng } from '../shared/rng';
 import { GROUND_PATCHES, GROUND_POOLS, GROUND_SPECKS, GROUND_TUFTS, groundPools, rollPools } from '../shared/groundPools';
 import { assetSources, fxTex, groundTiles, sheets, skyArt, type GroundTile } from './assets';
-import { CAM_RIGHT_RAW, ISO_RAW, TOWN2_PROP_RE } from '../shared/isoProjection';
+import { CAM_RIGHT_RAW, CAM_YAW, ISO_RAW, SCREEN_RIGHT, SUM_NEAR, SUM_RIGHT, TO_CAMERA, TOWN2_PROP_RE, groundToMap, mapSpan, nearShore, toScreen } from '../shared/isoProjection';
 import { WARP_GATE_ART } from '../shared/warpGate';
 import { closeBias, IslandOutline, paintSky, paintSpace, PieceBatch } from './island';
+import { buildNexus5Island } from './nexus5Art';
 import { HARBOR_FRAG, harborUniforms, paintHarborMask, paintHarborSides, updateHarborWater } from './harborGround';
 import { HarborFalls } from './harborFalls';
 import { CloudSea, skyMood } from './cloudSea';
@@ -58,12 +59,12 @@ const SNOW_FLAKES = 240;
 const SNOW_BOX = 46;
 const SNOW_HEIGHT = 16;
 
-/** Camera sits along this direction from its target: 45° yaw, ~47° pitch. */
+/** Camera sits along this direction from its target (isoProjection.ts: B = 60° pitch, 45° yaw; ?cam=C turns it to 0°). */
 export const ISO_DIR = new THREE.Vector3(...ISO_RAW).normalize();
 
 /** The camera's right and up, for quads drawn facing it. */
 const CAM_RIGHT = new THREE.Vector3(...CAM_RIGHT_RAW);
-const CAM_UP = new THREE.Vector3().crossVectors(CAM_RIGHT, ISO_DIR.clone().negate()).normalize();
+export const CAM_UP = new THREE.Vector3().crossVectors(CAM_RIGHT, ISO_DIR.clone().negate()).normalize();
 
 /** Screen pixels per pixel of the space picture, and how many of them it slides per world unit walked. */
 const SPACE_PIXEL = 2;
@@ -305,8 +306,6 @@ const MIST_FRAG = /* glsl */ `
 
 /** A mist blob; `flowing` is its ribbon material, made the first time the high level shows it. */
 interface Fog { spr: THREE.Sprite; vx: number; vz: number; base: number; phase: number; plain: THREE.SpriteMaterial; flowing?: THREE.SpriteMaterial }
-
-const S = Math.SQRT1_2;
 
 /** Colours for painting a zone's ground (the minimap, and the fallback if a tile is missing). */
 interface GroundPalette {
@@ -578,7 +577,7 @@ export class World {
   private readonly shadowMat: THREE.MeshBasicMaterial;
   private readonly groundTex: THREE.CanvasTexture;
   private readonly groundMesh: THREE.Mesh;
-  /** The whole zone drawn for the maps, turned 45 degrees to match the camera. See bakeMap. */
+  /** The whole zone drawn for the maps, turned like the camera (45° for B). See bakeMap. */
   readonly mapImage = document.createElement('canvas');
   private groundCover: THREE.CanvasTexture | null = null;
   private groundUniforms: Record<string, THREE.IUniform> | null = null;
@@ -601,6 +600,8 @@ export class World {
   /** The shore as drawn: the outline, or the harbour's softer one over its waterfall. */
   private readonly shore: IslandOutline;
   private falls: HarborFalls | null = null;
+  /** The trial map nexus_v5's painted ground and cliff (nexus5Art.ts). */
+  private nexus5: { group: THREE.Group; dispose: () => void } | null = null;
   /** The harbour platforms' sides over the water (paintHarborSides). */
   private harborSides: THREE.Texture | null = null;
   /** The props actually drawn: the rim forest has gaps in it, and nothing stands out over space. */
@@ -739,8 +740,15 @@ export class World {
         : new THREE.MeshBasicMaterial({ map: this.groundTex, side: THREE.DoubleSide })),
     ));
 
+    // The trial map nexus_v5 (owner 2026-12-11): one painted ground picture and its own cliff instead of all of the above.
+    const painted = !!terrain.zone.painted;
+    if (painted) {
+      this.groundMesh.visible = false;
+      this.nexus5 = buildNexus5Island();
+      this.add(this.nexus5.group);
+    }
     // The harbour's water has no rocky rim, grass tufts, cracks or drifting rocks.
-    if (!harbor) {
+    if (!harbor && !painted) {
       this.addCliffs(mulberry32(terrain.zone.seed + 27));
       this.addShoreTufts(mulberry32(terrain.zone.seed + 28));
       this.addCracks(mulberry32(terrain.zone.seed + 29));
@@ -767,7 +775,7 @@ export class World {
       g.position.addScaledVector(ISO_DIR, -WARP_GLOW_Y * ISO_DIR.y - 0.05);
       this.portals.push(g);
     }
-    if (!harbor) this.addFog(mulberry32(terrain.zone.seed + 7));
+    if (!harbor && !painted) this.addFog(mulberry32(terrain.zone.seed + 7));
     if (terrain.zone.theme === 'snow') this.addSnow(mulberry32(terrain.zone.seed + 41));
     if (terrain.zone.theme === 'volcano') {
       this.addSnow(mulberry32(terrain.zone.seed + 41), { color: '#b8aca2', size: 2, opacity: 0.55, speed: [0.25, 0.7] });
@@ -795,7 +803,7 @@ export class World {
       this.treasure = new TreasureViews(terrain.zone.chests ?? [], terrain.zone.shrines ?? []);
       this.add(this.treasure.group);
     }
-    if (this.groundUniforms && !harbor) {
+    if (this.groundUniforms && !harbor && !painted) {
       this.addDecor(mulberry32(terrain.zone.seed + 11));
       if (terrain.zone.theme === 'marsh') this.addPlanks(mulberry32(terrain.zone.seed + 13));
     }
@@ -851,12 +859,13 @@ export class World {
   mapAt(x: number, z: number): [number, number] {
     const c = MAP_SIZE / 2;
     const s = this.mapScale;
-    return [c + (x - z) * S * s, c + (x + z) * S * s];
+    const [mx, my] = groundToMap(x, z);
+    return [c + mx * s, c + my * s];
   }
 
   /** Pixels of mapImage per world unit. */
   get mapScale(): number {
-    return (MAP_SIZE * 0.96) / (2 * this.half * Math.SQRT2);
+    return (MAP_SIZE * 0.96) / (2 * this.half * mapSpan());
   }
 
   /** Border colour for the full map, to suit this zone. */
@@ -900,10 +909,13 @@ export class World {
     ctx.save();
     shorePath();
     ctx.clip();
-    const a = ((2 * H) / ground.width) * s * S;
+    // The ground picture (x, y = world x, z) turned like the camera, as mapAt: a rotation by the camera's cos / sin.
+    const k = ((2 * H) / ground.width) * s;
+    const rc = TO_CAMERA[1];
+    const rs = TO_CAMERA[0];
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.setTransform(a, a, -a, a, c, c - 2 * H * S * s);
+    ctx.setTransform(k * rc, k * rs, -(k * rs), k * rc, c + H * (rs - rc) * s, c - H * (rs + rc) * s);
     ctx.drawImage(ground, 0, 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.restore();
@@ -924,7 +936,7 @@ export class World {
     // Back to front, so nearer trees overlap the ones behind them.
     const props = this.props
       .filter((p) => p.height >= MAP_MIN_PROP && p.key !== 'portal')
-      .sort((p, q) => p.x + p.z - (q.x + q.z));
+      .sort((p, q) => p.x * SUM_NEAR[0] + p.z * SUM_NEAR[1] - (q.x * SUM_NEAR[0] + q.z * SUM_NEAR[1]));
     for (const p of props) {
       const sh = sheets[p.key];
       const h = p.height * s * MAP_PROP_SCALE;
@@ -976,13 +988,14 @@ export class World {
     });
   }
 
-  /** Broken rock under the two shores that face the camera. One mesh, as with the decor. */
+  /** Broken rock under the shores that face the camera (B: two, C: one). One mesh, as with the decor. */
   private addCliffs(r: Rng): void {
     const groups = new QuadGroups();
     const H = this.half;
+    const [n0, n1] = nearShore();
     const span = 4 / H; // Past each end of the near shores by 4 world units.
     for (const layer of CLIFF_LAYERS) {
-      for (let s = -span; s < 4 + span; s += rand(r, layer.step[0], layer.step[1]) / H) {
+      for (let s = n0 - span; s < n1 + span; s += rand(r, layer.step[0], layer.step[1]) / H) {
         const [sx, sz] = this.outline.at(s);
         const k = 1 - layer.inset / Math.max(Math.abs(sx), Math.abs(sz));
         const width = rand(r, layer.width[0], layer.width[1]);
@@ -1091,6 +1104,8 @@ export class World {
     const rocks = new PieceBatch(r);
     const halos = new PieceBatch(r);
     const slabs = new Map(slabKeys.map((k) => [k, new PieceBatch(r)]));
+    // The shores facing the camera (B: s 0..4, C: 0..2); the far ones are the rest.
+    const [n0, n1] = nearShore();
 
     const rock = (s: number, past: number, y: number, speed: number) => {
       const small = r() < 0.3;
@@ -1113,17 +1128,17 @@ export class World {
     for (let i = 0; i < 340; i++) rock(r() * 8, closeBias(r, -2, 46), -closeBias(r, 0.6, 30), rand(r, 0.25, 0.9));
     for (let i = 0; i < 70; i++) shard(r() * 8, closeBias(r, -1, 42), -closeBias(r, 0.6, 26), rand(r, 0.3, 1));
     // Hanging just off each shore. Behind the land they float high enough to be seen past its edge.
-    for (let i = 0; i < 70; i++) rock(rand(r, 4, 8), closeBias(r, -3, 22), rand(r, -2, 3), 0);
-    for (let i = 0; i < 18; i++) shard(rand(r, 4, 8), closeBias(r, -3, 20), rand(r, -1, 4), 0);
-    for (let i = 0; i < 40; i++) rock(rand(r, -0.1, 4.1), closeBias(r, -1, 12), -rand(r, 1, 16), 0);
+    for (let i = 0; i < 70; i++) rock(rand(r, n1, n0 + 8), closeBias(r, -3, 22), rand(r, -2, 3), 0);
+    for (let i = 0; i < 18; i++) shard(rand(r, n1, n0 + 8), closeBias(r, -3, 20), rand(r, -1, 4), 0);
+    for (let i = 0; i < 40; i++) rock(rand(r, n0 - 0.1, n1 + 0.1), closeBias(r, -1, 12), -rand(r, 1, 16), 0);
     // Rubble just coming loose along the far shores, which have no cliff to show.
     for (let i = 0; i < 70; i++) {
-      const s = rand(r, 3.95, 8.05);
+      const s = rand(r, n1 - 0.05, n0 + 8.05);
       rock(s, shoreAt(s) + rand(r, 0.1, 1.6), rand(r, -0.6, 0.6), 0);
     }
     // Crumbs of soil and stone dropping from the near cliffs.
     for (let i = 0; i < 100; i++) {
-      const s = rand(r, -0.05, 4.05);
+      const s = rand(r, n0 - 0.05, n1 + 0.05);
       const half = rand(r, 0.16, 0.48);
       rocks.add({
         s, past: shoreAt(s) + rand(r, 0.2, 1.8), y: -rand(r, 0, 2.5), speed: 0, w: half, h: half,
@@ -1134,7 +1149,7 @@ export class World {
     // Whole slabs of land, adrift. They hang low enough not to cover the walkable ground.
     for (let i = 0; i < 28; i++) {
       const near = i < 16;
-      const s = near ? rand(r, -0.05, 4.05) : rand(r, 4, 8);
+      const s = near ? rand(r, n0 - 0.05, n1 + 0.05) : rand(r, n1, n0 + 8);
       const half = rand(r, 1.7, 3.8);
       const past = shoreAt(s) + (near ? closeBias(r, 1.5, 15) : closeBias(r, half * 0.6, 18));
       const [lx, lz] = this.outline.at(s);
@@ -1228,7 +1243,7 @@ export class World {
     const inPool = (x: number, z: number, grow: number) =>
       this.poolBlobs.some((b) => Math.hypot((x - b.x) / (b.rx + grow), (z - b.z) / (b.rz + grow)) < 1);
 
-    const right = new THREE.Vector3(S, 0, -S);
+    const right = new THREE.Vector3(SCREEN_RIGHT[0], 0, SCREEN_RIGHT[1]);
     const up = new THREE.Vector3().crossVectors(right, ISO_DIR.clone().negate()).normalize();
     let decorSeq = 0;
     const place = (set: (typeof DECOR)[ZoneTheme], cell: number, x: number, z: number) => {
@@ -1489,6 +1504,7 @@ export class World {
     this.harborSides?.dispose();
     this.warpPads?.dispose();
     this.treasure?.dispose();
+    this.nexus5?.dispose();
   }
 
   /**
@@ -1541,12 +1557,16 @@ export class World {
     this.updateSnow(dt, px, pz);
     this.updateWater(dt);
     this.wind.update(dt, gfxWind(), currentBalance().fxLayer);
-    this.updateSky(dt, (px - pz) * S * SPACE_DRIFT, -(px + pz) * S * SPACE_DRIFT);
+    const [skyX, skyY] = toScreen(px, pz);
+    this.updateSky(dt, skyX * SPACE_DRIFT, skyY * SPACE_DRIFT);
+    const [rx, rz] = SUM_RIGHT;
+    const [nx, nz] = SUM_NEAR;
     for (const f of this.fadeables) {
-      const depth = f.x + f.z - (px + pz);
+      // How much nearer the camera than the player (× √2: tuned on the 45° camera's x + z), and how far across the screen.
+      const depth = f.x * nx + f.z * nz - (px * nx + pz * nz);
       let target = 1;
       if (depth > 0 && depth < f.h * 1.9) {
-        const sdx = (f.x - f.z - (px - pz)) * S;
+        const sdx = (f.x * rx + f.z * rz - (px * rx + pz * rz)) * Math.SQRT1_2;
         // Counts the player's own width, so a canopy or branch covering only part of them fades too.
         if (Math.abs(sdx) < f.w * 0.42 + PLAYER_HALF_WIDTH) target = FADE_OPACITY;
       }
@@ -1637,12 +1657,12 @@ export class World {
     // middle, so a round shadow there floated off to one side (owner 2026-11-19).
     if (!key.startsWith('town_wall') && !/^(b3_|row_|mk_|ml_|mr_|town_fountain$)/.test(key)) {
       const sd = this.add(new THREE.Mesh(this.shadowGeo, this.shadowMat));
-      // Turn the oval to the camera's 45 degrees so it lies flat across the screen (its long side
-      // along CAM_RIGHT), and nudge it away from the camera so it sits under the base, not in front.
-      sd.rotation.y = Math.PI / 4 - (rot * Math.PI) / 180;
+      // Turn the oval with the camera so it lies flat across the screen (its long side along the screen's
+      // right), and nudge it away from the camera so it sits under the base, not in front.
+      sd.rotation.y = CAM_YAW - (rot * Math.PI) / 180;
       sd.scale.set(w * 0.8, 1, w * 0.45);
-      const back = w * 0.1 * Math.SQRT1_2;
-      sd.position.set(x - back, 0.015, z - back);
+      const back = w * 0.1;
+      sd.position.set(x - back * TO_CAMERA[0], 0.015, z - back * TO_CAMERA[1]);
     }
     if (fade) this.fadeables.push({ mat, x, z, w, h: height, o: 1 });
   }
@@ -1682,10 +1702,10 @@ export class World {
     // The harbour's gate kept addProp's round shadow (the town's never had one).
     if (key !== 'town_fountain') {
       const sd = this.add(new THREE.Mesh(this.shadowGeo, this.shadowMat));
-      sd.rotation.y = Math.PI / 4;
+      sd.rotation.y = CAM_YAW;
       sd.scale.set(w * 0.8, 1, w * 0.45);
-      const off = w * 0.1 * Math.SQRT1_2;
-      sd.position.set(x - off, 0.015, z - off);
+      const off = w * 0.1;
+      sd.position.set(x - off * TO_CAMERA[0], 0.015, z - off * TO_CAMERA[1]);
     }
     if (fade) this.fadeables.push({ mat, x, z, w, h: height, o: 1 });
   }
@@ -1987,7 +2007,7 @@ export class World {
     const { start } = this.zone;
     const boss = lairOf(this.zone);
 
-    // A square (on the map, a diamond) of ground, for the hub's walled town.
+    // A square of ground (a diamond on the 45° maps), for the hub's walled town.
     const square = (x: number, z: number, half: number) => {
       const [x0, y0] = P(x - half, z - half);
       ctx.fillRect(x0, y0, 2 * half * k, 2 * half * k);

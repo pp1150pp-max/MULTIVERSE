@@ -28,7 +28,7 @@ import type { Monster } from '../shared/sim/Monster';
 import type { Loot } from '../shared/sim/Loot';
 import { IDLE_INTENT, type Intent, type SimEvent } from '../shared/sim/types';
 import type { Backend, ProjectileLike } from './backend';
-import { ISO_DIR, World } from './world';
+import { CAM_UP, ISO_DIR, World } from './world';
 import { restSpotNear, SUMMONER_HEIGHT, SUMMONER_RANGE } from '../shared/sim/terrain';
 import { Input } from './input';
 import { AimGuide, Effects } from './effects';
@@ -82,11 +82,11 @@ import { updateHudLayout } from './hudLayout';
 import { PostFx } from './postFx';
 import { keyHint } from './keybinds';
 import { Hoshi } from './hoshi';
+import { SCREEN_RIGHT, TO_CAMERA } from '../shared/isoProjection';
 
-const S = Math.SQRT1_2;
-// Screen-space right / up projected onto the ground plane.
-const RIGHT = { x: S, z: -S };
-const UP = { x: -S, z: -S };
+// Screen-space right / up projected onto the ground plane (they follow the camera's turn: at 45° exactly ±√½ as before).
+const RIGHT = { x: SCREEN_RIGHT[0], z: SCREEN_RIGHT[1] };
+const UP = { x: -TO_CAMERA[0], z: -TO_CAMERA[1] };
 /** Touch drag-to-aim: dragging this far (px) off the button puts a ground-target skill (Meteor) at full range. */
 const AIM_FULL_DRAG = 90;
 /** Touch: with no monster tapped, skills and attacks aim at the nearest living monster this close (owner 2026-11-11). */
@@ -1231,6 +1231,7 @@ export class Game {
       if (this.shakeT <= 0) this.shakeAmt = 0;
     }
     this.camera.position.set(this.camTarget.x + sx, 0, this.camTarget.z + sz).addScaledVector(ISO_DIR, 80);
+    this.camera.up.copy(CAM_UP); // same roll as before; also keeps lookAt steady when looking straight down
     this.camera.lookAt(this.camTarget.x + sx, 0, this.camTarget.z + sz);
     this.camera.updateMatrixWorld();
   }

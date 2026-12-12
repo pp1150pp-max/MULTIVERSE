@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { MapChest, MapShrine, ShrineKind } from '../shared/mapSchema';
 import { treasureTex } from './assets';
+import { CAM_YAW } from '../shared/isoProjection';
 
 /** How tall the pictures stand (world units): a chest about knee-high, a shrine about a hero's height. */
 const CHEST_H = 1.25;
@@ -137,7 +138,7 @@ export class TreasureViews {
       lock.position.set(0, 0.45, 0.4);
       g.add(body, lid, band, lock);
       g.position.set(c.x, 0, c.z);
-      g.rotation.y = Math.PI / 4;
+      g.rotation.y = CAM_YAW; // its front toward the camera
       this.group.add(g);
       this.chests.set(c.id, g);
     }

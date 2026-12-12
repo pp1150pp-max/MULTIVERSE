@@ -15,6 +15,7 @@ import {
   type AnimArt, type AnimTuning, type DirTune, type ScreenDir,
 } from '../shared/animTuning';
 import type { AdminAnimLook } from '../shared/admin';
+import { SCREEN_RIGHT, toScreen } from '../shared/isoProjection';
 
 /** How the bench reads and saves the server-wide fixes (the /admin page's API). */
 export interface AnimBenchIo {
@@ -283,7 +284,7 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
     }
   }
   applyAnimTuning(saved);
-  const camR = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
+  const camR = new THREE.Vector3(SCREEN_RIGHT[0], 0, SCREEN_RIGHT[1]);
   const camU = new THREE.Vector3().crossVectors(camR, ISO_DIR.clone().negate()).normalize();
   /** How long a step of the world looks on screen at this facing, sideways = 1 (the camera looks down at ~46°). */
   const screenFactor = (d: [number, number]) => {
@@ -292,7 +293,7 @@ export async function mountAnimPreview(root: HTMLElement, io?: AnimBenchIo): Pro
   };
   const cellDir = (i: number): ScreenDir => {
     const d = DIRS[i]!;
-    return screenDirOf((d[0] - d[1]) * Math.SQRT1_2, (-d[0] - d[1]) * Math.SQRT1_2);
+    return screenDirOf(...toScreen(d[0], d[1]));
   };
   /** The tuning key of what is shown, or null when it can't be tuned as one animation (the combo). */
   const tuneKey = (): string | null => (state.anim === 'combo' ? null : animKey(state.cls, state.art, state.anim));

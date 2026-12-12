@@ -12,6 +12,7 @@ import { blendPose, parseRig, partCenter, partOf, samplePose, solveView, viewFor
 import { allRigParts, RIG_DIR, rigPartPath, type RigArmor, type RigWeapon } from './rigLook';
 import { RIG_DEFAULT_ARMOR, RIG_DEFAULT_WEAPON } from '../../shared/rigLookTuning';
 import { animTuneAt } from '../animTune';
+import { SCREEN_RIGHT, toScreen } from '../../shared/isoProjection';
 
 const BASE = 'assets/sprites/';
 const RAD = Math.PI / 180;
@@ -87,7 +88,7 @@ export const swordRigReady = (): RigAssets | null => loaded;
 let facing: THREE.Quaternion | null = null;
 function cameraFacing(): THREE.Quaternion {
   if (!facing) {
-    const right = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
+    const right = new THREE.Vector3(SCREEN_RIGHT[0], 0, SCREEN_RIGHT[1]);
     const up = new THREE.Vector3().crossVectors(right, ISO_DIR.clone().negate()).normalize();
     facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, ISO_DIR.clone()));
   }
@@ -170,8 +171,7 @@ export class RigActor implements Actor {
   face(dx: number, dz: number): void {
     this.old.face(dx, dz);
     if (dx * dx + dz * dz < 1e-6) return;
-    this.sx = (dx - dz) * Math.SQRT1_2;
-    this.sy = (-dx - dz) * Math.SQRT1_2;
+    [this.sx, this.sy] = toScreen(dx, dz);
   }
 
   play(name: string, opts: PlayOpts = {}): boolean {

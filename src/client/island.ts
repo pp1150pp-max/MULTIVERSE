@@ -11,7 +11,8 @@ const MIN_LAND_PAST_BOUND = 2.2;
 /**
  * Where a position `s` along the edge of a square lands, on a square of half size 1. Goes around
  * from (-1, 1): side 0 runs along z = 1, side 1 along x = 1, side 2 along z = -1, side 3 along x = -1.
- * The camera looks from the +x +z corner, so sides 0 and 1 are the ones facing it. `s` runs 0 to 8.
+ * The camera looks from the +x +z corner at 45° (B), so sides 0 and 1 face it; for C only side 0 (isoProjection.ts nearShore).
+ * `s` runs 0 to 8.
  */
 function squarePoint(s: number): [number, number] {
   const t = ((s % 8) + 8) % 8;

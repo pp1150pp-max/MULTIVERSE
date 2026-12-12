@@ -124,7 +124,7 @@ async function run(): Promise<void> {
     ok((await api(m, p, b, plain.token)).status === 403, `normal player → 403 on ${m} ${p}`);
   }
   const list = (await api('GET', '/admin/maps', undefined, gm.token)).data;
-  ok(list.maps.length === 18 && list.fromDb === true && list.maps.every((m: any) => m.publishedRev === null && m.draft === null), 'gm sees the 10 maps of floor 1 and 2 and their 8 boss rooms, nothing published or drafted');
+  ok(list.maps.length === 19 && list.maps.some((m: any) => m.id === 'nexus_v5') && list.fromDb === true && list.maps.every((m: any) => m.publishedRev === null && m.draft === null), 'gm sees the 10 maps of floor 1 and 2, their 8 boss rooms and the trial map nexus_v5, nothing published or drafted');
   ok(list.maps.filter((m: any) => m.of).map((m: any) => `${m.id}<${m.of}`).join() === 'emerald_forest_room<emerald_forest,misty_marsh_room<misty_marsh,frost_reach_room<frost_reach,ashen_isle_room<ashen_isle,shipwreck_beach_room<shipwreck_beach,smugglers_cove_room<smugglers_cove,ghost_ship_graveyard_room<ghost_ship_graveyard,kraken_maelstrom_room<kraken_maelstrom', 'each boss room is listed right after its field and says which field it belongs to');
   ok((await api('GET', '/admin/maps/nope/draft', undefined, owner.token)).status === 404, 'unknown map → 404');
 

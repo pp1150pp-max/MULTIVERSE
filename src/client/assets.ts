@@ -11,6 +11,7 @@ import { ITEM_ART } from '../shared/data/items';
 import { STONE_KINDS } from '../shared/types';
 import { MAP_ICONS } from './mapIconNames';
 import { imgUrl } from './img';
+import { drawNexus5StandIn, NEXUS5_KEYS } from './nexus5Art';
 import { COSMETICS } from '../shared/data/cosmetics';
 import type { AnimSet, CharManifest } from './AnimatedActor';
 import { canLazy, fullSize, initLowMem, lazyTexture, preloadGroup, setLazyLoader, sizedUrl } from './lowMem';
@@ -412,6 +413,8 @@ export const SHEET_SPECS: Record<string, SheetSpec> = {
     'mk_goods_stall', 'mk_auction_booth', 'mk_veg_stall', 'mk_wagon', 'mk_handcart', 'mk_sacks', 'mk_potion_table', 'mk_tag_table',
     'town_statue', 'town_wall_a', 'town_wall_a_broken', 'town_wall_b', 'town_wall_b_broken', 'town_wall_end',
   ].map((k) => [k, single(`paper/props/${k === 'town_statue' ? 'ruin_statue' : k === 'town_fountain' ? 'warp_gate_town' : k}.png`, () => drawRock(0))])),
+  // The trial map nexus_v5 (owner 2026-12-11, camera C): its own pictures; the ones not drawn yet show a labelled stand-in shape.
+  ...Object.fromEntries(NEXUS5_KEYS.map((k) => [k, single(`paper/nexus5/${k}.png`, () => drawNexus5StandIn(k))])),
   // Floor 2's Shipwreck Beach props and move effects: paper pictures only.
   ...Object.fromEntries(BEACH_PROPS.map((k) => [k, single(`paper/props/${k}.png`, () => drawRock(0))])),
   ...Object.fromEntries(BEACH_FX.map((k) => [k, single(`paper/fx/${k}.png`, () => drawRunestone())])),

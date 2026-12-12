@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { HARBOR_DECKS, HARBOR_PLAZA_RADIUS } from '../shared/data/harbor';
 import { groundTiles } from './assets';
-import { ISO_RAW } from '../shared/isoProjection';
+import { ISO_RAW, SUM_RIGHT } from '../shared/isoProjection';
 import type { FxLayerConfig, ShaderLevel } from '../shared/fxLayerTuning';
 import { frac, noiseTexture, turn } from './waterFx';
 
@@ -139,7 +139,7 @@ export const HARBOR_FRAG = /* glsl */ `
       float cover = smoothstep(0.35, 0.65, side.g) * (1.0 - onDeck);
       if (cover > 0.0) {
         float t = side.r * uDeckH * ${SIDE_REACH.toFixed(1)};   // how far under the deck's edge
-        float along = (vWorld.x - vWorld.y) * 0.7071;          // across the screen, the same all the way down
+        float along = (vWorld.x * ${SUM_RIGHT[0].toFixed(6)} + vWorld.y * ${SUM_RIGHT[1].toFixed(6)}) * 0.7071; // across the screen, the same all the way down
         float beam = uDeckH * 0.55;
         float foot = uDeckH * 1.35;
         vec3 under = c * (t < uDeckH ? 0.45 : mix(0.62, 1.0, smoothstep(uDeckH, uDeckH * 1.9, t)));

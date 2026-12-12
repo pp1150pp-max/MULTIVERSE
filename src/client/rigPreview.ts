@@ -8,6 +8,7 @@ import { ISO_DIR } from './world';
 import { loadSwordRig, RigActor } from './rig/RigActor';
 import { paperSwordOn, setPaperSword } from './rig/paperSwitch';
 import { RIG_ARMOR_NAME, RIG_ARMORS, RIG_WEAPON_NAME, RIG_WEAPONS, type RigArmor, type RigWeapon } from '../shared/rigLookTuning';
+import { SUM_RIGHT } from '../shared/isoProjection';
 
 const CSS = `
 .rigp { position: relative; overflow: hidden; background: #10131a; color: #e8e4d8; font: 13px/1.4 system-ui, sans-serif; }
@@ -102,11 +103,12 @@ export async function mountRigPreview(root: HTMLElement): Promise<() => void> {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), groundMat);
   scene.add(ground);
 
-  // Left of the screen: the old pixel knight; right: the paper one. Screen-left in this camera is (-x, +z).
+  // Left of the screen: the old pixel knight; right: the paper one (B: ±(1.1, −1.1), along the screen's right).
+  const [rx, rz] = SUM_RIGHT.map((v) => v * 1.1);
   const oldKnight = new AnimatedActor(swordSet, 0.4);
-  oldKnight.group.position.set(-1.1, 0, 1.1);
+  oldKnight.group.position.set(-rx, 0, -rz);
   const paper = new RigActor(new AnimatedActor(swordSet, 0.4), assets);
-  paper.group.position.set(1.1, 0, -1.1);
+  paper.group.position.set(rx, 0, rz);
   scene.add(oldKnight.group, paper.group);
   const labels = [h('div', { class: 'label', style: 'left: 25%' }, 'แบบเดิม (พิกเซล)'), h('div', { class: 'label', style: 'left: 62%' }, 'แบบกระดูก (กระดาษ)')];
   viewEl.append(...labels);

@@ -1,11 +1,12 @@
 // The harbour town's water going over the rim of the world (owner 2026-11-27, docs/systems/shaders.md): a curtain of
-// torn paper strips hanging from the two shores that face the camera and breaking into foam over the cloud sea. Shown
+// torn paper strips hanging from the shores that face the camera and breaking into foam over the cloud sea. Shown
 // at every graphics level; it flows only while the water effects are on. The soft torn edge above it is in
 // harborGround.ts.
 import * as THREE from 'three';
 import { groundTiles } from './assets';
 import type { IslandOutline } from './island';
 import { frac, noiseTexture } from './waterFx';
+import { nearShore } from '../shared/isoProjection';
 
 /** World units between two points of the curtain along the shore. */
 const STEP = 0.35;
@@ -59,13 +60,15 @@ export class HarborFalls {
     const pos: number[] = [];
     const fall: number[] = [];
     const index: number[] = [];
-    // The shores along +z and +x (s from 0 to 4) face the camera; a little past each end, round the corners.
+    // The shores facing the camera (B: along +z and +x, s from 0 to 4; C: +z only); a little past each end, round the corners.
+    const [n0, n1] = nearShore();
+    const len = n1 - n0;
     const past = 4 / shore.half;
-    const steps = Math.ceil(((4 + past * 2) * shore.half) / STEP);
+    const steps = Math.ceil(((len + past * 2) * shore.half) / STEP);
     let along = 0;
     let last: [number, number] | null = null;
     for (let i = 0; i <= steps; i++) {
-      const s = -past + (i / steps) * (4 + past * 2);
+      const s = n0 - past + (i / steps) * (len + past * 2);
       const [x, z] = shore.at(s);
       if (last) along += Math.hypot(x - last[0], z - last[1]);
       last = [x, z];

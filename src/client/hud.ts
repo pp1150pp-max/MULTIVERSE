@@ -5,6 +5,7 @@ import { SHRINE_BUFF_ICON, SHRINE_BUFF_NAME } from '../shared/treasure';
 import { SHRINE_BUFFS } from '../shared/mapSchema';
 import { elementBadge } from './elementBadge';
 import { CLASS_PASSIVES } from '../shared/classPassives';
+import { groundToMap } from '../shared/isoProjection';
 import { placeLabel } from '../shared/channels';
 import type { Game } from './Game';
 import { NPC_USE_RANGE, type NpcId } from '../shared/data/npcs';
@@ -1141,7 +1142,6 @@ export class Hud {
     const g = this.g;
     const p = g.player;
     const sc = MINIMAP_ZOOMS[this.mmZoom];
-    const S = Math.SQRT1_2;
     const zoom = ctx.canvas.width / W;
     ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
     ctx.clearRect(0, 0, W, W);
@@ -1159,9 +1159,8 @@ export class Hud {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(world.mapImage, c - ix * f, c - iy * f, world.mapImage.width * f, world.mapImage.height * f);
     const toMM = (x: number, z: number): [number, number] => {
-      const dx = x - p.x;
-      const dz = z - p.z;
-      return [c + (dx - dz) * S * sc, c + (dx + dz) * S * sc];
+      const [mx, my] = groundToMap(x - p.x, z - p.z); // turned like the camera (World.mapAt)
+      return [c + mx * sc, c + my * sc];
     };
     const dot = (x: number, z: number, r: number, col: string) => {
       const [mx, my] = toMM(x, z);

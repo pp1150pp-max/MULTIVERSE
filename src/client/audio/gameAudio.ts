@@ -15,6 +15,7 @@ import { mountAudioPanel } from '../legacy/audioWindow';
 import { isSoundName, playSound, type SoundName } from './sfx';
 import { BOSS_SOUNDS } from './bossSounds';
 import { IMPACT_OF } from './skillSounds';
+import { toScreen } from '../../shared/isoProjection';
 
 /** Full volume within this distance of our character, in world units. */
 const FULL_RADIUS = 7;
@@ -213,8 +214,8 @@ export class GameAudio {
     const d = Math.hypot(dx, dz);
     if (d >= HEAR_RADIUS) return;
     const near = d <= FULL_RADIUS ? 1 : 1 - (d - FULL_RADIUS) / (HEAR_RADIUS - FULL_RADIUS);
-    // Screen right is +x −z with this camera.
-    const pan = Math.max(-0.5, Math.min(0.5, ((dx - dz) * Math.SQRT1_2) / HEAR_RADIUS));
+    // Panned by how far across the screen it is (follows the camera's turn).
+    const pan = Math.max(-0.5, Math.min(0.5, toScreen(dx, dz)[0] / HEAR_RADIUS));
     playSound(name, gain * near, pan);
   }
 
