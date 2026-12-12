@@ -261,7 +261,7 @@ html.rs-ui #npc-talk .nh-seeker > .nh-host {
      nail drawn at their own shape above it (questboard_rope, so the nail stays round). Both are made from questboard.webp by
      tools/cut_restyle.cjs. --qb-w = the board's width: up to 880px, less when the screen is short (the rope must fit above).
    - Four plaques in a row along the top, each on a short rope: daily, weekly, main (always the iron plate), side; the chosen
-     one glows (honey wood, or the iron plate lit). Words for now; the owner's icons go beside them later.
+     one glows (honey wood, or the iron plate lit). Each has its icon (sun, calendar page, crown, leaf) before its word.
    - The group's quests: torn paper notes in two columns, three rows to the board (more scroll), paper of four colours, a
      brass pin or two strips of washi tape, the quest's picture on the left, name + count, reward / goal, the progress bar and
      the round brass button (decoration only); a finished quest gets the red tick stamp instead of the button.
@@ -292,11 +292,17 @@ html.rs-ui #hud > #dquest-win.dq-board {
   & .dq-plaques { flex: none; display: flex; justify-content: center; gap: 2.4%; margin: 18px 0 12px; }
   & .dq-plaque {
     position: relative; flex: 0 0 21%; height: calc(var(--qb-w) * 0.085); padding: 0 4px; min-width: 0;
-    display: flex; align-items: center; justify-content: center; gap: 6px;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
     font-size: clamp(12px, calc(var(--qb-w) * 0.019), 16px); font-weight: 700; line-height: 1.1; color: #f7ead0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
-    background: none; box-shadow: none; border-style: solid; border-width: 10px 22px; border-radius: 0;
-    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 10px 22px stretch;
+    background: none; box-shadow: none; border-style: solid; border-width: 10px 18px; border-radius: 0;
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 10px 18px stretch;
   }
+  /* the plaque's icon (CODEX_UI_RESTYLE_ALL.md round G): i2 daily = sun, i3 weekly = calendar page, i0 main = crown, i1 side = leaf */
+  & .dq-plaque-ico { flex: none; height: 62%; aspect-ratio: 1; background: center / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+  & .dq-plaque-ico.i2 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_daily.webp); }
+  & .dq-plaque-ico.i3 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_weekly.webp); }
+  & .dq-plaque-ico.i0 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_main.webp); }
+  & .dq-plaque-ico.i1 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_side.webp); }
   & .dq-plaque::before {
     content: ''; position: absolute; left: calc(50% - 3px); top: -30px; z-index: -1; width: 6px; height: 24px; border-radius: 3px;
     background: repeating-linear-gradient(-55deg, #f6e8c8 0 3px, #c8a874 3px 5px); box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.35);
@@ -354,20 +360,21 @@ html.rs-ui #hud > #dquest-win.dq-board {
   & .dq-c0 .dq-fix.tape { filter: hue-rotate(-70deg) saturate(1.15); }
   & .dq-c3 .dq-fix.tape { filter: hue-rotate(60deg) saturate(0.9); }
   & .dq-c4 .dq-fix.tape { filter: hue-rotate(205deg) saturate(0.75); }
-  /* the quest's picture (the owner's new set comes later: CODEX_UI_RESTYLE_ALL.md round G; for now the game's own icons) */
+  /* the quest's picture by kind (CODEX_UI_RESTYLE_ALL.md round G): daily/weekly tasks, then boss-key hunts, gear hunts,
+     tutorial steps, quests to take, the week's points, and anything new */
   & .dq-pic { grid-column: 1; grid-row: 1 / 4; align-self: center; height: calc(var(--qb-row) * 0.52); background: center / contain no-repeat; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); }
-  & .p-kill { background-image: url(/assets/sprites/paper/icons/map_fight.png); }
-  & .p-auto { background-image: url(/assets/sprites/paper/ui/ico_auto.png); }
-  & .p-chest { background-image: url(/assets/sprites/paper/treasure/chest_closed.png); }
-  & .p-forge { background-image: url(/assets/sprites/paper/icons/map_blacksmith.png); }
-  & .p-boss { background-image: url(/assets/sprites/paper/icons/map_boss.png); }
-  & .p-shrine { background-image: url(/assets/sprites/paper/treasure/shrine_random.png); }
-  & .p-key { background-image: url(/assets/sprites/paper/icons/stone_key_bear.png); }
-  & .p-gear { background-image: url(/assets/sprites/paper/icons/item_boots.png); }
-  & .p-tut { background-image: url(/assets/sprites/paper/icons/npc_market.png); }
-  & .p-offer { background-image: url(/assets/sprites/paper/ui/restyle/scroll.webp); }
-  & .p-points { background-image: url(/assets/sprites/paper/icons/exp.png); }
-  & .p-other { background-image: url(/assets/sprites/paper/icons/npc_talk.png); }
+  & .p-kill { background-image: url(/assets/sprites/paper/ui/restyle/qpic_kill.webp); }
+  & .p-auto { background-image: url(/assets/sprites/paper/ui/restyle/qpic_auto.webp); }
+  & .p-chest { background-image: url(/assets/sprites/paper/ui/restyle/qpic_chest.webp); }
+  & .p-forge { background-image: url(/assets/sprites/paper/ui/restyle/qpic_forge.webp); }
+  & .p-boss { background-image: url(/assets/sprites/paper/ui/restyle/qpic_boss.webp); }
+  & .p-shrine { background-image: url(/assets/sprites/paper/ui/restyle/qpic_shrine.webp); }
+  & .p-key { background-image: url(/assets/sprites/paper/ui/restyle/qpic_key.webp); }
+  & .p-gear { background-image: url(/assets/sprites/paper/ui/restyle/qpic_gear.webp); }
+  & .p-tut { background-image: url(/assets/sprites/paper/ui/restyle/qpic_tut.webp); }
+  & .p-offer { background-image: url(/assets/sprites/paper/ui/restyle/qpic_offer.webp); }
+  & .p-points { background-image: url(/assets/sprites/paper/ui/restyle/qpic_points.webp); }
+  & .p-other { background-image: url(/assets/sprites/paper/ui/restyle/qpic_other.webp); }
   /* the words: name and count, the reward / goal, then the bar beside the brass button */
   & .dq-row > .dq-line { grid-column: 2 / 4; grid-row: 1; align-items: baseline; }
   & .dq-row > .dq-reward { grid-column: 2 / 4; grid-row: 2; margin: 0; font-size: 11.5px; line-height: 1.3; color: #6e5236; }

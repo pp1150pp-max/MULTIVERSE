@@ -169,7 +169,7 @@ export class DailyQuestsUI {
     for (const g of BOARD_ORDER) {
       const b = el('button', g === this.board ? 'dq-plaque on' : 'dq-plaque');
       if (g === 0) b.classList.add('iron');
-      b.append(el('span', 'dq-plaque-txt', BOARD_LABEL[g]));
+      b.append(el('span', `dq-plaque-ico i${g}`), el('span', 'dq-plaque-txt', BOARD_LABEL[g]));
       b.onclick = () => { this.board = g; this.render(); };
       plaques.append(b);
     }
