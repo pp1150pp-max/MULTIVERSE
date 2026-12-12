@@ -217,6 +217,9 @@ export function buildNexus5Island(): { group: THREE.Group; dispose: () => void }
   new THREE.TextureLoader().load(imgUrl(`${DIR}nx_island_cliff.png`), (t) => {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
+    // The uv above repeats every 8 units; the strip keeps its own proportions over the cliff's depth.
+    const img = t.image as { width: number; height: number };
+    t.repeat.x = 8 / ((DEPTH * img.width) / img.height);
     cliffMat.map = t;
     cliffMat.needsUpdate = true;
     owned.push(t);
