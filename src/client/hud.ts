@@ -46,6 +46,7 @@ import { shutdownCancelled, shutdownWarning, type ShutdownMode } from '../shared
 import { isTouchMode, onPointerModeChange } from './touch/device';
 import { FashionBag } from './fashionBag';
 import { AllInOneMenu } from './allInOne';
+import { syncRestyle } from './restyle';
 import { nextExpand, TAB_NAME, tabAt, tabOf, tabRange, type BagPay, type BagTab } from '../shared/bagTabs';
 import { cashStateNow } from './cashData';
 import { imgUrl } from './img';
@@ -1081,6 +1082,7 @@ export class Hud {
     this.mmT -= dt;
     if (this.mmT <= 0) {
       this.mmT = 0.1;
+      syncRestyle();
       this.drawMinimap();
       this.map.redraw();
     }

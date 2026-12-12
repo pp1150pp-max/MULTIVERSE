@@ -1,0 +1,431 @@
+/* The papercraft-object UI (owner 2026-12-11, src/client/restyle.ts, docs/systems/world-and-ui.md "UI แบบของจริง").
+   Only under html.rs-ui (the /admin switch uiRestyle, off in code). Pictures: public/assets/sprites/paper/ui/restyle/*.webp,
+   cut by tools/cut_restyle.cjs from the Codex sheets (CODEX_UI_RESTYLE_ALL.md rounds F + H). To change a picture: replace the
+   sheet, run the cut again (same names).
+   How a window becomes an object: the window's own box draws the object picture as a 9-slice border-image ("fill" paints the
+   middle too), so the frame keeps its size while the window grows; border-width = how far the content stays inside the picture.
+   Slices are % of the picture (measured on the cut files), border widths are what they look like on screen.
+   Not touched: the skills window, the bag (allInOne.ts has the backpack), the cash shop, the NPC talk window and the windows
+   hosted inside it (only direct children of #hud are restyled). */
+
+/* ---------------------------------------------------------------- the dim behind any open window
+   (the backpack menu draws its own dim, so it does not count while html.aio-ui is on) */
+#rs-dim { display: none; }
+html.rs-ui #hud:has(> .panel:not(.hidden):not(#dmeter-win):not(#tut-win):not(#inventory)) > #rs-dim,
+html.rs-ui:not(.aio-ui) #hud:has(> #inventory:not(.hidden)) > #rs-dim {
+  display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.42); pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- every window: a wooden frame with cream paper inside */
+html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-talk)) {
+  /* dark ink on paper (the object windows on dark wood or velvet set the light ink back, below) */
+  --ink: #3b2614; --ink-dim: #6e5236; --gold: #9a6a2a; --gold-hi: #8a4f12; --panel-edge: #a07848; --panel: rgba(255, 246, 222, 0.55);
+  --ctl-bg: #f6e8c6; --ctl-bg-hi: #fbf1da; --ctl-edge: #b08a58; --ctl-edge-hi: #8a5a2b; --ctl-ink: #3b2614;
+  --ctl-accent: #a5672e; --ctl-accent-hi: #c98a45; --ctl-track: #e4cf9f; --ctl-track-edge: #b8955f;
+  --tab-bg: transparent; --tab-ink: #f7ead0; --tab-edge: transparent; --tab-bg-active: transparent; --tab-ink-active: #3b2614; --tab-edge-active: transparent;
+  color: var(--ink);
+  background: none; outline: 0; box-shadow: none; border-radius: 0;
+  border-style: solid; border-width: 28px 26px 30px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/frame_wood.webp) 8% 5.5% 9% 5% fill / 28px 26px 30px 26px stretch;
+  padding: 6px 8px 8px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+  /* the old broken-star corners belong to the dark frame */
+  &::before, &::after { content: none; }
+
+  /* the title: a wooden plaque, dark ink */
+  & > .panel-head {
+    position: static; margin: -14px auto 10px; width: fit-content; max-width: calc(100% - 70px); min-height: 34px; padding: 4px 30px;
+    color: #3b2614; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6); box-shadow: none; background: none;
+    border-style: solid; border-width: 8px 22px;
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque_on.webp) 30% 22% fill / 8px 22px stretch;
+  }
+  /* close: the red wax seal, at the window's top-right corner */
+  & > .panel-head button:not(.hs-help) {
+    position: absolute; left: auto; right: calc(var(--rs-br, 26px) * -0.5 - 10px); top: calc(var(--rs-bt, 28px) * -0.5 - 10px); width: 38px; height: 38px; transform: none; z-index: 3;
+    background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat;
+  }
+  & > .panel-head button:not(.hs-help):hover { filter: brightness(1.15); background: url(/assets/sprites/paper/ui/restyle/seal_close.webp) center / contain no-repeat; }
+
+  /* tabs: wooden plaques, the chosen one honey and glowing */
+  & .ui-tabs { border-bottom: 0; gap: 4px; }
+  & .ui-tab {
+    border-style: solid; border-width: 6px 14px; border-radius: 0; margin-bottom: 0; padding: 2px 6px; color: #f7ead0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 6px 14px stretch;
+  }
+  & .ui-tab.active { color: #3b2614; text-shadow: none; border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_on.webp); }
+
+  /* buttons: the main one a honey pill, the others cream card with a brown edge */
+  & button.primary, & button.quest-accept {
+    color: #3b2614; font-weight: 700; background: none; border-style: solid; border-width: 6px 16px; border-radius: 0; box-shadow: none; padding: 1px 4px;
+    border-image: url(/assets/sprites/paper/ui/restyle/btn_pill.webp) 40% 30% fill / 6px 16px stretch;
+  }
+  & :not(.panel-head) > button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell) {
+    color: #3b2614; background: linear-gradient(#fbf0d6, #ead6a8); border: 2px solid #9c6f3e; box-shadow: 0 2px 0 rgba(90, 55, 25, 0.35);
+  }
+  & :not(.panel-head) > button:not(.primary):not(.quest-accept):not(.ui-tab):not(.hs-help):not(.cell):hover { background: linear-gradient(#fff6e2, #f2e0b6); border-color: #7a4f24; }
+  & > .panel-head button:not(.hs-help) { border: 0; box-shadow: none; }
+
+  /* item slots: the cream pocket */
+  & .cell { background: url(/assets/sprites/paper/ui/restyle/slot.webp) center / 100% 100% no-repeat; border-color: transparent; }
+  & .cell:not(.empty) { border-color: var(--rc); }
+  & .hint, & .muted { color: var(--ink-dim); }
+}
+
+/* light ink back for the windows painted on dark wood or red velvet */
+html.rs-ui #hud > :is(#quest-win, #dquest-win, #market, #lb-win, #stash, #shop) {
+  --ink: #fff3dc; --ink-dim: #ecd6ae; --gold: #e3b45c; --gold-hi: #ffd77a; --panel: rgba(40, 22, 10, 0.45);
+  --ctl-bg: #3a2414; --ctl-bg-hi: #4a2f1a; --ctl-ink: #fff3dc; --ctl-track: #2a180c; --ctl-track-edge: #5a3a1e;
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- the object windows */
+/* each object window: where its seal sits (= its top / right frame) */
+html.rs-ui #hud > :is(#fullmap) { --rs-bt: 74px; --rs-br: 38px; }
+html.rs-ui #hud > :is(#quest-win, #dquest-win) { --rs-bt: 112px; --rs-br: 26px; }
+html.rs-ui #hud > :is(#daily-win) { --rs-bt: 128px; --rs-br: 24px; }
+html.rs-ui #hud > :is(#album-win) { --rs-bt: 26px; --rs-br: 38px; }
+html.rs-ui #hud > :is(#stash) { --rs-bt: 30px; --rs-br: 44px; }
+html.rs-ui #hud > :is(#shop) { --rs-bt: 92px; --rs-br: 74px; }
+html.rs-ui #hud > :is(#market) { --rs-bt: 52px; --rs-br: 26px; }
+html.rs-ui #hud > :is(#lb-win) { --rs-bt: 150px; --rs-br: 30px; }
+html.rs-ui #hud > :is(#news-win) { --rs-bt: 64px; --rs-br: 34px; }
+/* the fixed-width windows get their frame added to their width (border-box), so the content keeps its room */
+html.rs-ui #hud > #shop { width: min(calc(534px + 154px), 96vw); }
+html.rs-ui #hud > #stash { width: min(calc(534px + 162px), 96vw); }
+html.rs-ui #hud > #market { width: min(calc(640px + 52px), 96vw); }
+html.rs-ui #hud > #fullmap { width: calc(min(680px, 94vw - 76px, 82vh - 120px) + 76px); max-width: 98vw; }
+html.rs-ui #hud > :is(#quest-win, #mail-win) { width: min(calc(380px + 52px), 96vw); }
+html.rs-ui #hud > #lb-win { width: min(calc(660px + 60px), calc(100vw - 24px)); }
+html.rs-ui #hud > #album-win { width: min(calc(620px + 76px), calc(100vw - 24px)); }
+html.rs-ui #hud > #news-win { width: min(calc(620px + 68px), calc(100vw - 24px)); }
+
+/* Map: the old map on its wooden board (the ropes hang above the top edge). */
+html.rs-ui #hud > #fullmap {
+  border-width: 74px 38px 36px 38px;
+  border-image: url(/assets/sprites/paper/ui/restyle/map_board.webp) 17% 6% 8% 6% fill / 74px 38px 36px 38px stretch;
+  & > .panel-head { margin-top: -44px; }
+  & #fullmap-canvas { border: 0; border-radius: 4px; box-shadow: inset 0 0 30px rgba(80, 45, 10, 0.35); }
+}
+/* Quests (The Seeker, daily/weekly): the town notice board hanging from its nail. */
+html.rs-ui #hud > :is(#quest-win, #dquest-win) {
+  border-width: 112px 26px 26px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/questboard.webp) 23% 5% 5% 5% fill / 112px 26px 26px 26px stretch;
+  & > .panel-head { margin-top: -54px; }
+}
+/* Daily login: the wall calendar. */
+html.rs-ui #hud > #daily-win {
+  border-width: 128px 24px 30px 24px;
+  border-image: url(/assets/sprites/paper/ui/restyle/calendar.webp) 28% 5% 6% 5% fill / 128px 24px 30px 24px stretch;
+  & > .panel-head { margin-top: -82px; }
+}
+/* Card album: the card binder. */
+html.rs-ui #hud > #album-win {
+  border-width: 26px 38px 34px 38px;
+  border-image: url(/assets/sprites/paper/ui/restyle/binder.webp) 6% 5.5% 8% 5.5% fill / 26px 38px 34px 38px stretch;
+}
+/* Mail: the generic frame with the red mailbox standing beside it. */
+html.rs-ui #hud > #mail-win::before {
+  content: ''; position: absolute; left: -108px; bottom: -30px; width: 112px; aspect-ratio: 520 / 600; pointer-events: none;
+  background: url(/assets/sprites/paper/ui/restyle/mailbox.webp) left bottom / contain no-repeat;
+}
+/* Storage: the red-velvet tray in front of the vault door. */
+html.rs-ui #hud > #stash {
+  border-width: 30px 44px 44px 118px;
+  border-image: url(/assets/sprites/paper/ui/restyle/stash.webp) 8% 8% 12% 21% fill / 30px 44px 44px 118px stretch;
+  & .cell { background-image: url(/assets/sprites/paper/ui/restyle/velvet_slot.webp); }
+}
+/* Merchant: the market stall under its striped awning. */
+html.rs-ui #hud > #shop {
+  border-width: 92px 74px 72px 80px;
+  border-image: url(/assets/sprites/paper/ui/restyle/shop.webp) 19% 14.5% 18% 15.5% fill / 92px 74px 72px 80px stretch;
+  & > .panel-head { margin-top: -56px; }
+}
+/* Market: the auction board with its bell and gavel. */
+html.rs-ui #hud > #market {
+  border-width: 52px 26px 24px 26px;
+  border-image: url(/assets/sprites/paper/ui/restyle/market.webp) 13% 4% 5% 4% fill / 52px 26px 24px 26px stretch;
+}
+/* Leaderboard: the trophy board, podium and cups along the top. */
+html.rs-ui #hud > #lb-win {
+  border-width: 150px 30px 34px 30px;
+  border-image: url(/assets/sprites/paper/ui/restyle/leaderboard.webp) 35% 4% 7% 4% fill / 150px 30px 34px 30px stretch;
+  & > .panel-head { margin-top: -142px; }
+}
+/* What's new: the newspaper (its masthead band holds the title). */
+html.rs-ui #hud > #news-win {
+  border-width: 64px 34px 34px 34px;
+  border-image: url(/assets/sprites/paper/ui/restyle/news.webp) 13% 5% 6% 5% fill / 64px 34px 34px 34px stretch;
+  & > .panel-head { margin-top: -50px; border-image: none; padding: 0 20px; font-family: 'Cinzel', 'Kanit', serif; }
+}
+/* The blacksmith keeps the wooden frame for now; its workbench picture (restyle/forge.webp) is cut and waiting for a layout. */
+
+/* ---------------------------------------------------------------- HUD: wood, rope and brass */
+/* Character card: the wooden sign on two ropes, the portrait in the brass ring, name/level/gold on the cream grooves. */
+html.rs-ui .char-card {
+  position: relative; display: block; width: min(250px, 40vw); aspect-ratio: 700 / 471; padding: 0; gap: 0;
+  background: none; border: 0; outline: 0; border-radius: 0;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+  /* the sign picture lies over the photo, so the brass ring frames it */
+  &::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: url(/assets/sprites/paper/ui/restyle/hud_card.webp) center / 100% 100% no-repeat; }
+  & #hud-portrait { position: absolute; left: 11.6%; top: 38.4%; width: 29.7%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; }
+  & #hud-portrait img { width: 100% !important; height: 100% !important; border: 0; border-radius: 0; background: #e9d6a8; }
+  & > div:last-child { position: absolute; left: 49%; top: 38%; width: 41%; height: 38%; display: flex; flex-direction: column; justify-content: center; gap: 1px; line-height: 1.1; color: #3b2614; text-shadow: none; overflow: hidden; z-index: 2; }
+  & #hud-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & #hud-level { font-size: 11px; color: #7a4a14; }
+  & #hud-power { font-size: 11px; color: #7a4a14; }
+  & #hud-gold { font-size: 11px; color: #8a5a10; }
+}
+/* HP / MP bars, boss bar, EXP bar: wooden frames with the groove measured from the pictures. */
+html.rs-ui .bar { aspect-ratio: 900 / 108; background-image: url(/assets/sprites/paper/ui/restyle/hud_bar.webp); }
+html.rs-ui .bar .bar-channel { left: 10.7%; width: 78.7%; top: 34.3%; height: 34.2%; border-radius: 6px; }
+html.rs-ui #boss-bar .bar {
+  aspect-ratio: 900 / 119; height: auto; overflow: visible; border: 0; border-radius: 0; background: url(/assets/sprites/paper/ui/restyle/hud_bossbar.webp) center / 100% 100% no-repeat;
+  padding: 4.34% 8.9% 4.22% 14.1%; box-sizing: border-box;
+}
+html.rs-ui #boss-bar .fill { border-radius: 6px; }
+html.rs-ui #expbar { aspect-ratio: 1200 / 97; background-image: url(/assets/sprites/paper/ui/restyle/hud_expbar.webp); margin-top: -2px; }
+html.rs-ui #expbar .bar-channel { left: 7.8%; width: 84.5%; top: 35.1%; height: 32.9%; clip-path: none; border-radius: 6px; }
+html.rs-ui #expbar span { top: 35.1%; height: 32.9%; }
+/* Skill plank: seven evenly spaced slots (re-measured, the old bar had a gap after the fourth). */
+html.rs-ui #skillbar { aspect-ratio: 1400 / 251; background-image: url(/assets/sprites/paper/ui/restyle/hud_skillbar.webp); }
+html.rs-ui #skillbar .skill { top: 27.9%; width: 9.2%; height: 52.6%; border-radius: 6px; }
+html.rs-ui #skillbar .skill:nth-child(1) { left: 6.9%; }
+html.rs-ui #skillbar .skill:nth-child(2) { left: 19.6%; }
+html.rs-ui #skillbar .skill:nth-child(3) { left: 32.5%; }
+html.rs-ui #skillbar .skill:nth-child(4) { left: 45.4%; }
+html.rs-ui #skillbar .skill:nth-child(5) { left: 58.4%; }
+html.rs-ui #skillbar .skill:nth-child(6) { left: 71.3%; }
+html.rs-ui #skillbar .skill:nth-child(7) { left: 84.1%; }
+/* HP / MP orbs: corked glass flasks in rope-wrapped wooden holders; the liquid fills the round glass. */
+html.rs-ui .orb { aspect-ratio: 361 / 420; }
+html.rs-ui .orb-art { background-image: url(/assets/sprites/paper/ui/restyle/hud_orb.webp); }
+html.rs-ui .orb-well { left: 13.3%; top: 22.6%; width: 71.7%; height: 60.5%; }
+html.rs-ui .orb-fill { background-size: 100% calc(var(--orb) * 0.704); }
+html.rs-ui .orb-text { top: 50%; }
+/* Minimap: inside the brass pocket compass (hole = the map box, 71.1% of the picture's width), round brass buttons. */
+html.rs-ui #minimap-wrap { margin-top: 58px; }
+@media (max-height: 560px) { html.rs-ui #minimap-wrap { margin-top: 42px; } }
+html.rs-ui #minimap-wrap::after {
+  content: ''; position: absolute; z-index: 1; pointer-events: none;
+  width: 140.6%; aspect-ratio: 356 / 420; left: -20.1%; top: -38.5%;
+  background: url(/assets/sprites/paper/ui/restyle/hud_compass.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+}
+html.rs-ui .mm-btn {
+  z-index: 2; width: 26px; height: 26px; color: #4a2f17; border: 0; box-shadow: none; image-rendering: auto;
+  background: url(/assets/sprites/paper/ui/restyle/hud_btn.webp) center / contain no-repeat;
+}
+html.rs-ui .mm-btn:hover { background: url(/assets/sprites/paper/ui/restyle/hud_btn.webp) center / contain no-repeat; filter: brightness(1.12); color: #2a1a08; }
+/* Touch: wooden joystick, brass knob, wooden skill discs (the attack button keeps its own sword icon on top). */
+html.rs-ui #tc-stick > img { content: url(/assets/sprites/paper/ui/restyle/touch_stick.webp); image-rendering: auto; }
+html.rs-ui #tc-knob img { content: url(/assets/sprites/paper/ui/restyle/touch_knob.webp); image-rendering: auto; }
+html.rs-ui #touch-ui .tc-skill { background-image: url(/assets/sprites/paper/ui/restyle/touch_skill.webp); color: #3b2614; }
+html.rs-ui #touch-ui .tc-attack { background-image: url(/assets/sprites/paper/ui/restyle/touch_attack.webp); }
+html.rs-ui #touch-ui .tc-attack .tc-ico { opacity: 0; }
+/* The chat log, the top-left group (the quest tracker) and the top-right group (the compass over the minimap) keep their
+   raised parts (sticky rows, the compass ring: z-index 1-2) to themselves, so an open window (after them in #hud) is drawn
+   over them. */
+html.rs-ui :is(#log, #hud-topleft, #hud-topright) { z-index: 0; }
+
+/* Phone held upright: the portrait-ish windows keep fitting the screen (thinner frames). */
+@media (max-width: 600px) {
+  html.rs-ui #hud > .panel:where(:not(#inventory, #skills-win, #cash-win, #npc-talk)) { border-width: 20px 16px 22px 16px; border-image-width: 20px 16px 22px 16px; }
+}
+
+/* ---------------------------------------------------------------- the same objects inside the NPC talk window (owner 2026-12-11)
+   The NPC talk window itself (scene, portrait, speech) stays; only its left pane becomes the object when it holds the merchant's
+   goods, the storage, the market or The Seeker's quests. The pane keeps its size (em); the frame is thinner to leave room. */
+html.rs-ui #npc-talk :is(.ns-mer, .nh-stash > .nh-host, .nh-market > .nh-host, .nh-seeker > .nh-host) {
+  background: none; box-shadow: none; border-radius: 0; border-style: solid;
+}
+html.rs-ui #npc-talk .ns-mer {
+  border-width: 3em 2.4em 2.4em 2.6em; padding: 0 0.3em 0.3em;
+  border-image: url(/assets/sprites/paper/ui/restyle/shop.webp) 19% 14.5% 18% 15.5% fill / 3em 2.4em 2.4em 2.6em stretch;
+}
+html.rs-ui #npc-talk .nh-stash > .nh-host {
+  border-width: 1.1em 1.6em 1.6em 4.2em; padding: 0.2em 0.3em 0.3em;
+  border-image: url(/assets/sprites/paper/ui/restyle/stash.webp) 8% 8% 12% 21% fill / 1.1em 1.6em 1.6em 4.2em stretch;
+}
+html.rs-ui #npc-talk .nh-stash .cell { background: url(/assets/sprites/paper/ui/restyle/velvet_slot.webp) center / 100% 100% no-repeat; }
+html.rs-ui #npc-talk .nh-market > .nh-host {
+  border-width: 1.9em 1em 0.9em 1em; padding: 0.2em 0.3em 0.3em;
+  border-image: url(/assets/sprites/paper/ui/restyle/market.webp) 13% 4% 5% 4% fill / 1.9em 1em 0.9em 1em stretch;
+}
+html.rs-ui #npc-talk .nh-seeker > .nh-host {
+  border-width: 4em 1em 1em 1em; padding: 0.2em 0.3em 0.3em;
+  border-image: url(/assets/sprites/paper/ui/restyle/questboard.webp) 23% 5% 5% 5% fill / 4em 1em 1em 1em stretch;
+}
+
+/* ---------------------------------------------------------------- the quest window as the town notice board (owner 2026-12-11:
+   as close to the approved sample obj_questboard_v2 as can be; dailyQuests.ts adds .dq-board and dresses each quest).
+   - The board: landscape (1.3 : 1), its picture without the rope as a 9-slice (questboard_body) hanging from the rope and
+     nail drawn at their own shape above it (questboard_rope, so the nail stays round). Both are made from questboard.webp by
+     tools/cut_restyle.cjs. --qb-w = the board's width: up to 880px, less when the screen is short (the rope must fit above).
+   - Four plaques in a row along the top, each on a short rope: daily, weekly, main (always the iron plate), side; the chosen
+     one glows (honey wood, or the iron plate lit). Each has its icon (sun, calendar page, crown, leaf) before its word.
+   - The group's quests: torn paper notes in two columns, three rows to the board (more scroll), paper of four colours, a
+     brass pin or two strips of washi tape, the quest's picture on the left, name + count, reward / goal, the progress bar and
+     the round brass button (decoration only); a finished quest gets the red tick stamp instead of the button.
+   - The reset time: a small paper tag pinned to the board's bottom edge. */
+html.rs-ui #hud > #dquest-win.dq-board {
+  --qb-w: min(880px, 94vw, (100vh - 24px) / 0.97);
+  /* one row of notes: the board's inside (height - frame 64) less the plaques (30 + 8.5% of the width) and the notes' own
+     padding and gaps (68), shared by three rows */
+  --qb-row: calc((var(--qb-w) * 0.684 - 162px) / 3);
+  --rs-bt: 34px; --rs-br: 34px;
+  width: var(--qb-w); height: calc(var(--qb-w) / 1.3); max-height: none; font-size: 12.5px;
+  top: calc(max(8px, (100vh - var(--qb-w) * 0.97) / 2) + var(--qb-w) * 0.2);
+  padding: 0;
+  border-width: 34px 34px 30px 34px;
+  border-image: url(/assets/sprites/paper/ui/restyle/questboard_body.webp) 6.6% 7.8% 5.8% 7.6% fill / 34px 34px 30px 34px stretch;
+  /* the rope and its nail above the board */
+  &::before {
+    content: ''; position: absolute; left: 50%; top: auto; right: auto; bottom: calc(100% + 32px); z-index: 0; pointer-events: none;
+    width: calc(var(--qb-w) * 0.5); height: calc(var(--qb-w) * 0.5 * 250 / 620); transform: translateX(-50%);
+    background: url(/assets/sprites/paper/ui/restyle/questboard_rope.webp) center / 100% 100% no-repeat;
+  }
+  & > .panel-head { min-height: 0; padding: 0; margin: 0; border: 0; border-image: none; height: 0; font-size: 0; }
+  /* the red wax seal on the frame's top-right corner */
+  & > .panel-head button:not(.hs-help) { width: 46px; height: 46px; top: -47px; right: -32px; }
+  & .dq-body { height: 100%; margin: 0; padding: 0; gap: 0; background: none; overflow: visible; }
+
+  /* the four plaques, each hanging from the frame on a short rope */
+  & .dq-plaques { flex: none; display: flex; justify-content: center; gap: 2.4%; margin: 18px 0 12px; }
+  & .dq-plaque {
+    position: relative; flex: 0 0 21%; height: calc(var(--qb-w) * 0.085); padding: 0 4px; min-width: 0;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: clamp(12px, calc(var(--qb-w) * 0.019), 16px); font-weight: 700; line-height: 1.1; color: #f7ead0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+    background: none; box-shadow: none; border-style: solid; border-width: 10px 18px; border-radius: 0;
+    border-image: url(/assets/sprites/paper/ui/restyle/plaque.webp) 30% 22% fill / 10px 18px stretch;
+  }
+  /* the plaque's icon (CODEX_UI_RESTYLE_ALL.md round G): i2 daily = sun, i3 weekly = calendar page, i0 main = crown, i1 side = leaf */
+  & .dq-plaque-ico { flex: none; height: 62%; aspect-ratio: 1; background: center / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+  & .dq-plaque-ico.i2 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_daily.webp); }
+  & .dq-plaque-ico.i3 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_weekly.webp); }
+  & .dq-plaque-ico.i0 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_main.webp); }
+  & .dq-plaque-ico.i1 { background-image: url(/assets/sprites/paper/ui/restyle/qicon_side.webp); }
+  & .dq-plaque::before {
+    content: ''; position: absolute; left: calc(50% - 3px); top: -30px; z-index: -1; width: 6px; height: 24px; border-radius: 3px;
+    background: repeating-linear-gradient(-55deg, #f6e8c8 0 3px, #c8a874 3px 5px); box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.35);
+  }
+  & .dq-plaque.iron { color: #f2e8d6; border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_iron.webp); }
+  & .dq-plaque.on { color: #3b2614; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6); border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_on.webp); filter: drop-shadow(0 0 7px rgba(255, 200, 80, 0.8)); }
+  & .dq-plaque.iron.on { color: #fff4d8; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); border-image-source: url(/assets/sprites/paper/ui/restyle/plaque_iron.webp); }
+  & .dq-plaque:hover { filter: brightness(1.12); }
+  & .dq-plaque.on:hover { filter: drop-shadow(0 0 7px rgba(255, 200, 80, 0.8)) brightness(1.08); }
+  & .dq-plaque-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* the notes: two columns, three rows to the board */
+  & .dq-notes {
+    /* the tick boxes on paper: cream boxes with a brown edge (the board's own controls are for dark wood) */
+    --ctl-bg: #fbf1da; --ctl-bg-hi: #fff6e2; --ctl-edge: #9c6f3e; --ctl-edge-hi: #6e4520;
+    flex: 1 1 auto; min-height: 0; overflow: hidden auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--qb-row), auto); gap: 14px calc(var(--qb-w) * 0.05); align-content: start;
+    padding: 10px calc(var(--qb-w) * 0.025) 30px;
+  }
+  & .dq-notes > .dq-row {
+    position: relative; display: grid; grid-template-columns: calc(var(--qb-row) * 0.5) minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr;
+    column-gap: 10px; row-gap: 2px; align-items: center; margin: 0;
+    padding: calc(var(--qb-row) * 0.15) calc(var(--qb-row) * 0.13) calc(var(--qb-row) * 0.13) calc(var(--qb-row) * 0.12);
+    border: 0; border-radius: 0; background: none; color: #3b2614; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+  }
+  /* the paper (a colour multiplied over the grey-washed paper for mint and sky) */
+  & .dq-paper { position: absolute; inset: 0; z-index: -1; isolation: isolate; pointer-events: none; }
+  & .dq-paper::before, & .dq-paper::after { content: ''; position: absolute; inset: 0; }
+  & .dq-paper::before { background: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat; }
+  & .dq-paper::after {
+    background: var(--paper, transparent); mix-blend-mode: multiply;
+    -webkit-mask: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat; mask: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat;
+  }
+  & .dq-c1, & .dq-c5 { --paper: #ffe7a6; }
+  & .dq-c2 { --paper: #cdeab6; }
+  & .dq-c3 { --paper: #bcdcf5; }
+  & :is(.dq-c2, .dq-c3) .dq-paper::before { filter: grayscale(0.85) brightness(1.08); }
+  /* slightly tilted, each its own way */
+  & .dq-c0 { transform: rotate(-1.2deg); }
+  & .dq-c1 { transform: rotate(1deg); }
+  & .dq-c2 { transform: rotate(1.3deg); }
+  & .dq-c3 { transform: rotate(-0.8deg); }
+  & .dq-c4 { transform: rotate(0.7deg); }
+  & .dq-c5 { transform: rotate(-1deg); }
+  /* a brass pin at the top, or two strips of washi tape across the top corners (pink, green, lilac like the sample) */
+  & .dq-fix { position: absolute; z-index: 3; pointer-events: none; }
+  & .dq-fix.pin { left: calc(50% - 12px); top: -9px; width: 26px; height: 22px; background: url(/assets/sprites/paper/ui/restyle/pin.webp) center / contain no-repeat; }
+  & .dq-fix.tape { inset: 0; }
+  & .dq-fix.tape::before, & .dq-fix.tape::after {
+    content: ''; position: absolute; top: -4px; width: 26%; max-width: 74px; height: 19px;
+    background: url(/assets/sprites/paper/ui/restyle/washi.webp) center / 100% 100% no-repeat;
+  }
+  & .dq-fix.tape::before { left: -12px; transform: rotate(-33deg); }
+  & .dq-fix.tape::after { right: -12px; transform: rotate(33deg); }
+  & .dq-c0 .dq-fix.tape { filter: hue-rotate(-70deg) saturate(1.15); }
+  & .dq-c3 .dq-fix.tape { filter: hue-rotate(60deg) saturate(0.9); }
+  & .dq-c4 .dq-fix.tape { filter: hue-rotate(205deg) saturate(0.75); }
+  /* the quest's picture by kind (CODEX_UI_RESTYLE_ALL.md round G): daily/weekly tasks, then boss-key hunts, gear hunts,
+     tutorial steps, quests to take, the week's points, and anything new */
+  & .dq-pic { grid-column: 1; grid-row: 1 / 4; align-self: center; height: calc(var(--qb-row) * 0.52); background: center / contain no-repeat; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); }
+  & .p-kill { background-image: url(/assets/sprites/paper/ui/restyle/qpic_kill.webp); }
+  & .p-auto { background-image: url(/assets/sprites/paper/ui/restyle/qpic_auto.webp); }
+  & .p-chest { background-image: url(/assets/sprites/paper/ui/restyle/qpic_chest.webp); }
+  & .p-forge { background-image: url(/assets/sprites/paper/ui/restyle/qpic_forge.webp); }
+  & .p-boss { background-image: url(/assets/sprites/paper/ui/restyle/qpic_boss.webp); }
+  & .p-shrine { background-image: url(/assets/sprites/paper/ui/restyle/qpic_shrine.webp); }
+  & .p-key { background-image: url(/assets/sprites/paper/ui/restyle/qpic_key.webp); }
+  & .p-gear { background-image: url(/assets/sprites/paper/ui/restyle/qpic_gear.webp); }
+  & .p-tut { background-image: url(/assets/sprites/paper/ui/restyle/qpic_tut.webp); }
+  & .p-offer { background-image: url(/assets/sprites/paper/ui/restyle/qpic_offer.webp); }
+  & .p-points { background-image: url(/assets/sprites/paper/ui/restyle/qpic_points.webp); }
+  & .p-other { background-image: url(/assets/sprites/paper/ui/restyle/qpic_other.webp); }
+  /* the words: name and count, the reward / goal, then the bar beside the brass button */
+  & .dq-row > .dq-line { grid-column: 2 / 4; grid-row: 1; align-items: baseline; }
+  & .dq-row > .dq-reward { grid-column: 2 / 4; grid-row: 2; margin: 0; font-size: 11.5px; line-height: 1.3; color: #6e5236; }
+  & .dq-row > .dq-bar { grid-column: 2; grid-row: 3; }
+  & .dq-name, & .dq-row > .dq-line > span:first-child { font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+  & .dq-tick input { width: 15px; height: 15px; box-shadow: inset 0 1px 2px rgba(90, 55, 25, 0.45); }
+  & .dq-count { color: #7a4a14; font-weight: 700; white-space: nowrap; }
+  & .dq-row.done .dq-count { color: #2f6b1f; }
+  & .dq-bar { position: relative; height: 12px; margin: 0; background: #f6ead0; border: 2px solid #b48c58; border-radius: 8px; box-shadow: inset 0 1px 2px rgba(80, 50, 20, 0.3); overflow: hidden; }
+  & .dq-bar > div { height: 100%; background: linear-gradient(#a8d66c, #5e9b34); border-radius: 6px; }
+  & .dq-knob {
+    grid-column: 3; grid-row: 3; align-self: center; width: calc(var(--qb-row) * 0.25); aspect-ratio: 1; pointer-events: none;
+    background: url(/assets/sprites/paper/ui/restyle/btn_brass.webp) center / contain no-repeat;
+  }
+  & .dq-row.done .dq-knob { visibility: hidden; }
+  & .dq-row.done::after {
+    content: ''; position: absolute; right: calc(var(--qb-row) * 0.07); bottom: calc(var(--qb-row) * 0.05); z-index: 3; width: calc(var(--qb-row) * 0.42); aspect-ratio: 1; opacity: 0.92;
+    background: url(/assets/sprites/paper/ui/restyle/stamp_tick.webp) center / contain no-repeat; transform: rotate(-8deg);
+  }
+  /* a note of its own ("nothing to do now", the guest's or the switched-off system's line) across the board */
+  & .dq-notes > .dq-note {
+    grid-column: 1 / -1; justify-self: center; align-self: start; margin: 18px 0 0; padding: 14px 28px; max-width: 80%;
+    color: #4a2f17; font-size: 13px; text-align: center; background: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat;
+    filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+  }
+  /* the week's chests: three cards across one row */
+  & .dq-chests { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 calc(var(--qb-w) * 0.03); }
+  & .dq-chest {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 0;
+    padding: 10px 8px 8px; border: 0; border-radius: 0; text-align: center; color: #3b2614;
+    background: url(/assets/sprites/paper/ui/restyle/card.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+  }
+  & .dq-chest::before { content: ''; position: absolute; left: calc(50% - 11px); top: -8px; width: 22px; height: 20px; background: url(/assets/sprites/paper/ui/restyle/pin.webp) center / contain no-repeat; }
+  & .dq-chest .dq-chest-icon { flex: none; width: 100%; height: calc(var(--qb-row) * 0.4); font-size: 0; background: url(/assets/sprites/paper/ui/restyle/chest_1.webp) center / contain no-repeat; }
+  & .dq-chest:nth-child(2) .dq-chest-icon { background-image: url(/assets/sprites/paper/ui/restyle/chest_2.webp); }
+  & .dq-chest:nth-child(3) .dq-chest-icon { background-image: url(/assets/sprites/paper/ui/restyle/chest_3.webp); }
+  & .dq-chest .dq-reward { margin: 0; font-size: 11px; line-height: 1.25; }
+  & .dq-chest.done::after { right: 6px; bottom: 6px; width: 40px; }
+  /* the reset time: a small paper tag pinned to the bottom edge of the board */
+  & .dq-body > .dq-reset {
+    position: absolute; left: 50%; bottom: -21px; z-index: 4; width: max-content; max-width: 78%; margin: 0; padding: 8px 22px 7px;
+    color: #4a2f17; font-size: 11px; line-height: 1.35; text-align: center; transform: translateX(-50%) rotate(-0.6deg);
+    background: url(/assets/sprites/paper/ui/restyle/note.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+  }
+  & .dq-body > .dq-reset::before { content: ''; position: absolute; left: calc(50% - 10px); top: -9px; width: 20px; height: 18px; background: url(/assets/sprites/paper/ui/restyle/pin.webp) center / contain no-repeat; }
+}
+/* a phone held upright: the board as tall as the screen allows, the plaques two by two, one column of notes */
+@media (max-width: 600px) {
+  html.rs-ui #hud > #dquest-win.dq-board { --qb-w: 94vw; height: calc(100vh - 24px - var(--qb-w) * 0.2); top: calc(8px + var(--qb-w) * 0.2); }
+  html.rs-ui #hud > #dquest-win.dq-board .dq-plaques { flex-wrap: wrap; row-gap: 12px; }
+  html.rs-ui #hud > #dquest-win.dq-board .dq-plaque { flex-basis: 44%; height: 40px; font-size: 13px; }
+  html.rs-ui #hud > #dquest-win.dq-board .dq-notes { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(96px, auto); padding-bottom: 56px; }
+  html.rs-ui #hud > #dquest-win.dq-board .dq-notes > .dq-row { --qb-row: 96px; }
+}
